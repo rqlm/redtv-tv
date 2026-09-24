@@ -67,20 +67,11 @@ class LocalRepository(
     // ---- 目录数据 ----
     suspend fun getCatalog(): Result<CatalogDto> = withContext(Dispatchers.IO) {
         try {
-            val totalAll = db.videoDao().countActive()
-            
-            // 调试：查询所有状态分布
-            val statusDist = db.videoDao().getStatusDistribution()
-            android.util.Log.d("LocalRepository", "数据库状态分布: ${statusDist.joinToString("; ") { "status=${it.status},deleted=${it.deleted}->${it.count}条" }}")
-            android.util.Log.d("LocalRepository", "数据库统计: countActive=$totalAll")
-            
             val videos = db.videoDao().getCatalog(1500)
             val categories = db.videoDao().getCategories()
             val episodeCountsRaw = db.videoDao().getEpisodeCountsRaw()
             val episodeCounts = episodeCountsRaw.associate { it.videoId to it.episodeCount }
 
-            android.util.Log.d("LocalRepository", "getCatalog返回: ${videos.size}条, 分类数: ${categories.size}")
-            
             Result.success(
                 CatalogDto(
                     total = videos.size,

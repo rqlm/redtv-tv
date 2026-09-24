@@ -53,6 +53,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.redtv.tv.core.data.ProgressItemDto
 import com.redtv.tv.core.data.VideoBriefDto
+import com.redtv.tv.ui.components.BigButton
 import com.redtv.tv.ui.components.ErrorHint
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -311,7 +312,7 @@ private fun ContinueWatchRow(
             color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.padding(start = 24.dp, top = 20.dp, bottom = 8.dp)
         )
-        // LazyRow 横向焦点搜索在 TV 遥控器下失效，改手动 Row+滚动
+        // 手动 Row+全量组合：LazyRow 屏外卡片不组合，焦点恢复 requestFocus 会抛异常；Row 配 horizontalScroll 可 bringIntoView
         Row(
             modifier = Modifier
                 .horizontalScroll(rememberScrollState())
@@ -341,7 +342,8 @@ private fun ContinueWatchRow(
     }
 }
 
-/** 全部影视网格：TV端4列布局（海报按宽高比自适应，卡片够大适老），手动Row/Column嵌套保证焦点可控 */
+/** 全部影视网格：TV端4列布局（海报按宽高比自适应，卡片够大适老），手动Row/Column嵌套保证焦点可控；
+ *  分页组合：千部片库一次性全组合首屏要 40s，首批 60 部（约 15 行）+ "加载更多"按钮逐步展开 */
 @Composable
 private fun AllVideosGrid(
     videos: List<VideoBriefDto>,
@@ -350,7 +352,10 @@ private fun AllVideosGrid(
     modifier: Modifier = Modifier
 ) {
     if (videos.isEmpty()) return
-    
+    val pageSize = 60
+    var shown by remember { mutableStateOf(pageSize) }
+    val visible = videos.take(shown)
+
     Column(modifier = modifier.fillMaxWidth()) {
         Text(
             text = "全部影视 (${videos.size}部)",
@@ -360,7 +365,7 @@ private fun AllVideosGrid(
         )
         
         val columns = 4
-        val rows = (videos.size + columns - 1) / columns
+        val rows = (visible.size + columns - 1) / columns
         
         // 外层 modifier 已有 24dp 横向边距，这里不再叠加，避免左右留白翻倍
         Column(
@@ -374,13 +379,13 @@ private fun AllVideosGrid(
                 ) {
                     for (colIndex in 0 until columns) {
                         val index = rowIndex * columns + colIndex
-                        if (index < videos.size) {
+                        if (index < visible.size) {
                             VideoCard(
-                                video = videos[index],
-                                onClick = { onVideoClick(videos[index]) },
+                                video = visible[index],
+                                onClick = { onVideoClick(visible[index]) },
                                 modifier = Modifier
                                     .weight(1f)
-                                    .then(focusMod("grid-${videos[index].id}"))
+                                    .then(focusMod("grid-${visible[index].id}"))
                             )
                         } else {
                             // 空单元格占位，保持等宽
@@ -393,6 +398,17 @@ private fun AllVideosGrid(
                     }
                 }
             }
+        }
+
+        if (shown < videos.size) {
+            BigButton(
+                text = "加载更多（还有 ${videos.size - shown} 部）",
+                onClick = { shown += pageSize },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 20.dp)
+                    .then(focusMod("load-more"))
+            )
         }
     }
 }

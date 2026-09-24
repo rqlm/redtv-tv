@@ -10,15 +10,6 @@ data class VideoEpisodeCount(
     val episodeCount: Int
 )
 
-data class StatusCountRow(
-    @ColumnInfo(name = "status")
-    val status: Int,
-    @ColumnInfo(name = "deleted")
-    val deleted: Int,
-    @ColumnInfo(name = "cnt")
-    val count: Int
-)
-
 @Dao
 interface VideoDao {
     @Query("SELECT * FROM tb_video WHERE status = 1 AND deleted = 0 ORDER BY create_time DESC LIMIT :limit")
@@ -32,9 +23,6 @@ interface VideoDao {
 
     @Query("SELECT COUNT(*) FROM tb_video WHERE status = 1 AND deleted = 0")
     suspend fun countActive(): Int
-
-    @Query("SELECT status, deleted, COUNT(*) as cnt FROM tb_video GROUP BY status, deleted")
-    suspend fun getStatusDistribution(): List<StatusCountRow>
 
     @Query("SELECT DISTINCT category FROM tb_video WHERE status = 1 AND deleted = 0 ORDER BY category")
     suspend fun getCategories(): List<String>

@@ -154,7 +154,7 @@ fun SectionRow(
                 modifier = Modifier.padding(start = 12.dp)
             )
         }
-        // LazyRow 沿横向焦点搜索在 TV 遥控器下失效（与 LazyVerticalGrid 同源问题），改手动 Row+滚动
+        // 手动 Row+全量组合：LazyRow 屏外卡片不组合，焦点恢复 requestFocus 会抛异常；Row 配 horizontalScroll 可 bringIntoView
         Row(
             modifier = Modifier
                 .horizontalScroll(rememberScrollState())

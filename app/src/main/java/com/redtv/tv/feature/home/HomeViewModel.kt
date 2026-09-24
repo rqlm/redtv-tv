@@ -36,20 +36,15 @@ class HomeViewModel(private val repository: LocalRepository) : ViewModel() {
 
     private fun checkInitialization() {
         viewModelScope.launch {
-            android.util.Log.d("HomeViewModel", "开始检查初始化状态")
             var attempt = 0
             while (attempt < 60) { // 最多等待 5 分钟
                 attempt++
-                val initialized = repository.isInitialized()
-                android.util.Log.d("HomeViewModel", "第 $attempt 次检查: isInitialized=$initialized")
-                if (initialized) {
-                    android.util.Log.i("HomeViewModel", "数据库已初始化，加载首页数据")
+                if (repository.isInitialized()) {
                     loadHome()
                     return@launch
                 }
                 kotlinx.coroutines.delay(5000)
             }
-            android.util.Log.w("HomeViewModel", "超时：5 分钟内未检测到数据")
             _uiState.update { it.copy(isInitializing = false, isLoading = false, errorMessage = "初始化超时") }
         }
     }

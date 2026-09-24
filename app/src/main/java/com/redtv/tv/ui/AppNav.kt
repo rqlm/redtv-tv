@@ -6,7 +6,6 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.redtv.tv.feature.browse.BrowseScreen
 import com.redtv.tv.feature.detail.DetailScreen
 import com.redtv.tv.feature.home.HomeScreen
 import com.redtv.tv.feature.player.PlayerScreen
@@ -23,11 +22,6 @@ fun AppNav() {
                 onResumeWatch = { videoId, ep, sec ->
                     navController.navigate("player/$videoId/$ep/$sec")
                 }
-            )
-        }
-        composable("browse") {
-            BrowseScreen(
-                onVideoClick = { id -> navController.navigate("detail/$id") }
             )
         }
         composable(
