@@ -156,7 +156,8 @@ fun HomeScreen(
                     modifier = Modifier.padding(top = 16.dp)
                 )
                 Text(
-                    text = "首次启动需要采集数据，请稍候",
+                    text = if (state.isOnline) "首次启动需要采集数据，请稍候"
+                    else "网络未连接，连网后将自动继续采集",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 8.dp)
@@ -170,7 +171,7 @@ fun HomeScreen(
 
             state.errorMessage != null -> ErrorHint(
                 message = state.errorMessage ?: "加载失败",
-                onRetry = viewModel::loadHome
+                onRetry = viewModel::retryLoad
             )
 
             else -> Column(
@@ -179,6 +180,11 @@ fun HomeScreen(
                     .verticalScroll(homeScrollState)
                     .padding(bottom = 40.dp)
             ) {
+                // 断网只影响海报与播放，本地片库照常浏览：顶部提示条告知，不拦路
+                if (!state.isOnline) {
+                    OfflineBanner(modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp))
+                }
+
                 Text(
                     text = stringResource(R.string.app_name),
                     style = MaterialTheme.typography.displaySmall,
@@ -432,5 +438,34 @@ private fun AllVideosGrid(
             }
         }
 
+    }
+}
+
+/** 断网提示条：片库在本地仍可浏览，仅海报加载与在线播放受影响 */
+@Composable
+private fun OfflineBanner(modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(10.dp),
+        color = Color(0xFF3A2B18),
+        border = BorderStroke(1.dp, Color(0xFFE6A23C))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(12.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFFE6A23C))
+            )
+            Text(
+                text = "网络已断开，海报与播放暂不可用，影视列表仍可正常浏览",
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color(0xFFE6A23C)
+            )
+        }
     }
 }

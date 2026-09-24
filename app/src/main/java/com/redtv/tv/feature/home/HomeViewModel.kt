@@ -7,6 +7,9 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.redtv.tv.ServiceLocator
 import com.redtv.tv.core.data.LocalRepository
 import com.redtv.tv.core.data.HomeDto
+import com.redtv.tv.core.util.ErrorClassifier
+import com.redtv.tv.core.util.NetworkMonitor
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,27 +35,53 @@ class HomeViewModel(private val repository: LocalRepository) : ViewModel() {
                 _uiState.update { it.copy(continueWatch = list) }
             }
         }
+        viewModelScope.launch {
+            NetworkMonitor.isOnline.collect { online ->
+                _uiState.update { it.copy(isOnline = online) }
+            }
+        }
     }
 
+    /** 首启等待片库就绪：期间每轮在线重触发采集（首启断网失败原本无重试通道，连网后自动续采） */
     private fun checkInitialization() {
         viewModelScope.launch {
-            var attempt = 0
-            while (attempt < 60) { // 最多等待 5 分钟
-                attempt++
-                if (repository.isInitialized()) {
-                    loadHome()
+            if (!repository.isInitialized()) {
+                _uiState.update { it.copy(isLoading = false, isInitializing = true, errorMessage = null) }
+                var attempt = 0
+                while (attempt < INIT_MAX_ATTEMPTS && !repository.isInitialized()) {
+                    attempt++
+                    delay(INIT_POLL_MS)
+                    if (NetworkMonitor.currentOnline()) ServiceLocator.retryCollect()
+                }
+                if (!repository.isInitialized()) {
+                    _uiState.update {
+                        it.copy(
+                            isInitializing = false,
+                            errorMessage = ErrorClassifier.classify(
+                                null,
+                                NetworkMonitor.currentOnline(),
+                                "数据初始化未完成，请检查网络后重试"
+                            )
+                        )
+                    }
                     return@launch
                 }
-                kotlinx.coroutines.delay(5000)
             }
-            _uiState.update { it.copy(isInitializing = false, isLoading = false, errorMessage = "初始化超时") }
+            loadHome()
+        }
+    }
+
+    /** 错误页重试：片库仍为空则回到等待初始化流程，否则正常加载 */
+    fun retryLoad() {
+        viewModelScope.launch {
+            if (!repository.isInitialized()) checkInitialization() else loadHome()
         }
     }
 
     fun loadHome() {
         viewModelScope.launch {
             // 本地数据库无缓存概念，直接查询
-            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            _uiState.update { it.copy(isLoading = true, isInitializing = false, errorMessage = null) }
 
             val homeResult = repository.getHome()
             val catalogResult = repository.getCatalog()
@@ -97,6 +126,10 @@ class HomeViewModel(private val repository: LocalRepository) : ViewModel() {
     }
 
     companion object {
+        // 首启等待最多 5 分钟（60 × 5s），与旧版一致
+        private const val INIT_MAX_ATTEMPTS = 60
+        private const val INIT_POLL_MS = 5_000L
+
         val Factory = viewModelFactory {
             initializer { HomeViewModel(ServiceLocator.repository) }
         }

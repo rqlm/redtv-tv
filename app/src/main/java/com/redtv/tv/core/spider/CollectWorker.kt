@@ -7,6 +7,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.WorkerFactory
 import androidx.work.workDataOf
+import com.redtv.tv.core.util.NetworkMonitor
 import java.util.Calendar
 
 /**
@@ -18,22 +19,33 @@ class CollectWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
+        if (!NetworkMonitor.currentOnline()) {
+            android.util.Log.i("CollectWorker", "当前无网络，稍后重试")
+            return Result.retry()
+        }
         return try {
             val collector = CollectorService(applicationContext)
             val result = collector.collectAll()
 
-            if (result.error != null) {
-                Result.failure()
-            } else {
-                // 将结果存入 Data 供 UI 查询
-                val outputData = workDataOf(
-                    "scanned" to result.scanned,
-                    "newVideos" to result.newVideos,
-                    "duplicates" to result.duplicates,
-                    "newLines" to result.newLines,
-                    "rejected" to result.rejected
-                )
-                Result.success(outputData)
+            when {
+                result.error == CollectorService.ERR_IN_PROGRESS -> Result.retry()
+                // 逐源异常在 collectAll 内部被吞掉，扫描数为 0 说明所有源都没抓到：按失败重试，不再假成功
+                result.error != null -> Result.failure()
+                result.scanned == 0 -> {
+                    android.util.Log.w("CollectWorker", "所有采集源均无响应，稍后重试")
+                    Result.retry()
+                }
+                else -> {
+                    // 将结果存入 Data 供 UI 查询
+                    val outputData = workDataOf(
+                        "scanned" to result.scanned,
+                        "newVideos" to result.newVideos,
+                        "duplicates" to result.duplicates,
+                        "newLines" to result.newLines,
+                        "rejected" to result.rejected
+                    )
+                    Result.success(outputData)
+                }
             }
         } catch (e: Exception) {
             e.printStackTrace()

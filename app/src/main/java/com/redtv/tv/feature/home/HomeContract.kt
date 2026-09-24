@@ -6,6 +6,7 @@ import com.redtv.tv.core.data.VideoBriefDto
 data class HomeUiState(
     val isLoading: Boolean = false,
     val isInitializing: Boolean = false, // 首次启动数据库初始化中
+    val isOnline: Boolean = true, // 断网时首页顶部提示横幅
     val featured: List<VideoBriefDto> = emptyList(),
     val latest: List<VideoBriefDto> = emptyList(),
     val allVideos: List<VideoBriefDto> = emptyList(), // 全部影视（首页直接展示）

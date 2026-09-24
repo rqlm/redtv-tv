@@ -6,6 +6,8 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.redtv.tv.ServiceLocator
 import com.redtv.tv.core.data.LocalRepository
+import com.redtv.tv.core.util.ErrorClassifier
+import com.redtv.tv.core.util.NetworkMonitor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -78,10 +80,14 @@ class PlayerViewModel(
         if (idx >= 0 && idx < eps.lastIndex) play(eps[idx + 1].episodeIndex)
     }
 
-    /** 播放器报错 / 黑屏超时回调：自动切换到下一条线路续播 */
+    /** 播放器报错 / 黑屏超时回调：自动切换到下一条线路续播；断网时逐条换线必然全败，直接报网络错误 */
     fun onPlaybackFailed(resumeSec: Int) {
         val s = _uiState.value
         if (s.isLoading || s.streamUrl == null) return
+        if (!NetworkMonitor.currentOnline()) {
+            _uiState.update { it.copy(isLoading = false, errorMessage = ErrorClassifier.OFFLINE_MSG) }
+            return
+        }
         switchToNextLine(s.episodeIndex, resumeSec)
     }
 
@@ -137,7 +143,14 @@ class PlayerViewModel(
         }
         if (next == null) {
             _uiState.update {
-                it.copy(isLoading = false, errorMessage = "所有线路都无法播放，请稍后重试或按返回键更换线路")
+                it.copy(
+                    isLoading = false,
+                    errorMessage = ErrorClassifier.classify(
+                        null,
+                        NetworkMonitor.currentOnline(),
+                        "所有线路都无法播放，请稍后重试或按返回键更换线路"
+                    )
+                )
             }
             return false
         }

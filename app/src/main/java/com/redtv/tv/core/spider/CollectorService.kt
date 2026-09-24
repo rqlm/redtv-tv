@@ -8,6 +8,7 @@ import com.redtv.tv.core.data.local.VideoEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * CMS 数据采集服务：从配置的订阅源拉取视频并清洗入库
@@ -17,14 +18,26 @@ class CollectorService(private val context: Context) {
     private val fetcher = CmsFetcher()
 
     /**
-     * 全量采集所有启用的 CMS 源
+     * 全量采集所有启用的 CMS 源；进程级互斥，重复触发直接返回，防止首启重试与定时任务并发双写
      */
     suspend fun collectAll(): CollectResult = withContext(Dispatchers.IO) {
+        if (!collecting.compareAndSet(false, true)) {
+            android.util.Log.d("CollectorService", "已有采集任务进行中，跳过重复触发")
+            return@withContext CollectResult(error = ERR_IN_PROGRESS)
+        }
+        try {
+            collectAllOnce()
+        } finally {
+            collecting.set(false)
+        }
+    }
+
+    private suspend fun collectAllOnce(): CollectResult {
         android.util.Log.i("CollectorService", "开始全量采集")
         val sites = db.sourceSiteDao().getAllActive()
         if (sites.isEmpty()) {
             android.util.Log.w("CollectorService", "无可用采集源")
-            return@withContext CollectResult(error = "无可用采集源")
+            return CollectResult(error = "无可用采集源")
         }
         android.util.Log.i("CollectorService", "发现 ${sites.size} 个活跃源: ${sites.joinToString(", ") { it.name }}")
 
@@ -51,13 +64,18 @@ class CollectorService(private val context: Context) {
 
         android.util.Log.i("CollectorService", "全量采集完成: 总计扫描${totalScanned}, 新增${totalNew}, 重复${totalDup}, 线路${totalLines}, 拒绝${totalRejected}")
 
-        CollectResult(
+        return CollectResult(
             scanned = totalScanned,
             newVideos = totalNew,
             duplicates = totalDup,
             newLines = totalLines,
             rejected = totalRejected
         )
+    }
+
+    companion object {
+        const val ERR_IN_PROGRESS = "采集进行中"
+        private val collecting = AtomicBoolean(false)
     }
 
     private suspend fun collectFromSite(site: SourceSiteEntity): CollectResult {

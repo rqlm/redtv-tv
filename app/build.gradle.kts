@@ -12,8 +12,8 @@ android {
         applicationId = "com.redtv.tv"
         minSdk = 21
         targetSdk = 34
-        versionCode = 6
-        versionName = "0.4.2-offline"
+        versionCode = 7
+        versionName = "0.4.3-offline"
     }
 
     buildTypes {
@@ -81,4 +81,7 @@ dependencies {
 
     // opencc4j for traditional-simplified conversion
     implementation("com.github.houbb:opencc4j:1.8.0")
+
+    // JVM 单元测试（不参与打包，零 APK 体积影响）
+    testImplementation("junit:junit:4.13.2")
 }
