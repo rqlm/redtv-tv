@@ -10,12 +10,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 // 适老化：深色高对比底 + 正红主色 + 22sp 起步字号
-val RedPrimary = Color(0xFFD84315)
+private val RedPrimary = Color(0xFFD84315)
 val RedDeep = Color(0xFFB71C1C)
-val Gold = Color(0xFFFFC107)
-val Bg = Color(0xFF150E0C)
-val Surface = Color(0xFF2A1C17)
-val TextMain = Color(0xFFF7F2EC)
+private val Gold = Color(0xFFFFC107)
+private val Bg = Color(0xFF150E0C)
+private val Surface = Color(0xFF2A1C17)
+private val TextMain = Color(0xFFF7F2EC)
 
 private val colorScheme = darkColorScheme(
     primary = RedPrimary,

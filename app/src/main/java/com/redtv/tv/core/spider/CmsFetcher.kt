@@ -49,14 +49,6 @@ class CmsFetcher {
     }
 
     /**
-     * 获取详情 ac=detail&ids=xxx
-     */
-    suspend fun detail(apiUrl: String, vodId: String): CmsVideoItem? {
-        val response = fetchJson(appendParam(apiUrl, "ac=detail&ids=$vodId"))
-        return response.items.firstOrNull()
-    }
-
-    /**
      * 搜索 ac=videolist&wd=keyword
      */
     suspend fun search(apiUrl: String, keyword: String): List<CmsVideoItem> {
@@ -104,7 +96,6 @@ class CmsFetcher {
                 year = j["vod_year"]?.jsonPrimitive?.content ?: "",
                 area = j["vod_area"]?.jsonPrimitive?.content ?: "",
                 pic = j["vod_pic"]?.jsonPrimitive?.content ?: "",
-                remarks = j["vod_remarks"]?.jsonPrimitive?.content ?: "",
                 playFrom = j["vod_play_from"]?.jsonPrimitive?.content ?: "",
                 playUrl = j["vod_play_url"]?.jsonPrimitive?.content ?: "",
                 desc = desc
@@ -139,7 +130,6 @@ data class CmsVideoItem(
     val year: String = "",
     val area: String = "",
     val pic: String = "",
-    val remarks: String = "",
     val playFrom: String = "",
     val playUrl: String = "",
     val desc: String? = null

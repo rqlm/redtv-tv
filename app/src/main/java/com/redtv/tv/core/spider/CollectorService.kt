@@ -189,8 +189,13 @@ class CollectorService(private val context: Context) {
 
         var count = 0
         for ((lineName, lineEpisodes) in lines) {
+            // 幂等守卫：同一视频+源+线路已入库的集序号跳过，防止重复采集全量翻倍
+            val existingIndexes = db.playLineDao()
+                .getExistingEpisodeIndexes(videoId, siteId, lineName.trim())
+                .toHashSet()
             for ((index, ep) in lineEpisodes.withIndex()) {
                 if (ep.url.isBlank()) continue
+                if (index + 1 in existingIndexes) continue
 
                 val inserted = db.playLineDao().insert(
                     PlayLineEntity(

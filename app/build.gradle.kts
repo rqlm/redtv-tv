@@ -12,20 +12,16 @@ android {
         applicationId = "com.redtv.tv"
         minSdk = 21
         targetSdk = 34
-        versionCode = 4
-        versionName = "0.4.0-offline"
+        versionCode = 5
+        versionName = "0.4.1-offline"
     }
 
     buildTypes {
         debug {
             isMinifyEnabled = false
-            buildConfigField("String", "BASE_URL", "\"http://192.168.15.6:8080\"")
         }
         release {
             isMinifyEnabled = false
-            // 局域网部署主机可用 -PredtvBaseUrl 覆盖
-            val baseUrl: String = project.findProperty("redtvBaseUrl") as? String ?: "http://192.168.15.6:8080"
-            buildConfigField("String", "BASE_URL", "\"$baseUrl\"")
         }
     }
 
@@ -38,13 +34,15 @@ android {
     }
     buildFeatures {
         compose = true
-        buildConfig = true
     }
     composeOptions {
         kotlinCompilerExtensionVersion = "1.5.8"
     }
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        // opencc4j 的 toSimple 只用 STPhrases/STCharacters（JVM 实测剔除后转换结果一致），这两个高频词典不参与转换
+        resources.excludes += "nlp/word_freq_dict.txt"
+        resources.excludes += "nlp/chinese_ts_char.txt"
     }
 }
 
@@ -61,9 +59,6 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.7.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.7.0")
     implementation("androidx.navigation:navigation-compose:2.7.7")
-
-    implementation("com.squareup.retrofit2:retrofit:2.9.0")
-    implementation("com.squareup.retrofit2:converter-gson:2.9.0")
 
     implementation("io.coil-kt:coil-compose:2.4.0")
 

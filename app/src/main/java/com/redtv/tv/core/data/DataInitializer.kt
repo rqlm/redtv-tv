@@ -55,28 +55,20 @@ object DataInitializer {
         android.util.Log.d("DataInitializer", "现有活跃源数量: ${existingSources.size}")
 
         if (existingSources.isEmpty()) {
-            // 尝试从 assets 预加载数据
-            val preloaded = DatabasePreloader.preloadIfEmpty(context)
-            android.util.Log.d("DataInitializer", "预加载结果: $preloaded")
+            // 首次启动：插入默认 CMS 源并在线采集
+            android.util.Log.i("DataInitializer", "插入默认 CMS 源")
+            db.sourceSiteDao().insertAll(DEFAULT_SOURCES)
 
-            if (!preloaded) {
-                // 无预打包数据，插入默认 CMS 源并在线采集
-                android.util.Log.i("DataInitializer", "插入默认 CMS 源")
-                db.sourceSiteDao().insertAll(DEFAULT_SOURCES)
+            // 触发首次全量采集
+            android.util.Log.i("DataInitializer", "开始全量采集...")
+            val collector = com.redtv.tv.core.spider.CollectorService(context)
+            val result = collector.collectAll()
 
-                // 触发首次全量采集
-                android.util.Log.i("DataInitializer", "开始全量采集...")
-                val collector = com.redtv.tv.core.spider.CollectorService(context)
-                val result = collector.collectAll()
+            android.util.Log.i("DataInitializer", "在线采集完成: ${result.newVideos} 新视频, ${result.newLines} 新线路")
 
-                android.util.Log.i("DataInitializer", "在线采集完成: ${result.newVideos} 新视频, ${result.newLines} 新线路")
-                
-                // 验证数据是否真的插入
-                val videoCount = db.videoDao().countActive()
-                android.util.Log.i("DataInitializer", "当前数据库视频总数: $videoCount")
-            } else {
-                android.util.Log.i("DataInitializer", "预加载数据完成")
-            }
+            // 验证数据是否真的插入
+            val videoCount = db.videoDao().countActive()
+            android.util.Log.i("DataInitializer", "当前数据库视频总数: $videoCount")
         } else {
             android.util.Log.i("DataInitializer", "数据库已有数据，跳过初始化")
         }

@@ -34,15 +34,6 @@ interface VideoDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(video: VideoEntity): Long
 
-    @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun insertAll(videos: List<VideoEntity>): List<Long>
-
-    @Update
-    suspend fun update(video: VideoEntity)
-
-    @Query("UPDATE tb_video SET status = 0, deleted = 1, update_time = :now WHERE id = :videoId")
-    suspend fun softDelete(videoId: Long, now: Long = System.currentTimeMillis())
-
     @Query("SELECT * FROM tb_video WHERE dedup_key = :dedupKey LIMIT 1")
     suspend fun findByDedupKey(dedupKey: String): VideoEntity?
 
@@ -64,14 +55,12 @@ interface PlayLineDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(line: PlayLineEntity): Long
 
-    @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun insertAll(lines: List<PlayLineEntity>): List<Long>
-
     @Query("UPDATE tb_play_line SET weight = weight + :delta, update_time = :now WHERE video_id = :videoId AND source_site_id = :siteId AND line_name = :lineName")
     suspend fun updateWeight(videoId: Long, siteId: Long, lineName: String?, delta: Int, now: Long = System.currentTimeMillis()): Int
 
-    @Query("UPDATE tb_play_line SET deleted = 1, update_time = :now WHERE video_id IN (:videoIds)")
-    suspend fun softDeleteByVideoIds(videoIds: List<Long>, now: Long = System.currentTimeMillis())
+    /** 幂等采集用：某视频在某源某线路下已入库的集序号 */
+    @Query("SELECT episode_index FROM tb_play_line WHERE video_id = :videoId AND source_site_id = :siteId AND deleted = 0 AND (line_name = :lineName OR (line_name IS NULL AND :lineName IS NULL))")
+    suspend fun getExistingEpisodeIndexes(videoId: Long, siteId: Long, lineName: String?): List<Int>
 }
 
 @Dao
@@ -87,18 +76,12 @@ interface WatchProgressDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(progress: WatchProgressEntity)
-
-    @Query("DELETE FROM tb_watch_progress WHERE device_id = :deviceId AND video_id = :videoId")
-    suspend fun delete(deviceId: String, videoId: Long)
 }
 
 @Dao
 interface SourceSiteDao {
     @Query("SELECT * FROM tb_source_site WHERE status = 1 ORDER BY id")
     suspend fun getAllActive(): List<SourceSiteEntity>
-
-    @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun insert(site: SourceSiteEntity): Long
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertAll(sites: List<SourceSiteEntity>): List<Long>
@@ -108,7 +91,4 @@ interface SourceSiteDao {
 interface TargetDao {
     @Query("SELECT * FROM tb_target_list WHERE status = 1 ORDER BY sort_order ASC LIMIT :limit")
     suspend fun getFeatured(limit: Int): List<TargetVideoEntity>
-
-    @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun insert(target: TargetVideoEntity): Long
 }

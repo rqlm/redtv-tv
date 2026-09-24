@@ -67,6 +67,9 @@ private const val SKIP_SEC = 15
 /** 起播看门狗：超时未 READY 视为线路失效（CDN 假死只黑屏不报错） */
 private const val START_TIMEOUT_MS = 15_000L
 
+/** 播放中途连续缓冲达到该秒数视为线路撑不住，按失败处理触发自动换线 */
+private const val STALL_SWITCH_SEC = 10
+
 @Composable
 fun PlayerScreen(
     videoId: Long,
@@ -91,6 +94,7 @@ fun PlayerScreen(
     var controlsVisible by remember { mutableStateOf(true) }
     var interactionTick by remember { mutableLongStateOf(0L) }
     var playing by remember { mutableStateOf(true) }
+    var everReady by remember { mutableStateOf(false) }
     var positionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
     var flashText by remember { mutableStateOf("") }
@@ -179,7 +183,10 @@ fun PlayerScreen(
 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_ENDED) viewModel.onNextEpisode()
-                if (playbackState == Player.STATE_READY) durationMs = player.duration.coerceAtLeast(0L)
+                if (playbackState == Player.STATE_READY) {
+                    everReady = true
+                    durationMs = player.duration.coerceAtLeast(0L)
+                }
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -188,6 +195,25 @@ fun PlayerScreen(
         }
         player.addListener(listener)
         onDispose { player.removeListener(listener) }
+    }
+
+    // 播放中途连续缓冲达阈值：默认 50 秒缓冲都已饿死，说明当前线路撑不住，按失败处理触发自动换线
+    LaunchedEffect(state.streamUrl) {
+        if (state.streamUrl == null) return@LaunchedEffect
+        var stalledSec = 0
+        while (isActive) {
+            delay(1_000)
+            if (!everReady) { stalledSec = 0; continue }
+            if (player.playbackState == Player.STATE_BUFFERING) {
+                stalledSec++
+                if (stalledSec >= STALL_SWITCH_SEC) {
+                    viewModel.onPlaybackFailed((player.currentPosition / 1000).toInt())
+                    return@LaunchedEffect
+                }
+            } else {
+                stalledSec = 0
+            }
+        }
     }
 
     // token 到手即起播；先探 Content-Type 区分 HLS/MP4 线路，15 秒起播看门狗
@@ -204,6 +230,7 @@ fun PlayerScreen(
         }
         player.setMediaSource(mediaSource)
         if (state.resumeSec > 0) player.seekTo(state.resumeSec * 1000L)
+        everReady = false
         player.prepare()
         poke()
         var waited = 0L

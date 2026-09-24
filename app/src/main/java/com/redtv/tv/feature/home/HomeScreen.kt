@@ -34,9 +34,11 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -53,12 +55,14 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.redtv.tv.core.data.ProgressItemDto
 import com.redtv.tv.core.data.VideoBriefDto
-import com.redtv.tv.ui.components.BigButton
 import com.redtv.tv.ui.components.ErrorHint
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import com.redtv.tv.ui.components.SectionRow
 import com.redtv.tv.ui.components.VideoCard
+
+/** 全部影视网格每批展开条数：60 部（4 列 15 行）约等于遥控器按到按钮的滚动距离，再大主线程就卡到按键 ANR */
+private const val GRID_PAGE_SIZE = 60
 
 @Composable
 fun HomeScreen(
@@ -83,6 +87,23 @@ fun HomeScreen(
 
     // 仅冷启动焦点落在"继续观看"最近一条：老人开机按确定即可续播；返回首页不抢焦点
     val resumeFocusRequester = remember { FocusRequester() }
+    // 网格已展开的条数：跨导航保留，否则从第 N 页的卡片返回后该卡片已被折叠、焦点无处可回
+    var gridShown by rememberSaveable { mutableStateOf(GRID_PAGE_SIZE) }
+    val homeScrollState = rememberScrollState()
+    // 懒加载：滚到距底部不足一屏时自动续批展开，替代"加载更多"按钮；
+    // 延迟复查等 layout 稳定，防止 maxValue 未更新时连环触发把千部全部组合
+    LaunchedEffect(homeScrollState.value) {
+        if (gridShown < state.allVideos.size &&
+            homeScrollState.maxValue - homeScrollState.value < 800
+        ) {
+            delay(300)
+            if (gridShown < state.allVideos.size &&
+                homeScrollState.maxValue - homeScrollState.value < 800
+            ) {
+                gridShown += GRID_PAGE_SIZE
+            }
+        }
+    }
     LaunchedEffect(state.continueWatch.size) {
         if (!viewModel.resumeFocusDone && state.continueWatch.isNotEmpty()) {
             // 进度数据可能早于首页内容组合到达（还在loading转圈），卡片没上树时 requestFocus 会抛异常，重试直到成功
@@ -153,7 +174,7 @@ fun HomeScreen(
             else -> Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(homeScrollState)
                     .padding(bottom = 40.dp)
             ) {
                 Text(
@@ -186,9 +207,10 @@ fun HomeScreen(
                     cardModifier = { focusMod("latest-${it.id}") }
                 )
 
-                // 全部影视：首页直接展示网格
+                // 全部影视：首页直接展示网格，滚近底部自动续批（懒加载）
                 AllVideosGrid(
                     videos = state.allVideos,
+                    shown = gridShown,
                     onVideoClick = { onVideoClick(it.id) },
                     focusMod = focusMod,
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 24.dp)
@@ -235,10 +257,19 @@ private fun FeaturedBanner(
                     .fillMaxSize()
                     .clickable { onVideoClick(video.id) }
             ) {
+                // 竖版海报直接 Crop 会被裁成中间一条；改为暗化 Crop 铺底 + Fit 完整海报居中
+                AsyncImage(
+                    model = video.coverUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .alpha(0.2f)
+                )
                 AsyncImage(
                     model = video.coverUrl,
                     contentDescription = video.title,
-                    contentScale = ContentScale.Crop,
+                    contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize()
                 )
                 Box(
@@ -343,17 +374,16 @@ private fun ContinueWatchRow(
 }
 
 /** 全部影视网格：TV端4列布局（海报按宽高比自适应，卡片够大适老），手动Row/Column嵌套保证焦点可控；
- *  分页组合：千部片库一次性全组合首屏要 40s，首批 60 部（约 15 行）+ "加载更多"按钮逐步展开 */
+ *  分页组合：千部片库一次性全组合首屏要 40s，滚近底部时由外层懒加载自动续批展开 */
 @Composable
 private fun AllVideosGrid(
     videos: List<VideoBriefDto>,
+    shown: Int,
     onVideoClick: (VideoBriefDto) -> Unit,
     focusMod: (String) -> Modifier = { Modifier },
     modifier: Modifier = Modifier
 ) {
     if (videos.isEmpty()) return
-    val pageSize = 60
-    var shown by remember { mutableStateOf(pageSize) }
     val visible = videos.take(shown)
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -400,15 +430,5 @@ private fun AllVideosGrid(
             }
         }
 
-        if (shown < videos.size) {
-            BigButton(
-                text = "加载更多（还有 ${videos.size - shown} 部）",
-                onClick = { shown += pageSize },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 20.dp)
-                    .then(focusMod("load-more"))
-            )
-        }
     }
 }
