@@ -1,0 +1,9 @@
+# Gradle / IDE
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+
+# 根目录测试截图（不入库）
+/*.png

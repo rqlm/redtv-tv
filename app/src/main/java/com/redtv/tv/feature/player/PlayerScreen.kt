@@ -1,0 +1,454 @@
+package com.redtv.tv.feature.player
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.hls.HlsMediaSource
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.ui.PlayerView
+import com.redtv.tv.ui.components.BigButton
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
+
+/** 快进步长（秒），对齐主流 TV 端左右键跳读 */
+private const val SKIP_SEC = 15
+
+/** 起播看门狗：超时未 READY 视为线路失效（CDN 假死只黑屏不报错） */
+private const val START_TIMEOUT_MS = 15_000L
+
+@Composable
+fun PlayerScreen(
+    videoId: Long,
+    episodeIndex: Int,
+    resumeSec: Int,
+    lineKey: String?,
+    onBack: () -> Unit,
+    viewModel: PlayerViewModel = viewModel(
+        key = "player-$videoId",
+        factory = PlayerViewModel.factory(videoId, episodeIndex, resumeSec, lineKey)
+    )
+) {
+    val state by viewModel.uiState.collectAsState()
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    val player = remember {
+        ExoPlayer.Builder(context).build().apply { playWhenReady = true }
+    }
+
+    // OSD 状态（对齐腾讯/爱奇艺TV端：按键呼出、播放5秒后自动隐藏、暂停常驻）
+    var controlsVisible by remember { mutableStateOf(true) }
+    var interactionTick by remember { mutableLongStateOf(0L) }
+    var playing by remember { mutableStateOf(true) }
+    var positionMs by remember { mutableLongStateOf(0L) }
+    var durationMs by remember { mutableLongStateOf(0L) }
+    var flashText by remember { mutableStateOf("") }
+    val focusRequester = remember { FocusRequester() }
+
+    fun poke() {
+        controlsVisible = true
+        interactionTick = System.nanoTime()
+    }
+
+    fun flash(text: String) {
+        flashText = text
+        poke()
+    }
+
+    fun togglePlay() {
+        if (state.errorMessage != null) {
+            viewModel.play(state.episodeIndex)
+        } else if (player.isPlaying) {
+            player.pause()
+        } else {
+            player.play()
+        }
+        poke()
+    }
+
+    fun seekBy(sec: Int) {
+        if (state.streamUrl == null) return
+        val target = player.currentPosition + sec * 1000L
+        val dur = player.duration.coerceAtLeast(0L)
+        player.seekTo(if (dur > 0) target.coerceAtMost(dur) else target.coerceAtLeast(0L))
+        flash(if (sec > 0) "快进 ${SKIP_SEC} 秒" else "快退 ${SKIP_SEC} 秒")
+    }
+
+    // 两段式返回：先呼出控制层，再退出（主流TV端约定）
+    BackHandler {
+        if (controlsVisible) controlsVisible = false else onBack()
+    }
+
+    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+
+    // 生命周期绑定：切后台暂停并落进度，回前台继续；离开页面释放
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> {
+                    if (player.playbackState == Player.STATE_READY || player.isPlaying) {
+                        viewModel.reportProgress(
+                            positionSec = (player.currentPosition / 1000).toInt(),
+                            durationSec = (player.duration.coerceAtLeast(0) / 1000).toInt()
+                        )
+                    }
+                    player.pause()
+                }
+
+                Lifecycle.Event.ON_START -> {
+                    if (player.playbackState != Player.STATE_ENDED) player.playWhenReady = true
+                    poke()
+                }
+
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    DisposableEffect(player) {
+        onDispose {
+            if (player.isPlaying || player.playbackState == Player.STATE_READY) {
+                viewModel.reportProgress(
+                    positionSec = (player.currentPosition / 1000).toInt(),
+                    durationSec = (player.duration.coerceAtLeast(0) / 1000).toInt()
+                )
+            }
+            player.release()
+        }
+    }
+
+    // 播放状态 + 自动续播下一集 + 播放失败自动换源
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                playing = isPlaying
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_ENDED) viewModel.onNextEpisode()
+                if (playbackState == Player.STATE_READY) durationMs = player.duration.coerceAtLeast(0L)
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                viewModel.onPlaybackFailed((player.currentPosition / 1000).toInt())
+            }
+        }
+        player.addListener(listener)
+        onDispose { player.removeListener(listener) }
+    }
+
+    // token 到手即起播；先探 Content-Type 区分 HLS/MP4 线路，15 秒起播看门狗
+    LaunchedEffect(state.streamUrl) {
+        val url = state.streamUrl ?: return@LaunchedEffect
+        val dsFactory = DefaultDataSource.Factory(context)
+        // 线路入口可能是 m3u8（服务端 200+x-mpegURL）也可能是直连 mp4（302 到 /seg），喂错解析器就是黑屏
+        val isHls = withContext(Dispatchers.IO) { sniffHls(url) }
+        val mediaItem = MediaItem.fromUri(url)
+        val mediaSource = if (isHls) {
+            HlsMediaSource.Factory(dsFactory).createMediaSource(mediaItem)
+        } else {
+            ProgressiveMediaSource.Factory(dsFactory).createMediaSource(mediaItem)
+        }
+        player.setMediaSource(mediaSource)
+        if (state.resumeSec > 0) player.seekTo(state.resumeSec * 1000L)
+        player.prepare()
+        poke()
+        var waited = 0L
+        while (waited < START_TIMEOUT_MS) {
+            delay(500)
+            waited += 500
+            if (player.playbackState == Player.STATE_READY) return@LaunchedEffect
+        }
+        viewModel.onPlaybackFailed(state.resumeSec)
+    }
+
+    // 进度条刷新
+    LaunchedEffect(Unit) {
+        while (isActive) {
+            delay(500)
+            positionMs = player.currentPosition.coerceAtLeast(0L)
+            val dur = player.duration
+            if (dur > 0) durationMs = dur
+        }
+    }
+
+    // 播放中 5 秒无操作自动隐藏 OSD；暂停时常驻
+    LaunchedEffect(controlsVisible, playing, interactionTick) {
+        if (controlsVisible && playing && state.streamUrl != null) {
+            delay(5_000)
+            controlsVisible = false
+        }
+    }
+
+    // 操作提示气泡 1.2 秒后消失
+    LaunchedEffect(flashText) {
+        if (flashText.isNotEmpty()) {
+            delay(1_200)
+            flashText = ""
+        }
+    }
+
+    // 自动换源提示 3 秒后消失
+    LaunchedEffect(state.notice) {
+        if (state.notice != null) {
+            delay(3_000)
+            viewModel.clearNotice()
+        }
+    }
+
+    // 播放中每 15 秒上报进度
+    LaunchedEffect(state.streamUrl, state.episodeIndex) {
+        if (state.streamUrl == null) return@LaunchedEffect
+        while (isActive) {
+            delay(15_000)
+            if (player.isPlaying) {
+                viewModel.reportProgress(
+                    positionSec = (player.currentPosition / 1000).toInt(),
+                    durationSec = (player.duration.coerceAtLeast(0) / 1000).toInt()
+                )
+            }
+        }
+    }
+
+    // 全屏按键接管：老人无需找焦点，方向键/中键直接操作（preview 先于一切子组件）
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .focusRequester(focusRequester)
+            .focusable()
+            .onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (event.key) {
+                    Key.DirectionCenter, Key.Spacebar,
+                    Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause -> { togglePlay(); true }
+
+                    Key.DirectionLeft, Key.MediaRewind, Key.MediaSkipBackward -> { seekBy(-SKIP_SEC); true }
+                    Key.DirectionRight, Key.MediaFastForward, Key.MediaSkipForward -> { seekBy(SKIP_SEC); true }
+                    Key.DirectionUp, Key.MediaPrevious -> { viewModel.onPrevEpisode(); flash("上一集"); true }
+                    Key.DirectionDown, Key.MediaNext -> { viewModel.onNextEpisode(); flash("下一集"); true }
+                    else -> false
+                }
+            }
+    ) {
+        AndroidView(
+            factory = {
+                // useController=false：media3 控制条会吞 BACK 键导致退出穿透，OSD 全部自建
+                PlayerView(it).apply {
+                    useController = false
+                    isFocusable = false
+                    isFocusableInTouchMode = false
+                }
+            },
+            update = { it.player = player },
+            modifier = Modifier.fillMaxSize()
+        )
+
+        if (controlsVisible && state.streamUrl != null && state.errorMessage == null) {
+            // 顶部：片名 + 集数
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .fillMaxWidth()
+                    .background(Brush.verticalGradient(listOf(Color(0xB3000000), Color.Transparent)))
+                    .padding(horizontal = 32.dp, vertical = 16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = state.title,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = Color.White,
+                    maxLines = 1
+                )
+                Text(
+                    text = "第${state.episodeIndex}集 · 共${state.episodes.size}集",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+            }
+
+            // 中部：暂停大提示
+            if (!playing) {
+                Text(
+                    text = "已暂停",
+                    style = MaterialTheme.typography.displaySmall,
+                    color = Color.White.copy(alpha = 0.9f),
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0x99000000))
+                        .padding(horizontal = 28.dp, vertical = 10.dp)
+                )
+            }
+
+            // 底部：进度条 + 时间 + 按键说明
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000))))
+                    .padding(horizontal = 32.dp, vertical = 20.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(fmtTime(positionMs), fontSize = 26.sp, color = Color.White)
+                    Spacer(Modifier.width(16.dp))
+                    LinearProgressIndicator(
+                        progress = { if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(10.dp)
+                            .clip(RoundedCornerShape(5.dp)),
+                        color = MaterialTheme.colorScheme.secondary,
+                        trackColor = Color.White.copy(alpha = 0.25f)
+                    )
+                    Spacer(Modifier.width(16.dp))
+                    Text(fmtTime(durationMs), fontSize = 26.sp, color = Color.White)
+                }
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = "遥控器：确定＝暂停/播放　左/右＝快退/快进15秒　上/下＝换集",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Color.White.copy(alpha = 0.85f),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+
+        // 操作反馈气泡（快进/换集）
+        if (flashText.isNotEmpty()) {
+            Text(
+                text = flashText,
+                style = MaterialTheme.typography.headlineSmall,
+                color = Color.White,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 110.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xCC000000))
+                    .padding(horizontal = 26.dp, vertical = 10.dp)
+            )
+        }
+
+        // 自动换源提示（醒目常驻 3 秒）
+        state.notice?.let { notice ->
+            Text(
+                text = notice,
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.secondary,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 110.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xE6000000))
+                    .padding(horizontal = 30.dp, vertical = 14.dp)
+            )
+        }
+
+        val errorMessage = state.errorMessage
+        if (errorMessage != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(32.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = errorMessage,
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Text(
+                        text = "按遥控器【确定】键将重试全部线路",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = Color.White.copy(alpha = 0.85f)
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    BigButton(text = "重试", onClick = { viewModel.play(state.episodeIndex) })
+                }
+            }
+        } else if (state.isLoading) {
+            Text(
+                text = "正在为您找片源…",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.align(Alignment.Center)
+            )
+        }
+    }
+}
+
+private fun fmtTime(ms: Long): String {
+    val totalSec = ms / 1000
+    val h = totalSec / 3600
+    val m = (totalSec % 3600) / 60
+    val s = totalSec % 60
+    return if (h > 0) String.format("%d:%02d:%02d", h, m, s) else String.format("%02d:%02d", m, s)
+}
+
+/** 头部探测入口地址：m3u8 时服务端返回 200+x-mpegURL，直连 mp4 会 302 到 /seg（自动跟随）；探测失败默认按 HLS */
+private fun sniffHls(url: String): Boolean = runCatching {
+    val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+    conn.connectTimeout = 8_000
+    conn.readTimeout = 8_000
+    conn.connect()
+    val ct = conn.contentType ?: ""
+    conn.disconnect()
+    // application/x-mpegURL 与 application/vnd.apple.mpegurl 均命中
+    ct.contains("mpegurl", ignoreCase = true)
+}.getOrDefault(true)

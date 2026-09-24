@@ -1,0 +1,304 @@
+package com.redtv.tv.core.spider
+
+import android.content.Context
+import com.redtv.tv.core.data.local.AppDatabase
+import com.redtv.tv.core.data.local.PlayLineEntity
+import com.redtv.tv.core.data.local.SourceSiteEntity
+import com.redtv.tv.core.data.local.VideoEntity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+
+/**
+ * CMS 数据采集服务：从配置的订阅源拉取视频并清洗入库
+ */
+class CollectorService(private val context: Context) {
+    private val db by lazy { AppDatabase.getDatabase(context) }
+    private val fetcher = CmsFetcher()
+
+    /**
+     * 全量采集所有启用的 CMS 源
+     */
+    suspend fun collectAll(): CollectResult = withContext(Dispatchers.IO) {
+        android.util.Log.i("CollectorService", "开始全量采集")
+        val sites = db.sourceSiteDao().getAllActive()
+        if (sites.isEmpty()) {
+            android.util.Log.w("CollectorService", "无可用采集源")
+            return@withContext CollectResult(error = "无可用采集源")
+        }
+        android.util.Log.i("CollectorService", "发现 ${sites.size} 个活跃源: ${sites.joinToString(", ") { it.name }}")
+
+        var totalScanned = 0
+        var totalNew = 0
+        var totalDup = 0
+        var totalLines = 0
+        var totalRejected = 0
+
+        for (site in sites) {
+            try {
+                android.util.Log.i("CollectorService", "正在采集: ${site.name} (${site.apiUrl})")
+                val result = collectFromSite(site)
+                android.util.Log.i("CollectorService", "${site.name} 完成: 扫描${result.scanned}, 新增${result.newVideos}, 重复${result.duplicates}, 线路${result.newLines}, 拒绝${result.rejected}")
+                totalScanned += result.scanned
+                totalNew += result.newVideos
+                totalDup += result.duplicates
+                totalLines += result.newLines
+                totalRejected += result.rejected
+            } catch (e: Exception) {
+                android.util.Log.e("CollectorService", "${site.name} 采集失败: ${e.message}", e)
+            }
+        }
+
+        android.util.Log.i("CollectorService", "全量采集完成: 总计扫描${totalScanned}, 新增${totalNew}, 重复${totalDup}, 线路${totalLines}, 拒绝${totalRejected}")
+
+        CollectResult(
+            scanned = totalScanned,
+            newVideos = totalNew,
+            duplicates = totalDup,
+            newLines = totalLines,
+            rejected = totalRejected
+        )
+    }
+
+    private suspend fun collectFromSite(site: SourceSiteEntity): CollectResult {
+        var scanned = 0
+        var newVideos = 0
+        var duplicates = 0
+        var newLines = 0
+        var rejected = 0
+
+        // 先获取分类表，确定红色分类的 typeId
+        android.util.Log.d("CollectorService", "获取 ${site.name} 分类列表...")
+        val types = fetcher.categories(site.apiUrl)
+        android.util.Log.d("CollectorService", "${site.name} 返回 ${types.size} 个分类")
+
+        val redTypeIds = types.filter { type ->
+            VideoNormalizer.classify(type.name, "", "") != null
+        }.map { it.id }
+        android.util.Log.d("CollectorService", "${site.name} 匹配到 ${redTypeIds.size} 个红色分类: $redTypeIds")
+
+        // 如果没有明确的红色分类，则遍历所有页
+        val typeIdsToFetch = if (redTypeIds.isNotEmpty()) redTypeIds else listOf(0)
+
+        for (typeId in typeIdsToFetch) {
+            var page = 1
+            var hasMore = true
+            var pageCount = 0
+
+            while (hasMore) {
+                val response = try {
+                    fetcher.list(site.apiUrl, typeId, page)
+                } catch (e: Exception) {
+                    android.util.Log.e("CollectorService", "${site.name} typeId=$typeId page=$page 请求失败: ${e.message}")
+                    break
+                }
+
+                if (pageCount == 0) pageCount = response.pageCount
+                scanned += response.items.size
+                hasMore = page < response.pageCount
+
+                for (item in response.items) {
+                    // 采样日志：每源前3个视频打印 playUrl 状态
+                    if (scanned <= 3) {
+                        android.util.Log.d("CollectorService", "样本视频: ${item.name} | playFrom=${item.playFrom.take(50)} | playUrl=${item.playUrl.take(80)}")
+                    }
+
+                    val category = VideoNormalizer.classify(
+                        title = item.name,
+                        typeName = item.typeName,
+                        area = item.area,
+                        desc = item.desc
+                    )
+
+                    if (category == null) {
+                        rejected++
+                        continue
+                    }
+
+                    val dedupKey = VideoNormalizer.dedupKey(item.name, item.year)
+                    val existing = db.videoDao().findByDedupKey(dedupKey)
+
+                    if (existing != null) {
+                        duplicates++
+                        // 补充新线路
+                        val linesAdded = insertPlayLines(existing.id, site.id, item)
+                        newLines += linesAdded
+                    } else {
+                        // 插入新视频
+                        val videoId = db.videoDao().insert(
+                            VideoEntity(
+                                title = item.name,
+                                year = VideoNormalizer.cleanYear(item.year),
+                                area = item.area.takeIf { it.isNotBlank() },
+                                category = category,
+                                coverUrl = item.pic.takeIf { it.isNotBlank() },
+                                description = item.desc,
+                                dedupKey = dedupKey,
+                                remoteVodId = item.vodId,
+                                sourceSiteId = site.id,
+                                typeName = item.typeName,
+                                redTheme = 1,
+                                status = 1
+                            )
+                        )
+
+                        if (videoId > 0) {
+                            newVideos++
+                            val linesAdded = insertPlayLines(videoId, site.id, item)
+                            newLines += linesAdded
+                        }
+                    }
+                }
+
+                page++
+                // 分页限流：每 10 页延迟 500ms，防止 ANR
+                if (page % 10 == 0) {
+                    delay(500)
+                }
+                if (page > 50) break // 防止无限循环
+            }
+        }
+
+        return CollectResult(
+            scanned = scanned,
+            newVideos = newVideos,
+            duplicates = duplicates,
+            newLines = newLines,
+            rejected = rejected
+        )
+    }
+
+    internal suspend fun insertPlayLines(videoId: Long, siteId: Long, item: CmsVideoItem): Int {
+        if (item.playUrl.isBlank()) {
+            android.util.Log.d("CollectorService", "视频 ${item.name} playUrl 为空，跳过线路插入")
+            return 0
+        }
+
+        val fromList = item.playFrom.split("$").filter { it.isNotBlank() }
+
+        // 统一解析：将 playUrl 解析为 (集名, URL) 对列表
+        // CMS 格式有两种：
+        // A. 标准：集名1$url1#集名2$url2#... （# 分隔集，$ 分隔名和URL）
+        // B. 混排：集名1$url1$集名2$url2$... （全部用 $ 分隔，两两配对）
+        val episodes = parseEpisodes(item.playUrl)
+        if (episodes.isEmpty()) return 0
+
+        // 根据线路数量分配集数到各线路
+        val lines = distributeEpisodesToLines(fromList, episodes, item.name)
+        if (lines.isEmpty()) return 0
+
+        var count = 0
+        for ((lineName, lineEpisodes) in lines) {
+            for ((index, ep) in lineEpisodes.withIndex()) {
+                if (ep.url.isBlank()) continue
+
+                val inserted = db.playLineDao().insert(
+                    PlayLineEntity(
+                        videoId = videoId,
+                        sourceSiteId = siteId,
+                        lineName = lineName.trim(),
+                        episodeIndex = index + 1,
+                        episodeName = ep.name.ifBlank { "第${index + 1}集" },
+                        playUrl = ep.url,
+                        weight = 0
+                    )
+                )
+                if (inserted > 0) count++
+            }
+        }
+        android.util.Log.d("CollectorService", "视频 ${item.name} 插入 $count 条线路 (${lines.size} 个线路)")
+        return count
+    }
+
+    /** 单集数据 */
+    private data class EpisodeEntry(val name: String, val url: String)
+
+    /**
+     * 解析播放地址字符串为 (集名, URL) 对列表
+     * 支持两种 CMS 格式：
+     * - 标准格式：集名1$url1#集名2$url2#...
+     * - 混排格式：集名1$url1$集名2$url2$...（两两配对）
+     */
+    private fun parseEpisodes(playUrl: String): List<EpisodeEntry> {
+        val entries = mutableListOf<EpisodeEntry>()
+
+        // 先尝试标准格式：按 # 分割后，每段再按 $ 分割
+        val hashSegments = playUrl.split("#").filter { it.isNotBlank() }
+        val hasHashSeparator = hashSegments.any { it.contains("$") }
+
+        if (hasHashSeparator) {
+            // 标准格式：每段是 "集名$url"
+            for (seg in hashSegments) {
+                val parts = seg.split("$", limit = 2)
+                if (parts.size == 2 && parts[1].isNotBlank()) {
+                    entries.add(EpisodeEntry(parts[0].trim(), parts[1].trim()))
+                } else if (parts.size == 1 && parts[0].isNotBlank()) {
+                    // 只有 URL 没有集名
+                    entries.add(EpisodeEntry("", parts[0].trim()))
+                }
+            }
+        } else {
+            // 混排格式：全部用 $ 分隔，两两配对
+            val dollarSegments = playUrl.split("$").filter { it.isNotBlank() }
+            var i = 0
+            while (i + 1 < dollarSegments.size) {
+                val name = dollarSegments[i].trim()
+                val url = dollarSegments[i + 1].trim()
+                // 判断是否为有效的 集名+URL 对（URL 应该包含 :// 或至少不是纯中文）
+                if (url.contains("://") || url.startsWith("/")) {
+                    entries.add(EpisodeEntry(name, url))
+                    i += 2
+                } else {
+                    // 不是有效配对，跳过
+                    i++
+                }
+            }
+        }
+
+        return entries
+    }
+
+    /**
+     * 将集数列表均匀分配到多个线路
+     */
+    private fun distributeEpisodesToLines(
+        fromList: List<String>,
+        episodes: List<EpisodeEntry>,
+        videoName: String
+    ): List<Pair<String, List<EpisodeEntry>>> {
+        if (fromList.isEmpty() || episodes.isEmpty()) return emptyList()
+
+        // 单线路：所有集数归一个线路
+        if (fromList.size == 1) {
+            return listOf(Pair(fromList[0], episodes))
+        }
+
+        // 多线路：均匀分配
+        val baseCount = episodes.size / fromList.size
+        val remainder = episodes.size % fromList.size
+
+        val result = mutableListOf<Pair<String, List<EpisodeEntry>>>()
+        var episodeIndex = 0
+
+        for (i in fromList.indices) {
+            val targetCount = if (i < remainder) baseCount + 1 else baseCount
+            val lineEpisodes = episodes.subList(episodeIndex, episodeIndex + targetCount)
+            if (lineEpisodes.isNotEmpty()) {
+                result.add(Pair(fromList[i], lineEpisodes.toList()))
+            }
+            episodeIndex += targetCount
+        }
+
+        android.util.Log.d("CollectorService", "视频 $videoName 多线路分配: ${fromList.size} 线路, ${episodes.size} 集")
+        return result
+    }
+}
+
+data class CollectResult(
+    val scanned: Int = 0,
+    val newVideos: Int = 0,
+    val duplicates: Int = 0,
+    val newLines: Int = 0,
+    val rejected: Int = 0,
+    val error: String? = null
+)

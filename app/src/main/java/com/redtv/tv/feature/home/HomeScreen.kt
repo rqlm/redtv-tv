@@ -1,0 +1,398 @@
+package com.redtv.tv.feature.home
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.onFocusEvent
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.viewmodel.compose.viewModel
+import coil.compose.AsyncImage
+import com.redtv.tv.core.data.ProgressItemDto
+import com.redtv.tv.core.data.VideoBriefDto
+import com.redtv.tv.ui.components.ErrorHint
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import com.redtv.tv.ui.components.SectionRow
+import com.redtv.tv.ui.components.VideoCard
+
+@Composable
+fun HomeScreen(
+    onVideoClick: (Long) -> Unit,
+    onResumeWatch: (videoId: Long, episodeIndex: Int, positionSec: Int) -> Unit,
+    viewModel: HomeViewModel = viewModel(factory = HomeViewModel.Factory)
+) {
+    val state by viewModel.uiState.collectAsState()
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    // 回前台静默拉取最新片库（继续观看由 ViewModel 常驻 Flow 实时刷新）；冷启动首帧由 loadHome 负责，跳过一次
+    var firstResume by remember { mutableStateOf(true) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                if (firstResume) firstResume = false else viewModel.quietRefresh()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // 仅冷启动焦点落在"继续观看"最近一条：老人开机按确定即可续播；返回首页不抢焦点
+    val resumeFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(state.continueWatch.size) {
+        if (!viewModel.resumeFocusDone && state.continueWatch.isNotEmpty()) {
+            // 进度数据可能早于首页内容组合到达（还在loading转圈），卡片没上树时 requestFocus 会抛异常，重试直到成功
+            for (i in 0 until 10) {
+                delay(500)
+                if (viewModel.resumeFocusDone) break
+                val ok = runCatching { resumeFocusRequester.requestFocus() }.isSuccess
+                if (ok) { viewModel.resumeFocusDone = true; break }
+            }
+        }
+    }
+
+    // 返回首页（从详情/播放页 pop 回来重新组合）时，把焦点恢复到离开前最后聚焦的卡片
+    val restoreFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        if (viewModel.resumeFocusDone && viewModel.lastFocusedKey != null) {
+            for (i in 0 until 10) {
+                delay(500)
+                if (runCatching { restoreFocusRequester.requestFocus() }.isSuccess) break
+            }
+        }
+    }
+    // 每张可聚焦卡挂此 modifier：记录焦点位置；组合时若命中"上次焦点键"则挂恢复请求
+    val focusMod: (String) -> Modifier = { key ->
+        Modifier
+            .onFocusEvent {
+                if (it.hasFocus) viewModel.lastFocusedKey = key
+            }
+            .then(
+                if (viewModel.lastFocusedKey == key && viewModel.resumeFocusDone)
+                    Modifier.focusRequester(restoreFocusRequester)
+                else Modifier
+            )
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        when {
+            state.isInitializing -> Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+                modifier = Modifier.fillMaxSize()
+            ) {
+                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                Text(
+                    text = "正在初始化片库...",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.padding(top = 16.dp)
+                )
+                Text(
+                    text = "首次启动需要采集数据，请稍候",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+            }
+
+            state.isLoading -> CircularProgressIndicator(
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.align(Alignment.Center)
+            )
+
+            state.errorMessage != null -> ErrorHint(
+                message = state.errorMessage ?: "加载失败",
+                onRetry = viewModel::loadHome
+            )
+
+            else -> Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = 40.dp)
+            ) {
+                Text(
+                    text = "红剧场",
+                    style = MaterialTheme.typography.displaySmall,
+                    color = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.padding(start = 24.dp, top = 24.dp)
+                )
+
+                FeaturedBanner(
+                    videos = state.featured,
+                    onVideoClick = onVideoClick,
+                    pagerFocusMod = focusMod("banner"),
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp)
+                )
+
+                if (state.continueWatch.isNotEmpty()) {
+                    ContinueWatchRow(
+                        items = state.continueWatch,
+                        onResume = onResumeWatch,
+                        firstCardFocusRequester = resumeFocusRequester,
+                        focusMod = focusMod
+                    )
+                }
+
+                SectionRow(
+                    title = "最新入库",
+                    videos = state.latest,
+                    onVideoClick = { onVideoClick(it.id) },
+                    cardModifier = { focusMod("latest-${it.id}") }
+                )
+
+                // 全部影视：首页直接展示网格
+                AllVideosGrid(
+                    videos = state.allVideos,
+                    onVideoClick = { onVideoClick(it.id) },
+                    focusMod = focusMod,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 24.dp)
+                )
+            }
+        }
+    }
+}
+
+/** 顶部大卡轮播：无焦点时自动轮换，确定键进详情（对齐腾讯/爱奇艺TV端首页） */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun FeaturedBanner(
+    videos: List<VideoBriefDto>,
+    onVideoClick: (Long) -> Unit,
+    pagerFocusMod: Modifier = Modifier,
+    modifier: Modifier = Modifier
+) {
+    if (videos.isEmpty()) return
+    var focused by remember { mutableStateOf(false) }
+    val pagerState = rememberPagerState(pageCount = { videos.size })
+
+    // 焦点未落在轮播上时 5 秒自动轮换（对齐主流TV端banner行为）
+    LaunchedEffect(videos.size, focused) {
+        while (isActive && !focused && videos.size > 1) {
+            delay(5_000)
+            pagerState.animateScrollToPage((pagerState.currentPage + 1) % videos.size)
+        }
+    }
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(280.dp)
+                .then(pagerFocusMod)
+                .clip(RoundedCornerShape(16.dp))
+                .onFocusChanged { focused = it.hasFocus }
+        ) { page ->
+            val video = videos[page]
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clickable { onVideoClick(video.id) }
+            ) {
+                AsyncImage(
+                    model = video.coverUrl,
+                    contentDescription = video.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xD9000000))))
+                        .padding(start = 28.dp, end = 28.dp, bottom = 20.dp)
+                ) {
+                    Column {
+                        Text(
+                            text = video.title,
+                            style = MaterialTheme.typography.displaySmall,
+                            color = Color.White,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = listOfNotNull(video.year, video.category, video.episodeCount.takeIf { it > 0 }?.let { "${it}集" })
+                                .joinToString(" · ") + " 按【确定】开始观看",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Color.White.copy(alpha = 0.85f),
+                            maxLines = 1
+                        )
+                    }
+                }
+                if (focused) {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        shape = RoundedCornerShape(16.dp),
+                        color = Color.Transparent,
+                        border = BorderStroke(3.dp, MaterialTheme.colorScheme.secondary)
+                    ) {}
+                }
+            }
+        }
+        if (videos.size > 1) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp),
+                horizontalArrangement = Arrangement.Center
+            ) {
+                videos.forEachIndexed { index, _ ->
+                    Box(
+                        modifier = Modifier
+                            .padding(horizontal = 4.dp)
+                            .size(if (index == pagerState.currentPage) 12.dp else 8.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (index == pagerState.currentPage) MaterialTheme.colorScheme.secondary
+                                else Color.White.copy(alpha = 0.35f)
+                            )
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ContinueWatchRow(
+    items: List<ProgressItemDto>,
+    onResume: (videoId: Long, episodeIndex: Int, positionSec: Int) -> Unit,
+    firstCardFocusRequester: FocusRequester? = null,
+    focusMod: (String) -> Modifier = { Modifier }
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = "继续观看",
+            style = MaterialTheme.typography.headlineSmall,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.padding(start = 24.dp, top = 20.dp, bottom = 8.dp)
+        )
+        // LazyRow 横向焦点搜索在 TV 遥控器下失效，改手动 Row+滚动
+        Row(
+            modifier = Modifier
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            items.forEachIndexed { index, item ->
+                VideoCard(
+                    video = VideoBriefDto(
+                        id = item.videoId,
+                        title = item.title,
+                        coverUrl = item.coverUrl
+                    ),
+                    badge = "看到第${item.episodeIndex}集",
+                    onClick = { onResume(item.videoId, item.episodeIndex, item.positionSec) },
+                    modifier = Modifier
+                        .width(180.dp)
+                        .then(
+                            if (index == 0 && firstCardFocusRequester != null)
+                                Modifier.focusRequester(firstCardFocusRequester)
+                            else Modifier
+                        )
+                        .then(focusMod("resume-${item.videoId}"))
+                )
+            }
+        }
+    }
+}
+
+/** 全部影视网格：TV端4列布局（海报按宽高比自适应，卡片够大适老），手动Row/Column嵌套保证焦点可控 */
+@Composable
+private fun AllVideosGrid(
+    videos: List<VideoBriefDto>,
+    onVideoClick: (VideoBriefDto) -> Unit,
+    focusMod: (String) -> Modifier = { Modifier },
+    modifier: Modifier = Modifier
+) {
+    if (videos.isEmpty()) return
+    
+    Column(modifier = modifier.fillMaxWidth()) {
+        Text(
+            text = "全部影视 (${videos.size}部)",
+            style = MaterialTheme.typography.headlineSmall,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.padding(top = 20.dp, bottom = 8.dp)
+        )
+        
+        val columns = 4
+        val rows = (videos.size + columns - 1) / columns
+        
+        // 外层 modifier 已有 24dp 横向边距，这里不再叠加，避免左右留白翻倍
+        Column(
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            for (rowIndex in 0 until rows) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    for (colIndex in 0 until columns) {
+                        val index = rowIndex * columns + colIndex
+                        if (index < videos.size) {
+                            VideoCard(
+                                video = videos[index],
+                                onClick = { onVideoClick(videos[index]) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .then(focusMod("grid-${videos[index].id}"))
+                            )
+                        } else {
+                            // 空单元格占位，保持等宽
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(200.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

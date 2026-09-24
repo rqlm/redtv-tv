@@ -1,0 +1,251 @@
+package com.redtv.tv.core.spider
+
+import android.content.Context
+import android.util.Log
+import com.redtv.tv.core.data.local.AppDatabase
+import com.redtv.tv.core.data.local.SourceSiteEntity
+import com.redtv.tv.core.data.local.VideoEntity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+
+/**
+ * 片单驱动回填：按 assets 下两份豆瓣验收片单（2800791 主片单 + 108592425 高分战争/谍战片单，按标题去重合并）
+ * 逐条在活跃 CMS 源搜索，命中即 forcedCategory 入库。
+ *
+ * 片单本身即白名单，标题级 classify 仅用于挑选分类，不作为收录门槛；
+ * 黑名单仍生效（防同名境外/娱乐条目误入），与片单冲突的 8 条由用户裁决暂缓，硬跳过。
+ *
+ * WorkManager 单次执行有 10 分钟上限，故按时间预算分批：
+ * 每批约 8 分钟，进度游标存 SharedPreferences，跑完自动续排下一批。
+ */
+class TargetBackfillService(private val context: Context) {
+
+    private val db by lazy { AppDatabase.getDatabase(context) }
+    private val fetcher = CmsFetcher()
+    private val collector = CollectorService(context)
+
+    data class TargetEntry(val title: String, val doubanType: String)
+
+    data class BackfillStats(
+        var processed: Int = 0,
+        var coveredBefore: Int = 0,
+        var matchedTitles: Int = 0,
+        var newVideos: Int = 0,
+        var newLines: Int = 0,
+        var blacklistedHits: Int = 0,
+        var notFound: Int = 0
+    )
+
+    suspend fun runBatch(timeBudgetMs: Long = 8 * 60 * 1000): BackfillBatchResult =
+        withContext(Dispatchers.IO) {
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val targets = loadTargets()
+            if (targets.isEmpty()) {
+                Log.e(TAG, "片单为空，回填中止")
+                return@withContext BackfillBatchResult(done = true)
+            }
+            val sites = db.sourceSiteDao().getAllActive()
+            if (sites.isEmpty()) {
+                Log.e(TAG, "无可用采集源，回填中止")
+                return@withContext BackfillBatchResult(done = true)
+            }
+
+            var cursor = prefs.getInt(KEY_CURSOR, 0)
+            if (cursor >= targets.size) {
+                Log.i(TAG, "游标 ${cursor} 已到片单末尾（${targets.size} 条），无需回填")
+                return@withContext BackfillBatchResult(done = true)
+            }
+
+            // 库内已有标题（归一化后），用于幂等跳过
+            val knownTitles = db.videoDao().getAllDedupKeys()
+                .map { it.substringBefore('|') }
+                .toHashSet()
+
+            val stats = BackfillStats()
+            val deadline = System.currentTimeMillis() + timeBudgetMs
+            var idx = cursor
+
+            while (idx < targets.size) {
+                val t = targets[idx]
+                idx++
+                val norm = VideoNormalizer.normTitle(t.title)
+                if (norm.isEmpty()) continue
+                if (norm in knownTitles) {
+                    stats.coveredBefore++
+                    continue
+                }
+
+                val found = try {
+                    ingestOne(t, norm, sites, stats)
+                } catch (e: Exception) {
+                    Log.w(TAG, "《${t.title}》回填异常: ${e.message}")
+                    false
+                }
+                stats.processed++
+                if (found) {
+                    stats.matchedTitles++
+                    knownTitles.add(norm)
+                } else {
+                    stats.notFound++
+                }
+
+                if (System.currentTimeMillis() > deadline) break
+            }
+
+            val done = idx >= targets.size
+            prefs.edit().putInt(KEY_CURSOR, if (done) targets.size else idx).apply()
+
+            Log.i(
+                TAG,
+                "本批完成: 处理${stats.processed}, 命中${stats.matchedTitles}" +
+                    "(新视频${stats.newVideos}, 新线路${stats.newLines}, 黑名单拦截${stats.blacklistedHits}), " +
+                    "未命中${stats.notFound}, 此前已覆盖${stats.coveredBefore}; " +
+                    "游标 $idx/${targets.size}${if (done) " [全部完成]" else ""}"
+            )
+            BackfillBatchResult(done = done, cursor = idx, total = targets.size, stats = stats)
+        }
+
+    /** 单个片目标题：在各源搜索并入库所有同名命中。返回是否命中 */
+    private suspend fun ingestOne(
+        t: TargetEntry,
+        norm: String,
+        sites: List<SourceSiteEntity>,
+        stats: BackfillStats
+    ): Boolean {
+        var foundAny = false
+        for (site in sites) {
+            val items = try {
+                fetcher.search(site.apiUrl, t.title)
+            } catch (e: Exception) {
+                Log.d(TAG, "${site.name} 搜索《${t.title}》失败: ${e.message}")
+                emptyList()
+            }
+            for (item in items) {
+                if (VideoNormalizer.normTitle(item.name) != norm) continue
+                if (VideoNormalizer.isBlacklisted(item.name)) {
+                    stats.blacklistedHits++
+                    continue
+                }
+                if (VideoNormalizer.isForeignArea(item.area)) continue
+                foundAny = true
+                ingestItem(site, item, t, stats)
+            }
+            delay(150)
+        }
+        return foundAny
+    }
+
+    private suspend fun ingestItem(
+        site: SourceSiteEntity,
+        item: CmsVideoItem,
+        t: TargetEntry,
+        stats: BackfillStats
+    ) {
+        val category = VideoNormalizer.classify(item.name, item.typeName, item.area, item.desc)
+            ?: fallbackCategory(t.doubanType)
+        val dedupKey = VideoNormalizer.dedupKey(item.name, item.year)
+        val existing = db.videoDao().findByDedupKey(dedupKey)
+        if (existing != null) {
+            stats.newLines += collector.insertPlayLines(existing.id, site.id, item)
+            return
+        }
+        val videoId = db.videoDao().insert(
+            VideoEntity(
+                title = item.name,
+                year = VideoNormalizer.cleanYear(item.year),
+                area = item.area.takeIf { it.isNotBlank() },
+                category = category,
+                coverUrl = item.pic.takeIf { it.isNotBlank() },
+                description = item.desc,
+                dedupKey = dedupKey,
+                remoteVodId = item.vodId,
+                sourceSiteId = site.id,
+                typeName = item.typeName,
+                redTheme = 1,
+                status = 1
+            )
+        )
+        if (videoId > 0) {
+            stats.newVideos++
+            stats.newLines += collector.insertPlayLines(videoId, site.id, item)
+            Log.d(TAG, "回填入库《${item.name}》(${item.year ?: "-"}) -> $category @ ${site.name}")
+        } else {
+            // 并发下 dedup_key 撞唯一索引：按已存在处理，补线路
+            db.videoDao().findByDedupKey(dedupKey)?.let {
+                stats.newLines += collector.insertPlayLines(it.id, site.id, item)
+            }
+        }
+    }
+
+    private fun fallbackCategory(doubanType: String): String {
+        val type = VideoNormalizer.normTitle(doubanType)
+        return if (type.contains("战争") || type.contains("历史")) "抗战" else "革命历史"
+    }
+
+    private suspend fun loadTargets(): List<TargetEntry> = withContext(Dispatchers.IO) {
+        val seen = HashSet<String>()
+        val out = mutableListOf<TargetEntry>()
+        for (asset in ASSETS) {
+            try {
+                context.assets.open(asset).bufferedReader().useLines { lines ->
+                    lines.drop(1) // 表头
+                        .map { parseCsvRow(it) }
+                        .filter { it.size >= 6 && it[0].isNotBlank() && it[0] !in DEFERRED }
+                        .forEach { if (seen.add(it[0])) out.add(TargetEntry(it[0], it[5])) }
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "读取片单资产失败($asset): ${e.message}")
+            }
+        }
+        out
+    }
+
+    /** 极简 CSV 行解析：支持双引号包裹与 "" 转义 */
+    private fun parseCsvRow(line: String): List<String> {
+        val out = mutableListOf<String>()
+        val sb = StringBuilder()
+        var inQuotes = false
+        var i = 0
+        while (i < line.length) {
+            val c = line[i]
+            when {
+                c == '"' && inQuotes && i + 1 < line.length && line[i + 1] == '"' -> { sb.append('"'); i++ }
+                c == '"' -> inQuotes = !inQuotes
+                c == ',' && !inQuotes -> { out.add(sb.toString().trim()); sb.setLength(0) }
+                else -> sb.append(c)
+            }
+            i++
+        }
+        out.add(sb.toString().trim())
+        return out
+    }
+
+    data class BackfillBatchResult(
+        val done: Boolean,
+        val cursor: Int = 0,
+        val total: Int = 0,
+        val stats: BackfillStats = BackfillStats()
+    )
+
+    companion object {
+        private const val TAG = "TargetBackfill"
+        private val ASSETS = listOf(
+            "douban_doulist_2800791.csv",
+            "douban_doulist_108592425.csv"
+        )
+        private const val PREFS = "backfill_state"
+        private const val KEY_CURSOR = "cursor"
+
+        /** 用户裁决"先做主体、冲突条后议"而暂缓的 8 条（与 TITLE_BLACKLIST 冲突） */
+        private val DEFERRED = setOf(
+            "昙花梦", "闯关东2", "大内群英", "霍东阁", "恶灵之门",
+            "精武英雄陈真", "精武陈真", "陈真后传"
+        )
+
+        fun resetCursor(context: Context) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().remove(KEY_CURSOR).apply()
+        }
+    }
+}

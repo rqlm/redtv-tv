@@ -1,0 +1,163 @@
+package com.redtv.tv.feature.player
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.redtv.tv.ServiceLocator
+import com.redtv.tv.core.data.LocalRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+class PlayerViewModel(
+    private val repository: LocalRepository,
+    videoId: Long,
+    episodeIndex: Int,
+    resumeSec: Int,
+    lineKey: String?
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(
+        PlayerUiState(
+            videoId = videoId,
+            episodeIndex = episodeIndex,
+            resumeSec = resumeSec,
+            lineKey = lineKey?.takeIf { it.isNotBlank() }
+        )
+    )
+    val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
+
+    /** 本集内已确认不可播的线路，自动换源时跳过 */
+    private val failedLines = mutableSetOf<String>()
+
+    /** 上报活在独立 IO scope 里（不随 viewModelScope 取消），退出/切后台的最后一报不丢；
+     *  协程请求结束自然收尾，无长驻任务即无泄漏 */
+    private val reportScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    init {
+        viewModelScope.launch {
+            // 先拿详情定线路（导航显式选择的优先，其次上次记忆的），再发牌起播
+            repository.getDetail(videoId).onSuccess { detail ->
+                val preferred = _uiState.value.lineKey ?: detail.resumeLineKey
+                val line = detail.lines.firstOrNull { it.lineKey == preferred }
+                    ?: detail.lines.firstOrNull()
+                _uiState.update {
+                    it.copy(
+                        title = detail.title,
+                        lines = detail.lines,
+                        lineKey = line?.lineKey ?: it.lineKey,
+                        episodes = line?.episodes ?: it.episodes
+                    )
+                }
+            }
+            play(episodeIndex, resumeSec)
+        }
+    }
+
+    /** 用户主动起播/切集/重试：失败线路记录清零，每条线路都再给一次机会 */
+    fun play(episodeIndex: Int, resumeSec: Int = 0) {
+        failedLines.clear()
+        playOnCurrentLine(episodeIndex, resumeSec)
+    }
+
+    fun onPrevEpisode() {
+        val eps = _uiState.value.episodes
+        val idx = eps.indexOfFirst { it.episodeIndex == _uiState.value.episodeIndex }
+        if (idx > 0) play(eps[idx - 1].episodeIndex)
+    }
+
+    fun onNextEpisode() {
+        val eps = _uiState.value.episodes
+        val idx = eps.indexOfFirst { it.episodeIndex == _uiState.value.episodeIndex }
+        if (idx >= 0 && idx < eps.lastIndex) play(eps[idx + 1].episodeIndex)
+    }
+
+    /** 播放器报错 / 黑屏超时回调：自动切换到下一条线路续播 */
+    fun onPlaybackFailed(resumeSec: Int) {
+        val s = _uiState.value
+        if (s.isLoading || s.streamUrl == null) return
+        switchToNextLine(s.episodeIndex, resumeSec)
+    }
+
+    fun clearNotice() {
+        _uiState.update { it.copy(notice = null) }
+    }
+
+    fun reportProgress(positionSec: Int, durationSec: Int) {
+        val s = _uiState.value
+        reportScope.launch {
+            repository.reportProgress(s.videoId, s.episodeIndex, positionSec, durationSec, s.lineKey)
+        }
+    }
+
+    private fun playOnCurrentLine(episodeIndex: Int, resumeSec: Int) {
+        _uiState.update {
+            it.copy(episodeIndex = episodeIndex, resumeSec = resumeSec, isLoading = true, errorMessage = null, streamUrl = null)
+        }
+        viewModelScope.launch {
+            repository.requestPlay(
+                videoId = _uiState.value.videoId,
+                episodeIndex = episodeIndex,
+                lineKey = _uiState.value.lineKey
+            )
+                .onSuccess { playInfo ->
+                    // 直连上游播放地址，无 token/stream 代理层
+                    _uiState.update {
+                        it.copy(streamUrl = playInfo.playUrl, isLoading = false, resumeSec = resumeSec)
+                    }
+                }
+                .onFailure {
+                    // 发牌失败同样视为该线不可用，继续自动换源
+                    if (!switchToNextLine(episodeIndex, resumeSec)) {
+                        _uiState.update {
+                            it.copy(isLoading = false, errorMessage = "获取播放地址失败，请稍后重试")
+                        }
+                    }
+                }
+        }
+    }
+
+    /** 标记当前线路失败并上报后端降权，切到下一条可用线路；全部试完返回 false */
+    private fun switchToNextLine(episodeIndex: Int, resumeSec: Int): Boolean {
+        val s = _uiState.value
+        val failed = s.lineKey
+        if (failed != null) {
+            failedLines += failed
+            reportScope.launch { repository.reportLineFail(s.videoId, failed) }
+        }
+        val candidates = s.lines.filter { it.lineKey !in failedLines }
+        val next = candidates.firstOrNull { line ->
+            line.episodes.any { it.episodeIndex == episodeIndex }
+        }
+        if (next == null) {
+            _uiState.update {
+                it.copy(isLoading = false, errorMessage = "所有线路都无法播放，请稍后重试或按返回键更换线路")
+            }
+            return false
+        }
+        val lineNo = s.lines.indexOf(next) + 1
+        _uiState.update {
+            it.copy(
+                lineKey = next.lineKey,
+                episodes = next.episodes,
+                notice = if (failed != null) "该线路无法播放，已自动切换到线路$lineNo" else "正在切换到线路$lineNo"
+            )
+        }
+        playOnCurrentLine(episodeIndex, resumeSec)
+        return true
+    }
+
+    companion object {
+        fun factory(videoId: Long, episodeIndex: Int, resumeSec: Int, lineKey: String?) = viewModelFactory {
+            initializer {
+                PlayerViewModel(ServiceLocator.repository, videoId, episodeIndex, resumeSec, lineKey)
+            }
+        }
+    }
+}
