@@ -23,6 +23,10 @@ android {
         }
         release {
             isMinifyEnabled = false
+            // 未签名的 release 包安装器会报"安装包解析失败"。
+            // 用本机 debug 证书：与已装机的 0.4.4 同一签名，覆盖升级即可，
+            // 不必卸载——卸载会清掉设备端唯一的片库。
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 
