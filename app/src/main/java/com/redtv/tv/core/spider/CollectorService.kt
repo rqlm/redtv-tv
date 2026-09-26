@@ -239,19 +239,15 @@ class CollectorService(private val context: Context) {
     /**
      * 解析播放地址字符串为 (集名, URL) 对列表
      * 支持两种 CMS 格式：
-     * - 标准格式：集名1$url1#集名2$url2#...
-     * - 混排格式：集名1$url1$集名2$url2$...（两两配对）
+     * - 标准格式：集名1$url1#集名2$url2#...（含 # 分隔即按段解析）
+     * - 混排格式：集名1$url1$集名2$url2$...（无 # 时按 名$URL 交替扫描配对）
      */
     private fun parseEpisodes(playUrl: String): List<EpisodeEntry> {
         val entries = mutableListOf<EpisodeEntry>()
 
-        // 先尝试标准格式：按 # 分割后，每段再按 $ 分割
-        val hashSegments = playUrl.split("#").filter { it.isNotBlank() }
-        val hasHashSeparator = hashSegments.any { it.contains("$") }
-
-        if (hasHashSeparator) {
-            // 标准格式：每段是 "集名$url"
-            for (seg in hashSegments) {
+        if (playUrl.contains('#')) {
+            // 标准格式：按 # 分割后，每段是 "集名$url"
+            for (seg in playUrl.split("#").filter { it.isNotBlank() }) {
                 val parts = seg.split("$", limit = 2)
                 if (parts.size == 2 && parts[1].isNotBlank()) {
                     entries.add(EpisodeEntry(parts[0].trim(), parts[1].trim()))
@@ -260,24 +256,29 @@ class CollectorService(private val context: Context) {
                     entries.add(EpisodeEntry("", parts[0].trim()))
                 }
             }
-        } else {
-            // 混排格式：全部用 $ 分隔，两两配对
-            val dollarSegments = playUrl.split("$").filter { it.isNotBlank() }
-            var i = 0
-            while (i + 1 < dollarSegments.size) {
-                val name = dollarSegments[i].trim()
-                val url = dollarSegments[i + 1].trim()
-                // 判断是否为有效的 集名+URL 对（URL 应该包含 :// 或至少不是纯中文）
-                if (url.contains("://") || url.startsWith("/")) {
-                    entries.add(EpisodeEntry(name, url))
-                    i += 2
-                } else {
-                    // 不是有效配对，跳过
-                    i++
-                }
-            }
+            return entries
         }
 
+        // 混排格式：段以 "$" 分隔且名/URL 交替；URL 截断到下一个 '$'，避免越界吞并后续集名
+        if (!playUrl.contains('$')) {
+            // 无任何 $：整串就是一条裸 URL
+            val url = playUrl.trim()
+            if (url.isNotEmpty()) entries.add(EpisodeEntry("", url))
+            return entries
+        }
+        var i = 0
+        while (i < playUrl.length) {
+            val nameEnd = playUrl.indexOf('$', i)
+            if (nameEnd < 0) break
+            val name = playUrl.substring(i, nameEnd).trim()
+            val urlStart = nameEnd + 1
+            val nextDollar = playUrl.indexOf('$', urlStart)
+            val url = if (nextDollar < 0) playUrl.substring(urlStart).trim()
+            else playUrl.substring(urlStart, nextDollar).trim()
+            if (url.isNotBlank()) entries.add(EpisodeEntry(name, url))
+            if (nextDollar < 0) break
+            i = nextDollar + 1
+        }
         return entries
     }
 

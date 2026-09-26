@@ -8,7 +8,6 @@ import org.junit.Test
 
 /**
  * 采集服务的纯解析逻辑（private 函数经反射锁定行为，不改生产代码可见性）。
- * 同时固化一个已知现状：注释宣称的"混排格式两两配对"分支实际不可达（见对应用例）。
  */
 class CollectorServiceParseTest {
 
@@ -71,13 +70,24 @@ class CollectorServiceParseTest {
     }
 
     @Test
-    fun `已知现状 混排配对分支不可达 多URL串被并入首条`() {
-        // 注释宣称支持 "集名1$url1$集名2$url2" 两两配对，但该串含 $ 即走标准分支，
-        // limit=2 切分把后续全部内容并进第一条 URL。此用例固化现状，修复须另批评审。
+    fun `混排格式无井号时按名URL交替正确配对`() {
+        // 修复回归：曾误走标准分支把后续集名并入首条 URL
         val result = parseEpisodes("第1集\$https://a.com/1\$第2集\$https://a.com/2")
-        assertEquals(1, result.size)
-        assertEquals("第1集", result[0].first)
-        assertEquals("https://a.com/1\$第2集\$https://a.com/2", result[0].second)
+        assertEquals(
+            listOf("第1集" to "https://a.com/1", "第2集" to "https://a.com/2"),
+            result
+        )
+    }
+
+    @Test
+    fun `混排格式空集名占位时以空名收录`() {
+        val result = parseEpisodes("第1集\$https://a.com/1\$\$https://a.com/2")
+        assertEquals(listOf("第1集" to "https://a.com/1", "" to "https://a.com/2"), result)
+    }
+
+    @Test
+    fun `无井号无美元符的裸单URL以空名收录`() {
+        assertEquals(listOf("" to "https://a.com/1.m3u8"), parseEpisodes("https://a.com/1.m3u8"))
     }
 
     // ---- distributeEpisodesToLines ----
