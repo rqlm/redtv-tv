@@ -93,6 +93,35 @@ class CmsFetcherTest {
     }
 
     @Test
+    fun `简介实体随标签一并解码，不留 &quot 字面量`() {
+        stubResponse(
+            """{"list":[{"vod_id":"1","vod_name":"一触即发",
+              "vod_content":"<p>第一部&quot;微电影&quot;&#44;主演&#39;吴彦祖&#39;</p>"}]}""".trimIndent()
+        )
+        val resp = runBlocking { CmsFetcher().list("https://cms.local/api.php/provide/vod/") }
+        assertEquals("第一部\"微电影\",主演'吴彦祖'", resp.items[0].desc)
+    }
+
+    @Test
+    fun `stripHtml-双重转义只解一层`() {
+        // 源站把 &amp;quot; 存成字面量，解成 &quot; 后必须停手，否则正文凭空出现引号
+        assertEquals("&quot;", CmsFetcher.stripHtml("&amp;quot;"))
+    }
+
+    @Test
+    fun `stripHtml-十六进制实体与越界码点`() {
+        assertEquals("剑", CmsFetcher.stripHtml("&#x5251;"))
+        assertEquals("&#x110000;", CmsFetcher.stripHtml("&#x110000;")) // 超出 Unicode 码点空间，原样保留
+        assertEquals("&#xD800;", CmsFetcher.stripHtml("&#xD800;"))     // 孤立代理项，toChars 会抛
+        assertEquals("&", CmsFetcher.stripHtml("&amp;"))
+    }
+
+    @Test
+    fun `stripHtml-常见排版实体`() {
+        assertEquals("“亮剑”—… ", CmsFetcher.stripHtml("&ldquo;亮剑&rdquo;&mdash;&hellip;&nbsp;"))
+    }
+
+    @Test
     fun `list 参数拼接-ac 分页与分类`() {
         stubResponse(feedJson)
         runBlocking { CmsFetcher().list("https://cms.local/api.php/provide/vod/", typeId = 4, page = 2) }

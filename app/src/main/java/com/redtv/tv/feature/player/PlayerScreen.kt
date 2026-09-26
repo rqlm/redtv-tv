@@ -390,7 +390,7 @@ fun PlayerScreen(
                     maxLines = 1
                 )
                 Text(
-                    text = "第${state.episodeIndex}集 · 共${state.episodes.size}集",
+                    text = episodeLabel(state),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.secondary
                 )

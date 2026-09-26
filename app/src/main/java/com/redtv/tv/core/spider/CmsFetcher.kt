@@ -86,8 +86,7 @@ class CmsFetcher {
             if (name.isEmpty()) return@mapNotNull null
 
             val desc = (j["vod_content"]?.jsonPrimitive?.content ?: j["vod_blurb"]?.jsonPrimitive?.content)
-                ?.replace(Regex("<[^>]+>"), "")
-                ?.trim()
+                ?.let { stripHtml(it).trim() }
 
             CmsVideoItem(
                 vodId = j["vod_id"]?.jsonPrimitive?.content ?: "",
@@ -108,6 +107,26 @@ class CmsFetcher {
             total = root["total"]?.jsonPrimitive?.content?.toIntOrNull() ?: 0,
             items = items
         )
+    }
+
+    companion object {
+        /** &amp; 必须排在最后，否则 "&amp;quot;" 会被二次解成引号 */
+        private val NAMED_ENTITIES = listOf(
+            "&quot;" to "\"", "&apos;" to "'", "&lt;" to "<", "&gt;" to ">",
+            "&ldquo;" to "\u201c", "&rdquo;" to "\u201d", "&mdash;" to "\u2014",
+            "&hellip;" to "\u2026", "&nbsp;" to " ", "&amp;" to "&"
+        )
+
+        /** CMS 简介混排 HTML 标签与实体，实体不解码就会以 "&quot;" 字面量显示到详情页 */
+        internal fun stripHtml(raw: String): String {
+            val noTags = raw.replace(Regex("<[^>]+>"), "")
+            val numeric = Regex("&#(x?)([0-9a-fA-F]{1,6});").replace(noTags) { m ->
+                val radix = if (m.groupValues[1].isEmpty()) 10 else 16
+                val cp = m.groupValues[2].toIntOrNull(radix) ?: return@replace m.value
+                if (cp in 0..0x10FFFF && cp !in 0xD800..0xDFFF) String(Character.toChars(cp)) else m.value
+            }
+            return NAMED_ENTITIES.fold(numeric) { s, (entity, ch) -> s.replace(entity, ch) }
+        }
     }
 }
 

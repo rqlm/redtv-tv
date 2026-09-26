@@ -17,3 +17,14 @@ data class PlayerUiState(
     /** 自动换线提示，UI 展示后由 clearNotice 消费 */
     val notice: String? = null
 )
+
+/**
+ * 首页徽章按"全剧最全线路"计集数，播放器只能按"当前线路"计——
+ * 两个数不等时把口径各自写明，否则会被读成数据错乱。
+ */
+fun episodeLabel(state: PlayerUiState): String {
+    val current = state.episodes.size
+    val total = state.lines.maxOfOrNull { it.episodes.size } ?: current
+    val head = "第${state.episodeIndex}集"
+    return if (total > current) "$head · 共${total}集 · 本线${current}集" else "$head · 共${current}集"
+}
