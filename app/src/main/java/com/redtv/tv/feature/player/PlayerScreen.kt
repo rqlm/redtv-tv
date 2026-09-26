@@ -1,5 +1,6 @@
 package com.redtv.tv.feature.player
 
+import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
@@ -51,6 +52,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
@@ -70,6 +72,13 @@ private const val START_TIMEOUT_MS = 15_000L
 /** 播放中途连续缓冲达到该秒数视为线路撑不住，按失败处理触发自动换线 */
 private const val STALL_SWITCH_SEC = 10
 
+/** 间歇性卡顿：滑动窗口内累计缓冲达到该秒数同样触发自动换线（CDN 半速供给时每次缓冲<10s，旧看门狗永远抓不到） */
+private const val STALL_WINDOW_SEC = 120
+private const val STALL_CUM_SWITCH_SEC = 25
+
+/** 卡顿诊断日志 TAG：logcat -s PlayerStall 可完整复盘每次缓冲时长与换线原因 */
+private const val STALL_TAG = "PlayerStall"
+
 @Composable
 fun PlayerScreen(
     videoId: Long,
@@ -87,7 +96,20 @@ fun PlayerScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
 
     val player = remember {
-        ExoPlayer.Builder(context).build().apply { playWhenReady = true }
+        // 上游 CDN 实测 89–363KB/s：默认 15s/50s 缓冲在弱线上一抖就断流，加深到 30s/60s 换取抗抖余量（800kbps 下约 6MB，TV 内存可承受）
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(
+                /* minBufferMs = */ 30_000,
+                /* maxBufferMs = */ 60_000,
+                /* bufferForPlaybackMs = */ 500,
+                /* bufferForPlaybackAfterRebufferMs = */ 5_000
+            )
+            .setPrioritizeTimeOverSizeThresholds(true)
+            .build()
+        ExoPlayer.Builder(context)
+            .setLoadControl(loadControl)
+            .build()
+            .apply { playWhenReady = true }
     }
 
     // OSD 状态（对齐腾讯/爱奇艺TV端：按键呼出、播放5秒后自动隐藏、暂停常驻）
@@ -197,21 +219,48 @@ fun PlayerScreen(
         onDispose { player.removeListener(listener) }
     }
 
-    // 播放中途连续缓冲达阈值：默认 50 秒缓冲都已饿死，说明当前线路撑不住，按失败处理触发自动换线
+    // 播放中途缓冲监控：连续≥10s＝线路撑不住；120s 窗口内累计≥25s＝间歇性卡顿拖死体验。两者均按失败处理触发自动换线，并打点日志供事后诊断
     LaunchedEffect(state.streamUrl) {
         if (state.streamUrl == null) return@LaunchedEffect
         var stalledSec = 0
+        var cumStallSec = 0
+        var windowSec = 0
+        var episodeSec = 0
+        var episodeCount = 0
+        var totalStallSec = 0L
         while (isActive) {
             delay(1_000)
-            if (!everReady) { stalledSec = 0; continue }
+            if (!everReady || !player.playWhenReady) {
+                stalledSec = 0
+                if (episodeSec > 0) { Log.i(STALL_TAG, "缓冲结束: ${episodeSec}s"); episodeSec = 0 }
+                continue
+            }
             if (player.playbackState == Player.STATE_BUFFERING) {
                 stalledSec++
-                if (stalledSec >= STALL_SWITCH_SEC) {
+                episodeSec++
+                cumStallSec++
+                totalStallSec++
+                if (stalledSec >= STALL_SWITCH_SEC || cumStallSec >= STALL_CUM_SWITCH_SEC) {
+                    Log.w(
+                        STALL_TAG,
+                        "触发换线: 连续${stalledSec}s 窗口累计${cumStallSec}s " +
+                            "本集缓冲${episodeCount + 1}次 累计卡顿${totalStallSec}s"
+                    )
                     viewModel.onPlaybackFailed((player.currentPosition / 1000).toInt())
                     return@LaunchedEffect
                 }
             } else {
+                if (episodeSec > 0) {
+                    episodeCount++
+                    Log.i(STALL_TAG, "缓冲结束: 第${episodeCount}次 持续${episodeSec}s 累计卡顿${totalStallSec}s")
+                    episodeSec = 0
+                }
                 stalledSec = 0
+            }
+            windowSec++
+            if (windowSec >= STALL_WINDOW_SEC) {
+                windowSec = 0
+                cumStallSec = 0
             }
         }
     }

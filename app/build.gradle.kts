@@ -12,8 +12,8 @@ android {
         applicationId = "com.redtv.tv"
         minSdk = 21
         targetSdk = 34
-        versionCode = 7
-        versionName = "0.4.3-offline"
+        versionCode = 8
+        versionName = "0.4.4-offline"
     }
 
     buildTypes {
