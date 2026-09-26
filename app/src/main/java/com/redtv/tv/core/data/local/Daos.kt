@@ -55,7 +55,9 @@ interface PlayLineDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(line: PlayLineEntity): Long
 
-    @Query("UPDATE tb_play_line SET weight = weight + :delta, update_time = :now WHERE video_id = :videoId AND source_site_id = :siteId AND line_name = :lineName")
+    /** Room 会把 UPDATE 语句里的 (col=:p OR (col IS NULL AND :p IS NULL)) 保护子句静默截断成 col=:p，
+     *  故 NULL 匹配必须走 IFNULL 哨兵值（SQLite 的 = 永远匹配不了 NULL） */
+    @Query("UPDATE tb_play_line SET weight = weight + :delta, update_time = :now WHERE video_id = :videoId AND source_site_id = :siteId AND IFNULL(line_name, '##NULL##') = IFNULL(:lineName, '##NULL##')")
     suspend fun updateWeight(videoId: Long, siteId: Long, lineName: String?, delta: Int, now: Long = System.currentTimeMillis()): Int
 
     /** 幂等采集用：某视频在某源某线路下已入库的集序号 */
