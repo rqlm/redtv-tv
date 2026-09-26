@@ -24,6 +24,13 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun targetDao(): TargetDao
 
     companion object {
+        /**
+         * 预置片库（992 部已审红色内容）。无 root 的真机推不进 run-as，
+         * 首启空库又会触发在线采集，所以只能随 APK 分发。
+         * 该文件的 room_master_table.identity_hash 必须与编译出的 schema 一致。
+         */
+        private const val SEEDED_DB_ASSET = "redtv.db"
+
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
@@ -34,6 +41,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "redtv.db"
                 )
+                    .createFromAsset(SEEDED_DB_ASSET)
                     .fallbackToDestructiveMigration()
                     .build()
                 INSTANCE = instance
