@@ -1,0 +1,294 @@
+package com.redtv.tv.core.data
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.redtv.tv.core.data.local.AppDatabase
+import com.redtv.tv.core.data.local.PlayLineEntity
+import com.redtv.tv.core.data.local.SourceSiteEntity
+import com.redtv.tv.core.data.local.VideoEntity
+import com.redtv.tv.core.data.local.WatchProgressEntity
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * Room 真实 SQL 层（内存库）。通过反射替换 AppDatabase.INSTANCE 单例，
+ * 全程不落磁盘，绝不触碰真机 redtv.db 片库数据。
+ */
+@RunWith(AndroidJUnit4::class)
+class LocalDataDbTest {
+
+    private lateinit var appContext: Context
+    private lateinit var db: AppDatabase
+
+    private val devA = "utest-device-a"
+    private val devB = "utest-device-b"
+
+    @Before
+    fun setup() {
+        appContext = InstrumentationRegistry.getInstrumentation().targetContext
+        db = Room.inMemoryDatabaseBuilder(appContext, AppDatabase::class.java).build()
+        swapSingleton(db)
+    }
+
+    @After
+    fun tearDown() {
+        swapSingleton(null)
+        db.close()
+    }
+
+    private fun swapSingleton(value: AppDatabase?) {
+        val f = AppDatabase::class.java.getDeclaredField("INSTANCE")
+        f.isAccessible = true
+        f.set(null, value)
+    }
+
+    private suspend fun video(title: String, dedup: String? = null, category: String? = "抗战",
+                              status: Int = 1, deleted: Int = 0, createTime: Long = 1L): Long {
+        return db.videoDao().insert(
+            VideoEntity(title = title, dedupKey = dedup, category = category,
+                status = status, deleted = deleted, createTime = createTime)
+        )
+    }
+
+    private suspend fun line(videoId: Long, siteId: Long, lineName: String?, ep: Int,
+                             url: String = "https://x/$ep.m3u8", weight: Int = 0, deleted: Int = 0): Long {
+        return db.playLineDao().insert(
+            PlayLineEntity(videoId = videoId, sourceSiteId = siteId, lineName = lineName,
+                episodeIndex = ep, playUrl = url, weight = weight, deleted = deleted)
+        )
+    }
+
+    // ---- VideoDao ----
+
+    @Test
+    fun dedupKey唯一索引_IGNORE冲突返回负id且原行不动() = runTest {
+        val id1 = video("亮剑", dedup = "k1")
+        val id2 = video("亮剑", dedup = "k1")
+        assertTrue(id2 < 0)
+        assertEquals(id1, db.videoDao().findByDedupKey("k1")?.id)
+        assertEquals(1, db.videoDao().countActive())
+    }
+
+    @Test
+    fun dedupKey为NULL允许多行() = runTest {
+        video("无指纹1")
+        video("无指纹2")
+        assertEquals(2, db.videoDao().countActive())
+    }
+
+    @Test
+    fun 软删与下架行被所有查询过滤() = runTest {
+        val ok = video("在架")
+        video("已下架", status = 0)
+        video("已删除", deleted = 1)
+        assertEquals(listOf(ok), db.videoDao().getLatest(10).map { it.id })
+        assertEquals(listOf(ok), db.videoDao().getCatalog(10).map { it.id })
+        assertEquals(1, db.videoDao().countActive())
+        // getAllDedupKeys 返回全部未删行的指纹列（含 NULL 项）
+        video("下架但有指纹", dedup = "k9", status = 0)
+        assertEquals(listOf("k9"), db.videoDao().getAllDedupKeys().filterNotNull())
+    }
+
+    @Test
+    fun 集数按单线路最大集序号计_多源不重复累加() = runTest {
+        val v = video("亮剑")
+        line(v, siteId = 1, lineName = "ff", ep = 1); line(v, siteId = 1, lineName = "ff", ep = 2)
+        line(v, siteId = 2, lineName = "qq", ep = 1); line(v, siteId = 2, lineName = "qq", ep = 2); line(v, siteId = 2, lineName = "qq", ep = 3)
+        val v2 = video("上甘岭")
+        line(v2, siteId = 1, lineName = "ff", ep = 1)
+        line(v2, siteId = 1, lineName = "ff", ep = 2)
+
+        val counts = db.videoDao().getEpisodeCountsRaw().associate { it.videoId to it.episodeCount }
+        assertEquals(3, counts[v])
+        assertEquals(2, counts[v2])
+    }
+
+    // ---- PlayLineDao ----
+
+    @Test
+    fun getCandidates按权重降序且软删不可见() = runTest {
+        val v = video("红色电波")
+        line(v, 1, "弱线", 1, weight = 5)
+        line(v, 2, "强线", 1, weight = 10)
+        line(v, 3, "已删", 1, weight = 99, deleted = 1)
+        val c = db.playLineDao().getCandidates(v, 1)
+        assertEquals(listOf("强线", "弱线"), c.map { it.lineName })
+    }
+
+    @Test
+    fun getExistingEpisodeIndexes_NULL线路名等值匹配() = runTest {
+        val v = video("小兵张嘎")
+        line(v, 1, null, 1)
+        line(v, 1, "qq", 2)
+        assertEquals(listOf(1), db.playLineDao().getExistingEpisodeIndexes(v, 1, null))
+        assertEquals(listOf(2), db.playLineDao().getExistingEpisodeIndexes(v, 1, "qq"))
+        assertTrue(db.playLineDao().getExistingEpisodeIndexes(v, 99, null).isEmpty())
+    }
+
+    @Test
+    fun updateWeight只作用目标线路并按NULL精准命中() = runTest {
+        val v = video("闪闪的红星")
+        line(v, 1, null, 1); line(v, 1, "qq", 1); line(v, 2, "qq", 1)
+        val n = db.playLineDao().updateWeight(v, 1, null, delta = -25, now = 2L)
+        val n2 = db.playLineDao().updateWeight(v, 1, "qq", -25, 3L)
+        assertEquals(1, n)
+        assertEquals(1, n2)
+        assertEquals(-25, db.playLineDao().getByEpisode(v, 1).first { it.lineName == null }.weight)
+        assertEquals(-25, db.playLineDao().getByEpisode(v, 1).first { it.sourceSiteId == 1L && it.lineName == "qq" }.weight)
+        assertEquals(0, db.playLineDao().getByEpisode(v, 1).first { it.sourceSiteId == 2L }.weight)
+    }
+
+    // ---- WatchProgressDao ----
+
+    @Test
+    fun 进度upsert按设备隔离_同设备覆写() = runTest {
+        val v = video("长征")
+        db.progressDao().upsert(WatchProgressEntity(deviceId = devA, videoId = v, episodeIndex = 1, positionSec = 10, updateTime = 1L))
+        db.progressDao().upsert(WatchProgressEntity(deviceId = devA, videoId = v, episodeIndex = 2, positionSec = 20, updateTime = 2L))
+        db.progressDao().upsert(WatchProgressEntity(deviceId = devB, videoId = v, episodeIndex = 5, positionSec = 50, updateTime = 3L))
+
+        val a = db.progressDao().getProgress(devA, v)!!
+        assertEquals(2, a.episodeIndex)
+        assertEquals(20, a.positionSec)
+        assertEquals(5, db.progressDao().getProgress(devB, v)!!.episodeIndex)
+        // 同设备覆写=REPLACE 单行（设备隔离的本意），跨设备互不影响
+        assertEquals(1, db.progressDao().getRecent(devA, 12).size)
+        assertEquals(1, db.progressDao().getRecent(devB, 12).size)
+    }
+
+    @Test
+    fun getRecentFlow查询反映最新写入() = runTest {
+        val flow = db.progressDao().getRecentFlow(devA, 12)
+        assertEquals(0, flow.first().size)
+        val v = video("百团大战")
+        db.progressDao().upsert(WatchProgressEntity(deviceId = devA, videoId = v, episodeIndex = 1, updateTime = 1L))
+        assertEquals(1, flow.first().size)
+    }
+
+    // ---- SourceSiteDao / TargetDao ----
+
+    @Test
+    fun 站点仅启用可见按id升序() = runTest {
+        db.sourceSiteDao().insertAll(listOf(
+            SourceSiteEntity(name = "禁用", apiUrl = "https://a", status = 0),
+            SourceSiteEntity(name = "启用B", apiUrl = "https://b"),
+            SourceSiteEntity(name = "启用A", apiUrl = "https://c")
+        ))
+        // getAllActive 按 id 升序：autoincrement 跟随插入序，启用B(id1) 在 启用A(id2) 前；禁用被过滤
+        assertEquals(listOf("启用B", "启用A"), db.sourceSiteDao().getAllActive().map { it.name })
+    }
+
+    /** tb_target_list 由外部迁移脚本直写（DAO 无 insert），测试同路径用裸 SQL 播种 */
+    private fun target(videoId: Long, order: Int, status: Int = 1) {
+        db.openHelper.writableDatabase.execSQL(
+            "INSERT INTO tb_target_list(video_id, sort_order, status, create_time) VALUES(?,?,?,?)",
+            arrayOf(videoId, order, status, System.currentTimeMillis())
+        )
+    }
+
+    @Test
+    fun 片单按sort_order升序且过滤停用() = runTest {
+        val v1 = video("百团大战")
+        val v2 = video("上甘岭")
+        val v3 = video("停用片")
+        target(v3, order = 0)
+        target(v2, order = 1)
+        target(v1, order = 2)
+        target(v3, order = 3, status = 0)
+        assertEquals(listOf(v3, v2, v1), db.targetDao().getFeatured(12).map { it.videoId })
+    }
+
+    // ---- LocalRepository 组装层 ----
+
+    private fun repo(): LocalRepository = LocalRepository(appContext)
+
+    @Test
+    fun getDetail多源线路聚合_按峰值权重降序_无名为line前缀() = runTest {
+        val v = video("亮剑")
+        line(v, 2, "qq", 1, weight = 5); line(v, 2, "qq", 2, weight = 5)
+        line(v, 1, "ff", 1, weight = 10)
+        line(v, 3, null, 1, weight = 7)
+
+        val d = repo().getDetail(v).getOrThrow()
+        assertEquals("亮剑", d.title)
+        assertEquals(3, d.lines.size)
+        assertEquals(listOf("1#ff", "3#line3", "2#qq"), d.lines.map { it.lineKey })
+        assertEquals(listOf(10, 7, 5), d.lines.map { it.weight })
+        assertEquals(listOf(1, 2), d.lines.last().episodes.map { it.episodeIndex })
+    }
+
+    @Test
+    fun requestPlay显式选线与权重兜底及未知线key失败() = runTest {
+        val v = video("红色摇篮")
+        line(v, 1, "ff", 1, url = "https://ff/1.m3u8", weight = 1)
+        line(v, 2, "qq", 1, url = "https://qq/1.m3u8", weight = 9)
+
+        val byKey = repo().requestPlay(v, 1, "1#ff").getOrThrow()
+        assertEquals("https://ff/1.m3u8", byKey.playUrl)
+        assertEquals("1#ff", byKey.lineKey)
+
+        val fallback = repo().requestPlay(v, 1, null).getOrThrow()
+        assertEquals("https://qq/1.m3u8", fallback.playUrl)
+
+        assertTrue(repo().requestPlay(v, 1, "9#nope").isFailure)
+        assertTrue(repo().requestPlay(v, 99, null).isFailure)
+    }
+
+    @Test
+    fun reportLineFail降权25_畸形lineKey静默成功() = runTest {
+        val v = video("激情燃烧的岁月")
+        line(v, 1, "ff", 1, weight = 100)
+        repo().reportLineFail(v, "1#ff")
+        assertEquals(75, db.playLineDao().getByEpisode(v, 1).first().weight)
+        // 非 "site#name" 结构：不抛错、不改权重
+        repo().reportLineFail(v, "garbage")
+        repo().reportLineFail(v, "abc#ff")
+        assertEquals(75, db.playLineDao().getByEpisode(v, 1).first().weight)
+    }
+
+    @Test
+    fun 进度上报回读_详情带续播三元组() = runTest {
+        val v = video("太行山上")
+        repo().reportProgress(v, episodeIndex = 3, positionSec = 456, durationSec = 2700, lineKey = "2#qq")
+        val d = repo().getDetail(v).getOrThrow()
+        assertEquals(3, d.resumeEpisodeIndex)
+        assertEquals(456, d.resumePositionSec)
+        assertEquals("2#qq", d.resumeLineKey)
+    }
+
+    @Test
+    fun getHome_无片单回落最新且软删进度被联查剔除() = runTest {
+        val v1 = video("上甘岭", createTime = 2L)
+        val v2 = video("亮剑", createTime = 1L, deleted = 1)
+        repo().reportProgress(v1, episodeIndex = 2, positionSec = 30, durationSec = 100, lineKey = null)
+        db.progressDao().upsert(WatchProgressEntity(deviceId = devA, videoId = v2, episodeIndex = 1, updateTime = 9L))
+
+        val home = repo().getHome().getOrThrow()
+        // 无 target 片单 → featured 回落 latest 前 12；latest 按 create_time 降序且过滤软删
+        assertEquals(listOf("上甘岭"), home.latest.map { it.title })
+        assertEquals(listOf("上甘岭"), home.featured.map { it.title })
+        // 亮剑已软删 → continueWatch 联查 getById 自然剔除（进度行仍在库）
+        assertEquals(listOf("上甘岭"), home.continueWatch.map { it.title })
+    }
+
+    @Test
+    fun getHome_有片单时featured按片单顺序_不受create_time影响() = runTest {
+        val newer = video("新采集", createTime = 9L)
+        val older = video("老片单", createTime = 1L)
+        target(older, order = 0)
+        target(newer, order = 1)
+
+        val home = repo().getHome().getOrThrow()
+        assertEquals(listOf("老片单", "新采集"), home.featured.map { it.title })
+        // latest 仍按 create_time 降序
+        assertEquals(listOf("新采集", "老片单"), home.latest.map { it.title })
+    }
+}
