@@ -1,0 +1,195 @@
+package com.redtv.tv.feature.home
+
+import com.redtv.tv.ServiceLocator
+import com.redtv.tv.core.data.CatalogDto
+import com.redtv.tv.core.data.HomeDto
+import com.redtv.tv.core.data.LocalRepository
+import com.redtv.tv.core.data.ProgressItemDto
+import com.redtv.tv.core.data.VideoBriefDto
+import com.redtv.tv.core.util.ErrorClassifier
+import com.redtv.tv.core.util.NetworkMonitor
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.just
+import io.mockk.mockk
+import io.mockk.mockkObject
+import io.mockk.Runs
+import io.mockk.unmockkObject
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class HomeViewModelTest {
+
+    private val testDispatcher = StandardTestDispatcher()
+
+    @get:Rule
+    val mainRule = com.redtv.tv.MainDispatcherRule(testDispatcher)
+
+    private val repo = mockk<LocalRepository>()
+    private val onlineFlow = MutableStateFlow(true)
+
+    private val featured = listOf(VideoBriefDto(id = 1, title = "亮剑", category = "抗战"))
+    private val homeDto = HomeDto(featured = featured, continueWatch = listOf(ProgressItemDto(videoId = 1, title = "亮剑")))
+    private val catalogDto = CatalogDto(total = 1, videos = featured)
+
+    @Before
+    fun setup() {
+        mockkObject(NetworkMonitor)
+        every { NetworkMonitor.isOnline } returns onlineFlow
+        every { NetworkMonitor.currentOnline() } returns true
+        mockkObject(ServiceLocator)
+        every { ServiceLocator.retryCollect() } just Runs
+        every { repo.getContinueWatchFlow() } returns emptyFlow()
+        coEvery { repo.isInitialized() } returns true
+        coEvery { repo.getHome() } returns Result.success(homeDto)
+        coEvery { repo.getCatalog() } returns Result.success(catalogDto)
+    }
+
+    @After
+    fun tearDown() {
+        unmockkObject(NetworkMonitor)
+        unmockkObject(ServiceLocator)
+    }
+
+    @Test
+    fun `初始化完成即渲染首页内容`() = runTest(testDispatcher) {
+        val vm = HomeViewModel(repo)
+        advanceUntilIdle()
+
+        val s = vm.uiState.value
+        assertFalse(s.isLoading)
+        assertFalse(s.isInitializing)
+        assertEquals(featured, s.featured)
+        assertEquals(featured, s.allVideos)
+        assertNull(s.errorMessage)
+    }
+
+    @Test
+    fun `首页加载失败显示异常信息`() = runTest(testDispatcher) {
+        coEvery { repo.getHome() } returns Result.failure(Exception("db locked"))
+
+        val vm = HomeViewModel(repo)
+        advanceUntilIdle()
+
+        assertEquals("db locked", vm.uiState.value.errorMessage)
+        assertTrue(vm.uiState.value.isLoading.not())
+    }
+
+    @Test
+    fun `断网事件实时翻转 isOnline 状态`() = runTest(testDispatcher) {
+        val vm = HomeViewModel(repo)
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.isOnline)
+
+        onlineFlow.value = false
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.isOnline)
+
+        onlineFlow.value = true
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.isOnline)
+    }
+
+    @Test
+    fun `首启片库为空时等待初始化 每轮在线重触发采集`() = runTest(testDispatcher) {
+        var checks = 0
+        coEvery { repo.isInitialized() } answers { checks++ >= 2 }
+
+        val vm = HomeViewModel(repo)
+        advanceUntilIdle()
+
+        // 第3次起 isInitialized 为真：初始化页退出并成功渲染
+        assertFalse(vm.uiState.value.isInitializing)
+        assertEquals(featured, vm.uiState.value.featured)
+        coVerify(atLeast = 1) { ServiceLocator.retryCollect() }
+    }
+
+    @Test
+    fun `初始化超时且在线时报初始化未完成文案`() = runTest(testDispatcher) {
+        coEvery { repo.isInitialized() } returns false
+
+        val vm = HomeViewModel(repo)
+        advanceUntilIdle()
+
+        val s = vm.uiState.value
+        assertFalse(s.isInitializing)
+        assertEquals("数据初始化未完成，请检查网络后重试", s.errorMessage)
+        coVerify(exactly = 60) { ServiceLocator.retryCollect() }
+        coVerify(exactly = 0) { repo.getHome() }
+    }
+
+    @Test
+    fun `初始化超时且断网时报断网文案`() = runTest(testDispatcher) {
+        coEvery { repo.isInitialized() } returns false
+        every { NetworkMonitor.currentOnline() } returns false
+
+        val vm = HomeViewModel(repo)
+        advanceUntilIdle()
+
+        assertEquals(ErrorClassifier.OFFLINE_MSG, vm.uiState.value.errorMessage)
+        // 断网期间不重触发采集（避免必然失败的空转）
+        coVerify(exactly = 0) { ServiceLocator.retryCollect() }
+    }
+
+    @Test
+    fun `错误页重试回到正常加载`() = runTest(testDispatcher) {
+        coEvery { repo.getHome() } returns Result.failure(Exception("boom"))
+        val vm = HomeViewModel(repo)
+        advanceUntilIdle()
+        assertNotNull(vm.uiState.value.errorMessage)
+
+        coEvery { repo.getHome() } returns Result.success(homeDto)
+        vm.retryLoad()
+        advanceUntilIdle()
+
+        assertNull(vm.uiState.value.errorMessage)
+        assertEquals(featured, vm.uiState.value.featured)
+    }
+
+    @Test
+    fun `回前台静默刷新替换全部影视`() = runTest(testDispatcher) {
+        val vm = HomeViewModel(repo)
+        advanceUntilIdle()
+
+        val newer = listOf(VideoBriefDto(id = 2, title = "上甘岭", category = "抗美援朝"))
+        coEvery { repo.getCatalog() } returns Result.success(CatalogDto(total = 1, videos = newer))
+        vm.quietRefresh()
+        advanceUntilIdle()
+
+        assertEquals(newer, vm.uiState.value.allVideos)
+        assertNull(vm.uiState.value.errorMessage)
+    }
+
+    @Test
+    fun `常驻进度Flow即时刷新继续观看`() = runTest(testDispatcher) {
+        val flow = MutableStateFlow<List<ProgressItemDto>>(emptyList())
+        every { repo.getContinueWatchFlow() } returns flow
+        // getHome 也返回空进度，排除初始渲染干扰，专测 Flow 驱动刷新
+        coEvery { repo.getHome() } returns Result.success(HomeDto(featured = featured))
+
+        val vm = HomeViewModel(repo)
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.continueWatch.isEmpty())
+
+        val item = ProgressItemDto(videoId = 9, title = "和平年代", episodeIndex = 3)
+        flow.value = listOf(item)
+        advanceUntilIdle()
+
+        assertEquals(listOf(item), vm.uiState.value.continueWatch)
+    }
+}
