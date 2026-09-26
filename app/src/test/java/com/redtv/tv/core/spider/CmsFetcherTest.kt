@@ -1,0 +1,149 @@
+package com.redtv.tv.core.spider
+
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.mockkConstructor
+import io.mockk.unmockkAll
+import kotlinx.coroutines.runBlocking
+import okhttp3.Call
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+/**
+ * CMS 响应解析层：OkHttpClient 构造被桩化，无真实网络。
+ * 锁定列表解析、字段兜底、脏行过滤、URL 拼接与错误传递。
+ */
+class CmsFetcherTest {
+
+    private var lastRequestUrl: String? = null
+
+    @Before
+    fun setup() {
+        mockkConstructor(OkHttpClient::class)
+    }
+
+    @After
+    fun tearDown() {
+        unmockkAll()
+        lastRequestUrl = null
+    }
+
+    private fun stubResponse(body: String, code: Int = 200) {
+        val call = mockk<Call>()
+        every { anyConstructed<OkHttpClient>().newCall(any()) } answers {
+            lastRequestUrl = firstArg<Request>().url.toString()
+            call
+        }
+        every { call.execute() } returns Response.Builder()
+            .request(Request.Builder().url("https://stub.local").build())
+            .protocol(Protocol.HTTP_1_1)
+            .code(code)
+            .message("stub")
+            .body(body.toResponseBody("application/json".toMediaType()))
+            .build()
+    }
+
+    private val feedJson = """
+        {
+          "code": 1, "page": 1, "pagecount": 3, "limit": 20, "total": 55,
+          "list": [
+            {"vod_id":"7","vod_name":" 亮剑 ","type_1":"国产剧","vod_year":"2005","vod_area":"大陆",
+             "vod_pic":"https://p/1.jpg","vod_content":"<p>涉及<b>战争</b>题材</p>",
+             "vod_play_from":"qq#youku","vod_play_url":"第1集""" + '$' + """https://a/1.m3u8#第2集""" + '$' + """https://a/2.m3u8"},
+            {"vod_id":"8","vod_name":"","vod_play_url":"x"},
+            {"vod_id":"9","vod_blurb":"短简介","vod_name":"红色电波"}
+          ]
+        }
+    """.trimIndent()
+
+    @Test
+    fun `列表解析-计数与条目字段`() {
+        stubResponse(feedJson)
+        val resp = runBlocking { CmsFetcher().list("https://cms.local/api.php/provide/vod/") }
+
+        assertEquals(3, resp.pageCount)
+        assertEquals(55, resp.total)
+        assertEquals(2, resp.items.size) // 空名行被过滤
+
+        val first = resp.items[0]
+        assertEquals("7", first.vodId)
+        assertEquals("亮剑", first.name) // 首尾空白已 trim
+        assertEquals("国产剧", first.typeName)
+        assertEquals("2005", first.year)
+        assertEquals("大陆", first.area)
+        assertEquals("qq#youku", first.playFrom)
+        assertEquals("第1集" + '$' + "https://a/1.m3u8#第2集" + '$' + "https://a/2.m3u8", first.playUrl)
+        assertEquals("涉及战争题材", first.desc) // HTML 标签剥离
+    }
+
+    @Test
+    fun `vod_content 缺失时回落 vod_blurb`() {
+        stubResponse(feedJson)
+        val resp = runBlocking { CmsFetcher().list("https://cms.local/api.php/provide/vod/") }
+        assertEquals("短简介", resp.items[1].desc)
+    }
+
+    @Test
+    fun `list 参数拼接-ac 分页与分类`() {
+        stubResponse(feedJson)
+        runBlocking { CmsFetcher().list("https://cms.local/api.php/provide/vod/", typeId = 4, page = 2) }
+        assertTrue(lastRequestUrl!!.contains("ac=videolist"))
+        assertTrue(lastRequestUrl!!.contains("t=4"))
+        assertTrue(lastRequestUrl!!.contains("pg=2"))
+    }
+
+    @Test
+    fun `api 已带查询串时用 & 追加参数`() {
+        stubResponse(feedJson)
+        runBlocking { CmsFetcher().list("https://cms.local/vod?token=abc") }
+        assertTrue(lastRequestUrl!!.startsWith("https://cms.local/vod?token=abc&ac=videolist"))
+    }
+
+    @Test
+    fun `search 关键词 URL 编码`() {
+        stubResponse(feedJson)
+        runBlocking { CmsFetcher().search("https://cms.local/api.php/provide/vod/", "亮剑 2005") }
+        // URLEncoder 空格转 '+'，整词 percent-encoded
+        assertTrue("实际: $lastRequestUrl", lastRequestUrl!!.contains("wd=%E4%BA%AE%E5%89%91+2005"))
+    }
+
+    @Test
+    fun `categories 兼容 class 与 types 键并过滤无名项`() {
+        stubResponse("""{"class":[{"type_id":"1","type_name":"国产剧"},{"type_name":""},{"x":1}]}""")
+        assertEquals(listOf(CmsType(1, "国产剧")), runBlocking { CmsFetcher().categories("https://cms.local/api") })
+
+        stubResponse("""{"types":[{"type_id":"2","type_name":"综艺"}]}""")
+        assertEquals(listOf(CmsType(2, "综艺")), runBlocking { CmsFetcher().categories("https://cms.local/api") })
+
+        stubResponse("""{"code":1}""")
+        assertTrue(runBlocking { CmsFetcher().categories("https://cms.local/api") }.isEmpty())
+    }
+
+    @Test
+    fun `非2xx响应抛携带状态码的异常`() {
+        stubResponse("{}", code = 403)
+        val e = runCatching {
+            runBlocking { CmsFetcher().list("https://cms.local/api") }
+        }.exceptionOrNull()
+        assertTrue(e is Exception)
+        assertTrue("实际: ${e?.message}", e!!.message!!.contains("403"))
+    }
+
+    @Test
+    fun `非法JSON响应异常上抛不静默`() {
+        stubResponse("<html>not json</html>")
+        val r = runCatching {
+            runBlocking { CmsFetcher().list("https://cms.local/api") }
+        }
+        assertTrue(r.isFailure)
+    }
+}
