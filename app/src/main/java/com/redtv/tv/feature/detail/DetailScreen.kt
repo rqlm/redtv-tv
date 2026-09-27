@@ -201,10 +201,19 @@ fun DetailScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LineChip(text: String, selected: Boolean, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
     Surface(
+        modifier = Modifier
+            .onFocusChanged { focused = it.hasFocus }
+            .scale(if (focused) 1.06f else 1.0f),
         shape = RoundedCornerShape(20.dp),
         color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-        border = BorderStroke(2.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)),
+        // 焦点用金色描边+放大，与"选中"的红色填充各自独立，两者同时成立时也看得清
+        border = when {
+            focused -> BorderStroke(3.dp, MaterialTheme.colorScheme.secondary)
+            selected -> BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+            else -> BorderStroke(2.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f))
+        },
         onClick = onClick
     ) {
         Text(

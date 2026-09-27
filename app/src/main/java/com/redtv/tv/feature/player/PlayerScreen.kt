@@ -13,8 +13,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -116,6 +118,7 @@ fun PlayerScreen(
     var controlsVisible by remember { mutableStateOf(true) }
     var interactionTick by remember { mutableLongStateOf(0L) }
     var playing by remember { mutableStateOf(true) }
+    var buffering by remember { mutableStateOf(false) }
     var everReady by remember { mutableStateOf(false) }
     var positionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
@@ -204,6 +207,7 @@ fun PlayerScreen(
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
+                buffering = playbackState == Player.STATE_BUFFERING
                 if (playbackState == Player.STATE_ENDED) viewModel.onNextEpisode()
                 if (playbackState == Player.STATE_READY) {
                     everReady = true
@@ -396,8 +400,29 @@ fun PlayerScreen(
                 )
             }
 
-            // 中部：暂停大提示
-            if (!playing) {
+            // 中部：缓冲中（快进/起播）给加载画面，只有用户主动暂停才提示"已暂停"
+            if (buffering) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0x99000000))
+                        .padding(horizontal = 28.dp, vertical = 18.dp)
+                ) {
+                    CircularProgressIndicator(
+                        color = MaterialTheme.colorScheme.secondary,
+                        strokeWidth = 4.dp,
+                        modifier = Modifier.size(36.dp)
+                    )
+                    Text(
+                        text = "加载中…",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Color.White.copy(alpha = 0.9f)
+                    )
+                }
+            } else if (!playing) {
                 Text(
                     text = "已暂停",
                     style = MaterialTheme.typography.displaySmall,
