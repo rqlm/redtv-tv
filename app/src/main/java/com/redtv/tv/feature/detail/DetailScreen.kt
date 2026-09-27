@@ -55,11 +55,19 @@ fun DetailScreen(
     val state by viewModel.uiState.collectAsState()
     // 进入详情页焦点自动落主操作按钮（TV端惯例，老人拿到遥控器即可直接按确定）
     val playFocus = remember { FocusRequester() }
-    val playFocusModifier = remember { Modifier.focusRequester(playFocus) }
+    var playHasFocus by remember { mutableStateOf(false) }
+    val playFocusModifier = Modifier
+        .focusRequester(playFocus)
+        .onFocusChanged { playHasFocus = it.hasFocus }
     LaunchedEffect(state.detail) {
         if (state.detail != null) {
-            delay(80)
-            runCatching { playFocus.requestFocus() }
+            // 按钮要等线路/剧集解析出来才进组合；冷启动时首页的抢焦协程还会再抢几次，
+            // 所以必须校验"焦点真的在按钮上"，没拿到就继续争取。
+            for (attempt in 0 until 12) {
+                delay(80L * (attempt + 1))
+                runCatching { playFocus.requestFocus() }
+                if (playHasFocus) return@LaunchedEffect
+            }
         }
     }
 

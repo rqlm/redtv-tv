@@ -197,7 +197,9 @@ fun BigButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) 
             .scale(if (focused) 1.05f else 1.0f)
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.primary
+        color = MaterialTheme.colorScheme.primary,
+        // 与首页卡片同一套焦点语言：仅靠 1.05 缩放电视上根本看不出来
+        border = if (focused) BorderStroke(3.dp, MaterialTheme.colorScheme.secondary) else null
     ) {
         Text(
             text = text,
