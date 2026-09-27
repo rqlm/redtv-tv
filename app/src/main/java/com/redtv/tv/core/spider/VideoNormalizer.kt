@@ -9,6 +9,9 @@ object VideoNormalizer {
 
     private val YEAR_OK = Regex("\\d{4}")
 
+    /** 简介参与判重时归一化后的最短长度：一句话简介不足以证明是同一部 */
+    private const val DESC_MIN_LEN = 20
+
     /** 分类关键词，按优先级匹配 */
     private val CATEGORY_PATTERNS = linkedMapOf(
         "抗战" to Regex("抗日|抗战|地道|地雷|亮剑|淞沪|太行|血战|敌后|武工队|铁道游击|野火春风|鬼子|战火|雪豹|苍狼|电波" +
@@ -87,6 +90,26 @@ object VideoNormalizer {
     fun cleanYear(year: String): String? {
         val y = year.trim()
         return if (YEAR_OK.matches(y)) y else null
+    }
+
+    /**
+     * 三项两同判重：剧名/年份/简介中任意两项相同即视为同一部。
+     * 空值和过短简介不计入"相同"，否则两部同年且都没简介的剧会被误判成重复。
+     */
+    fun isSameVideo(
+        titleA: String, yearA: String?, descA: String?,
+        titleB: String, yearB: String?, descB: String?
+    ): Boolean {
+        var same = 0
+        val na = normTitle(titleA)
+        if (na.isNotEmpty() && na == normTitle(titleB)) same++
+        val ya = cleanYear(yearA ?: "")
+        if (ya != null && ya == cleanYear(yearB ?: "")) same++
+        if (!descA.isNullOrBlank() && !descB.isNullOrBlank()) {
+            val da = normTitle(descA)
+            if (da.length >= DESC_MIN_LEN && da == normTitle(descB)) same++
+        }
+        return same >= 2
     }
 
     /**

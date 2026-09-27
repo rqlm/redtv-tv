@@ -121,6 +121,42 @@ class VideoNormalizerTest {
         assertNull(VideoNormalizer.cleanYear("abcd"))
     }
 
+    // ---- isSameVideo 三项两同 ----
+
+    @Test
+    fun `isSameVideo 同名同简介异年份判为重复`() {
+        val desc = "1945年抗战胜利后部队南下剿匪，连长肖大雷奉命改编地方武装。"
+        assertTrue(VideoNormalizer.isSameVideo("血色迷雾", "2008", desc, "血色迷雾", "2009", desc))
+    }
+
+    @Test
+    fun `isSameVideo 同名同年判为重复`() {
+        assertTrue(VideoNormalizer.isSameVideo("亮剑", "2005", null, "亮剑", "2005", "别的简介"))
+    }
+
+    @Test
+    fun `isSameVideo 异名异年仅同简介不算重复`() {
+        val desc = "一支敌后武工队在华北平原与日军斗智斗勇的故事，规模不大却战果赫赫。"
+        assertFalse(VideoNormalizer.isSameVideo("平原游击队", "1955", desc, "地道战", "1965", desc))
+    }
+
+    @Test
+    fun `isSameVideo 简介为空时不误伤同年两部剧`() {
+        assertFalse(VideoNormalizer.isSameVideo("亮剑", "2005", "", "历史的天空", "2005", null))
+    }
+
+    @Test
+    fun `isSameVideo 过短简介不计入相同项`() {
+        assertFalse(VideoNormalizer.isSameVideo("A剧", "2005", "暂无", "B剧", "2005", "暂无"))
+    }
+
+    @Test
+    fun `isSameVideo 繁简同名与标点差异不干扰判定`() {
+        val d1 = "抗日战争时期，游击队以地道为战场打击日寇。"
+        val d2 = "抗日战争时期，游击队以地道为战场打击日寇"
+        assertTrue(VideoNormalizer.isSameVideo("亮劍", "2005", d1, "亮剑", "2005", d2))
+    }
+
     // ---- isForeignArea / isBlacklisted ----
 
     @Test

@@ -9,6 +9,7 @@ import com.redtv.tv.core.data.local.PlayLineEntity
 import com.redtv.tv.core.data.local.SourceSiteEntity
 import com.redtv.tv.core.data.local.VideoEntity
 import com.redtv.tv.core.data.local.WatchProgressEntity
+import com.redtv.tv.core.spider.findDuplicate
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -109,6 +110,23 @@ class LocalDataDbTest {
         val counts = db.videoDao().getEpisodeCountsRaw().associate { it.videoId to it.episodeCount }
         assertEquals(3, counts[v])
         assertEquals(2, counts[v2])
+    }
+
+    @Test
+    fun 三项两同查重_同名同简介跨年份命中已有行() = runTest {
+        val desc = "抗日战争时期敌后武工队在平原地区与日寇展开地道斗争的故事。"
+        val v = db.videoDao().insert(
+            VideoEntity(title = "血色迷雾", year = "2008", description = desc, dedupKey = "血色迷雾|2008")
+        )
+        assertEquals(v, db.videoDao().findDuplicate("血色迷雾", "2009", desc)?.id)
+        // 只有简介一项相同，剧名与年份都不同：不判重
+        assertEquals(null, db.videoDao().findDuplicate("平原游击队", "1955", desc))
+        // 软删行不参与查重
+        db.videoDao().insert(
+            VideoEntity(title = "刀客家族的女人", year = "2013", description = desc,
+                dedupKey = "刀客家族的女人|2013", deleted = 1)
+        )
+        assertEquals(null, db.videoDao().findDuplicate("刀客家族的女人", "2014", desc))
     }
 
     // ---- PlayLineDao ----

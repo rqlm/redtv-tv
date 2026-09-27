@@ -146,6 +146,7 @@ class TargetBackfillService(private val context: Context) {
             ?: fallbackCategory(t.doubanType)
         val dedupKey = VideoNormalizer.dedupKey(item.name, item.year)
         val existing = db.videoDao().findByDedupKey(dedupKey)
+            ?: db.videoDao().findDuplicate(item.name, VideoNormalizer.cleanYear(item.year), item.desc)
         if (existing != null) {
             stats.newLines += collector.insertPlayLines(existing.id, site.id, item)
             return
