@@ -156,6 +156,11 @@ class TargetBackfillService(private val context: Context) {
             stats.newLines += collector.insertPlayLines(existing.id, site.id, item)
             return
         }
+        // 片单里同名既有电影版也有剧集版：库里已是剧集形态时，电影版不再入新行
+        if (db.videoDao().rejectsMovieForm(item.name, collector.maxEpisodeCount(item))) {
+            Log.d(TAG, "《${item.name}》剧集形态已在库，跳过电影形态命中")
+            return
+        }
         val videoId = db.videoDao().insert(
             VideoEntity(
                 title = item.name,

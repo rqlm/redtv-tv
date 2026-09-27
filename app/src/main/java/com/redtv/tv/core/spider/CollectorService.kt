@@ -152,6 +152,9 @@ class CollectorService(private val context: Context) {
                         // 补充新线路
                         val linesAdded = insertPlayLines(existing.id, site.id, item)
                         newLines += linesAdded
+                    } else if (db.videoDao().rejectsMovieForm(item.name, maxEpisodeCount(item))) {
+                        android.util.Log.d("CollectorService", "《${item.name}》剧集形态已在库，拒收电影形态")
+                        rejected++
                     } else {
                         // 插入新视频
                         val videoId = db.videoDao().insert(
@@ -218,6 +221,12 @@ class CollectorService(private val context: Context) {
         }.filter { it.second.isNotEmpty() }
         if (lines.isEmpty()) return 0
 
+        // 形态守卫：目标条目已是多集剧集时，单集（电影形态）线路不得混入——与合并迁移"电影线路不搬进剧集"同一口径
+        if (lines.maxOf { it.second.size } <= 1 && db.playLineDao().maxActiveEpisodeIndex(videoId) > 1) {
+            android.util.Log.d("CollectorService", "视频 $videoId 是剧集形态，拒收单集线路")
+            return 0
+        }
+
         var count = 0
         for ((lineName, lineEpisodes) in lines) {
             // 幂等守卫：同一视频+源+线路已入库的集序号跳过，防止重复采集全量翻倍
@@ -245,6 +254,10 @@ class CollectorService(private val context: Context) {
         android.util.Log.d("CollectorService", "视频 ${item.name} 插入 $count 条线路 (${lines.size} 个线路)")
         return count
     }
+
+    /** 形态判定用：该条目最长的一条线路有几集（<=1 即电影形态） */
+    internal fun maxEpisodeCount(item: CmsVideoItem): Int =
+        splitPlayUrlBlocks(item.playUrl).maxOfOrNull { parseEpisodes(it).size } ?: 0
 
     /** 单集数据 */
     private data class EpisodeEntry(val name: String, val url: String)

@@ -9,11 +9,15 @@ import com.redtv.tv.core.data.local.PlayLineEntity
 import com.redtv.tv.core.data.local.SourceSiteEntity
 import com.redtv.tv.core.data.local.VideoEntity
 import com.redtv.tv.core.data.local.WatchProgressEntity
+import com.redtv.tv.core.spider.CmsVideoItem
+import com.redtv.tv.core.spider.CollectorService
 import com.redtv.tv.core.spider.findDuplicate
+import com.redtv.tv.core.spider.rejectsMovieForm
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -308,5 +312,59 @@ class LocalDataDbTest {
         assertEquals(listOf("老片单", "新采集"), home.featured.map { it.title })
         // latest 仍按 create_time 降序
         assertEquals(listOf("新采集", "老片单"), home.latest.map { it.title })
+    }
+
+    // ---- 形态闸门（电视剧形态为先）----
+
+    @Test
+    fun 剧集形态活条目会让同名单集来件被拒() = runTest {
+        val series = video("小小飞虎队", dedup = "小小飞虎队|2011")
+        line(series, siteId = 1, lineName = "ff", ep = 1)
+        line(series, siteId = 1, lineName = "ff", ep = 28)
+
+        assertTrue(db.videoDao().rejectsMovieForm("小小飞虎队", episodeCount = 1))
+        assertFalse(db.videoDao().rejectsMovieForm("小小飞虎队", episodeCount = 2))
+        assertFalse(db.videoDao().rejectsMovieForm("八女投军", episodeCount = 1))
+    }
+
+    @Test
+    fun 墓碑剧集与软删线路都不算剧集形态() = runTest {
+        val tombstone = video("小小飞虎队", dedup = "小小飞虎队|2011", deleted = 1)
+        line(tombstone, siteId = 1, lineName = "ff", ep = 20)
+        assertFalse(db.videoDao().rejectsMovieForm("小小飞虎队", 1))
+
+        val series = video("小小飞虎队", dedup = "小小飞虎队|2013")
+        line(series, siteId = 1, lineName = "ff", ep = 20)
+        assertTrue(db.videoDao().rejectsMovieForm("小小飞虎队", 1))
+
+        db.playLineDao().softDeleteAllForVideo(series, now = 1L)
+        assertFalse(db.videoDao().rejectsMovieForm("小小飞虎队", 1))
+    }
+
+    @Test
+    fun 单集条目自己不会被自己挡住() = runTest {
+        val movie = video("小小飞虎队", dedup = "小小飞虎队|1995")
+        line(movie, siteId = 1, lineName = "ff", ep = 1)
+
+        assertFalse(db.videoDao().rejectsMovieForm("小小飞虎队", 1))
+    }
+
+    @Test
+    fun 补线路时单集进不了剧集条目_进电影条目照常() = runTest {
+        val collector = CollectorService(appContext)
+        val movieUrl = "HD中字\$https://a/m.m3u8"
+        val seriesUrl = "第1集\$https://a/1.m3u8#第2集\$https://a/2.m3u8"
+
+        val series = video("小小飞虎队", dedup = "小小飞虎队|2011")
+        collector.insertPlayLines(series, 1, CmsVideoItem(vodId = "s", name = "小小飞虎队", playUrl = seriesUrl))
+        assertEquals(2, db.playLineDao().maxActiveEpisodeIndex(series))
+
+        // 单集（电影形态）线路想并进 2 集的剧集条目：一条都不写
+        assertEquals(0, collector.insertPlayLines(series, 1, CmsVideoItem(vodId = "m", name = "小小飞虎队", playUrl = movieUrl)))
+        assertEquals(2, db.playLineDao().maxActiveEpisodeIndex(series))
+
+        // 同一部单集线路并进电影形态条目：照常写入
+        val movie = video("小小飞虎队", dedup = "小小飞虎队|1995")
+        assertEquals(1, collector.insertPlayLines(movie, 1, CmsVideoItem(vodId = "m", name = "小小飞虎队", playUrl = movieUrl)))
     }
 }

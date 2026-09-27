@@ -58,6 +58,13 @@ interface VideoDao {
     @Query("SELECT * FROM tb_video WHERE dedup_key = :dedupKey LIMIT 1")
     suspend fun findByDedupKey(dedupKey: String): VideoEntity?
 
+    /** 形态闸门用：同归一剧名下是否已有"多集形态"的活条目（集数取活线路最大集序号） */
+    @Query("""SELECT COUNT(*) FROM tb_video v
+        WHERE v.deleted = 0 AND v.dedup_key LIKE :titlePrefix ESCAPE '\'
+        AND IFNULL((SELECT MAX(l.episode_index) FROM tb_play_line l
+            WHERE l.video_id = v.id AND l.deleted = 0), 0) > 1""")
+    suspend fun countActiveSeriesWithTitle(titlePrefix: String): Int
+
     /** 三项两同查重的候选池：归一剧名相同（dedup_key 前缀）或简介逐字相同；含 deleted=1 的墓碑行，命中即永久拒绝 */
     @Query("SELECT * FROM tb_video WHERE dedup_key LIKE :titlePrefix ESCAPE '\\' OR (description IS NOT NULL AND description = :desc) LIMIT 20")
     suspend fun findDedupCandidates(titlePrefix: String, desc: String): List<VideoEntity>
@@ -95,6 +102,10 @@ interface PlayLineDao {
     /** 幂等采集用：某视频在某源某线路下已入库的集序号 */
     @Query("SELECT episode_index FROM tb_play_line WHERE video_id = :videoId AND source_site_id = :siteId AND deleted = 0 AND (line_name = :lineName OR (line_name IS NULL AND :lineName IS NULL))")
     suspend fun getExistingEpisodeIndexes(videoId: Long, siteId: Long, lineName: String?): List<Int>
+
+    /** 形态判定用：该条目活线路的最大集序号（<=1 即电影形态） */
+    @Query("SELECT IFNULL(MAX(episode_index), 0) FROM tb_play_line WHERE video_id = :videoId AND deleted = 0")
+    suspend fun maxActiveEpisodeIndex(videoId: Long): Int
 
     @Query("SELECT video_id, COUNT(*) AS line_count, MAX(episode_index) AS max_episode FROM tb_play_line WHERE deleted = 0 GROUP BY video_id")
     suspend fun getActiveLineStats(): List<VideoLineStat>
