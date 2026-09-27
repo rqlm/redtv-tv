@@ -148,6 +148,11 @@ class TargetBackfillService(private val context: Context) {
         val existing = db.videoDao().findByDedupKey(dedupKey)
             ?: db.videoDao().findDuplicate(item.name, VideoNormalizer.cleanYear(item.year), item.desc)
         if (existing != null) {
+            // 墓碑行（deleted=1）= 人工清退过的剧，即使在片单里也不再复活
+            if (existing.deleted == 1) {
+                Log.d(TAG, "《${item.name}》已被清退，跳过")
+                return
+            }
             stats.newLines += collector.insertPlayLines(existing.id, site.id, item)
             return
         }
@@ -172,8 +177,8 @@ class TargetBackfillService(private val context: Context) {
             stats.newLines += collector.insertPlayLines(videoId, site.id, item)
             Log.d(TAG, "回填入库《${item.name}》(${item.year ?: "-"}) -> $category @ ${site.name}")
         } else {
-            // 并发下 dedup_key 撞唯一索引：按已存在处理，补线路
-            db.videoDao().findByDedupKey(dedupKey)?.let {
+            // 并发下 dedup_key 撞唯一索引：按已存在处理，补线路（墓碑行除外）
+            db.videoDao().findByDedupKey(dedupKey)?.takeIf { it.deleted == 0 }?.let {
                 stats.newLines += collector.insertPlayLines(it.id, site.id, item)
             }
         }

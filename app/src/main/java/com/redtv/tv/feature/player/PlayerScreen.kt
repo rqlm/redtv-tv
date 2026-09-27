@@ -59,6 +59,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.ui.PlayerView
+import com.redtv.tv.core.spider.CollectScheduler
+import com.redtv.tv.core.spider.PlaybackGate
 import com.redtv.tv.ui.components.BigButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -77,6 +79,9 @@ private const val STALL_SWITCH_SEC = 10
 /** 间歇性卡顿：滑动窗口内累计缓冲达到该秒数同样触发自动换线（CDN 半速供给时每次缓冲<10s，旧看门狗永远抓不到） */
 private const val STALL_WINDOW_SEC = 120
 private const val STALL_CUM_SWITCH_SEC = 25
+
+/** 连续播放多少秒算"看得稳"，此时才顺手触发一轮采集 */
+private const val STABLE_PLAY_SEC = 30
 
 /** 卡顿诊断日志 TAG：logcat -s PlayerStall 可完整复盘每次缓冲时长与换线原因 */
 private const val STALL_TAG = "PlayerStall"
@@ -126,6 +131,7 @@ fun PlayerScreen(
     val focusRequester = remember { FocusRequester() }
 
     fun poke() {
+        PlaybackGate.onInteraction()
         controlsVisible = true
         interactionTick = System.nanoTime()
     }
@@ -160,6 +166,12 @@ fun PlayerScreen(
     }
 
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
+
+    // 采集让路闸门：在本页期间采集只走"按键静默且不缓冲"的缝隙，离开页面立即解除限制
+    DisposableEffect(Unit) {
+        PlaybackGate.watchStarted()
+        onDispose { PlaybackGate.watchStopped() }
+    }
 
     // 生命周期绑定：切后台暂停并落进度，回前台继续；离开页面释放
     DisposableEffect(lifecycleOwner) {
@@ -208,6 +220,7 @@ fun PlayerScreen(
 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 buffering = playbackState == Player.STATE_BUFFERING
+                PlaybackGate.onBuffering(buffering)
                 if (playbackState == Player.STATE_ENDED) viewModel.onNextEpisode()
                 if (playbackState == Player.STATE_READY) {
                     everReady = true
@@ -341,6 +354,17 @@ fun PlayerScreen(
                 )
             }
         }
+    }
+
+    // 看得稳了才顺手采集：连续播放满 30 秒（中途卡顿即重新计时）才排一轮工单，节流交给 CollectScheduler
+    LaunchedEffect(state.streamUrl) {
+        if (state.streamUrl == null) return@LaunchedEffect
+        var stableSec = 0
+        while (isActive && stableSec < STABLE_PLAY_SEC) {
+            delay(1_000)
+            stableSec = if (player.isPlaying) stableSec + 1 else 0
+        }
+        if (isActive) CollectScheduler.scheduleIfIdle(context)
     }
 
     // 全屏按键接管：老人无需找焦点，方向键/中键直接操作（preview 先于一切子组件）

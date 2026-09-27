@@ -57,6 +57,8 @@ class CollectorService(private val context: Context) {
                 totalDup += result.duplicates
                 totalLines += result.newLines
                 totalRejected += result.rejected
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e // 让路等待中被 WorkManager 取消：整轮中止，剩余源下轮再采（已入库部分保留）
             } catch (e: Exception) {
                 android.util.Log.e("CollectorService", "${site.name} 采集失败: ${e.message}", e)
             }
@@ -104,6 +106,8 @@ class CollectorService(private val context: Context) {
             var pageCount = 0
 
             while (hasMore) {
+                // 用户正在看片时让路：按键后 5 秒内、或正在缓冲都不推进
+                PlaybackGate.awaitQuiet()
                 val response = try {
                     fetcher.list(site.apiUrl, typeId, page)
                 } catch (e: Exception) {
@@ -138,6 +142,12 @@ class CollectorService(private val context: Context) {
                         ?: db.videoDao().findDuplicate(item.name, VideoNormalizer.cleanYear(item.year), item.desc)
 
                     if (existing != null) {
+                        // 人工清退过的剧留了墓碑行：命中即永久拒绝，不再补线路、不再复活
+                        if (existing.deleted == 1) {
+                            android.util.Log.d("CollectorService", "视频 ${item.name} 已被清退，拒绝入库")
+                            rejected++
+                            continue
+                        }
                         duplicates++
                         // 补充新线路
                         val linesAdded = insertPlayLines(existing.id, site.id, item)
@@ -170,10 +180,8 @@ class CollectorService(private val context: Context) {
                 }
 
                 page++
-                // 分页限流：每 10 页延迟 500ms，防止 ANR
-                if (page % 10 == 0) {
-                    delay(500)
-                }
+                // 分页限流：看片期间每页都歇 1.5s 给播放让路，空闲时维持每 10 页 500ms
+                if (PlaybackGate.watching) delay(1_500) else if (page % 10 == 0) delay(500)
                 if (page > 50) break // 防止无限循环
             }
         }

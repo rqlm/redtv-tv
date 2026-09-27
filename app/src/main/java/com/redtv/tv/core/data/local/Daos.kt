@@ -37,8 +37,8 @@ interface VideoDao {
     @Query("SELECT * FROM tb_video WHERE dedup_key = :dedupKey LIMIT 1")
     suspend fun findByDedupKey(dedupKey: String): VideoEntity?
 
-    /** 三项两同查重的候选池：归一剧名相同（dedup_key 前缀）或简介逐字相同 */
-    @Query("SELECT * FROM tb_video WHERE deleted = 0 AND (dedup_key LIKE :titlePrefix ESCAPE '\\' OR (description IS NOT NULL AND description = :desc)) LIMIT 20")
+    /** 三项两同查重的候选池：归一剧名相同（dedup_key 前缀）或简介逐字相同；含 deleted=1 的墓碑行，命中即永久拒绝 */
+    @Query("SELECT * FROM tb_video WHERE dedup_key LIKE :titlePrefix ESCAPE '\\' OR (description IS NOT NULL AND description = :desc) LIMIT 20")
     suspend fun findDedupCandidates(titlePrefix: String, desc: String): List<VideoEntity>
 
     @Query("SELECT dedup_key FROM tb_video WHERE deleted = 0")

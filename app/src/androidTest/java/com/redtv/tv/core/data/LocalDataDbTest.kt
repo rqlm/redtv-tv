@@ -121,12 +121,12 @@ class LocalDataDbTest {
         assertEquals(v, db.videoDao().findDuplicate("血色迷雾", "2009", desc)?.id)
         // 只有简介一项相同，剧名与年份都不同：不判重
         assertEquals(null, db.videoDao().findDuplicate("平原游击队", "1955", desc))
-        // 软删行不参与查重
-        db.videoDao().insert(
+        // 墓碑行也要被查重命中：调用方据此永久拒绝，避免清退过的剧换个年份重新入库
+        val tomb = db.videoDao().insert(
             VideoEntity(title = "刀客家族的女人", year = "2013", description = desc,
                 dedupKey = "刀客家族的女人|2013", deleted = 1)
         )
-        assertEquals(null, db.videoDao().findDuplicate("刀客家族的女人", "2014", desc))
+        assertEquals(tomb, db.videoDao().findDuplicate("刀客家族的女人", "2014", desc)?.id)
     }
 
     // ---- PlayLineDao ----

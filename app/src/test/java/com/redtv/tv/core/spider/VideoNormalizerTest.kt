@@ -78,6 +78,31 @@ class VideoNormalizerTest {
         assertEquals("抗美援朝", VideoNormalizer.classify("上甘岭", "电影", "大陆"))
     }
 
+    @Test
+    fun `classify 简介里的潜伏不再单独放行`() {
+        // 三部凭"潜伏"混进来的无关剧：剧名与来源分类都不含红色信号
+        assertNull(
+            VideoNormalizer.classify("我不是大师", "大陆剧", "中国大陆",
+                "上官诚明全家惨遭天相派设局灭门，他化名潜伏，以牙还牙，一路揭露骗术黑幕。")
+        )
+        assertNull(
+            VideoNormalizer.classify("法医秦明之天谴者", "大陆剧", "中国大陆",
+                "法医秦明循迹发现致幻剂与神秘来信，潜伏在案件背后的真凶逐渐浮出水面。")
+        )
+        assertNull(
+            VideoNormalizer.classify("假面良人", "大陆剧", "中国大陆",
+                "戏班孤女潜伏复仇，识破计划后将计就计搅动局势，联手瓦解匪帮。")
+        )
+    }
+
+    @Test
+    fun `classify 简介强信号词仍然放行`() {
+        assertEquals("谍战",
+            VideoNormalizer.classify("江城雾", "大陆剧", "中国大陆",
+                "1949年前夜，地下党潜伏在军统站内部，用特务电台把城防情报送出去。")
+        )
+    }
+
     // ---- normTitle：归一化 ----
 
     @Test

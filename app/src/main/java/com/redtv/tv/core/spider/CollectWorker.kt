@@ -1,6 +1,7 @@
 package com.redtv.tv.core.spider
 
 import android.content.Context
+import android.os.Process
 import androidx.work.CoroutineWorker
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
@@ -8,10 +9,9 @@ import androidx.work.WorkerParameters
 import androidx.work.WorkerFactory
 import androidx.work.workDataOf
 import com.redtv.tv.core.util.NetworkMonitor
-import java.util.Calendar
 
 /**
- * WorkManager Worker：每日凌晨 4:00 执行全量采集
+ * WorkManager Worker：播放稳定期顺带执行的全量采集
  */
 class CollectWorker(
     appContext: Context,
@@ -19,6 +19,8 @@ class CollectWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
+        // 采集线程降到后台优先级，解码和 UI 线程抢 CPU 时永远让路
+        Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
         if (!NetworkMonitor.currentOnline()) {
             android.util.Log.i("CollectWorker", "当前无网络，稍后重试")
             return Result.retry()
@@ -36,6 +38,7 @@ class CollectWorker(
                     Result.retry()
                 }
                 else -> {
+                    CollectScheduler.onCollectFinished(applicationContext)
                     // 将结果存入 Data 供 UI 查询
                     val outputData = workDataOf(
                         "scanned" to result.scanned,
@@ -101,19 +104,4 @@ class CollectWorkerFactory : WorkerFactory() {
             else -> null
         }
     }
-}
-
-/**
- * 计算到下一个凌晨 4:00 的延迟毫秒数
- */
-fun calculateNextCollectDelay(): Long {
-    val now = Calendar.getInstance()
-    val target = Calendar.getInstance().apply {
-        set(Calendar.HOUR_OF_DAY, 4)
-        set(Calendar.MINUTE, 0)
-        set(Calendar.SECOND, 0)
-        set(Calendar.MILLISECOND, 0)
-        if (before(now)) add(Calendar.DAY_OF_YEAR, 1)
-    }
-    return target.timeInMillis - now.timeInMillis
 }

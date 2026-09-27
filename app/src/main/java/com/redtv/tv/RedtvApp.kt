@@ -8,19 +8,15 @@ import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.work.Configuration
-import androidx.work.PeriodicWorkRequest
 import androidx.work.WorkManager
-import com.redtv.tv.core.spider.CollectWorker
 import com.redtv.tv.core.spider.CollectWorkerFactory
-import com.redtv.tv.core.spider.calculateNextCollectDelay
-import java.util.concurrent.TimeUnit
 
 class RedtvApp : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
         ServiceLocator.init(this)
-        scheduleCollectTasks()
+        cancelLegacyDailyCollect()
         requestBatteryOptimizationExemption()
     }
 
@@ -29,23 +25,12 @@ class RedtvApp : Application(), Configuration.Provider {
             .setWorkerFactory(CollectWorkerFactory())
             .build()
 
-    private fun scheduleCollectTasks() {
-        val workManager = WorkManager.getInstance(this)
-
-        // 每日采集任务（间隔 24 小时）
-        val collectRequest = PeriodicWorkRequest.Builder(
-            CollectWorker::class.java,
-            24, TimeUnit.HOURS,
-            15, TimeUnit.MINUTES // 灵活区间
-        )
-            .setInitialDelay(calculateNextCollectDelay(), TimeUnit.MILLISECONDS)
-            .build()
-
-        workManager.enqueueUniquePeriodicWork(
-            "daily_collect",
-            androidx.work.ExistingPeriodicWorkPolicy.KEEP,
-            collectRequest
-        )
+    /**
+     * 采集改到播放稳定期触发后，撤掉老版本排下的"每日 4:00"周期工单，
+     * 否则升级过的设备仍会在凌晨偷偷跑一轮。
+     */
+    private fun cancelLegacyDailyCollect() {
+        WorkManager.getInstance(this).cancelUniqueWork("daily_collect")
     }
 
     /**
