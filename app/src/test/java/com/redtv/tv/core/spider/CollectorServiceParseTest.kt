@@ -24,26 +24,11 @@ class CollectorServiceParseTest {
         }
     }
 
-    private fun newEpisodeEntry(name: String, url: String): Any {
-        val cls = Class.forName("com.redtv.tv.core.spider.CollectorService\$EpisodeEntry")
-        val ctor = cls.getDeclaredConstructor(String::class.java, String::class.java)
-        ctor.isAccessible = true
-        return ctor.newInstance(name, url)
-    }
-
     @Suppress("UNCHECKED_CAST")
-    private fun distribute(fromList: List<String>, episodes: List<Any>): List<Pair<String, List<Pair<String, String>>>> {
-        val m = CollectorService::class.java.getDeclaredMethod(
-            "distributeEpisodesToLines", List::class.java, List::class.java, String::class.java
-        )
+    private fun splitBlocks(playUrl: String): List<String> {
+        val m = CollectorService::class.java.getDeclaredMethod("splitPlayUrlBlocks", String::class.java)
         m.isAccessible = true
-        return (m.invoke(service, fromList, episodes, "测试剧") as List<Pair<String, List<Any>>>).map { (line, eps) ->
-            line to eps.map { e ->
-                val name = e.javaClass.getDeclaredMethod("getName").apply { isAccessible = true }.invoke(e)
-                val url = e.javaClass.getDeclaredMethod("getUrl").apply { isAccessible = true }.invoke(e)
-                name as String to url as String
-            }
-        }
+        return m.invoke(service, playUrl) as List<String>
     }
 
     // ---- parseEpisodes ----
@@ -90,36 +75,38 @@ class CollectorServiceParseTest {
         assertEquals(listOf("" to "https://a.com/1.m3u8"), parseEpisodes("https://a.com/1.m3u8"))
     }
 
-    // ---- distributeEpisodesToLines ----
+    // ---- splitPlayUrlBlocks ----
 
     @Test
-    fun `空输入返回空`() {
-        assertTrue(distribute(emptyList(), listOf(newEpisodeEntry("1", "u1"))).isEmpty())
-        assertTrue(distribute(listOf("线路A"), emptyList()).isEmpty())
+    fun `单线路无三美元分隔时整串是一块`() {
+        assertEquals(
+            listOf("第1集\$https://a.com/1#第2集\$https://a.com/2"),
+            splitBlocks("第1集\$https://a.com/1#第2集\$https://a.com/2")
+        )
     }
 
     @Test
-    fun `单线路全量归一`() {
-        val eps = listOf(newEpisodeEntry("1", "u1"), newEpisodeEntry("2", "u2"))
-        val result = distribute(listOf("线路A"), eps)
-        assertEquals(1, result.size)
-        assertEquals(2, result[0].second.size)
+    fun `多线路按三美元切成等数量块`() {
+        val blocks = splitBlocks("第1集\$u1#第2集\$u2\$\$\$第1集\$v1#第2集\$v2")
+        assertEquals(listOf("第1集\$u1#第2集\$u2", "第1集\$v1#第2集\$v2"), blocks)
     }
 
     @Test
-    fun `多线路均匀分配余数前置`() {
-        val eps = (1..7).map { newEpisodeEntry("集$it", "u$it") }
-        val result = distribute(listOf("A", "B", "C"), eps)
-        assertEquals(listOf(3, 2, 2), result.map { it.second.size })
-        assertEquals("集1", result[0].second[0].first)
-        assertEquals("集4", result[1].second[0].first)
-        assertEquals("集6", result[2].second[0].first)
+    fun `空串返回空块`() {
+        assertTrue(splitBlocks("").isEmpty())
+        assertTrue(splitBlocks("\$\$\$").isEmpty())
     }
 
     @Test
-    fun `线路数多于集数时只保留非空线路`() {
-        val eps = listOf(newEpisodeEntry("1", "u1"))
-        val result = distribute(listOf("A", "B", "C"), eps)
-        assertEquals(listOf("A"), result.map { it.first })
+    fun `回归 每条线路都保留自己的第1集且URL不被吞并`() {
+        // 真实报文（火狐资源《王牌部队》）：两条线路以 $$$ 相连，
+        // 旧的摊平均分逻辑会把第二条线路的"第1集"并进第一条末集的 URL，表现为"很多影视没有第1集"
+        val playUrl = "第40集\$https://a.com/last\$\$\$第1集\$https://a.com/e1#第2集\$https://a.com/e2"
+        val lines = splitBlocks(playUrl).map { parseEpisodes(it) }
+
+        assertEquals(2, lines.size)
+        assertEquals("第40集" to "https://a.com/last", lines[0][0])
+        assertEquals("第1集" to "https://a.com/e1", lines[1][0])
+        assertTrue(lines.flatten().none { "\$" in it.second })
     }
 }

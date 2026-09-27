@@ -192,17 +192,21 @@ class CollectorService(private val context: Context) {
             return 0
         }
 
-        val fromList = item.playFrom.split("$").filter { it.isNotBlank() }
+        // 多线路必须先按块切：macCMS vod_play_url 各线路集表以 "$$$" 相连（实测
+        // 第40集$url$$$第1集$url），与 vod_play_from 的线路名一一对应。
+        // 摊平成一条列表再均分，会把后续线路的首集吞进上一线路末段的 URL，
+        // 表现为"很多影视没有第1集"，且吞并出来的那条 URL 是死链。
+        val lineBlobs = splitPlayUrlBlocks(item.playUrl)
+        if (lineBlobs.isEmpty()) return 0
 
-        // 统一解析：将 playUrl 解析为 (集名, URL) 对列表
-        // CMS 格式有两种：
+        // 块内解析：CMS 有两种格式
         // A. 标准：集名1$url1#集名2$url2#... （# 分隔集，$ 分隔名和URL）
-        // B. 混排：集名1$url1$集名2$url2$... （全部用 $ 分隔，两两配对）
-        val episodes = parseEpisodes(item.playUrl)
-        if (episodes.isEmpty()) return 0
-
-        // 根据线路数量分配集数到各线路
-        val lines = distributeEpisodesToLines(fromList, episodes, item.name)
+        // B. 混排：集名1$url1$集名2$url2$... （无 #，全部用 $ 分隔，两两配对）
+        // 线路名分隔符各家不统一（实测有 "$$" 也有 "$$$"），按单 "$" 切再丢弃空串可同时兼容
+        val fromList = item.playFrom.split("$").filter { it.isNotBlank() }
+        val lines = lineBlobs.mapIndexed { i, blob ->
+            Pair(fromList.getOrNull(i) ?: "线路${i + 1}", parseEpisodes(blob))
+        }.filter { it.second.isNotEmpty() }
         if (lines.isEmpty()) return 0
 
         var count = 0
@@ -237,7 +241,13 @@ class CollectorService(private val context: Context) {
     private data class EpisodeEntry(val name: String, val url: String)
 
     /**
-     * 解析播放地址字符串为 (集名, URL) 对列表
+     * 拆出每条线路自己的播放地址块：macCMS 多线路以 "$$$" 分隔，与 vod_play_from 的线路名顺序一一对应。
+     */
+    private fun splitPlayUrlBlocks(playUrl: String): List<String> =
+        playUrl.split("$$$").filter { it.isNotBlank() }
+
+    /**
+     * 解析单条线路的播放地址为 (集名, URL) 对列表
      * 支持两种 CMS 格式：
      * - 标准格式：集名1$url1#集名2$url2#...（含 # 分隔即按段解析）
      * - 混排格式：集名1$url1$集名2$url2$...（无 # 时按 名$URL 交替扫描配对）
@@ -280,41 +290,6 @@ class CollectorService(private val context: Context) {
             i = nextDollar + 1
         }
         return entries
-    }
-
-    /**
-     * 将集数列表均匀分配到多个线路
-     */
-    private fun distributeEpisodesToLines(
-        fromList: List<String>,
-        episodes: List<EpisodeEntry>,
-        videoName: String
-    ): List<Pair<String, List<EpisodeEntry>>> {
-        if (fromList.isEmpty() || episodes.isEmpty()) return emptyList()
-
-        // 单线路：所有集数归一个线路
-        if (fromList.size == 1) {
-            return listOf(Pair(fromList[0], episodes))
-        }
-
-        // 多线路：均匀分配
-        val baseCount = episodes.size / fromList.size
-        val remainder = episodes.size % fromList.size
-
-        val result = mutableListOf<Pair<String, List<EpisodeEntry>>>()
-        var episodeIndex = 0
-
-        for (i in fromList.indices) {
-            val targetCount = if (i < remainder) baseCount + 1 else baseCount
-            val lineEpisodes = episodes.subList(episodeIndex, episodeIndex + targetCount)
-            if (lineEpisodes.isNotEmpty()) {
-                result.add(Pair(fromList[i], lineEpisodes.toList()))
-            }
-            episodeIndex += targetCount
-        }
-
-        android.util.Log.d("CollectorService", "视频 $videoName 多线路分配: ${fromList.size} 线路, ${episodes.size} 集")
-        return result
     }
 }
 
