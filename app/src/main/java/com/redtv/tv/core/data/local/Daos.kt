@@ -10,6 +10,27 @@ data class VideoEpisodeCount(
     val episodeCount: Int
 )
 
+/** 存量查重用的瘦投影：整表 VideoEntity 带封面和简介，986 行没必要全拉 */
+data class DedupVideoRow(
+    @ColumnInfo(name = "id")
+    val id: Long,
+    @ColumnInfo(name = "title")
+    val title: String,
+    @ColumnInfo(name = "year")
+    val year: String?,
+    @ColumnInfo(name = "description")
+    val description: String?
+)
+
+data class VideoLineStat(
+    @ColumnInfo(name = "video_id")
+    val videoId: Long,
+    @ColumnInfo(name = "line_count")
+    val lineCount: Int,
+    @ColumnInfo(name = "max_episode")
+    val maxEpisode: Int
+)
+
 @Dao
 interface VideoDao {
     @Query("SELECT * FROM tb_video WHERE status = 1 AND deleted = 0 ORDER BY create_time DESC LIMIT :limit")
@@ -43,6 +64,13 @@ interface VideoDao {
 
     @Query("SELECT dedup_key FROM tb_video WHERE deleted = 0")
     suspend fun getAllDedupKeys(): List<String>
+
+    @Query("SELECT id, title, year, description FROM tb_video WHERE deleted = 0")
+    suspend fun getActiveForDedup(): List<DedupVideoRow>
+
+    /** 合并落败方：软删留墓碑，dedup_key 还在，采集端命中即永久拒绝 */
+    @Query("UPDATE tb_video SET deleted = 1, status = 0, update_time = :now WHERE id = :id")
+    suspend fun markTombstone(id: Long, now: Long): Int
 }
 
 @Dao
@@ -67,6 +95,21 @@ interface PlayLineDao {
     /** 幂等采集用：某视频在某源某线路下已入库的集序号 */
     @Query("SELECT episode_index FROM tb_play_line WHERE video_id = :videoId AND source_site_id = :siteId AND deleted = 0 AND (line_name = :lineName OR (line_name IS NULL AND :lineName IS NULL))")
     suspend fun getExistingEpisodeIndexes(videoId: Long, siteId: Long, lineName: String?): List<Int>
+
+    @Query("SELECT video_id, COUNT(*) AS line_count, MAX(episode_index) AS max_episode FROM tb_play_line WHERE deleted = 0 GROUP BY video_id")
+    suspend fun getActiveLineStats(): List<VideoLineStat>
+
+    /** 同一部剧的两个条目并线：整条搬过去，tb_play_line 没有唯一索引，所以撞不上约束 */
+    @Query("UPDATE tb_play_line SET video_id = :keeper, update_time = :now WHERE video_id = :loser")
+    suspend fun reassignVideo(loser: Long, keeper: Long, now: Long): Int
+
+    /** 搬完后同 (源站, 线路名, 集序号, 存活态) 只留最早那条 */
+    @Query("DELETE FROM tb_play_line WHERE video_id = :keeper AND id NOT IN (SELECT MIN(id) FROM tb_play_line WHERE video_id = :keeper GROUP BY source_site_id, line_name, episode_index, deleted)")
+    suspend fun deleteReplicatedLines(keeper: Long): Int
+
+    /** 电影形态并给剧集形态时不搬线：一集都不到的电影线路混进 28 集的条目里，用户会以为线路坏了 */
+    @Query("UPDATE tb_play_line SET deleted = 1, update_time = :now WHERE video_id = :videoId AND deleted = 0")
+    suspend fun softDeleteAllForVideo(videoId: Long, now: Long): Int
 }
 
 @Dao
@@ -82,6 +125,13 @@ interface WatchProgressDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(progress: WatchProgressEntity)
+
+    /** UNIQUE(device_id, video_id)：保留方在该设备已有进度的话，落败方的进度行只能丢掉（用户看的是保留方那份） */
+    @Query("DELETE FROM tb_watch_progress WHERE video_id = :loser AND device_id IN (SELECT device_id FROM tb_watch_progress WHERE video_id = :keeper)")
+    suspend fun deleteConflicting(loser: Long, keeper: Long): Int
+
+    @Query("UPDATE tb_watch_progress SET video_id = :keeper WHERE video_id = :loser")
+    suspend fun reassignVideo(loser: Long, keeper: Long): Int
 }
 
 @Dao

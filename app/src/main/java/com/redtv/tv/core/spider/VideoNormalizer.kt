@@ -95,6 +95,12 @@ object VideoNormalizer {
         return if (YEAR_OK.matches(y)) y else null
     }
 
+    /** 判重用：归一化简介，过短（或缺失）一律当作"没有简介"，否则两部空简介会被算成相同 */
+    fun normDesc(desc: String?): String? {
+        val d = normTitle(desc ?: "")
+        return if (d.length >= DESC_MIN_LEN) d else null
+    }
+
     /**
      * 三项两同判重：剧名/年份/简介中任意两项相同即视为同一部。
      * 空值和过短简介不计入"相同"，否则两部同年且都没简介的剧会被误判成重复。
@@ -108,10 +114,8 @@ object VideoNormalizer {
         if (na.isNotEmpty() && na == normTitle(titleB)) same++
         val ya = cleanYear(yearA ?: "")
         if (ya != null && ya == cleanYear(yearB ?: "")) same++
-        if (!descA.isNullOrBlank() && !descB.isNullOrBlank()) {
-            val da = normTitle(descA)
-            if (da.length >= DESC_MIN_LEN && da == normTitle(descB)) same++
-        }
+        val da = normDesc(descA)
+        if (da != null && da == normDesc(descB)) same++
         return same >= 2
     }
 

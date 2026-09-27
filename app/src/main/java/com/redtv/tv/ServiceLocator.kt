@@ -2,6 +2,7 @@ package com.redtv.tv
 
 import android.content.Context
 import com.redtv.tv.core.data.DataInitializer
+import com.redtv.tv.core.data.LibraryDedupMigration
 import com.redtv.tv.core.data.LocalRepository
 import com.redtv.tv.core.spider.CollectorService
 import com.redtv.tv.core.util.NetworkMonitor
@@ -29,6 +30,8 @@ object ServiceLocator {
         // 异步初始化数据（首次启动时插入默认 CMS 源并采集）
         appScope.launch {
             DataInitializer.initialize(context.applicationContext)
+            // 覆盖升级拿不到新 asset 片库，存量重复只能开机时自己合并
+            LibraryDedupMigration.runIfNeeded(context.applicationContext)
         }
     }
 
