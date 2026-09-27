@@ -4,17 +4,14 @@ import android.content.Context
 import com.redtv.tv.DeviceId
 import com.redtv.tv.core.data.local.AppDatabase
 import com.redtv.tv.core.data.local.PlayLineEntity
-import com.redtv.tv.core.data.CatalogDto
-import com.redtv.tv.core.data.EpisodeDto
-import com.redtv.tv.core.data.HomeDto
-import com.redtv.tv.core.data.LineDto
-import com.redtv.tv.core.data.ProgressItemDto
-import com.redtv.tv.core.data.VideoBriefDto
-import com.redtv.tv.core.data.VideoDetailDto
+import com.redtv.tv.core.data.local.VideoBriefRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+
+/** 全部影视一次取回的上限：与首页网格懒加载配合，DB 层不再分片 */
+private const val CATALOG_LIMIT = 1500
 
 class LocalRepository(
     private val context: Context
@@ -27,25 +24,24 @@ class LocalRepository(
         db.videoDao().countActive() > 0
     }
 
-    // ---- 首页数据 ----
-    suspend fun getHome(): Result<HomeDto> = withContext(Dispatchers.IO) {
+    // ---- 首页一屏数据（轮播 + 最新入库 + 继续观看 + 全部影视）----
+    suspend fun getHomeScreen(): Result<HomeScreenDto> = withContext(Dispatchers.IO) {
         try {
-            val latestVideos = db.videoDao().getLatest(24)
-            val featuredVideos = db.targetDao().getFeatured(12)
-            val episodeCountsRaw = db.videoDao().getEpisodeCountsRaw()
-            val episodeCounts = episodeCountsRaw.associate { it.videoId to it.episodeCount }
+            val latest = db.videoDao().getLatestBrief(24)
 
-            val featured = if (featuredVideos.isNotEmpty()) {
-                featuredVideos.mapNotNull { target ->
-                    db.videoDao().getById(target.videoId)?.toBrief(episodeCounts)
-                }
+            val targets = db.targetDao().getFeatured(12)
+            val featured = if (targets.isEmpty()) {
+                latest.take(12)
             } else {
-                latestVideos.take(12).map { it.toBrief(episodeCounts) }
+                // 片单顺序即展示顺序，批量取回后按入参重排
+                val byId = briefByIds(targets.map { it.videoId })
+                targets.mapNotNull { byId[it.videoId] }
             }
 
-            val latest = latestVideos.take(24).map { it.toBrief(episodeCounts) }
-            val continueWatch = db.progressDao().getRecent(deviceId, 12).map { progress ->
-                db.videoDao().getById(progress.videoId)?.let { video ->
+            val progresses = db.progressDao().getRecent(deviceId, 12)
+            val videoById = briefByIds(progresses.map { it.videoId })
+            val continueWatch = progresses.mapNotNull { progress ->
+                videoById[progress.videoId]?.let { video ->
                     ProgressItemDto(
                         videoId = video.id,
                         title = video.title,
@@ -56,34 +52,27 @@ class LocalRepository(
                         durationSec = progress.durationSec
                     )
                 }
-            }.filterNotNull()
+            }
 
-            Result.success(HomeDto(featured, latest, continueWatch))
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
-    }
-
-    // ---- 目录数据 ----
-    suspend fun getCatalog(): Result<CatalogDto> = withContext(Dispatchers.IO) {
-        try {
-            val videos = db.videoDao().getCatalog(1500)
-            val categories = db.videoDao().getCategories()
-            val episodeCountsRaw = db.videoDao().getEpisodeCountsRaw()
-            val episodeCounts = episodeCountsRaw.associate { it.videoId to it.episodeCount }
+            val allVideos = db.videoDao().getCatalogBrief(CATALOG_LIMIT)
 
             Result.success(
-                CatalogDto(
-                    total = videos.size,
-                    categories = categories,
-                    videos = videos.map { it.toBrief(episodeCounts) }
+                HomeScreenDto(
+                    featured = featured.map { it.toDto() },
+                    latest = latest.map { it.toDto() },
+                    continueWatch = continueWatch,
+                    allVideos = allVideos.map { it.toDto() }
                 )
             )
         } catch (e: Exception) {
-            android.util.Log.e("LocalRepository", "getCatalog失败", e)
+            android.util.Log.e("LocalRepository", "getHomeScreen失败", e)
             Result.failure(e)
         }
     }
+
+    /** 批量取卡片：Room 对空集合会生成非法的 IN ()，先挡掉 */
+    private suspend fun briefByIds(ids: List<Long>): Map<Long, VideoBriefRow> =
+        if (ids.isEmpty()) emptyMap() else db.videoDao().getBriefByIds(ids).associateBy { it.id }
 
     // ---- 详情数据 ----
     suspend fun getDetail(videoId: Long): Result<VideoDetailDto> = withContext(Dispatchers.IO) {
@@ -235,13 +224,11 @@ class LocalRepository(
 }
 
 // ---- 扩展函数 ----
-private fun com.redtv.tv.core.data.local.VideoEntity.toBrief(episodeCounts: Map<Long, Int>): VideoBriefDto {
-    return VideoBriefDto(
-        id = this.id,
-        title = this.title,
-        year = this.year,
-        category = this.category,
-        coverUrl = this.coverUrl,
-        episodeCount = episodeCounts[this.id] ?: 0
-    )
-}
+private fun com.redtv.tv.core.data.local.VideoBriefRow.toDto(): VideoBriefDto = VideoBriefDto(
+    id = this.id,
+    title = this.title,
+    year = this.year,
+    category = this.category,
+    coverUrl = this.coverUrl,
+    episodeCount = this.episodeCount
+)

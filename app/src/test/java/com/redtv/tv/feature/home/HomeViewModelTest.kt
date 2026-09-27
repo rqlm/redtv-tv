@@ -1,8 +1,7 @@
 package com.redtv.tv.feature.home
 
 import com.redtv.tv.ServiceLocator
-import com.redtv.tv.core.data.CatalogDto
-import com.redtv.tv.core.data.HomeDto
+import com.redtv.tv.core.data.HomeScreenDto
 import com.redtv.tv.core.data.LocalRepository
 import com.redtv.tv.core.data.ProgressItemDto
 import com.redtv.tv.core.data.VideoBriefDto
@@ -44,8 +43,12 @@ class HomeViewModelTest {
     private val onlineFlow = MutableStateFlow(true)
 
     private val featured = listOf(VideoBriefDto(id = 1, title = "亮剑", category = "抗战"))
-    private val homeDto = HomeDto(featured = featured, continueWatch = listOf(ProgressItemDto(videoId = 1, title = "亮剑")))
-    private val catalogDto = CatalogDto(total = 1, videos = featured)
+    private val screenDto = HomeScreenDto(
+        featured = featured,
+        latest = featured,
+        continueWatch = listOf(ProgressItemDto(videoId = 1, title = "亮剑")),
+        allVideos = featured
+    )
 
     @Before
     fun setup() {
@@ -56,8 +59,7 @@ class HomeViewModelTest {
         every { ServiceLocator.retryCollect() } just Runs
         every { repo.getContinueWatchFlow() } returns emptyFlow()
         coEvery { repo.isInitialized() } returns true
-        coEvery { repo.getHome() } returns Result.success(homeDto)
-        coEvery { repo.getCatalog() } returns Result.success(catalogDto)
+        coEvery { repo.getHomeScreen() } returns Result.success(screenDto)
     }
 
     @After
@@ -81,7 +83,7 @@ class HomeViewModelTest {
 
     @Test
     fun `首页加载失败显示异常信息`() = runTest(testDispatcher) {
-        coEvery { repo.getHome() } returns Result.failure(Exception("db locked"))
+        coEvery { repo.getHomeScreen() } returns Result.failure(Exception("db locked"))
 
         val vm = HomeViewModel(repo)
         advanceUntilIdle()
@@ -130,7 +132,7 @@ class HomeViewModelTest {
         assertFalse(s.isInitializing)
         assertEquals("数据初始化未完成，请检查网络后重试", s.errorMessage)
         coVerify(exactly = 60) { ServiceLocator.retryCollect() }
-        coVerify(exactly = 0) { repo.getHome() }
+        coVerify(exactly = 0) { repo.getHomeScreen() }
     }
 
     @Test
@@ -148,12 +150,12 @@ class HomeViewModelTest {
 
     @Test
     fun `错误页重试回到正常加载`() = runTest(testDispatcher) {
-        coEvery { repo.getHome() } returns Result.failure(Exception("boom"))
+        coEvery { repo.getHomeScreen() } returns Result.failure(Exception("boom"))
         val vm = HomeViewModel(repo)
         advanceUntilIdle()
         assertNotNull(vm.uiState.value.errorMessage)
 
-        coEvery { repo.getHome() } returns Result.success(homeDto)
+        coEvery { repo.getHomeScreen() } returns Result.success(screenDto)
         vm.retryLoad()
         advanceUntilIdle()
 
@@ -167,7 +169,9 @@ class HomeViewModelTest {
         advanceUntilIdle()
 
         val newer = listOf(VideoBriefDto(id = 2, title = "上甘岭", category = "抗美援朝"))
-        coEvery { repo.getCatalog() } returns Result.success(CatalogDto(total = 1, videos = newer))
+        coEvery { repo.getHomeScreen() } returns Result.success(
+            HomeScreenDto(featured = featured, latest = featured, allVideos = newer)
+        )
         vm.quietRefresh()
         advanceUntilIdle()
 
@@ -176,11 +180,33 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun `静默刷新不用旧快照压掉常驻Flow的续播卡片`() = runTest(testDispatcher) {
+        val flow = MutableStateFlow<List<ProgressItemDto>>(emptyList())
+        every { repo.getContinueWatchFlow() } returns flow
+        val vm = HomeViewModel(repo)
+        advanceUntilIdle()
+
+        val item = ProgressItemDto(videoId = 9, title = "和平年代", episodeIndex = 3)
+        flow.value = listOf(item)
+        advanceUntilIdle()
+        assertEquals(listOf(item), vm.uiState.value.continueWatch)
+
+        // 刷新返回的 continueWatch 是查询瞬间的旧快照（这里刻意留空），不得覆盖 Flow 的结果
+        coEvery { repo.getHomeScreen() } returns Result.success(
+            HomeScreenDto(featured = featured, latest = featured, allVideos = featured)
+        )
+        vm.quietRefresh()
+        advanceUntilIdle()
+
+        assertEquals(listOf(item), vm.uiState.value.continueWatch)
+    }
+
+    @Test
     fun `常驻进度Flow即时刷新继续观看`() = runTest(testDispatcher) {
         val flow = MutableStateFlow<List<ProgressItemDto>>(emptyList())
         every { repo.getContinueWatchFlow() } returns flow
-        // getHome 也返回空进度，排除初始渲染干扰，专测 Flow 驱动刷新
-        coEvery { repo.getHome() } returns Result.success(HomeDto(featured = featured))
+        // getHomeScreen 也返回空进度，排除初始渲染干扰，专测 Flow 驱动刷新
+        coEvery { repo.getHomeScreen() } returns Result.success(HomeScreenDto(featured = featured))
 
         val vm = HomeViewModel(repo)
         advanceUntilIdle()

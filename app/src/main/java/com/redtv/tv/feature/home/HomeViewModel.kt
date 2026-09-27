@@ -6,7 +6,6 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.redtv.tv.ServiceLocator
 import com.redtv.tv.core.data.LocalRepository
-import com.redtv.tv.core.data.HomeDto
 import com.redtv.tv.core.util.ErrorClassifier
 import com.redtv.tv.core.util.NetworkMonitor
 import kotlinx.coroutines.delay
@@ -82,45 +81,36 @@ class HomeViewModel(private val repository: LocalRepository) : ViewModel() {
         viewModelScope.launch {
             // 本地数据库无缓存概念，直接查询
             _uiState.update { it.copy(isLoading = true, isInitializing = false, errorMessage = null) }
+            val startedAt = android.os.SystemClock.elapsedRealtime()
 
-            val homeResult = repository.getHome()
-            val catalogResult = repository.getCatalog()
-
-            when {
-                homeResult.isSuccess && catalogResult.isSuccess -> {
-                    renderHome(homeResult.getOrThrow(), catalogResult.getOrThrow())
+            repository.getHomeScreen().onSuccess { data ->
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        featured = data.featured,
+                        latest = data.latest,
+                        allVideos = data.allVideos,
+                        continueWatch = data.continueWatch,
+                        errorMessage = null
+                    )
                 }
-                homeResult.isFailure -> {
-                    _uiState.update { it.copy(isLoading = false, errorMessage = homeResult.exceptionOrNull()?.message ?: "加载失败") }
-                }
-                else -> {
-                    _uiState.update { it.copy(isLoading = false, errorMessage = catalogResult.exceptionOrNull()?.message ?: "加载失败") }
+                android.util.Log.d("HomePerf", "loadHome = ${android.os.SystemClock.elapsedRealtime() - startedAt} ms")
+            }.onFailure { e ->
+                _uiState.update {
+                    it.copy(isLoading = false, errorMessage = e.message ?: "加载失败")
                 }
             }
-        }
-    }
-
-    private fun renderHome(home: HomeDto, catalog: com.redtv.tv.core.data.CatalogDto) {
-        _uiState.update {
-            it.copy(
-                isLoading = false,
-                featured = home.featured,
-                latest = home.latest,
-                allVideos = catalog.videos,
-                continueWatch = home.continueWatch,
-                errorMessage = null
-            )
         }
     }
 
     /** 回前台静默刷新片库与轮播：夜间定时采集的新内容无需重启即可见（继续观看由常驻 Flow 实时刷新） */
     fun quietRefresh() {
         viewModelScope.launch {
-            repository.getCatalog().onSuccess { catalog ->
-                _uiState.update { it.copy(allVideos = catalog.videos) }
-            }
-            repository.getHome().onSuccess { home ->
-                _uiState.update { it.copy(featured = home.featured, latest = home.latest) }
+            repository.getHomeScreen().onSuccess { data ->
+                // 不覆盖 continueWatch：刚上报的进度由常驻 Flow 先到，旧快照压回去就是续播卡片闪回
+                _uiState.update {
+                    it.copy(featured = data.featured, latest = data.latest, allVideos = data.allVideos)
+                }
             }
         }
     }

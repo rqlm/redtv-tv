@@ -3,9 +3,20 @@ package com.redtv.tv.core.data.local
 import androidx.room.*
 import kotlinx.coroutines.flow.Flow
 
-data class VideoEpisodeCount(
-    @ColumnInfo(name = "video_id")
-    val videoId: Long,
+/**
+ * 首页卡片投影：集数 = 单条线路的最大集序号（同一部剧在多源多线路各有完整一套，不能按总行数计）
+ */
+data class VideoBriefRow(
+    @ColumnInfo(name = "id")
+    val id: Long,
+    @ColumnInfo(name = "title")
+    val title: String,
+    @ColumnInfo(name = "year")
+    val year: String?,
+    @ColumnInfo(name = "category")
+    val category: String?,
+    @ColumnInfo(name = "cover_url")
+    val coverUrl: String?,
     @ColumnInfo(name = "episode_count")
     val episodeCount: Int
 )
@@ -33,24 +44,32 @@ data class VideoLineStat(
 
 @Dao
 interface VideoDao {
-    @Query("SELECT * FROM tb_video WHERE status = 1 AND deleted = 0 ORDER BY create_time DESC LIMIT :limit")
-    suspend fun getLatest(limit: Int): List<VideoEntity>
+    /* 首页三类卡片一律走瘦投影：整表 VideoEntity 会把简介和 remote_* 列一起拉进内存，
+       集数用相关子查询按 video_id 索引点查（反向扫到第一条活线路即停），
+       不再对 tb_play_line 十万行做 GROUP BY —— 实测一次 GROUP BY 470ms，卡片只要 24~1500 条 */
+    @Query("""SELECT v.id, v.title, v.year, v.category, v.cover_url,
+        IFNULL((SELECT MAX(l.episode_index) FROM tb_play_line l WHERE l.video_id = v.id AND l.deleted = 0), 0) AS episode_count
+        FROM tb_video v WHERE v.status = 1 AND v.deleted = 0
+        ORDER BY v.category ASC, v.create_time DESC LIMIT :limit""")
+    suspend fun getCatalogBrief(limit: Int): List<VideoBriefRow>
 
-    @Query("SELECT * FROM tb_video WHERE status = 1 AND deleted = 0 ORDER BY category ASC, create_time DESC LIMIT :limit")
-    suspend fun getCatalog(limit: Int): List<VideoEntity>
+    @Query("""SELECT v.id, v.title, v.year, v.category, v.cover_url,
+        IFNULL((SELECT MAX(l.episode_index) FROM tb_play_line l WHERE l.video_id = v.id AND l.deleted = 0), 0) AS episode_count
+        FROM tb_video v WHERE v.status = 1 AND v.deleted = 0
+        ORDER BY v.create_time DESC LIMIT :limit""")
+    suspend fun getLatestBrief(limit: Int): List<VideoBriefRow>
+
+    /** 轮播位批量取卡片：省掉逐个 getById 的 N+1；返回顺序不保证，调用方按入参顺序重排 */
+    @Query("""SELECT v.id, v.title, v.year, v.category, v.cover_url,
+        IFNULL((SELECT MAX(l.episode_index) FROM tb_play_line l WHERE l.video_id = v.id AND l.deleted = 0), 0) AS episode_count
+        FROM tb_video v WHERE v.id IN (:ids) AND v.status = 1 AND v.deleted = 0""")
+    suspend fun getBriefByIds(ids: List<Long>): List<VideoBriefRow>
 
     @Query("SELECT * FROM tb_video WHERE id = :videoId AND status = 1 AND deleted = 0 LIMIT 1")
     suspend fun getById(videoId: Long): VideoEntity?
 
     @Query("SELECT COUNT(*) FROM tb_video WHERE status = 1 AND deleted = 0")
     suspend fun countActive(): Int
-
-    @Query("SELECT DISTINCT category FROM tb_video WHERE status = 1 AND deleted = 0 ORDER BY category")
-    suspend fun getCategories(): List<String>
-
-    /** 集数 = 单条线路的最大集序号（同一部剧在多源多线路各有完整一套，不能按总行数计） */
-    @Query("SELECT video_id, MAX(episode_index) as episode_count FROM tb_play_line WHERE deleted = 0 GROUP BY video_id")
-    suspend fun getEpisodeCountsRaw(): List<VideoEpisodeCount>
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(video: VideoEntity): Long

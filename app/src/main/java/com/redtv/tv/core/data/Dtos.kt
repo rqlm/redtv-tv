@@ -23,16 +23,12 @@ data class ProgressItemDto(
     val durationSec: Int = 0
 )
 
-data class HomeDto(
+/** 首页一屏的四个数据块，字段与 HomeUiState 一一对应 */
+data class HomeScreenDto(
     val featured: List<VideoBriefDto> = emptyList(),
     val latest: List<VideoBriefDto> = emptyList(),
-    val continueWatch: List<ProgressItemDto> = emptyList()
-)
-
-data class CatalogDto(
-    val total: Int = 0,
-    val categories: List<String> = emptyList(),
-    val videos: List<VideoBriefDto> = emptyList()
+    val continueWatch: List<ProgressItemDto> = emptyList(),
+    val allVideos: List<VideoBriefDto> = emptyList()
 )
 
 data class EpisodeDto(

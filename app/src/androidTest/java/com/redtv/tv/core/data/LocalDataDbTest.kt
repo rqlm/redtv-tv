@@ -94,8 +94,8 @@ class LocalDataDbTest {
         val ok = video("在架")
         video("已下架", status = 0)
         video("已删除", deleted = 1)
-        assertEquals(listOf(ok), db.videoDao().getLatest(10).map { it.id })
-        assertEquals(listOf(ok), db.videoDao().getCatalog(10).map { it.id })
+        assertEquals(listOf(ok), db.videoDao().getLatestBrief(10).map { it.id })
+        assertEquals(listOf(ok), db.videoDao().getCatalogBrief(10).map { it.id })
         assertEquals(1, db.videoDao().countActive())
         // getAllDedupKeys 返回全部未删行的指纹列（含 NULL 项）
         video("下架但有指纹", dedup = "k9", status = 0)
@@ -111,9 +111,24 @@ class LocalDataDbTest {
         line(v2, siteId = 1, lineName = "ff", ep = 1)
         line(v2, siteId = 1, lineName = "ff", ep = 2)
 
-        val counts = db.videoDao().getEpisodeCountsRaw().associate { it.videoId to it.episodeCount }
+        val v3 = video("无线路")
+
+        val counts = db.videoDao().getCatalogBrief(10).associate { it.id to it.episodeCount }
         assertEquals(3, counts[v])
         assertEquals(2, counts[v2])
+        // 无活线路的条目集数为 0，而不是 NULL（IFNULL 兜底，否则卡片徽章会崩）
+        assertEquals(0, counts[v3])
+    }
+
+    @Test
+    fun 集数只按活线路计_软删线路不抬徽章() = runTest {
+        val v = video("风声")
+        line(v, siteId = 1, lineName = "ff", ep = 1)
+        line(v, siteId = 1, lineName = "ff", ep = 2)
+        db.playLineDao().softDeleteAllForVideo(v, now = 1L)
+        line(v, siteId = 2, lineName = "qq", ep = 1)
+
+        assertEquals(1, db.videoDao().getCatalogBrief(10).first { it.id == v }.episodeCount)
     }
 
     @Test
@@ -287,28 +302,28 @@ class LocalDataDbTest {
     }
 
     @Test
-    fun getHome_无片单回落最新且软删进度被联查剔除() = runTest {
+    fun getHomeScreen_无片单回落最新且软删进度被联查剔除() = runTest {
         val v1 = video("上甘岭", createTime = 2L)
         val v2 = video("亮剑", createTime = 1L, deleted = 1)
         repo().reportProgress(v1, episodeIndex = 2, positionSec = 30, durationSec = 100, lineKey = null)
         db.progressDao().upsert(WatchProgressEntity(deviceId = devA, videoId = v2, episodeIndex = 1, updateTime = 9L))
 
-        val home = repo().getHome().getOrThrow()
+        val home = repo().getHomeScreen().getOrThrow()
         // 无 target 片单 → featured 回落 latest 前 12；latest 按 create_time 降序且过滤软删
         assertEquals(listOf("上甘岭"), home.latest.map { it.title })
         assertEquals(listOf("上甘岭"), home.featured.map { it.title })
-        // 亮剑已软删 → continueWatch 联查 getById 自然剔除（进度行仍在库）
+        // 亮剑已软删 → continueWatch 批量取卡片时被 status/deleted 过滤自然剔除（进度行仍在库）
         assertEquals(listOf("上甘岭"), home.continueWatch.map { it.title })
     }
 
     @Test
-    fun getHome_有片单时featured按片单顺序_不受create_time影响() = runTest {
+    fun getHomeScreen_有片单时featured按片单顺序_不受create_time影响() = runTest {
         val newer = video("新采集", createTime = 9L)
         val older = video("老片单", createTime = 1L)
         target(older, order = 0)
         target(newer, order = 1)
 
-        val home = repo().getHome().getOrThrow()
+        val home = repo().getHomeScreen().getOrThrow()
         assertEquals(listOf("老片单", "新采集"), home.featured.map { it.title })
         // latest 仍按 create_time 降序
         assertEquals(listOf("新采集", "老片单"), home.latest.map { it.title })
