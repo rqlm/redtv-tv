@@ -1,6 +1,7 @@
 package com.redtv.tv
 
 import android.content.Context
+import com.redtv.tv.core.data.CategoryFixMigration
 import com.redtv.tv.core.data.DataInitializer
 import com.redtv.tv.core.data.LibraryDedupMigration
 import com.redtv.tv.core.data.LocalRepository
@@ -32,6 +33,8 @@ object ServiceLocator {
             DataInitializer.initialize(context.applicationContext)
             // 覆盖升级拿不到新 asset 片库，存量重复只能开机时自己合并
             LibraryDedupMigration.runIfNeeded(context.applicationContext)
+            // 合并完再校正分类：错归的剧要按戏种/年代挪回正确分类，同样只对重装设备自动生效
+            CategoryFixMigration.runIfNeeded(context.applicationContext)
         }
     }
 

@@ -97,6 +97,10 @@ interface VideoDao {
     /** 合并落败方：软删留墓碑，dedup_key 还在，采集端命中即永久拒绝 */
     @Query("UPDATE tb_video SET deleted = 1, status = 0, update_time = :now WHERE id = :id")
     suspend fun markTombstone(id: Long, now: Long): Int
+
+    /** 分类校正用：老设备的 id 未必与 asset 库一致，按标题+年份定位；NULL 匹配走 IFNULL 哨兵（见 PlayLineDao 的 Room 截断坑） */
+    @Query("UPDATE tb_video SET category = :category, update_time = :now WHERE title = :title AND IFNULL(year, '##NULL##') = IFNULL(:year, '##NULL##') AND deleted = 0")
+    suspend fun updateCategoryByTitleYear(title: String, year: String?, category: String, now: Long = System.currentTimeMillis()): Int
 }
 
 @Dao
