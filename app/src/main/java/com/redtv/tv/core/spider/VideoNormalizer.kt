@@ -16,7 +16,9 @@ object VideoNormalizer {
     private val CATEGORY_PATTERNS = linkedMapOf(
         "抗战" to Regex("抗日|抗战|地道|地雷|亮剑|淞沪|太行|血战|敌后|武工队|铁道游击|野火春风|鬼子|战火|雪豹|苍狼|电波" +
                 "|平原游击|平原烽火|新四军|八路军|抗联|杨靖宇|赵一曼|狼牙山|小兵张嘎|三毛从军|鸡毛信|双枪老太婆|江姐|白毛女|洪湖赤卫|红色娘子军" +
-                "|南征北战|那年来了鬼子|二炮手|太行之脊|绝命后卫|东北抗日|铁道卫士|英雄虎胆"),
+                "|南征北战|那年来了鬼子|二炮手|太行之脊|绝命后卫|东北抗日|铁道卫士|英雄虎胆" +
+                /* 敌人实体与战役专名：只可能出现在抗日戏里，用作标题级硬判据 */
+                "|远征军|卢沟桥|七七事变|九一八|台儿庄|百团大战|特高课|宪兵队|皇军|皇协军|汪伪|伪满"),
         "谍战" to Regex("谍|潜伏|风筝|伪装者|黎明之前|军统|地下党|特工|红色电波" +
                 "|叛逆者|秋蝉|红蔷薇|孤舟|薄冰|梅花档案|猎鹰1949|飞虎神鹰|大漠枪神|五号特工组|誓言无声|无悔追踪|地下地上|密战|胜算|风语|追风者"),
         "解放战争" to Regex("解放战争|渡江|大决战|淮海|挺进|西柏坡|石家庄|中原|解放大西南|解放海南|打过长江|红日|大转折|大进军"),
@@ -35,7 +37,8 @@ object VideoNormalizer {
      * 只放专有名词——"潜伏"这类日常动词曾让 我不是大师/法医秦明/假面良人 三部无关剧凭简介混进来。
      */
     private val DESC_PATTERNS = linkedMapOf(
-        "抗战" to Regex("抗日|侵华|日军|日寇|鬼子|新四军|八路军|抗联|伪军|敌占区|大扫荡|南京大屠杀|汪伪|游击队"),
+        "抗战" to Regex("抗日|侵华|日军|日寇|鬼子|新四军|八路军|抗联|伪军|敌占区|大扫荡|南京大屠杀|汪伪|游击队" +
+                "|皇军|皇协军|特高课|宪兵队|卢沟桥|七七事变|九一八|台儿庄|百团大战|细菌战|慰安妇|731|太平洋战争|远征军|珍珠港|清乡|沦陷区|伪满"),
         "谍战" to Regex("军统|中统|地下党|特科|情报站|白色恐怖|特务电台"),
         "解放战争" to Regex("解放战争|渡江战役|淮海战役|辽沈战役|剿匪|国民党军"),
         "抗美援朝" to Regex("抗美援朝|志愿军|上甘岭|板门店|美军陆战"),
@@ -133,10 +136,8 @@ object VideoNormalizer {
             if (pattern.containsMatchIn(text)) return category
         }
 
-        val typeNorm = normTitle(typeName)
-        if (TYPE_WAR.containsMatchIn(typeNorm)) return "抗战"
-
-        // 简介兜底
+        // 简介兜底先于"来源分类含战争"：源站的"战争"标签涵盖抗美援朝(三八线)、长征(绝命后卫师)、
+        // 剿匪(迷雾重重)、解放战争(战火熔炉)，让它先返回就会把这四类的剧全部错归成"抗战"
         if (!desc.isNullOrBlank()) {
             val dn = normTitle(desc)
             if (!TITLE_BLACKLIST.containsMatchIn(dn) && !NEGATIVE_TITLE.containsMatchIn(dn)) {
@@ -145,6 +146,10 @@ object VideoNormalizer {
                 }
             }
         }
+
+        val typeNorm = normTitle(typeName)
+        if (TYPE_WAR.containsMatchIn(typeNorm)) return "抗战"
+
         return null
     }
 

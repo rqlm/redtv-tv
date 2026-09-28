@@ -35,6 +35,26 @@ class VideoNormalizerTest {
     }
 
     @Test
+    fun `classify 简介有专属分类时不被来源的战争标签抢走`() {
+        // 源站"战争"标签涵盖抗美援朝/剿匪/解放战争，简介兜底必须先跑，否则全部错归成"抗战"
+        assertEquals("抗美援朝", VideoNormalizer.classify("山河岁月", "战争", "大陆", "志愿军跨过鸭绿江投入战斗"))
+        assertEquals("解放战争", VideoNormalizer.classify("边寨风云", "战争", "大陆", "解放初期军民进山剿匪"))
+    }
+
+    @Test
+    fun `classify 敌人实体与战役专名标题级命中`() {
+        assertEquals("抗战", VideoNormalizer.classify("中国远征军", "", ""))
+        assertEquals("抗战", VideoNormalizer.classify("卢沟桥烽火", "", ""))
+        assertEquals("抗战", VideoNormalizer.classify("特高课在行动", "", ""))
+    }
+
+    @Test
+    fun `classify 简介级敌人实体词命中`() {
+        assertEquals("抗战", VideoNormalizer.classify("村口故事", "剧情", "大陆", "宪兵队与特高课在沦陷区反复清乡"))
+        assertEquals("抗战", VideoNormalizer.classify("村口故事", "剧情", "大陆", "九一八后东北抗联转入密林"))
+    }
+
+    @Test
     fun `classify 标题无词时简介强信号兜底`() {
         val desc = "1942年日军对华北发动大扫荡，游击队转入地道战"
         assertEquals("抗战", VideoNormalizer.classify("村口故事", "剧情", "大陆", desc))
