@@ -101,6 +101,10 @@ interface VideoDao {
     /** 分类校正用：老设备的 id 未必与 asset 库一致，按标题+年份定位；NULL 匹配走 IFNULL 哨兵（见 PlayLineDao 的 Room 截断坑） */
     @Query("UPDATE tb_video SET category = :category, update_time = :now WHERE title = :title AND IFNULL(year, '##NULL##') = IFNULL(:year, '##NULL##') AND deleted = 0")
     suspend fun updateCategoryByTitleYear(title: String, year: String?, category: String, now: Long = System.currentTimeMillis()): Int
+
+    /** 清退用：先按标题+年份取回活条目 id，线路要跟着软删，不能一句 UPDATE 带过 */
+    @Query("SELECT id FROM tb_video WHERE title = :title AND IFNULL(year, '##NULL##') = IFNULL(:year, '##NULL##') AND deleted = 0")
+    suspend fun getActiveIdsByTitleYear(title: String, year: String?): List<Long>
 }
 
 @Dao
