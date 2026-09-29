@@ -155,6 +155,9 @@ class CollectorService(private val context: Context) {
                     } else if (db.videoDao().rejectsMovieForm(item.name, maxEpisodeCount(item))) {
                         android.util.Log.d("CollectorService", "《${item.name}》剧集形态已在库，拒收电影形态")
                         rejected++
+                    } else if (SynopsisGate.rejects(context, item.name, item.desc)) {
+                        android.util.Log.i("CollectorService", "《${item.name}》简介与片单同名条目零重合，判同名异物拒收")
+                        rejected++
                     } else {
                         // 插入新视频
                         val videoId = db.videoDao().insert(

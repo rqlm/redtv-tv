@@ -14,7 +14,8 @@ import kotlinx.coroutines.withContext
  * 逐条在活跃 CMS 源搜索，命中即 forcedCategory 入库。
  *
  * 片单本身即白名单，标题级 classify 仅用于挑选分类，不作为收录门槛；
- * 黑名单仍生效（防同名境外/娱乐条目误入），与片单冲突的 8 条由用户裁决暂缓，硬跳过。
+ * 黑名单仍生效（防同名境外/娱乐条目误入），与片单冲突的 8 条由用户裁决暂缓，硬跳过；
+ * 新建条目还要过 SynopsisGate——按片名搜索最易撞同名异物，简介与片单零重合即拒收。
  *
  * WorkManager 单次执行有 10 分钟上限，故按时间预算分批：
  * 每批约 8 分钟，进度游标存 SharedPreferences，跑完自动续排下一批。
@@ -34,6 +35,7 @@ class TargetBackfillService(private val context: Context) {
         var newVideos: Int = 0,
         var newLines: Int = 0,
         var blacklistedHits: Int = 0,
+        var synopsisRejected: Int = 0,
         var notFound: Int = 0
     )
 
@@ -99,7 +101,8 @@ class TargetBackfillService(private val context: Context) {
             Log.i(
                 TAG,
                 "本批完成: 处理${stats.processed}, 命中${stats.matchedTitles}" +
-                    "(新视频${stats.newVideos}, 新线路${stats.newLines}, 黑名单拦截${stats.blacklistedHits}), " +
+                    "(新视频${stats.newVideos}, 新线路${stats.newLines}, 黑名单拦截${stats.blacklistedHits}, " +
+                    "同名异物拒收${stats.synopsisRejected}), " +
                     "未命中${stats.notFound}, 此前已覆盖${stats.coveredBefore}; " +
                     "游标 $idx/${targets.size}${if (done) " [全部完成]" else ""}"
             )
@@ -159,6 +162,12 @@ class TargetBackfillService(private val context: Context) {
         // 片单里同名既有电影版也有剧集版：库里已是剧集形态时，电影版不再入新行
         if (db.videoDao().rejectsMovieForm(item.name, collector.maxEpisodeCount(item))) {
             Log.d(TAG, "《${item.name}》剧集形态已在库，跳过电影形态命中")
+            return
+        }
+        // 按片名搜索最容易撞上同名异物（搜"灵与肉"带回 1992 台湾片），简介与片单零重合即拒收
+        if (SynopsisGate.rejects(context, item.name, item.desc)) {
+            stats.synopsisRejected++
+            Log.i(TAG, "《${item.name}》(${item.year ?: "-"}) 简介与片单同名条目零重合，判同名异物拒收")
             return
         }
         val videoId = db.videoDao().insert(
