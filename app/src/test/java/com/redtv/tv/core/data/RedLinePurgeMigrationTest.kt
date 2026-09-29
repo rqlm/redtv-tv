@@ -4,31 +4,42 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** 清退表是手抄进代码的裁决结果，抄错就会在开机时静默删掉一部好片 */
+/** 清退/回滚表是手抄进代码的裁决结果，抄错就会在开机时静默删掉或捞回一部片 */
 class RedLinePurgeMigrationTest {
 
+    private fun key(entry: RedLinePurgeMigration.Entry) = "${entry.title}|${entry.year}"
+
     @Test
-    fun `清退表无重复键`() {
-        val keys = RedLinePurgeMigration.PURGES.map { "${it.title}|${it.year}" }
-        assertEquals(keys.size, keys.distinct().size)
+    fun `两张表各自无重复键`() {
+        val purged = RedLinePurgeMigration.PURGES.map(::key)
+        val restored = RedLinePurgeMigration.RESTORES.map(::key)
+        assertEquals(purged.size, purged.distinct().size)
+        assertEquals(restored.size, restored.distinct().size)
     }
 
     @Test
-    fun `清退规模就是用户裁决的那 16 部`() {
-        assertEquals(16, RedLinePurgeMigration.PURGES.size)
+    fun `一部片不可能既被退回又被清退`() {
+        val purged = RedLinePurgeMigration.PURGES.map(::key).toSet()
+        val restored = RedLinePurgeMigration.RESTORES.map(::key).toSet()
+        assertTrue(purged.intersect(restored).isEmpty())
+    }
+
+    @Test
+    fun `v1 退的 16 部全部有明确去向`() {
+        assertEquals(16, RedLinePurgeMigration.PURGES.size + RedLinePurgeMigration.RESTORES.size)
     }
 
     @Test
     fun `年份是四位数字`() {
-        for (purge in RedLinePurgeMigration.PURGES) {
-            assertTrue("${purge.title} 年份异常: ${purge.year}", Regex("\\d{4}").matches(purge.year))
+        for (entry in RedLinePurgeMigration.PURGES + RedLinePurgeMigration.RESTORES) {
+            assertTrue("${entry.title} 年份异常: ${entry.year}", Regex("\\d{4}").matches(entry.year))
         }
     }
 
-    /** 两部迁移都是"先跑的先落地"，同一条目既被清退又被校正分类说明表抄串了 */
+    /** 两部迁移都是开机顺序跑，同一条目既被清退又被校正分类说明表抄串了 */
     @Test
     fun `清退表与分类校正表不相交`() {
-        val purged = RedLinePurgeMigration.PURGES.map { "${it.title}|${it.year}" }.toSet()
+        val purged = (RedLinePurgeMigration.PURGES + RedLinePurgeMigration.RESTORES).map(::key).toSet()
         val fixed = CategoryFixMigration.FIXES.map { "${it.title}|${it.year}" }.toSet()
         assertTrue(purged.intersect(fixed).isEmpty())
     }

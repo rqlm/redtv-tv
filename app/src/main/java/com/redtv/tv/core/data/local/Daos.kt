@@ -42,6 +42,14 @@ data class VideoLineStat(
     val maxEpisode: Int
 )
 
+/** 回滚清退用：墓碑行连它被打上墓碑那一刻的时间戳，靠它认领同一批软删的线路 */
+data class VideoTombstoneRow(
+    @ColumnInfo(name = "id")
+    val id: Long,
+    @ColumnInfo(name = "update_time")
+    val purgedAt: Long
+)
+
 @Dao
 interface VideoDao {
     /* 首页三类卡片一律走瘦投影：整表 VideoEntity 会把简介和 remote_* 列一起拉进内存，
@@ -105,6 +113,12 @@ interface VideoDao {
     /** 清退用：先按标题+年份取回活条目 id，线路要跟着软删，不能一句 UPDATE 带过 */
     @Query("SELECT id FROM tb_video WHERE title = :title AND IFNULL(year, '##NULL##') = IFNULL(:year, '##NULL##') AND deleted = 0")
     suspend fun getActiveIdsByTitleYear(title: String, year: String?): List<Long>
+
+    @Query("SELECT id, update_time FROM tb_video WHERE title = :title AND IFNULL(year, '##NULL##') = IFNULL(:year, '##NULL##') AND deleted = 1")
+    suspend fun getTombstonesByTitleYear(title: String, year: String?): List<VideoTombstoneRow>
+
+    @Query("UPDATE tb_video SET deleted = 0, status = 1, update_time = :now WHERE id = :id")
+    suspend fun restoreFromTombstone(id: Long, now: Long): Int
 }
 
 @Dao
@@ -148,6 +162,10 @@ interface PlayLineDao {
     /** 电影形态并给剧集形态时不搬线：一集都不到的电影线路混进 28 集的条目里，用户会以为线路坏了 */
     @Query("UPDATE tb_play_line SET deleted = 1, update_time = :now WHERE video_id = :videoId AND deleted = 0")
     suspend fun softDeleteAllForVideo(videoId: Long, now: Long): Int
+
+    /** 回滚清退：只认与墓碑同一时间戳软删的那批线路，更早被探活判死的线路不能跟着复活 */
+    @Query("UPDATE tb_play_line SET deleted = 0, update_time = :now WHERE video_id = :videoId AND deleted = 1 AND update_time = :purgedAt")
+    suspend fun restoreLinesPurgedAt(videoId: Long, purgedAt: Long, now: Long): Int
 }
 
 @Dao
