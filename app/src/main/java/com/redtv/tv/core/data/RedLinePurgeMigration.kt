@@ -10,9 +10,10 @@ import kotlinx.coroutines.withContext
 /**
  * 红线清退的落地与回滚：豆瓣类型标签里一个红色词都没有的存量条目退库，误退的再按简介证据捞回。
  *
- * 判据走过两步：v1 只看"类型标签全灰"就退了 16 部；用户随后给了带**全量剧情简介**的总表，
+ * 判据走过三步：v1 只看"类型标签全灰"就退了 16 部；用户随后给了带**全量剧情简介**的总表，
  * 重判发现其中 8 部简介里满是日军/八路军/特高课这类硬信号——标签灰只是因为豆瓣没人给它打战争标签。
  * 于是 v2 把这 8 部退回，其余 8 部（民国探案、悬疑年代戏、只有"革命"一个孤词）维持清退。
+ * v3 又对预置库过了一遍简介全量审，捞出 3 部标签带着红色词、简介里却半点战争背景都没有的越界剧。
  *
  * 走墓碑而不是物理删：dedup_key 还在，采集端命中即永久拒绝，不会下轮又爬回来。
  * 覆盖升级不重拷 asset 片库，所以同一份表也写进了 asset 库，老设备靠这里补——按标题+年份定位，不认 id。
@@ -24,7 +25,7 @@ object RedLinePurgeMigration {
     private const val KEY_DONE = "purged_version"
 
     /** 口径变了就 +1，让已经跑过的设备再来一轮（重跑幂等：退的已退、回的已回） */
-    private const val VERSION = 2
+    private const val VERSION = 3
 
     internal data class Entry(val title: String, val year: String)
 
@@ -37,7 +38,12 @@ object RedLinePurgeMigration {
         Entry("侦探成旭之龙城岁月", "2008"),       // 动作 / 爱情 / 悬疑——三十年代兄弟情仇
         Entry("围屋里的桃花", "2008"),             // 爱情——围屋家族情感，红军只是背景一句
         Entry("专列一号", "2011"),                 // 悬疑——1949 专家专列护卫
-        Entry("黎明追剿", "2011")                  // 爱情——解放前潜伏线，主线是情仇
+        Entry("黎明追剿", "2011"),                 // 爱情——解放前潜伏线，主线是情仇
+
+        /* v3：预置库简介全量审。这 3 部的分类是豆瓣类型标签兜底猜出来的，通读简介没有一场仗、没有一个敌方实体 */
+        Entry("风起洛阳", "2021"),                 // 悬疑——盛唐神都悬案，"春秋道"是内部谋反组织
+        Entry("风起陇西", "2022"),                 // 谍战——三国魏蜀情报战，无抗日战争背景
+        Entry("狂飙", "2023")                      // 犯罪——当代扫黑，与革命战争年代无关
     )
 
     /** v1 误退、按总表简介证据捞回：敌人实体词与战争年代主线都在 */
@@ -63,8 +69,9 @@ object RedLinePurgeMigration {
         prefs.edit().putInt(KEY_DONE, VERSION).apply()
         Log.i(
             TAG,
-            "红线清退迁移完成：退回 ${stats.restored}/${RESTORES.size} 部（线路 +${stats.linesRestored}），" +
-                "维持清退 ${stats.purged}/${PURGES.size} 部（线路 -${stats.linesDropped}）"
+            "红线清退迁移完成(v$VERSION)：本轮回退 ${stats.restored} 部（线路 +${stats.linesRestored}），" +
+                "本轮清退 ${stats.purged} 部（线路 -${stats.linesDropped}）；" +
+                "表内共 ${PURGES.size} 退 / ${RESTORES.size} 回，已在库外的不重复计"
         )
     }
 

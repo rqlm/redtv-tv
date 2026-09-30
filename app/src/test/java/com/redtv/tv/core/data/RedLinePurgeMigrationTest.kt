@@ -25,8 +25,9 @@ class RedLinePurgeMigrationTest {
     }
 
     @Test
-    fun `v1 退的 16 部全部有明确去向`() {
-        assertEquals(16, RedLinePurgeMigration.PURGES.size + RedLinePurgeMigration.RESTORES.size)
+    fun `每轮裁决的条目都要落在其中一张表里`() {
+        // v1 判退 16 部（v2 退回 8 部、维持 8 部），v3 越界审查再加 3 部
+        assertEquals(19, RedLinePurgeMigration.PURGES.size + RedLinePurgeMigration.RESTORES.size)
     }
 
     @Test

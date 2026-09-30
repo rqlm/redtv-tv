@@ -25,7 +25,7 @@ abstract class AppDatabase : RoomDatabase() {
 
     companion object {
         /**
-         * 预置片库（986 部已审红色内容，已做过一次三项两同存量合并）。
+         * 预置片库（975 部已审红色内容 + 105 条红线墓碑，已做过一次三项两同存量合并）。
          * 无 root 的真机推不进 run-as，首启空库又会触发在线采集，所以只能随 APK 分发。
          * 该文件的 room_master_table.identity_hash 必须与编译出的 schema 一致。
          */
