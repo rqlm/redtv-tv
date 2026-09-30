@@ -59,6 +59,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.ui.PlayerView
+import com.redtv.tv.core.player.HlsAdSkimmer
 import com.redtv.tv.core.spider.CollectScheduler
 import com.redtv.tv.core.spider.PlaybackGate
 import com.redtv.tv.ui.components.BigButton
@@ -128,6 +129,8 @@ fun PlayerScreen(
     var positionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
     var flashText by remember { mutableStateOf("") }
+    // 源站拼进流里的中插广告时间窗（毫秒），空表表示没探到或本条不是 HLS
+    var adWindows by remember { mutableStateOf<List<LongRange>>(emptyList()) }
     val focusRequester = remember { FocusRequester() }
 
     fun poke() {
@@ -308,10 +311,25 @@ fun PlayerScreen(
         viewModel.onPlaybackFailed(state.resumeSec)
     }
 
-    // 进度条刷新
+    // 中插广告时间窗：错开首帧再后台解析播放表（广告最早也在第 6 分钟，不赶时间，也别跟起播抢带宽）
+    LaunchedEffect(state.streamUrl) {
+        adWindows = emptyList()
+        val url = state.streamUrl ?: return@LaunchedEffect
+        delay(2_000)
+        val windows = withContext(Dispatchers.IO) { HlsAdSkimmer.fetchAdWindowsMs(url) }
+        if (windows.isNotEmpty()) Log.i(HlsAdSkimmer.TAG, "本集中插广告 ${windows.size} 段: ${windows.joinToString { "${it.first / 1000}-${it.last / 1000}s" }}")
+        adWindows = windows
+    }
+
+    // 进度条刷新 + 广告跳过：位置一进入广告窗就落到窗口末尾，缓冲已提前 30~60s 所以是瞬跳
     LaunchedEffect(Unit) {
         while (isActive) {
             delay(500)
+            val pos = player.currentPosition.coerceAtLeast(0L)
+            adWindows.firstOrNull { pos in it }?.let { win ->
+                player.seekTo(win.last + 200)
+                Log.i(HlsAdSkimmer.TAG, "跳过中插广告 ${win.first / 1000}-${win.last / 1000}s")
+            }
             positionMs = player.currentPosition.coerceAtLeast(0L)
             val dur = player.duration
             if (dur > 0) durationMs = dur
