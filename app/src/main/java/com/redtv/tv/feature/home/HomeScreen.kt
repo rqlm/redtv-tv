@@ -89,6 +89,11 @@ fun HomeScreen(
 
     // 仅冷启动焦点落在"继续观看"最近一条：老人开机按确定即可续播；返回首页不抢焦点
     val resumeFocusRequester = remember { FocusRequester() }
+    // 冷启动资格在首页每次进入组合的那一刻定死（此刻 lastFocusedKey 为空 = 用户还没在首页聚焦过任何卡片）。
+    // 不能等到 effect 里现读：用户看完一集回到首页时 continueWatch 由空变非空、抢焦分支又会触发，
+    // 与下面的"恢复离开前焦点"两条请求互相打架，焦点落哪取决于谁晚 500ms。
+    // 用 remember 而非 rememberSaveable——返回首页时必须重新求值，否则会把冷启动那次的答案存回来
+    val coldStartCandidate = remember { viewModel.lastFocusedKey == null }
     // 网格已展开的条数：跨导航保留，否则从第 N 页的卡片返回后该卡片已被折叠、焦点无处可回
     var gridShown by rememberSaveable { mutableStateOf(GRID_PAGE_SIZE) }
     val homeScrollState = rememberScrollState()
@@ -107,7 +112,7 @@ fun HomeScreen(
         }
     }
     LaunchedEffect(state.continueWatch.size) {
-        if (!viewModel.resumeFocusDone && state.continueWatch.isNotEmpty()) {
+        if (coldStartCandidate && !viewModel.resumeFocusDone && state.continueWatch.isNotEmpty()) {
             // 进度数据可能早于首页内容组合到达（还在loading转圈），卡片没上树时 requestFocus 会抛异常，重试直到成功
             for (i in 0 until 10) {
                 delay(500)
@@ -128,17 +133,21 @@ fun HomeScreen(
             }
         }
     }
-    // 每张可聚焦卡挂此 modifier：记录焦点位置；组合时若命中"上次焦点键"则挂恢复请求
-    val focusMod: (String) -> Modifier = { key ->
-        Modifier
-            .onFocusEvent {
-                if (it.hasFocus) viewModel.lastFocusedKey = key
-            }
-            .then(
-                if (viewModel.lastFocusedKey == key && viewModel.resumeFocusDone)
-                    Modifier.focusRequester(restoreFocusRequester)
-                else Modifier
-            )
+    // 每张可聚焦卡挂此 modifier：记录焦点位置；组合时若命中"上次焦点键"则挂恢复请求。
+    // 必须 remember：每次重组新建 lambda 会让下游卡片的入参永不相等，整棵首页树（含网格上百张卡）
+    // 随任意一次 state 变化全量重组；lambda 内部是调用时现读 VM，语义不变
+    val focusMod: (String) -> Modifier = remember(viewModel) {
+        { key ->
+            Modifier
+                .onFocusEvent {
+                    if (it.hasFocus) viewModel.lastFocusedKey = key
+                }
+                .then(
+                    if (viewModel.lastFocusedKey == key && viewModel.resumeFocusDone)
+                        Modifier.focusRequester(restoreFocusRequester)
+                    else Modifier
+                )
+        }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
