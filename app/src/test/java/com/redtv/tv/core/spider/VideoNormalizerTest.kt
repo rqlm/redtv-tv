@@ -2,6 +2,7 @@ package com.redtv.tv.core.spider
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -222,5 +223,74 @@ class VideoNormalizerTest {
     fun `isBlacklisted 黑名单与繁体归一后判定`() {
         assertTrue(VideoNormalizer.isBlacklisted("鬼子来了"))
         assertFalse(VideoNormalizer.isBlacklisted("亮剑"))
+    }
+
+    /** v5 简介全审退库的那批里有两个两字短名：不锚死就会连"剧场故事"这类合法剧名一起拒收 */
+    @Test
+    fun `短名清退条目锚定整名，不误伤同名前缀的合法剧`() {
+        assertTrue(VideoNormalizer.isBlacklisted("剧场"))
+        assertTrue(VideoNormalizer.isBlacklisted("猎狐"))
+        assertTrue(VideoNormalizer.isBlacklisted("女人花"))
+        assertFalse(VideoNormalizer.isBlacklisted("剧场故事"))
+        assertFalse(VideoNormalizer.isBlacklisted("猎狐者"))
+        assertFalse(VideoNormalizer.isBlacklisted("女人花的季节"))
+    }
+
+    /** 家族史同族条目（闯关东前传/中篇）由母名盖住，不必逐条点名 */
+    @Test
+    fun `家族史同族条目一并拒收`() {
+        assertTrue(VideoNormalizer.isBlacklisted("闯关东"))
+        assertTrue(VideoNormalizer.isBlacklisted("闯关东前传"))
+        assertTrue(VideoNormalizer.isBlacklisted("大染坊"))
+        assertTrue(VideoNormalizer.isBlacklisted("东北往事之江湖儿女"))
+    }
+
+    /** v6 人工裁决退的当代军旅与近代题材；《雪豹》本尊要留，只点翻拍名 */
+    @Test
+    fun `v6 人工裁决条目拒收但不连坐原作`() {
+        assertTrue(VideoNormalizer.isBlacklisted("士兵突击"))
+        assertTrue(VideoNormalizer.isBlacklisted("绝密543"))
+        assertTrue(VideoNormalizer.isBlacklisted("雪豹坚强岁月"))
+        assertFalse(VideoNormalizer.isBlacklisted("雪豹"))
+        assertFalse(VideoNormalizer.isBlacklisted("生死线"))
+    }
+
+    /** 黑名单连简介一起查，所以"黎明""川岛芳子"只能锚死整名：
+     *  不锚的话《黎明之前》会被剧名连坐，《东方战场》会因为简介里提到川岛芳子这个历史人物被误拒 */
+    @Test
+    fun `v8 清退的两部锚死后不连坐别的红色剧`() {
+        assertTrue(VideoNormalizer.isBlacklisted("黎明"))
+        assertTrue(VideoNormalizer.isBlacklisted("川岛芳子"))
+        for (keep in listOf("黎明之前", "黎明决战", "潜伏在黎明之前", "暗夜与黎明", "东方战场", "东方红1949")) {
+            assertFalse("《$keep》被误拒", VideoNormalizer.isBlacklisted(keep))
+        }
+        assertNotNull(VideoNormalizer.classify(
+            "东方战场", "", "",
+            "1931年至1945年，川岛芳子、土肥原贤二等日本特务在中国策动事变，抗日民族统一战线正式形成。"))
+    }
+
+    /** 成语类短名锚死整名：别的红色剧简介里出现"无懈可击""热血青春"不能被误拒 */
+    @Test
+    fun `成语短名只认整名不认子串`() {
+        assertTrue(VideoNormalizer.isBlacklisted("无懈可击"))
+        assertFalse(VideoNormalizer.isBlacklisted("无懈可击之高手如林"))
+        assertFalse(VideoNormalizer.isBlacklisted("热血青春期的我们"))
+        assertFalse(VideoNormalizer.isBlacklisted(
+            "讲述了八路军防守工事无懈可击，一群年轻人把热血青春献给了战场"))
+    }
+
+    /** 《替身》2026 是"近未来 AI 家庭代管系统"科幻短剧，撞了片单里 1943 哈尔滨谍战剧的名 */
+    @Test
+    fun `简介自陈近未来体裁的科幻剧凭简介也不收`() {
+        assertNull(VideoNormalizer.classify(
+            "替身", "", "",
+            "近未来，Relate推出MAX家庭代管系统，提供陪护、家务、育儿和情感维系服务。"))
+        // 同一个排除词不能顺手挡掉真红色剧：这两部的简介里都没有体裁自陈
+        assertEquals("革命历史", VideoNormalizer.classify(
+            "永不掉队", "", "",
+            "1934年末，红军营长钟华在湘江战役后临危受命，携带关键军事情报突围送达红军主力部队。"))
+        assertEquals("抗战", VideoNormalizer.classify(
+            "战火连天", "", "",
+            "日本人的铁蹄肆虐中原，赵村村民遭到日军中队残忍报复，孤儿贾小枪加入八路军与之对抗。"))
     }
 }

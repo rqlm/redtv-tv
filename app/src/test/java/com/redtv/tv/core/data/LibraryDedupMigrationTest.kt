@@ -2,6 +2,7 @@ package com.redtv.tv.core.data
 
 import com.redtv.tv.core.data.local.DedupVideoRow
 import com.redtv.tv.core.data.local.VideoLineStat
+import com.redtv.tv.core.spider.VideoNormalizer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -92,5 +93,59 @@ class LibraryDedupMigrationTest {
             mapOf(999L to stat(999, 2, 23), 1000L to stat(1000, 2, 23))
         )
         assertEquals(999L, keeper.id)
+    }
+
+    /* ---------- 点名合并（脏名行） ---------- */
+
+    private val zhengtuDesc = "1935年6月川西高原的雪山脚下红一红四方面军历经千难万险在懋功胜利会师会师之后张国焘公然分裂中央"
+
+    @Test
+    fun `脏名行三项两同抓不到，只能靠点名表`() {
+        val groups = LibraryDedupMigration.groupDuplicates(
+            listOf(
+                row(1088, "征途2026", "2026", zhengtuDesc),
+                row(1089, "征途", "2026", zhengtuDesc + "提出违背革命潮流的南下主张将红军推向生死存亡的边缘")
+            )
+        )
+        assertTrue(groups.isEmpty())
+    }
+
+    @Test
+    fun `点名表保留片名干净的一条，哪怕它线路更少`() {
+        val pair = LibraryDedupMigration.resolveAlias(
+            listOf(row(1088, "征途2026", "2026", zhengtuDesc), row(1089, "征途", "2026", zhengtuDesc)),
+            emptySet(),
+            LibraryDedupMigration.Alias("征途2026", "征途"),
+            mapOf(1088L to stat(1088, 70, 10), 1089L to stat(1089, 20, 10))
+        )
+        assertEquals(1089L, pair?.first?.id)
+        assertEquals(1088L, pair?.second?.id)
+    }
+
+    @Test
+    fun `点名表缺任一边就不动`() {
+        val only = listOf(row(1088, "征途2026", "2026", zhengtuDesc))
+        val stats = mapOf(1088L to stat(1088, 70, 10))
+        assertTrue(LibraryDedupMigration.resolveAlias(only, emptySet(), LibraryDedupMigration.Alias("征途2026", "征途"), stats) == null)
+        // 已经被上一轮分组并掉的行不二次点名，否则墓碑数会虚报
+        assertTrue(
+            LibraryDedupMigration.resolveAlias(
+                listOf(row(1088, "征途2026", "2026", zhengtuDesc), row(1089, "征途", "2026", zhengtuDesc)),
+                setOf(1088L),
+                LibraryDedupMigration.Alias("征途2026", "征途"),
+                stats
+            ) == null
+        )
+    }
+
+    @Test
+    fun `点名表两边剧名不能相同`() {
+        for (alias in LibraryDedupMigration.ALIASES) {
+            assertTrue(
+                "点名表两边同名等于把行并进自己: $alias",
+                VideoNormalizer.normTitle(alias.loserTitle) !=
+                    VideoNormalizer.normTitle(alias.keeperTitle)
+            )
+        }
     }
 }

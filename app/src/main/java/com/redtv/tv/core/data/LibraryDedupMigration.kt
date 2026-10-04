@@ -23,7 +23,16 @@ object LibraryDedupMigration {
     private const val KEY_DONE = "merged_version"
 
     /** 合并口径变了就 +1，让已经跑过的设备再来一轮 */
-    private const val VERSION = 1
+    private const val VERSION = 2
+
+    /**
+     * 三项两同点名补不上的重复：源站把年份拼进剧名（百度源惯于"征途2026"），
+     * 归一剧名不同、简介又被各家截成不同长度，判重只能命中"同年"一项。
+     * 保留方取片名干净的那条，脏名行并入后留墓碑，线路不丢。
+     */
+    internal data class Alias(val loserTitle: String, val keeperTitle: String)
+
+    internal val ALIASES = listOf(Alias("征途2026", "征途"))
 
     data class Stats(
         val groups: Int = 0,
@@ -49,14 +58,39 @@ object LibraryDedupMigration {
             val now = System.currentTimeMillis()
             val rows = db.videoDao().getActiveForDedup()
             val statOf = db.playLineDao().getActiveLineStats().associateBy { it.videoId }
+            val merged = HashSet<Long>()
             for (group in groupDuplicates(rows)) {
                 acc.groups++
                 val keeper = pickKeeper(group, statOf)
-                for (loser in group.filter { it.id != keeper.id }) mergeOne(db, keeper, loser, statOf, now, acc)
+                for (loser in group.filter { it.id != keeper.id }) {
+                    merged += loser.id
+                    mergeOne(db, keeper, loser, statOf, now, acc)
+                }
+            }
+            for (alias in ALIASES) {
+                val pair = resolveAlias(rows, merged, alias, statOf) ?: continue
+                acc.groups++
+                merged += pair.second.id
+                mergeOne(db, pair.first, pair.second, statOf, now, acc)
             }
         }
         return acc.toStats()
     }
+
+    /** 点名表两边缺一边（或落败方已被上一轮并掉）就不动，避免墓碑数虚报 */
+    internal fun resolveAlias(
+        rows: List<DedupVideoRow>,
+        merged: Set<Long>,
+        alias: Alias,
+        statOf: Map<Long, VideoLineStat>
+    ): Pair<DedupVideoRow, DedupVideoRow>? {
+        val keepers = rows.filter { it.id !in merged && normEq(it.title, alias.keeperTitle) }
+        val loser = rows.singleOrNull { it.id !in merged && normEq(it.title, alias.loserTitle) }
+        if (keepers.isEmpty() || loser == null) return null
+        return pickKeeper(keepers, statOf) to loser
+    }
+
+    private fun normEq(a: String, b: String) = VideoNormalizer.normTitle(a) == VideoNormalizer.normTitle(b)
 
     private class Accumulator {
         var groups = 0

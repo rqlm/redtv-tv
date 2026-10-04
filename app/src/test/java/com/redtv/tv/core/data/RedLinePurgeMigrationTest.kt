@@ -1,5 +1,6 @@
 package com.redtv.tv.core.data
 
+import com.redtv.tv.core.spider.VideoNormalizer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -26,8 +27,10 @@ class RedLinePurgeMigrationTest {
 
     @Test
     fun `每轮裁决的条目都要落在其中一张表里`() {
-        // v1 判退 16 部（v2 退回 8 部、维持 8 部），v3 越界审查再加 3 部
-        assertEquals(19, RedLinePurgeMigration.PURGES.size + RedLinePurgeMigration.RESTORES.size)
+        // v1 判退 16 部（v2 退回 8 部、维持 8 部），v3 越界审查加 3 部，v4 边缘条目简介全审再加 3 部，
+        // v5 活条目全量简介审再加 19 部，v6 ②③桶人工确认再加 24 部，v7 采后复查补漏 1 部，
+        // v8 设备自采九条逐条读简介再退 2 部
+        assertEquals(68, RedLinePurgeMigration.PURGES.size + RedLinePurgeMigration.RESTORES.size)
     }
 
     @Test
@@ -44,4 +47,44 @@ class RedLinePurgeMigrationTest {
         val fixed = CategoryFixMigration.FIXES.map { "${it.title}|${it.year}" }.toSet()
         assertTrue(purged.intersect(fixed).isEmpty())
     }
+
+    /**
+     * 墓碑只按"标题+年份"拦，源站换个年份回带同一部剧就会当成新行收进来（实测过：川岛芳子墓碑 1990、
+     * 来件 1989；螳螂墓碑 1978、来件 2011）。所以每条清退裁决都得显式表态：要么进永久黑名单，
+     * 要么记进下面的豁免名单写清为什么不用进。新加 PURGES 条目时这条测试会挡住"只退不拦"的半成品。
+     */
+    @Test
+    fun `每条清退裁决都对得上拒采依据`() {
+        val uncovered = RedLinePurgeMigration.PURGES
+            .filter { !VideoNormalizer.isBlacklisted(it.title) }
+            .map(::key)
+        val missing = uncovered - NOT_BLACKLISTED
+        assertTrue("清退了但既没进黑名单也没说明理由: $missing", missing.isEmpty())
+
+        val stale = NOT_BLACKLISTED.toSet() - uncovered.toSet()
+        assertTrue("这些条目其实已在黑名单里，别再挂在豁免名单上: $stale", stale.isEmpty())
+    }
+
+    /** 黑名单里的 `^X$` 锚定项必须对应一条清退裁决，防止改表时漏字或留下没人认领的锚 */
+    @Test
+    fun `黑名单的锚定项都出得自清退表`() {
+        val anchored = VideoNormalizer.TITLE_BLACKLIST.pattern
+            .split('|')
+            .filter { it.startsWith("^") && it.endsWith("$") }
+            .map { it.removeSurrounding("^", "$") }
+        val purged = RedLinePurgeMigration.PURGES.map { it.title }.toSet()
+        val orphans = anchored.filterNot { it in purged || it in PRE_MIGRATION_ANCHORS }
+        assertTrue("锚定项没被清退表点名: $orphans", orphans.isEmpty())
+    }
+
+    /** 有意不进黑名单的清退条目：进了会连坐别的红色剧，拦它靠的是别的依据 */
+    private val NOT_BLACKLISTED = setOf(
+        "替身|2026"                     // 片单里有一部真《替身》(1943 哈尔滨地下斗争)，不能拿剧名连坐；
+                                        // 拦它靠"近未来"体裁词 + 墓碑，见 VideoNormalizer.NEGATIVE_TITLE
+    )
+
+    /** 清退表之前（H4/大清退时代）就写进黑名单的锚定项，那时还没有这张表可对照 */
+    private val PRE_MIGRATION_ANCHORS = setOf(
+        "桥"                            // 南斯拉夫电影《桥》，境外片
+    )
 }
