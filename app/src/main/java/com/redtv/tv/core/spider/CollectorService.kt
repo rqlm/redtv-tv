@@ -1,6 +1,7 @@
 package com.redtv.tv.core.spider
 
 import android.content.Context
+import androidx.room.withTransaction
 import com.redtv.tv.core.data.local.AppDatabase
 import com.redtv.tv.core.data.local.PlayLineEntity
 import com.redtv.tv.core.data.local.SourceSiteEntity
@@ -8,7 +9,6 @@ import com.redtv.tv.core.data.local.VideoEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * CMS 数据采集服务：从配置的订阅源拉取视频并清洗入库
@@ -21,14 +21,14 @@ class CollectorService(private val context: Context) {
      * 全量采集所有启用的 CMS 源；进程级互斥，重复触发直接返回，防止首启重试与定时任务并发双写
      */
     suspend fun collectAll(): CollectResult = withContext(Dispatchers.IO) {
-        if (!collecting.compareAndSet(false, true)) {
-            android.util.Log.d("CollectorService", "已有采集任务进行中，跳过重复触发")
+        if (!SpiderWriteGate.tryEnter()) {
+            android.util.Log.d("CollectorService", "已有采集/回填任务进行中，跳过重复触发")
             return@withContext CollectResult(error = ERR_IN_PROGRESS)
         }
         try {
             collectAllOnce()
         } finally {
-            collecting.set(false)
+            SpiderWriteGate.leave()
         }
     }
 
@@ -77,7 +77,6 @@ class CollectorService(private val context: Context) {
 
     companion object {
         const val ERR_IN_PROGRESS = "采集进行中"
-        private val collecting = AtomicBoolean(false)
     }
 
     private suspend fun collectFromSite(site: SourceSiteEntity): CollectResult {
@@ -231,27 +230,31 @@ class CollectorService(private val context: Context) {
         }
 
         var count = 0
-        for ((lineName, lineEpisodes) in lines) {
-            // 幂等守卫：同一视频+源+线路已入库的集序号跳过，防止重复采集全量翻倍
-            val existingIndexes = db.playLineDao()
-                .getExistingEpisodeIndexes(videoId, siteId, lineName.trim())
-                .toHashSet()
-            for ((index, ep) in lineEpisodes.withIndex()) {
-                if (ep.url.isBlank()) continue
-                if (index + 1 in existingIndexes) continue
+        // 检查-写入必须同事务：tb_play_line 无唯一索引兜底，"先查已存集序号再逐条插"若被另一条链插进中间，
+        // 同一集就会落两行，集数口径（MAX(episode_index)）随之失真
+        db.withTransaction {
+            for ((lineName, lineEpisodes) in lines) {
+                // 幂等守卫：同一视频+源+线路已入库的集序号跳过，防止重复采集全量翻倍
+                val existingIndexes = db.playLineDao()
+                    .getExistingEpisodeIndexes(videoId, siteId, lineName.trim())
+                    .toHashSet()
+                for ((index, ep) in lineEpisodes.withIndex()) {
+                    if (ep.url.isBlank()) continue
+                    if (index + 1 in existingIndexes) continue
 
-                val inserted = db.playLineDao().insert(
-                    PlayLineEntity(
-                        videoId = videoId,
-                        sourceSiteId = siteId,
-                        lineName = lineName.trim(),
-                        episodeIndex = index + 1,
-                        episodeName = ep.name.ifBlank { "第${index + 1}集" },
-                        playUrl = ep.url,
-                        weight = 0
+                    val inserted = db.playLineDao().insert(
+                        PlayLineEntity(
+                            videoId = videoId,
+                            sourceSiteId = siteId,
+                            lineName = lineName.trim(),
+                            episodeIndex = index + 1,
+                            episodeName = ep.name.ifBlank { "第${index + 1}集" },
+                            playUrl = ep.url,
+                            weight = 0
+                        )
                     )
-                )
-                if (inserted > 0) count++
+                    if (inserted > 0) count++
+                }
             }
         }
         android.util.Log.d("CollectorService", "视频 ${item.name} 插入 $count 条线路 (${lines.size} 个线路)")

@@ -585,10 +585,24 @@ private fun fmtTime(ms: Long): String {
     return if (h > 0) String.format("%d:%02d:%02d", h, m, s) else String.format("%02d:%02d", m, s)
 }
 
-/** 头部探测入口地址：m3u8 时服务端返回 200+x-mpegURL，直连 mp4 会 302 到 /seg（自动跟随）；探测失败默认按 HLS */
-private fun sniffHls(url: String): Boolean = runCatching {
-    HttpClient.probeGet(url).use { response ->
-        // application/x-mpegURL 与 application/vnd.apple.mpegurl 均命中
-        (response.header("Content-Type") ?: "").contains("mpegurl", ignoreCase = true)
+/**
+ * 头部探测入口地址：m3u8 时服务端返回 200+x-mpegURL，直连 mp4 会 302 到 /seg（自动跟随）。
+ * 探测瞬时失败会重试一次——一次超时就直接猜 HLS 的话，健康的 mp4 线路会被喂错解析器、
+ * 15 秒看门狗判死并把这条好线降权换掉。
+ */
+private suspend fun sniffHls(url: String): Boolean {
+    var lastError: Exception? = null
+    repeat(2) { attempt ->
+        try {
+            return HttpClient.probeGet(url).use { response ->
+                // application/x-mpegURL 与 application/vnd.apple.mpegurl 均命中
+                (response.header("Content-Type") ?: "").contains("mpegurl", ignoreCase = true)
+            }
+        } catch (e: Exception) {
+            lastError = e
+            if (attempt == 0) delay(400)
+        }
     }
-}.getOrDefault(true)
+    android.util.Log.w("PlayerScreen", "HLS 探测两次失败，默认按 HLS 起播: ${lastError?.message}")
+    return true
+}

@@ -76,6 +76,11 @@ class BackfillWorker(
 
             val service = TargetBackfillService(applicationContext)
             val batch = service.runBatch()
+            if (batch.deferred) {
+                // 写闸被采集占着：本批一片没动，退避重试即可，续排下一批会变成空转叠链
+                android.util.Log.i("BackfillWorker", "写闸忙，回填让路，稍后重试")
+                return Result.retry()
+            }
             if (!batch.done) {
                 // 唯一工单：并发触发时后来者直接丢弃，否则两条链会抢同一个游标
                 WorkManager.getInstance(applicationContext).enqueueUniqueWork(

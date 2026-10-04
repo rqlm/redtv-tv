@@ -9,6 +9,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * 片单驱动回填：按 assets 下两份豆瓣验收片单（2800791 主片单 + 108592425 高分战争/谍战片单，按标题去重合并）
@@ -42,79 +43,97 @@ class TargetBackfillService(private val context: Context) {
 
     suspend fun runBatch(timeBudgetMs: Long = 8 * 60 * 1000): BackfillBatchResult =
         withContext(Dispatchers.IO) {
-            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            val targets = loadTargets()
-            if (targets.isEmpty()) {
-                Log.e(TAG, "片单为空，回填中止")
-                return@withContext BackfillBatchResult(done = true)
+            // 每批一个新的运行号：只有最新那次才允许落盘游标（见 finally）
+            val runId = activeRun.incrementAndGet()
+            if (!SpiderWriteGate.tryEnter()) {
+                Log.i(TAG, "写闸被采集占用，本批让路，稍后重试")
+                return@withContext BackfillBatchResult(done = false, deferred = true)
             }
-            val sites = db.sourceSiteDao().getAllActive()
-            if (sites.isEmpty()) {
-                Log.e(TAG, "无可用采集源，回填中止")
-                return@withContext BackfillBatchResult(done = true)
-            }
-
-            var cursor = prefs.getInt(KEY_CURSOR, 0)
-            if (cursor >= targets.size) {
-                Log.i(TAG, "游标 ${cursor} 已到片单末尾（${targets.size} 条），无需回填")
-                return@withContext BackfillBatchResult(done = true)
-            }
-
-            // 库内已有标题（归一化后），用于幂等跳过
-            val knownTitles = db.videoDao().getAllDedupKeys()
-                .map { it.substringBefore('|') }
-                .toHashSet()
-
-            val stats = BackfillStats()
-            val deadline = System.currentTimeMillis() + timeBudgetMs
-            var idx = cursor
-
-            // 游标必须落在 finally：被取消/异常中止的这批也已经入了库，不存盘就等于白跑，下批还会从头重搜
             try {
-                while (idx < targets.size) {
-                    val t = targets[idx]
-                    idx++
-                    val norm = VideoNormalizer.normTitle(t.title)
-                    if (norm.isEmpty()) continue
-                    if (norm in knownTitles) {
-                        stats.coveredBefore++
-                        continue
-                    }
-
-                    val found = try {
-                        ingestOne(t, norm, sites, stats)
-                    } catch (e: CancellationException) {
-                        throw e // 工单被取消：立刻收手，别当"这一条回填失败"继续跑满 8 分钟预算
-                    } catch (e: Exception) {
-                        Log.w(TAG, "《${t.title}》回填异常: ${e.message}")
-                        false
-                    }
-                    stats.processed++
-                    if (found) {
-                        stats.matchedTitles++
-                        knownTitles.add(norm)
-                    } else {
-                        stats.notFound++
-                    }
-
-                    if (System.currentTimeMillis() > deadline) break
-                }
+                runBatchLocked(timeBudgetMs, runId)
             } finally {
-                prefs.edit().putInt(KEY_CURSOR, if (idx >= targets.size) targets.size else idx).apply()
+                SpiderWriteGate.leave()
             }
-
-            val done = idx >= targets.size
-
-            Log.i(
-                TAG,
-                "本批完成: 处理${stats.processed}, 命中${stats.matchedTitles}" +
-                    "(新视频${stats.newVideos}, 新线路${stats.newLines}, 黑名单拦截${stats.blacklistedHits}, " +
-                    "同名异物拒收${stats.synopsisRejected}), " +
-                    "未命中${stats.notFound}, 此前已覆盖${stats.coveredBefore}; " +
-                    "游标 $idx/${targets.size}${if (done) " [全部完成]" else ""}"
-            )
-            BackfillBatchResult(done = done, cursor = idx, total = targets.size, stats = stats)
         }
+
+    private suspend fun runBatchLocked(timeBudgetMs: Long, runId: Long): BackfillBatchResult {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val targets = loadTargets()
+        if (targets.isEmpty()) {
+            Log.e(TAG, "片单为空，回填中止")
+            return BackfillBatchResult(done = true)
+        }
+        val sites = db.sourceSiteDao().getAllActive()
+        if (sites.isEmpty()) {
+            Log.e(TAG, "无可用采集源，回填中止")
+            return BackfillBatchResult(done = true)
+        }
+
+        var cursor = prefs.getInt(KEY_CURSOR, 0)
+        if (cursor >= targets.size) {
+            Log.i(TAG, "游标 ${cursor} 已到片单末尾（${targets.size} 条），无需回填")
+            return BackfillBatchResult(done = true)
+        }
+
+        // 库内已有标题（归一化后），用于幂等跳过
+        val knownTitles = db.videoDao().getAllDedupKeys()
+            .map { it.substringBefore('|') }
+            .toHashSet()
+
+        val stats = BackfillStats()
+        val deadline = System.currentTimeMillis() + timeBudgetMs
+        var idx = cursor
+
+        // 游标必须落在 finally：被取消/异常中止的这批也已经入了库，不存盘就等于白跑，下批还会从头重搜
+        try {
+            while (idx < targets.size) {
+                val t = targets[idx]
+                idx++
+                val norm = VideoNormalizer.normTitle(t.title)
+                if (norm.isEmpty()) continue
+                if (norm in knownTitles) {
+                    stats.coveredBefore++
+                    continue
+                }
+
+                val found = try {
+                    ingestOne(t, norm, sites, stats)
+                } catch (e: CancellationException) {
+                    throw e // 工单被取消：立刻收手，别当"这一条回填失败"继续跑满 8 分钟预算
+                } catch (e: Exception) {
+                    Log.w(TAG, "《${t.title}》回填异常: ${e.message}")
+                    false
+                }
+                stats.processed++
+                if (found) {
+                    stats.matchedTitles++
+                    knownTitles.add(norm)
+                } else {
+                    stats.notFound++
+                }
+
+                if (System.currentTimeMillis() > deadline) break
+            }
+        } finally {
+            if (runId == activeRun.get()) {
+                prefs.edit().putInt(KEY_CURSOR, if (idx >= targets.size) targets.size else idx).apply()
+            } else {
+                Log.w(TAG, "跳过游标落盘：本批(runId=$runId)已被更新的回填运行取代，写下去会盖掉它的进度")
+            }
+        }
+
+        val done = idx >= targets.size
+
+        Log.i(
+            TAG,
+            "本批完成: 处理${stats.processed}, 命中${stats.matchedTitles}" +
+                "(新视频${stats.newVideos}, 新线路${stats.newLines}, 黑名单拦截${stats.blacklistedHits}, " +
+                "同名异物拒收${stats.synopsisRejected}), " +
+                "未命中${stats.notFound}, 此前已覆盖${stats.coveredBefore}; " +
+                "游标 $idx/${targets.size}${if (done) " [全部完成]" else ""}"
+        )
+        return BackfillBatchResult(done = done, cursor = idx, total = targets.size, stats = stats)
+    }
 
     /** 单个片目标题：在各源搜索并入库所有同名命中。返回是否命中 */
     private suspend fun ingestOne(
@@ -252,7 +271,9 @@ class TargetBackfillService(private val context: Context) {
         val done: Boolean,
         val cursor: Int = 0,
         val total: Int = 0,
-        val stats: BackfillStats = BackfillStats()
+        val stats: BackfillStats = BackfillStats(),
+        /** 写闸被采集占走，本批一片没动：按重试处理，不要续排下一批以免空转叠链 */
+        val deferred: Boolean = false
     )
 
     companion object {
@@ -264,6 +285,9 @@ class TargetBackfillService(private val context: Context) {
         private const val PREFS = "backfill_state"
         private const val KEY_CURSOR = "cursor"
 
+        /** 最近一次回填批次的运行号，用于让被取代的旧批次闭嘴（见 runBatch） */
+        private val activeRun = AtomicLong(0)
+
         /** 用户裁决"先做主体、冲突条后议"而暂缓的 8 条（与 TITLE_BLACKLIST 冲突） */
         private val DEFERRED = setOf(
             "昙花梦", "闯关东2", "大内群英", "霍东阁", "恶灵之门",
@@ -271,6 +295,8 @@ class TargetBackfillService(private val context: Context) {
         )
 
         fun resetCursor(context: Context) {
+            // 号一翻，正在收尾的旧批次就不再落盘，否则它把游标写回去、重置白做
+            activeRun.incrementAndGet()
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .edit().remove(KEY_CURSOR).apply()
         }
