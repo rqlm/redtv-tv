@@ -9,6 +9,9 @@ import com.redtv.tv.core.data.local.VideoBriefRow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
@@ -190,10 +193,17 @@ class LocalRepository(
     }
 
     // ---- 继续观看（Flow 用于实时刷新）----
-    fun getContinueWatchFlow(limit: Int = 12): Flow<List<ProgressItemDto>> {
-        return db.progressDao().getRecentFlow(deviceId, limit)
-            .map { toProgressItems(it) }
-    }
+    /**
+     * 整条链都要 flowOn(IO)：map 里的 toProgressItems 还要回库查卡片，而 map 默认跑在收集端
+     * （HomeViewModel 的 Main）；进度每 15 秒写一次，等于播放期间反复在主线程读库。
+     * 建流本身也放进 flow{} 里延后求值，否则 deviceId 的 SharedPreferences 首读会卡在 Main。
+     */
+    fun getContinueWatchFlow(limit: Int = 12): Flow<List<ProgressItemDto>> =
+        flow {
+            emitAll(
+                db.progressDao().getRecentFlow(deviceId, limit).map { toProgressItems(it) }
+            )
+        }.flowOn(Dispatchers.IO)
 
     data class PlayUrlInfo(
         val playUrl: String,

@@ -1,5 +1,6 @@
 package com.redtv.tv.feature.home
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
@@ -8,6 +9,7 @@ import com.redtv.tv.ServiceLocator
 import com.redtv.tv.core.data.LocalRepository
 import com.redtv.tv.core.util.ErrorClassifier
 import com.redtv.tv.core.util.NetworkMonitor
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -30,10 +32,17 @@ class HomeViewModel(private val repository: LocalRepository) : ViewModel() {
 
     init {
         checkInitialization()
-        // 常驻收集观看进度：tb_watch_progress 一变即刷新"继续观看"，无需等页面 resume
+        // 常驻收集观看进度：tb_watch_progress 一变即刷新"继续观看"，无需等页面 resume。
+        // 这条流活在整个进程生命周期，抛出去就是首页崩溃，故只记日志、保留上一次列表（界面不闪空）
         viewModelScope.launch {
-            repository.getContinueWatchFlow().collect { list ->
-                _uiState.update { it.copy(continueWatch = list) }
+            try {
+                repository.getContinueWatchFlow().collect { list ->
+                    _uiState.update { it.copy(continueWatch = list) }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "继续观看流中断，保留上次列表", e)
             }
         }
         viewModelScope.launch {
@@ -102,7 +111,7 @@ class HomeViewModel(private val repository: LocalRepository) : ViewModel() {
                         errorMessage = null
                     )
                 }
-                android.util.Log.d("HomePerf", "loadHome = ${android.os.SystemClock.elapsedRealtime() - startedAt} ms")
+                Log.d("HomePerf", "loadHome = ${android.os.SystemClock.elapsedRealtime() - startedAt} ms")
             }.onFailure { e ->
                 _uiState.update {
                     it.copy(isLoading = false, errorMessage = e.message ?: "加载失败")
@@ -119,11 +128,15 @@ class HomeViewModel(private val repository: LocalRepository) : ViewModel() {
                 _uiState.update {
                     it.copy(featured = data.featured, latest = data.latest, allVideos = data.allVideos)
                 }
+            }.onFailure { e ->
+                // 静默刷新失败就维持现有画面：为一次后台刷新弹错误页，等于把老人正在看的界面掀掉
+                Log.w(TAG, "静默刷新失败，保留当前片库画面", e)
             }
         }
     }
 
     companion object {
+        private const val TAG = "HomeViewModel"
         // 首启等待最多 5 分钟（60 × 5s），与旧版一致
         private const val INIT_MAX_ATTEMPTS = 60
         private const val INIT_POLL_MS = 5_000L
