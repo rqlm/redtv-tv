@@ -152,23 +152,23 @@ class LocalRepository(
         }
 
     // ---- 进度上报 ----
+    /** reportAtMs 由调用方在上报那一刻取（默认值在同步调用点求值，不进协程），用于 DAO 的单调守卫 */
     suspend fun reportProgress(
         videoId: Long,
         episodeIndex: Int,
         positionSec: Int,
         durationSec: Int,
-        lineKey: String?
+        lineKey: String?,
+        reportAtMs: Long = System.currentTimeMillis()
     ): Result<Unit> = ioResult("reportProgress") {
-        db.progressDao().upsert(
-            com.redtv.tv.core.data.local.WatchProgressEntity(
-                deviceId = deviceId,
-                videoId = videoId,
-                episodeIndex = episodeIndex,
-                positionSec = positionSec,
-                durationSec = durationSec,
-                lineKey = lineKey,
-                updateTime = System.currentTimeMillis()
-            )
+        db.progressDao().reportMonotonic(
+            deviceId = deviceId,
+            videoId = videoId,
+            episodeIndex = episodeIndex,
+            positionSec = positionSec,
+            durationSec = durationSec,
+            lineKey = lineKey,
+            updateTime = reportAtMs
         )
     }
 

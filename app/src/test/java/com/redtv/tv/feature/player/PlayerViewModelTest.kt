@@ -194,13 +194,16 @@ class PlayerViewModelTest {
     @Test
     fun `进度上报透传仓库 含当前线路`() = runTest(testDispatcher) {
         coEvery { repo.requestPlay(100, 1, "2#线路B") } returns Result.success(playInfo("https://b/1.m3u8", "2#线路B"))
-        coEvery { repo.reportProgress(any(), any(), any(), any(), any()) } returns Result.success(Unit)
+        coEvery { repo.reportProgress(any(), any(), any(), any(), any(), any()) } returns Result.success(Unit)
 
         val vm = newVm()
         advanceUntilIdle()
         vm.reportProgress(120, 2700)
 
-        coVerify(timeout = 3_000) { repo.reportProgress(100, 1, 120, 2700, "2#线路B") }
+        // 第 6 个参数是"上报那一刻"的时间戳：DAO 靠它拒绝迟到旧报覆盖新进度，缺了守卫就会串集
+        coVerify(timeout = 3_000) {
+            repo.reportProgress(100, 1, 120, 2700, "2#线路B", withArg { check(it > 0L) })
+        }
     }
 
     @Test

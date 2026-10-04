@@ -182,6 +182,37 @@ interface WatchProgressDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(progress: WatchProgressEntity)
 
+    /**
+     * 播放进度上报专用：命中 UNIQUE(device_id, video_id) 时只有不比现有行更旧的才覆盖。
+     * update_time 必须由调用方在"上报那一刻"取好传进来（而非落库时取），因为并发上报的
+     * 提交顺序不定：切集瞬间 15s 周期上报与退出补报同时在 IO 上排队，谁先抢到线程不确定，
+     * 少了这道 WHERE 就会让旧集的位置盖掉新集，"继续观看"退回第 1 集从头播。
+     */
+    @Query(
+        """
+        INSERT INTO tb_watch_progress
+            (device_id, video_id, episode_index, position_sec, duration_sec, line_key, update_time)
+        VALUES
+            (:deviceId, :videoId, :episodeIndex, :positionSec, :durationSec, :lineKey, :updateTime)
+        ON CONFLICT(device_id, video_id) DO UPDATE SET
+            episode_index = excluded.episode_index,
+            position_sec = excluded.position_sec,
+            duration_sec = excluded.duration_sec,
+            line_key = excluded.line_key,
+            update_time = excluded.update_time
+        WHERE tb_watch_progress.update_time <= excluded.update_time
+        """
+    )
+    suspend fun reportMonotonic(
+        deviceId: String,
+        videoId: Long,
+        episodeIndex: Int,
+        positionSec: Int,
+        durationSec: Int,
+        lineKey: String?,
+        updateTime: Long
+    )
+
     /** UNIQUE(device_id, video_id)：保留方在该设备已有进度的话，落败方的进度行只能丢掉（用户看的是保留方那份） */
     @Query("DELETE FROM tb_watch_progress WHERE video_id = :loser AND device_id IN (SELECT device_id FROM tb_watch_progress WHERE video_id = :keeper)")
     suspend fun deleteConflicting(loser: Long, keeper: Long): Int

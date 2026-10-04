@@ -95,10 +95,10 @@ class PlayerViewModel(
         _uiState.update { it.copy(notice = null) }
     }
 
-    fun reportProgress(positionSec: Int, durationSec: Int) {
+    fun reportProgress(positionSec: Int, durationSec: Int, reportAtMs: Long = System.currentTimeMillis()) {
         val s = _uiState.value
         reportScope.launch {
-            repository.reportProgress(s.videoId, s.episodeIndex, positionSec, durationSec, s.lineKey)
+            repository.reportProgress(s.videoId, s.episodeIndex, positionSec, durationSec, s.lineKey, reportAtMs)
         }
     }
 
