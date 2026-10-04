@@ -1,23 +1,18 @@
 package com.redtv.tv.core.spider
 
+import com.redtv.tv.core.util.HttpClient
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import okhttp3.OkHttpClient
-import okhttp3.Request
+import java.io.IOException
 import java.net.URLEncoder
-import java.util.concurrent.TimeUnit
 
 /**
  * CMS 采集源客户端（TVBox type 0/1）
  */
 class CmsFetcher {
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
-        .build()
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -58,18 +53,9 @@ class CmsFetcher {
     }
 
     private suspend fun fetchJson(url: String): CmsResponse {
-        val request = Request.Builder()
-            .url(url)
-            // 部分CMS（如天堂dytt）拉黑自定义UA返回403，用通用移动端UA
-            .header("User-Agent", "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36")
-            .get()
-            .build()
-
-        return client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
-                throw Exception("CMS 请求失败: ${response.code} $url")
-            }
-            val body = response.body?.string() ?: throw Exception("响应体为空: $url")
+        return HttpClient.cmsGet(url).use { response ->
+            if (!response.isSuccessful) throw CmsHttpException(response.code, url)
+            val body = response.body?.string() ?: throw IOException("响应体为空: $url")
             parseResponse(body)
         }
     }
@@ -129,6 +115,12 @@ class CmsFetcher {
         }
     }
 }
+
+/**
+ * CMS 返回非 2xx。继承 IOException 才能被 ErrorClassifier 认成网络类异常——
+ * 此前抛裸 Exception，403/404 一律落到"加载失败，请重试"的通用文案。
+ */
+class CmsHttpException(val code: Int, val url: String) : IOException("CMS 请求失败: $code $url")
 
 data class CmsResponse(
     val raw: JsonObject,

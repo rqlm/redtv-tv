@@ -1,13 +1,11 @@
 package com.redtv.tv.core.spider
 
+import com.redtv.tv.core.util.HttpClient
 import io.mockk.every
-import io.mockk.mockk
-import io.mockk.mockkConstructor
+import io.mockk.mockkObject
 import io.mockk.unmockkAll
 import kotlinx.coroutines.runBlocking
-import okhttp3.Call
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
@@ -19,7 +17,7 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * CMS 响应解析层：OkHttpClient 构造被桩化，无真实网络。
+ * CMS 响应解析层：HttpClient 出口被桩化，无真实网络。
  * 锁定列表解析、字段兜底、脏行过滤、URL 拼接与错误传递。
  */
 class CmsFetcherTest {
@@ -28,7 +26,7 @@ class CmsFetcherTest {
 
     @Before
     fun setup() {
-        mockkConstructor(OkHttpClient::class)
+        mockkObject(HttpClient)
     }
 
     @After
@@ -38,18 +36,17 @@ class CmsFetcherTest {
     }
 
     private fun stubResponse(body: String, code: Int = 200) {
-        val call = mockk<Call>()
-        every { anyConstructed<OkHttpClient>().newCall(any()) } answers {
-            lastRequestUrl = firstArg<Request>().url.toString()
-            call
+        every { HttpClient.cmsGet(any()) } answers {
+            val url = firstArg<String>()
+            lastRequestUrl = url
+            Response.Builder()
+                .request(Request.Builder().url("https://stub.local").build())
+                .protocol(Protocol.HTTP_1_1)
+                .code(code)
+                .message("stub")
+                .body(body.toResponseBody("application/json".toMediaType()))
+                .build()
         }
-        every { call.execute() } returns Response.Builder()
-            .request(Request.Builder().url("https://stub.local").build())
-            .protocol(Protocol.HTTP_1_1)
-            .code(code)
-            .message("stub")
-            .body(body.toResponseBody("application/json".toMediaType()))
-            .build()
     }
 
     private val feedJson = """
@@ -165,6 +162,10 @@ class CmsFetcherTest {
         }.exceptionOrNull()
         assertTrue(e is Exception)
         assertTrue("实际: ${e?.message}", e!!.message!!.contains("403"))
+        // 必须是 IOException 家族，否则 ErrorClassifier 认不出网络类失败，只能给通用文案
+        assertTrue("实际: $e", e is java.io.IOException)
+        assertEquals(403, (e as CmsHttpException).code)
+        assertEquals("https://cms.local/api?ac=videolist&pg=1", e.url)
     }
 
     @Test

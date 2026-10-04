@@ -49,7 +49,6 @@ import kotlinx.coroutines.delay
 fun DetailScreen(
     videoId: Long,
     onPlay: (episodeIndex: Int, resumeSec: Int, lineKey: String?) -> Unit,
-    onBack: () -> Unit,
     viewModel: DetailViewModel = viewModel(key = "detail-$videoId", factory = DetailViewModel.factory(videoId))
 ) {
     val state by viewModel.uiState.collectAsState()

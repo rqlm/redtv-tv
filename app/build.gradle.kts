@@ -12,8 +12,8 @@ android {
         applicationId = "com.redtv.tv"
         minSdk = 21
         targetSdk = 34
-        versionCode = 29
-        versionName = "0.4.25-offline"
+        versionCode = 30
+        versionName = "0.4.26-offline"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -22,7 +22,10 @@ android {
             isMinifyEnabled = false
         }
         release {
-            isMinifyEnabled = false
+            // 未混淆时 dex 占 24MiB（整包 43MiB 未压缩），大半是没裁掉的库代码
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // 未签名的 release 包安装器会报"安装包解析失败"。
             // 用本机 debug 证书：与已装机的 0.4.4 同一签名，覆盖升级即可，
             // 不必卸载——卸载会清掉设备端唯一的片库。

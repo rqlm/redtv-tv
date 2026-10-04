@@ -3,12 +3,14 @@ package com.redtv.tv.core.spider
 import android.content.Context
 import android.os.Process
 import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.WorkerFactory
 import androidx.work.workDataOf
 import com.redtv.tv.core.util.NetworkMonitor
+import kotlinx.coroutines.CancellationException
 
 /**
  * WorkManager Worker：播放稳定期顺带执行的全量采集
@@ -50,8 +52,10 @@ class CollectWorker(
                     Result.success(outputData)
                 }
             }
+        } catch (e: CancellationException) {
+            throw e // 工单被取消（如用户退到后台被系统停）：不是失败，交回 WorkManager 判定
         } catch (e: Exception) {
-            e.printStackTrace()
+            android.util.Log.e("CollectWorker", "采集异常，稍后重试", e)
             Result.retry()
         }
     }
@@ -73,19 +77,27 @@ class BackfillWorker(
             val service = TargetBackfillService(applicationContext)
             val batch = service.runBatch()
             if (!batch.done) {
-                WorkManager.getInstance(applicationContext).enqueue(
+                // 唯一工单：并发触发时后来者直接丢弃，否则两条链会抢同一个游标
+                WorkManager.getInstance(applicationContext).enqueueUniqueWork(
+                    WORK_NAME,
+                    ExistingWorkPolicy.KEEP,
                     OneTimeWorkRequestBuilder<BackfillWorker>().build()
                 )
             }
             Result.success(workDataOf("cursor" to batch.cursor, "total" to batch.total))
+        } catch (e: CancellationException) {
+            throw e // 游标已在 runBatch 的 finally 里落盘，取消后下批从断点继续
         } catch (e: Exception) {
-            e.printStackTrace()
+            android.util.Log.e("BackfillWorker", "回填批次异常，稍后重试", e)
             Result.retry()
         }
     }
 
     companion object {
         const val KEY_RESET = "reset"
+
+        /** 续批与首批共用同一唯一工单名：REPLACE 才能把整条链换掉，KEEP 才不会叠链抢游标 */
+        const val WORK_NAME = "target_backfill"
     }
 }
 

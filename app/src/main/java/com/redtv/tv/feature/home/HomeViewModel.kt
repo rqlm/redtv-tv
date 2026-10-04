@@ -12,8 +12,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 class HomeViewModel(private val repository: LocalRepository) : ViewModel() {
 
@@ -41,15 +43,21 @@ class HomeViewModel(private val repository: LocalRepository) : ViewModel() {
         }
     }
 
-    /** 首启等待片库就绪：期间每轮在线重触发采集（首启断网失败原本无重试通道，连网后自动续采） */
+    /** 首启等待片库就绪：迁移链一完成立刻醒；断网时退回 5s 节拍重触发采集（首启断网失败原本无重试通道） */
     private fun checkInitialization() {
         viewModelScope.launch {
             if (!repository.isInitialized()) {
                 _uiState.update { it.copy(isLoading = false, isInitializing = true, errorMessage = null) }
                 var attempt = 0
+                var ready = false
                 while (attempt < INIT_MAX_ATTEMPTS && !repository.isInitialized()) {
                     attempt++
-                    delay(INIT_POLL_MS)
+                    if (!ready) {
+                        // 信号只消费一次：迁移链跑完但首采失败时，后续仍按 5s 节拍重试，不会空转
+                        ready = withTimeoutOrNull(INIT_POLL_MS) { ServiceLocator.libraryReady.first { it } } != null
+                    } else {
+                        delay(INIT_POLL_MS)
+                    }
                     if (NetworkMonitor.currentOnline()) ServiceLocator.retryCollect()
                 }
                 if (!repository.isInitialized()) {

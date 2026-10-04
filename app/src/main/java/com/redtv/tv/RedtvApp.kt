@@ -13,6 +13,10 @@ import com.redtv.tv.core.spider.CollectWorkerFactory
 
 class RedtvApp : Application(), Configuration.Provider {
 
+    private companion object {
+        const val TAG = "RedtvApp"
+    }
+
     override fun onCreate() {
         super.onCreate()
         ServiceLocator.init(this)
@@ -51,7 +55,7 @@ class RedtvApp : Application(), Configuration.Provider {
                     startActivity(intent)
                 } catch (e: Exception) {
                     // 部分厂商可能不支持此 Intent，静默失败
-                    e.printStackTrace()
+                    android.util.Log.w(TAG, "电池优化豁免请求失败，定时采集可能被 Doze 延迟", e)
                 }
             }
         }

@@ -1,6 +1,7 @@
 package com.redtv.tv
 
 import android.content.Context
+import android.util.Log
 import com.redtv.tv.core.data.CategoryFixMigration
 import com.redtv.tv.core.data.DataInitializer
 import com.redtv.tv.core.data.LibraryDedupMigration
@@ -8,19 +9,36 @@ import com.redtv.tv.core.data.LocalRepository
 import com.redtv.tv.core.data.RedLinePurgeMigration
 import com.redtv.tv.core.spider.CollectorService
 import com.redtv.tv.core.util.NetworkMonitor
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /** 手工依赖注入（PoC 单模块，够用） */
 object ServiceLocator {
 
-    // 进程级后台 scope：SupervisorJob 保证单个子任务失败不波及其他任务，异常可被各 launch 内部处理
-    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private const val TAG = "ServiceLocator"
+
+    // 进程级后台 scope：SupervisorJob 保证单个子任务失败不波及其他任务；
+    // 兜底 handler 是最后一道闸——没有它，任何漏网的异常都会走线程默认处理器把整个 App 打崩
+    private val appScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, e ->
+            Log.e(TAG, "后台任务未捕获异常", e)
+        }
+    )
 
     lateinit var repository: LocalRepository
         private set
+
+    // 开机四阶段跑完即置真。首启等待靠它立刻醒，不必等满一个轮询间隔；
+    // 只表达"迁移链跑完了"，不表达片库已就绪——首启断网时跑完也是空的
+    private val _libraryReady = MutableStateFlow(false)
+    val libraryReady: StateFlow<Boolean> = _libraryReady.asStateFlow()
 
     private lateinit var appContext: Context
 
@@ -29,23 +47,35 @@ object ServiceLocator {
         appContext = context.applicationContext
         repository = LocalRepository(context.applicationContext)
 
-        // 异步初始化数据（首次启动时插入默认 CMS 源并采集）
+        // 开机四阶段：顺序有业务含义（先合并去重，再清退，最后校正分类），但各阶段独立兜底——
+        // 首启采集失败不该连累迁移；迁移失败自己不写 marker，下次开机自动重试
         appScope.launch {
-            DataInitializer.initialize(context.applicationContext)
-            // 覆盖升级拿不到新 asset 片库，存量重复只能开机时自己合并
-            LibraryDedupMigration.runIfNeeded(context.applicationContext)
-            // 合并后先清退非红色条目，再给活下来的校正分类
-            RedLinePurgeMigration.runIfNeeded(context.applicationContext)
-            // 错归的剧要按戏种/年代挪回正确分类，同样只对重装设备自动生效
-            CategoryFixMigration.runIfNeeded(context.applicationContext)
+            runStage("数据初始化") { DataInitializer.initialize(appContext) }
+            runStage("片库合并") { LibraryDedupMigration.runIfNeeded(appContext) }
+            runStage("红线清退") { RedLinePurgeMigration.runIfNeeded(appContext) }
+            runStage("分类校正") { CategoryFixMigration.runIfNeeded(appContext) }
+            _libraryReady.value = true
         }
+    }
+
+    private suspend fun runStage(name: String, block: suspend () -> Unit) {
+        val startAt = System.currentTimeMillis()
+        runCatching { block() }
+            .onFailure {
+                if (it is CancellationException) throw it
+                Log.e(TAG, "$name 失败（耗时 ${System.currentTimeMillis() - startAt}ms）", it)
+            }
+            .onSuccess { Log.i(TAG, "$name 完成，耗时 ${System.currentTimeMillis() - startAt}ms") }
     }
 
     /** 断网恢复/初始化失败后的重新采集入口；CollectorService 内部互斥，重复触发安全 */
     fun retryCollect() {
         appScope.launch {
             runCatching { CollectorService(appContext).collectAll() }
-                .onFailure { android.util.Log.e("ServiceLocator", "重触发采集失败: ${it.message}") }
+                .onFailure {
+                    if (it is CancellationException) throw it
+                    Log.e(TAG, "重触发采集失败: ${it.message}", it)
+                }
         }
     }
 }

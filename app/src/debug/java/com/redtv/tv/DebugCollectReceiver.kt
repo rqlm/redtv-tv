@@ -23,13 +23,13 @@ class DebugCollectReceiver : BroadcastReceiver() {
         when (intent?.action) {
             "com.redtv.tv.action.BACKFILL" -> {
                 wm.enqueueUniqueWork(
-                    "debug-backfill",
+                    BackfillWorker.WORK_NAME,
                     ExistingWorkPolicy.REPLACE,
                     OneTimeWorkRequestBuilder<BackfillWorker>()
                         .setInputData(Data.Builder().putBoolean(BackfillWorker.KEY_RESET, true).build())
                         .build()
                 )
-                Log.i("DebugCollectReceiver", "已入队片单回填任务 debug-backfill（游标重置）")
+                Log.i("DebugCollectReceiver", "已入队片单回填任务 ${BackfillWorker.WORK_NAME}（游标重置）")
             }
             else -> {
                 wm.enqueueUniqueWork(

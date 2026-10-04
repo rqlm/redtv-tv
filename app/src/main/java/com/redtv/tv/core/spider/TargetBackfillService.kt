@@ -5,6 +5,7 @@ import android.util.Log
 import com.redtv.tv.core.data.local.AppDatabase
 import com.redtv.tv.core.data.local.SourceSiteEntity
 import com.redtv.tv.core.data.local.VideoEntity
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -68,35 +69,41 @@ class TargetBackfillService(private val context: Context) {
             val deadline = System.currentTimeMillis() + timeBudgetMs
             var idx = cursor
 
-            while (idx < targets.size) {
-                val t = targets[idx]
-                idx++
-                val norm = VideoNormalizer.normTitle(t.title)
-                if (norm.isEmpty()) continue
-                if (norm in knownTitles) {
-                    stats.coveredBefore++
-                    continue
-                }
+            // 游标必须落在 finally：被取消/异常中止的这批也已经入了库，不存盘就等于白跑，下批还会从头重搜
+            try {
+                while (idx < targets.size) {
+                    val t = targets[idx]
+                    idx++
+                    val norm = VideoNormalizer.normTitle(t.title)
+                    if (norm.isEmpty()) continue
+                    if (norm in knownTitles) {
+                        stats.coveredBefore++
+                        continue
+                    }
 
-                val found = try {
-                    ingestOne(t, norm, sites, stats)
-                } catch (e: Exception) {
-                    Log.w(TAG, "《${t.title}》回填异常: ${e.message}")
-                    false
-                }
-                stats.processed++
-                if (found) {
-                    stats.matchedTitles++
-                    knownTitles.add(norm)
-                } else {
-                    stats.notFound++
-                }
+                    val found = try {
+                        ingestOne(t, norm, sites, stats)
+                    } catch (e: CancellationException) {
+                        throw e // 工单被取消：立刻收手，别当"这一条回填失败"继续跑满 8 分钟预算
+                    } catch (e: Exception) {
+                        Log.w(TAG, "《${t.title}》回填异常: ${e.message}")
+                        false
+                    }
+                    stats.processed++
+                    if (found) {
+                        stats.matchedTitles++
+                        knownTitles.add(norm)
+                    } else {
+                        stats.notFound++
+                    }
 
-                if (System.currentTimeMillis() > deadline) break
+                    if (System.currentTimeMillis() > deadline) break
+                }
+            } finally {
+                prefs.edit().putInt(KEY_CURSOR, if (idx >= targets.size) targets.size else idx).apply()
             }
 
             val done = idx >= targets.size
-            prefs.edit().putInt(KEY_CURSOR, if (done) targets.size else idx).apply()
 
             Log.i(
                 TAG,
@@ -167,7 +174,7 @@ class TargetBackfillService(private val context: Context) {
         // 按片名搜索最容易撞上同名异物（搜"灵与肉"带回 1992 台湾片），简介与片单零重合即拒收
         if (SynopsisGate.rejects(context, item.name, item.desc)) {
             stats.synopsisRejected++
-            Log.i(TAG, "《${item.name}》(${item.year ?: "-"}) 简介与片单同名条目零重合，判同名异物拒收")
+            Log.i(TAG, "《${item.name}》(${item.year.ifBlank { "-" }}) 简介与片单同名条目零重合，判同名异物拒收")
             return
         }
         val videoId = db.videoDao().insert(
@@ -189,7 +196,7 @@ class TargetBackfillService(private val context: Context) {
         if (videoId > 0) {
             stats.newVideos++
             stats.newLines += collector.insertPlayLines(videoId, site.id, item)
-            Log.d(TAG, "回填入库《${item.name}》(${item.year ?: "-"}) -> $category @ ${site.name}")
+            Log.d(TAG, "回填入库《${item.name}》(${item.year.ifBlank { "-" }}) -> $category @ ${site.name}")
         } else {
             // 并发下 dedup_key 撞唯一索引：按已存在处理，补线路（墓碑行除外）
             db.videoDao().findByDedupKey(dedupKey)?.takeIf { it.deleted == 0 }?.let {

@@ -1,10 +1,12 @@
 package com.redtv.tv.core.data
 
 import android.content.Context
+import android.util.Log
 import com.redtv.tv.DeviceId
 import com.redtv.tv.core.data.local.AppDatabase
 import com.redtv.tv.core.data.local.PlayLineEntity
 import com.redtv.tv.core.data.local.VideoBriefRow
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -12,6 +14,8 @@ import kotlinx.coroutines.withContext
 
 /** 全部影视一次取回的上限：与首页网格懒加载配合，DB 层不再分片 */
 private const val CATALOG_LIMIT = 1500
+
+private const val TAG = "LocalRepository"
 
 class LocalRepository(
     private val context: Context
@@ -24,130 +28,128 @@ class LocalRepository(
         db.videoDao().countActive() > 0
     }
 
-    // ---- 首页一屏数据（轮播 + 最新入库 + 继续观看 + 全部影视）----
-    suspend fun getHomeScreen(): Result<HomeScreenDto> = withContext(Dispatchers.IO) {
-        try {
-            val latest = db.videoDao().getLatestBrief(24)
-
-            val targets = db.targetDao().getFeatured(12)
-            val featured = if (targets.isEmpty()) {
-                latest.take(12)
-            } else {
-                // 片单顺序即展示顺序，批量取回后按入参重排
-                val byId = briefByIds(targets.map { it.videoId })
-                targets.mapNotNull { byId[it.videoId] }
+    /**
+     * 数据层统一出口：切 IO 线程、失败转 Result 并留日志。
+     * 取消不是失败，必须原样抛出，否则上层协程取消不掉。
+     */
+    private suspend fun <T> ioResult(op: String, block: suspend () -> T): Result<T> =
+        withContext(Dispatchers.IO) {
+            try {
+                Result.success(block())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "$op 失败", e)
+                Result.failure(e)
             }
-
-            val progresses = db.progressDao().getRecent(deviceId, 12)
-            val videoById = briefByIds(progresses.map { it.videoId })
-            val continueWatch = progresses.mapNotNull { progress ->
-                videoById[progress.videoId]?.let { video ->
-                    ProgressItemDto(
-                        videoId = video.id,
-                        title = video.title,
-                        coverUrl = video.coverUrl,
-                        category = video.category,
-                        episodeIndex = progress.episodeIndex,
-                        positionSec = progress.positionSec,
-                        durationSec = progress.durationSec
-                    )
-                }
-            }
-
-            val allVideos = db.videoDao().getCatalogBrief(CATALOG_LIMIT)
-
-            Result.success(
-                HomeScreenDto(
-                    featured = featured.map { it.toDto() },
-                    latest = latest.map { it.toDto() },
-                    continueWatch = continueWatch,
-                    allVideos = allVideos.map { it.toDto() }
-                )
-            )
-        } catch (e: Exception) {
-            android.util.Log.e("LocalRepository", "getHomeScreen失败", e)
-            Result.failure(e)
         }
+
+    // ---- 首页一屏数据（轮播 + 最新入库 + 继续观看 + 全部影视）----
+    suspend fun getHomeScreen(): Result<HomeScreenDto> = ioResult("getHomeScreen") {
+        val latest = db.videoDao().getLatestBrief(24)
+
+        val targets = db.targetDao().getFeatured(12)
+        val featured = if (targets.isEmpty()) {
+            latest.take(12)
+        } else {
+            // 片单顺序即展示顺序，批量取回后按入参重排
+            val byId = briefByIds(targets.map { it.videoId })
+            targets.mapNotNull { byId[it.videoId] }
+        }
+
+        val progresses = db.progressDao().getRecent(deviceId, 12)
+        HomeScreenDto(
+            featured = featured.map { it.toDto() },
+            latest = latest.map { it.toDto() },
+            continueWatch = toProgressItems(progresses),
+            allVideos = db.videoDao().getCatalogBrief(CATALOG_LIMIT).map { it.toDto() }
+        )
     }
 
     /** 批量取卡片：Room 对空集合会生成非法的 IN ()，先挡掉 */
     private suspend fun briefByIds(ids: List<Long>): Map<Long, VideoBriefRow> =
         if (ids.isEmpty()) emptyMap() else db.videoDao().getBriefByIds(ids).associateBy { it.id }
 
-    // ---- 详情数据 ----
-    suspend fun getDetail(videoId: Long): Result<VideoDetailDto> = withContext(Dispatchers.IO) {
-        try {
-            val video = db.videoDao().getById(videoId)
-                ?: return@withContext Result.failure(Exception("视频不存在"))
-
-            val lines = db.playLineDao().getByVideoId(videoId)
-                .groupBy { "${it.sourceSiteId}#${it.lineName ?: "line${it.sourceSiteId}"}" }
-                .map { (groupKey, episodes) ->
-                    LineDto(
-                        lineKey = groupKey,
-                        lineName = episodes.first().lineName ?: "line${episodes.first().sourceSiteId}",
-                        weight = episodes.maxOf { it.weight },
-                        episodes = episodes.map { ep ->
-                            EpisodeDto(
-                                episodeIndex = ep.episodeIndex,
-                                episodeName = ep.episodeName
-                            )
-                        }
-                    )
-                }
-                .sortedByDescending { it.weight }
-
-            val progress = db.progressDao().getProgress(deviceId, videoId)
-
-            Result.success(
-                VideoDetailDto(
-                    id = video.id,
+    /** 进度行 → 继续观看卡片：一次批量取回，逐条 getById 是 N+1（播放中每 15 秒就发射一次） */
+    private suspend fun toProgressItems(progresses: List<com.redtv.tv.core.data.local.WatchProgressEntity>): List<ProgressItemDto> {
+        val videoById = briefByIds(progresses.map { it.videoId })
+        return progresses.mapNotNull { progress ->
+            videoById[progress.videoId]?.let { video ->
+                ProgressItemDto(
+                    videoId = video.id,
                     title = video.title,
-                    year = video.year,
-                    category = video.category,
-                    area = video.area,
                     coverUrl = video.coverUrl,
-                    description = video.description,
-                    lines = lines,
-                    resumeEpisodeIndex = progress?.episodeIndex,
-                    resumePositionSec = progress?.positionSec,
-                    resumeLineKey = progress?.lineKey
+                    category = video.category,
+                    episodeIndex = progress.episodeIndex,
+                    positionSec = progress.positionSec,
+                    durationSec = progress.durationSec
                 )
-            )
-        } catch (e: Exception) {
-            Result.failure(e)
+            }
         }
     }
 
+    // ---- 详情数据 ----
+    suspend fun getDetail(videoId: Long): Result<VideoDetailDto> = ioResult("getDetail") {
+        val video = db.videoDao().getById(videoId)
+            ?: throw NoSuchElementException("视频不存在: $videoId")
+
+        val lines = db.playLineDao().getByVideoId(videoId)
+            .groupBy { LineKey.format(it.sourceSiteId, it.lineName) }
+            .map { (groupKey, episodes) ->
+                val first = episodes.first()
+                LineDto(
+                    lineKey = groupKey,
+                    // 显示名才需要兜底，key 里不掺（见 LineKey）
+                    lineName = first.lineName ?: "line${first.sourceSiteId}",
+                    weight = episodes.maxOf { it.weight },
+                    episodes = episodes.map { ep ->
+                        EpisodeDto(
+                            episodeIndex = ep.episodeIndex,
+                            episodeName = ep.episodeName
+                        )
+                    }
+                )
+            }
+            .sortedByDescending { it.weight }
+
+        val progress = db.progressDao().getProgress(deviceId, videoId)
+
+        VideoDetailDto(
+            id = video.id,
+            title = video.title,
+            year = video.year,
+            category = video.category,
+            area = video.area,
+            coverUrl = video.coverUrl,
+            description = video.description,
+            lines = lines,
+            resumeEpisodeIndex = progress?.episodeIndex,
+            resumePositionSec = progress?.positionSec,
+            resumeLineKey = progress?.lineKey
+        )
+    }
+
     // ---- 播放请求（直连上游，无 token）----
-    suspend fun requestPlay(videoId: Long, episodeIndex: Int, lineKey: String?): Result<PlayUrlInfo> = withContext(Dispatchers.IO) {
-        try {
+    suspend fun requestPlay(videoId: Long, episodeIndex: Int, lineKey: String?): Result<PlayUrlInfo> =
+        ioResult("requestPlay") {
             val candidates = if (lineKey != null) {
-                val (siteIdStr, lineName) = lineKey.split("#", limit = 2)
-                val siteId = siteIdStr.toLongOrNull() ?: 0L
+                // 指定线路：按 key 整体比对，NULL 线路名也能命中
                 db.playLineDao().getByEpisode(videoId, episodeIndex)
-                    .filter { it.sourceSiteId == siteId && it.lineName == lineName }
+                    .filter { LineKey.matches(lineKey, it.sourceSiteId, it.lineName) }
             } else {
                 db.playLineDao().getCandidates(videoId, episodeIndex)
             }
 
-            if (candidates.isEmpty()) {
-                return@withContext Result.failure(Exception("无可用线路"))
-            }
+            if (candidates.isEmpty()) throw NoSuchElementException("无可用线路: video=$videoId ep=$episodeIndex")
 
             val selected = candidates.first()
-            Result.success(
-                PlayUrlInfo(
-                    playUrl = selected.playUrl,
-                    episodeIndex = selected.episodeIndex,
-                    episodeName = selected.episodeName,
-                    lineKey = "${selected.sourceSiteId}#${selected.lineName}"
-                )
+            PlayUrlInfo(
+                playUrl = selected.playUrl,
+                episodeIndex = selected.episodeIndex,
+                episodeName = selected.episodeName,
+                lineKey = LineKey.format(selected.sourceSiteId, selected.lineName)
             )
-        } catch (e: Exception) {
-            Result.failure(e)
         }
-    }
 
     // ---- 进度上报 ----
     suspend fun reportProgress(
@@ -156,63 +158,41 @@ class LocalRepository(
         positionSec: Int,
         durationSec: Int,
         lineKey: String?
-    ): Result<Unit> = withContext(Dispatchers.IO) {
-        try {
-            db.progressDao().upsert(
-                com.redtv.tv.core.data.local.WatchProgressEntity(
-                    deviceId = deviceId,
-                    videoId = videoId,
-                    episodeIndex = episodeIndex,
-                    positionSec = positionSec,
-                    durationSec = durationSec,
-                    lineKey = lineKey,
-                    updateTime = System.currentTimeMillis()
-                )
+    ): Result<Unit> = ioResult("reportProgress") {
+        db.progressDao().upsert(
+            com.redtv.tv.core.data.local.WatchProgressEntity(
+                deviceId = deviceId,
+                videoId = videoId,
+                episodeIndex = episodeIndex,
+                positionSec = positionSec,
+                durationSec = durationSec,
+                lineKey = lineKey,
+                updateTime = System.currentTimeMillis()
             )
-            Result.success(Unit)
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
+        )
     }
 
     // ---- 线路失败反馈（本地降权）----
-    suspend fun reportLineFail(videoId: Long, lineKey: String): Result<Unit> = withContext(Dispatchers.IO) {
-        try {
-            val parts = lineKey.split("#", limit = 2)
-            if (parts.size != 2) return@withContext Result.success(Unit)
-
-            val siteId = parts[0].toLongOrNull() ?: return@withContext Result.success(Unit)
-            val lineName = parts[1].takeIf { it.isNotBlank() && it != "null" }
-
+    suspend fun reportLineFail(videoId: Long, lineKey: String): Result<Unit> = ioResult("reportLineFail") {
+        val parsed = LineKey.parse(lineKey)
+        if (parsed == null) {
+            Log.w(TAG, "线路 key 非法，跳过降权: $lineKey")
+        } else {
+            val (siteId, lineName) = parsed
             db.playLineDao().updateWeight(
                 videoId = videoId,
                 siteId = siteId,
                 lineName = lineName,
                 delta = -PlayLineEntity.WEIGHT_DECAY
             )
-            Result.success(Unit)
-        } catch (e: Exception) {
-            Result.failure(e)
         }
+        Unit
     }
 
     // ---- 继续观看（Flow 用于实时刷新）----
     fun getContinueWatchFlow(limit: Int = 12): Flow<List<ProgressItemDto>> {
-        return db.progressDao().getRecentFlow(deviceId, limit).map { progresses ->
-            progresses.mapNotNull { progress ->
-                db.videoDao().getById(progress.videoId)?.let { video ->
-                    ProgressItemDto(
-                        videoId = video.id,
-                        title = video.title,
-                        coverUrl = video.coverUrl,
-                        category = video.category,
-                        episodeIndex = progress.episodeIndex,
-                        positionSec = progress.positionSec,
-                        durationSec = progress.durationSec
-                    )
-                }
-            }
-        }
+        return db.progressDao().getRecentFlow(deviceId, limit)
+            .map { toProgressItems(it) }
     }
 
     data class PlayUrlInfo(

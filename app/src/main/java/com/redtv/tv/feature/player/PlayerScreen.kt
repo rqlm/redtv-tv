@@ -62,6 +62,7 @@ import androidx.media3.ui.PlayerView
 import com.redtv.tv.core.player.HlsAdSkimmer
 import com.redtv.tv.core.spider.CollectScheduler
 import com.redtv.tv.core.spider.PlaybackGate
+import com.redtv.tv.core.util.HttpClient
 import com.redtv.tv.ui.components.BigButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -586,12 +587,8 @@ private fun fmtTime(ms: Long): String {
 
 /** 头部探测入口地址：m3u8 时服务端返回 200+x-mpegURL，直连 mp4 会 302 到 /seg（自动跟随）；探测失败默认按 HLS */
 private fun sniffHls(url: String): Boolean = runCatching {
-    val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
-    conn.connectTimeout = 8_000
-    conn.readTimeout = 8_000
-    conn.connect()
-    val ct = conn.contentType ?: ""
-    conn.disconnect()
-    // application/x-mpegURL 与 application/vnd.apple.mpegurl 均命中
-    ct.contains("mpegurl", ignoreCase = true)
+    HttpClient.probeGet(url).use { response ->
+        // application/x-mpegURL 与 application/vnd.apple.mpegurl 均命中
+        (response.header("Content-Type") ?: "").contains("mpegurl", ignoreCase = true)
+    }
 }.getOrDefault(true)

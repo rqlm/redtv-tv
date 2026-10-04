@@ -248,7 +248,7 @@ class LocalDataDbTest {
     private fun repo(): LocalRepository = LocalRepository(appContext)
 
     @Test
-    fun getDetail多源线路聚合_按峰值权重降序_无名为line前缀() = runTest {
+    fun getDetail多源线路聚合_按峰值权重降序_无名线路key留空段() = runTest {
         val v = video("亮剑")
         line(v, 2, "qq", 1, weight = 5); line(v, 2, "qq", 2, weight = 5)
         line(v, 1, "ff", 1, weight = 10)
@@ -257,7 +257,9 @@ class LocalDataDbTest {
         val d = repo().getDetail(v).getOrThrow()
         assertEquals("亮剑", d.title)
         assertEquals(3, d.lines.size)
-        assertEquals(listOf("1#ff", "3#line3", "2#qq"), d.lines.map { it.lineKey })
+        // key 里 NULL 线路名编码为空段（LineKey），显示名才兜底成 line3
+        assertEquals(listOf("1#ff", "3#", "2#qq"), d.lines.map { it.lineKey })
+        assertEquals("line3", d.lines[1].lineName)
         assertEquals(listOf(10, 7, 5), d.lines.map { it.weight })
         assertEquals(listOf(1, 2), d.lines.last().episodes.map { it.episodeIndex })
     }
@@ -267,15 +269,22 @@ class LocalDataDbTest {
         val v = video("红色摇篮")
         line(v, 1, "ff", 1, url = "https://ff/1.m3u8", weight = 1)
         line(v, 2, "qq", 1, url = "https://qq/1.m3u8", weight = 9)
+        line(v, 3, null, 1, url = "https://nl/1.m3u8", weight = 1)
 
         val byKey = repo().requestPlay(v, 1, "1#ff").getOrThrow()
         assertEquals("https://ff/1.m3u8", byKey.playUrl)
         assertEquals("1#ff", byKey.lineKey)
 
+        // 详情页给出的 key 必须能原样喂回 requestPlay：NULL 线路名此前在这里必然"无可用线路"
+        val nullNamed = repo().requestPlay(v, 1, "3#").getOrThrow()
+        assertEquals("https://nl/1.m3u8", nullNamed.playUrl)
+        assertEquals("3#", nullNamed.lineKey)
+
         val fallback = repo().requestPlay(v, 1, null).getOrThrow()
         assertEquals("https://qq/1.m3u8", fallback.playUrl)
 
         assertTrue(repo().requestPlay(v, 1, "9#nope").isFailure)
+        assertTrue(repo().requestPlay(v, 1, "garbage").isFailure)
         assertTrue(repo().requestPlay(v, 99, null).isFailure)
     }
 

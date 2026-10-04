@@ -36,8 +36,7 @@ fun AppNav() {
                         "?lineKey=" + URLEncoder.encode(it, "UTF-8")
                     }.orEmpty()
                     navController.navigate("player/$videoId/$ep/$sec$query")
-                },
-                onBack = { navController.popBackStack() }
+                }
             )
         }
         composable(

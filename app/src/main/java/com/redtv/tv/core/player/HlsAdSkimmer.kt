@@ -1,9 +1,8 @@
 package com.redtv.tv.core.player
 
 import android.util.Log
+import com.redtv.tv.core.util.HttpClient
 import java.io.ByteArrayOutputStream
-import java.net.HttpURLConnection
-import java.net.URL
 
 /**
  * HLS 中插广告探测。
@@ -107,16 +106,13 @@ object HlsAdSkimmer {
 
     /** 拉取播放表正文；响应不像 m3u8（直连 mp4）时读满首块即收手并返回 null */
     private fun readPlaylist(url: String): String? = runCatching {
-        val conn = URL(url).openConnection() as HttpURLConnection
-        conn.connectTimeout = 8_000
-        conn.readTimeout = 8_000
-        conn.instanceFollowRedirects = true
-        try {
-            if (conn.responseCode !in 200..299) return@runCatching null
+        HttpClient.probeGet(url).use { response ->
+            if (!response.isSuccessful) return@runCatching null
+            val body = response.body ?: return@runCatching null
             val out = ByteArrayOutputStream(PROBE_BYTES * 16)
             val buf = ByteArray(PROBE_BYTES)
             var headerChecked = false
-            conn.inputStream.use { ins ->
+            body.byteStream().use { ins ->
                 while (out.size() < MAX_PLAYLIST_BYTES) {
                     val read = ins.read(buf)
                     if (read <= 0) break
@@ -129,8 +125,6 @@ object HlsAdSkimmer {
             }
             val text = out.toString("UTF-8")
             if (!text.trimStart().startsWith("#EXTM3U")) null else text
-        } finally {
-            conn.disconnect()
         }
     }.getOrNull()
 }

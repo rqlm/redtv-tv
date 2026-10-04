@@ -7,6 +7,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -72,12 +73,6 @@ fun VideoCard(
                 modifier = Modifier.fillMaxSize()
             )
             if (focused) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color.Transparent)
-                )
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     shape = RoundedCornerShape(8.dp),
@@ -86,30 +81,13 @@ fun VideoCard(
                 ) {}
             }
             if (badge != null) {
-                Text(
-                    text = badge,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = Color.White,
-                    maxLines = 1,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(4.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color(0xCC000000))
-                        .padding(horizontal = 8.dp, vertical = 2.dp)
-                )
+                CornerChip(text = badge, alignment = Alignment.TopStart, background = Color(0xCC000000))
             }
             if (video.episodeCount > 0) {
-                Text(
+                CornerChip(
                     text = "${video.episodeCount}集",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = Color.White,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(4.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(RedDeep.copy(alpha = 0.7f))
-                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                    alignment = Alignment.BottomEnd,
+                    background = RedDeep.copy(alpha = 0.7f)
                 )
             }
         }
@@ -123,6 +101,23 @@ fun VideoCard(
             modifier = Modifier.padding(top = 8.dp)
         )
     }
+}
+
+/** 海报角标：左上/右下之类别名文字小胶囊，内容自适应宽度 */
+@Composable
+private fun BoxScope.CornerChip(text: String, alignment: Alignment, background: Color) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelLarge,
+        color = Color.White,
+        maxLines = 1,
+        modifier = Modifier
+            .align(alignment)
+            .padding(4.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(background)
+            .padding(horizontal = 8.dp, vertical = 2.dp)
+    )
 }
 
 /** 首页一个板块：标题 + 横向卡片列表 */

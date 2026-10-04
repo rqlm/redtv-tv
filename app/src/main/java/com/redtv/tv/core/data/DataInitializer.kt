@@ -64,7 +64,12 @@ object DataInitializer {
             val collector = com.redtv.tv.core.spider.CollectorService(context)
             val result = collector.collectAll()
 
-            android.util.Log.i("DataInitializer", "在线采集完成: ${result.newVideos} 新视频, ${result.newLines} 新线路")
+            // 逐源异常在 collectAll 内部已吞掉，这里只看总账：error 非空说明这轮没成，别报"完成"骗自己
+            if (result.error != null) {
+                android.util.Log.w("DataInitializer", "首次采集未成功: ${result.error}")
+            } else {
+                android.util.Log.i("DataInitializer", "在线采集完成: ${result.newVideos} 新视频, ${result.newLines} 新线路")
+            }
 
             // 验证数据是否真的插入
             val videoCount = db.videoDao().countActive()

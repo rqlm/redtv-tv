@@ -293,4 +293,27 @@ class VideoNormalizerTest {
             "战火连天", "", "",
             "日本人的铁蹄肆虐中原，赵村村民遭到日军中队残忍报复，孤儿贾小枪加入八路军与之对抗。"))
     }
+
+    /** 源站把"贵州村超"足球赛录像当 vod 发，标题里的"南昌满天星足球队"撞上了革命历史的"南昌" */
+    @Test
+    fun `赛事录像不因撞红色地名而放行`() {
+        assertNull(VideoNormalizer.classify(
+            "10月2日25-26赛季贵州村超国际足球赛第2轮南昌满天星足球队VS柬埔寨四季花明星足球队", "", "", null))
+        assertNull(VideoNormalizer.classify("南昌满天星足球队VS贵阳红润林城足球队", "", "", null))
+        // 赛事词只挡赛事，不能顺手挡掉"南昌"本尊和简介里提到南昌起义的红色剧
+        assertEquals("革命历史", VideoNormalizer.classify("南昌起义", "", "", null))
+        assertEquals("革命历史", VideoNormalizer.classify(
+            "破晓出击", "", "",
+            "1927年南昌起义打响武装反抗第一枪，红军部队南下途中在苏区根据地与敌军反复血战。"))
+    }
+
+    /** 《携女和离，我转身嫁给大将军》(2026) 是古装短剧，靠"大将军"里的"大将"混进革命历史 */
+    @Test
+    fun `大将军不当开国大将认`() {
+        assertNull(VideoNormalizer.classify("携女和离，我转身嫁给大将军", "", "", null))
+        assertNull(VideoNormalizer.classify("护国大将军", "", "", null))
+        // 收紧的只是"大将军"这个组合，真开国大将戏照收
+        assertEquals("革命历史", VideoNormalizer.classify("粟裕大将", "", "", null))
+        assertEquals("革命历史", VideoNormalizer.classify("大将许光达", "", "", null))
+    }
 }
