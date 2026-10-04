@@ -53,7 +53,11 @@ object NetworkMonitor {
     /** activeNetwork 具备 INTERNET 能力即视为在线 */
     fun currentOnline(): Boolean {
         val service = cm ?: return true // 未初始化时不误报断网
-        @Suppress("DEPRECATION")
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+            // getActiveNetwork 是 API 23 才有的，而 minSdk=21：Android 5/6 的电视盒子上直接调用会 NoSuchMethodError
+            @Suppress("DEPRECATION")
+            return service.activeNetworkInfo?.isConnectedOrConnecting == true
+        }
         val active = service.activeNetwork ?: return false
         val caps = service.getNetworkCapabilities(active) ?: return false
         return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
