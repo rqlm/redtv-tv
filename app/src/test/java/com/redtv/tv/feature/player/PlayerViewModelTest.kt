@@ -136,8 +136,25 @@ class PlayerViewModelTest {
     }
 
     @Test
-    fun `断网时播放失败直接短路报断网文案不换线`() = runTest(testDispatcher) {
+    fun `最后一条线路也失败时失败点仍留在状态里`() = runTest(testDispatcher) {
         coEvery { repo.requestPlay(100, 1, "2#线路B") } returns Result.success(playInfo("https://b/1.m3u8", "2#线路B"))
+        coEvery { repo.requestPlay(100, 1, "1#线路A") } returns Result.success(playInfo("https://a/1.m3u8", "1#线路A"))
+        coEvery { repo.reportLineFail(any(), any()) } returns Result.success(Unit)
+
+        val vm = newVm()
+        advanceUntilIdle()
+        vm.onPlaybackFailed(600)   // 线路B 挂，换到线路A
+        advanceUntilIdle()
+        vm.onPlaybackFailed(900)   // 线路A 也挂：已无候选线路，不会再走 playOnCurrentLine
+        advanceUntilIdle()
+
+        assertNotNull(vm.uiState.value.errorMessage)
+        // 修复前这里仍是 600：用户按"重试"就从十分钟前的位置重头播
+        assertEquals(900, vm.uiState.value.resumeSec)
+    }
+
+    @Test
+    fun `断网时播放失败直接短路报断网文案不换线`() = runTest(testDispatcher) {        coEvery { repo.requestPlay(100, 1, "2#线路B") } returns Result.success(playInfo("https://b/1.m3u8", "2#线路B"))
 
         val vm = newVm()
         advanceUntilIdle()

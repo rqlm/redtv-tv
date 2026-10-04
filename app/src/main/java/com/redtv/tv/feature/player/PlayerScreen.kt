@@ -149,7 +149,7 @@ fun PlayerScreen(
 
     fun togglePlay() {
         if (state.errorMessage != null) {
-            viewModel.play(state.episodeIndex)
+            viewModel.play(state.episodeIndex, state.resumeSec)
         } else if (player.isPlaying) {
             player.pause()
         } else {
@@ -565,7 +565,7 @@ fun PlayerScreen(
                         color = Color.White.copy(alpha = 0.85f)
                     )
                     Spacer(Modifier.height(16.dp))
-                    BigButton(text = "重试", onClick = { viewModel.play(state.episodeIndex) })
+                    BigButton(text = "重试", onClick = { viewModel.play(state.episodeIndex, state.resumeSec) })
                 }
             }
         } else if (state.isLoading) {

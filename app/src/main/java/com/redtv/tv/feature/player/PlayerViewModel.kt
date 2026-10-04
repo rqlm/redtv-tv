@@ -88,6 +88,8 @@ class PlayerViewModel(
             _uiState.update { it.copy(isLoading = false, errorMessage = ErrorClassifier.OFFLINE_MSG) }
             return
         }
+        // 失败点要先落成续播点：线路全部试完时不会走 playOnCurrentLine，状态里留着旧值，用户按"重试"就从头播了
+        _uiState.update { it.copy(resumeSec = resumeSec) }
         switchToNextLine(s.episodeIndex, resumeSec)
     }
 
