@@ -76,11 +76,11 @@ fun HomeScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
 
     // 回前台静默拉取最新片库（继续观看由 ViewModel 常驻 Flow 实时刷新）；冷启动首帧由 loadHome 负责，跳过一次
-    var firstResume by remember { mutableStateOf(true) }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                if (firstResume) firstResume = false else viewModel.quietRefresh()
+                if (viewModel.skipNextQuietRefresh) viewModel.skipNextQuietRefresh = false
+                else viewModel.quietRefresh()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)

@@ -24,6 +24,11 @@ class HomeViewModel(private val repository: LocalRepository) : ViewModel() {
     // 冷启动自动聚焦"继续观看"只做一次；标记放 ViewModel 层，返回首页/热恢复不重触发，进程死亡自然重置
     var resumeFocusDone = false
 
+    // 冷启动那次 ON_RESUME 由 loadHome 负责，只跳过一次静默刷新。
+    // 同样必须是 ViewModel 层：放 composable 的话每次从详情页返回都会把它重置成"待跳过"，
+    // 于是真正那次前台恢复（夜间采集刚跑完，最需要刷新）反而被吃掉
+    var skipNextQuietRefresh = true
+
     // 首页内最后一次获得焦点的卡片键，返回首页时恢复到该卡片（随 ViewModel 跨导航存活）
     var lastFocusedKey: String? = null
 
