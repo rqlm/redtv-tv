@@ -74,8 +74,8 @@ import kotlinx.coroutines.withContext
 /** 快进步长（秒），对齐主流 TV 端左右键跳读 */
 private const val SKIP_SEC = 15
 
-/** 连按合并窗口：最后一次左右键之后静默这么久才一次性跳到位（长按自动Repeat也并成一次） */
-private const val SKIP_MERGE_MS = 500L
+/** 连按合并窗口：最后一次左右键之后静默这么久才一次性跳到位（长按自动Repeat也并成一次）；电视端优先跟手，别再放大 */
+private const val SKIP_MERGE_MS = 300L
 
 /** 提示气泡最短停留：瞬跳也要来得及看清，不至于闪一下 */
 private const val FLASH_MIN_MS = 600L
