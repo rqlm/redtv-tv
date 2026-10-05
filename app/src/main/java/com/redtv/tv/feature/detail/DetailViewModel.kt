@@ -52,6 +52,29 @@ class DetailViewModel(
         }
     }
 
+    /**
+     * 从播放器返回时补读续播点：只贴三个 resume 字段，不置 isLoading、不重拉线路。
+     * 整页重载会让"开始播放"闪回、把用户已选线路和焦点一起冲掉，而这里要的只是一行进度。
+     * 失败静默：进度读不到时保留上一次显示即可，不该把详情页变成错误页。
+     */
+    fun refreshProgress() {
+        if (_uiState.value.detail == null) return
+        viewModelScope.launch {
+            repository.getResumePoint(videoId).onSuccess { resume ->
+                _uiState.update { st ->
+                    val d = st.detail ?: return@update st
+                    st.copy(
+                        detail = d.copy(
+                            resumeEpisodeIndex = resume?.episodeIndex,
+                            resumePositionSec = resume?.positionSec,
+                            resumeLineKey = resume?.lineKey
+                        )
+                    )
+                }
+            }
+        }
+    }
+
     fun onLineSelected(index: Int) {
         lineTouchedByUser = true
         _uiState.update { it.copy(selectedLineIndex = index) }

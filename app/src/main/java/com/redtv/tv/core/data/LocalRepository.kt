@@ -139,6 +139,13 @@ class LocalRepository(
         )
     }
 
+    /** 详情页返回时补读续播点：单行索引点查。不重拉线路——整页重载会把用户已选线路和焦点闪回去 */
+    suspend fun getResumePoint(videoId: Long): Result<WatchResumeDto?> = ioResult("getResumePoint") {
+        db.progressDao().getProgress(deviceId, videoId)?.let {
+            WatchResumeDto(episodeIndex = it.episodeIndex, positionSec = it.positionSec, lineKey = it.lineKey)
+        }
+    }
+
     // ---- 播放请求（直连上游，无 token）----
     suspend fun requestPlay(videoId: Long, episodeIndex: Int, lineKey: String?): Result<PlayUrlInfo> =
         ioResult("requestPlay") {

@@ -56,3 +56,10 @@ data class VideoDetailDto(
     val resumePositionSec: Int? = null,
     val resumeLineKey: String? = null
 )
+
+/** 单部影片的续播点：详情页返回时只补读这一条，不重拉整页线路 */
+data class WatchResumeDto(
+    val episodeIndex: Int = 0,
+    val positionSec: Int = 0,
+    val lineKey: String? = null
+)
