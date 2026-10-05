@@ -174,6 +174,12 @@ class PlayerViewModelTest {
         assertNotNull(vm.uiState.value.errorMessage)
         // 修复前这里仍是 600：用户按"重试"就从十分钟前的位置重头播
         assertEquals(900, vm.uiState.value.resumeSec)
+        // 判死到底时必须把流摘掉：留着它，弱网一缓过来就是"画面正常播 + 错误提示压在画面上"
+        assertNull(vm.uiState.value.streamUrl)
+        // 流已摘掉，看门狗再回调也不该重复烧线/重复上报
+        vm.onPlaybackFailed(1200)
+        advanceUntilIdle()
+        coVerify(exactly = 1, timeout = 3_000) { repo.reportLineFail(100, "1#线路A") }
     }
 
     @Test

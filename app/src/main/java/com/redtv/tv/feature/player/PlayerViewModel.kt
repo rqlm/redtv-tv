@@ -155,6 +155,9 @@ class PlayerViewModel(
             _uiState.update {
                 it.copy(
                     isLoading = false,
+                    // 最后一条也判死了就得把流摘掉：留着它，旧流可能在弱网下缓过来继续播，
+                    // 错误页就压在正常画面上了；摘了流，UI 的 streamUrl==null 守卫也能挡住后续重复判死
+                    streamUrl = null,
                     errorMessage = ErrorClassifier.classify(
                         null,
                         NetworkMonitor.currentOnline(),

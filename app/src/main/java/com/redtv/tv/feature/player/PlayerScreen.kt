@@ -185,6 +185,20 @@ fun PlayerScreen(
         skipTick = System.nanoTime()
     }
 
+    /**
+     * 三条判死路径（报错/卡顿/起播超时）的唯一出口：先复核播放器此刻是不是其实已经播上了。
+     * 返回 false 表示这条线其实还活着，不该烧掉。
+     */
+    fun failLine(reason: String, resumeSec: Int): Boolean {
+        if (!shouldAbandonLine(player.playbackState == Player.STATE_READY, player.isPlaying)) {
+            Log.i(STALL_TAG, "判死复核：线路已在播放，忽略换线[$reason]")
+            return false
+        }
+        Log.w(STALL_TAG, "触发换线: [$reason] 续播点${resumeSec}s")
+        viewModel.onPlaybackFailed(resumeSec)
+        return true
+    }
+
     // 两段式返回：先呼出控制层，再退出（主流TV端约定）
     BackHandler {
         if (controlsVisible) controlsVisible = false else onBack()
@@ -254,7 +268,8 @@ fun PlayerScreen(
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                viewModel.onPlaybackFailed((player.currentPosition / 1000).toInt())
+                // 报错后 currentPosition 可能是 TIME_UNSET（负数极大值），不夹一下续播点会被冲成 0
+                failLine("播放器报错 ${error.errorCodeName}", (player.currentPosition.coerceAtLeast(0L) / 1000).toInt())
             }
         }
         player.addListener(listener)
@@ -283,12 +298,13 @@ fun PlayerScreen(
                 cumStallSec++
                 totalStallSec++
                 if (stalledSec >= STALL_SWITCH_SEC || cumStallSec >= STALL_CUM_SWITCH_SEC) {
-                    Log.w(
-                        STALL_TAG,
-                        "触发换线: 连续${stalledSec}s 窗口累计${cumStallSec}s " +
-                            "本集缓冲${episodeCount + 1}次 累计卡顿${totalStallSec}s"
-                    )
-                    viewModel.onPlaybackFailed((player.currentPosition / 1000).toInt())
+                    val reason = "连续${stalledSec}s 窗口累计${cumStallSec}s " +
+                        "本集缓冲${episodeCount + 1}次 累计卡顿${totalStallSec}s"
+                    if (!failLine(reason, (player.currentPosition / 1000).toInt())) {
+                        // 复核发现已经缓回来了：这条线还活着，继续盯，别把它换掉
+                        stalledSec = 0
+                        continue
+                    }
                     return@LaunchedEffect
                 }
             } else {
@@ -305,6 +321,12 @@ fun PlayerScreen(
                 cumStallSec = 0
             }
         }
+    }
+
+    // 不再使用当前流（换线 / 全部判死 / 进错误页）就立刻停机：
+    // 旧流留在播放器里会继续自己缓冲，弱网上一缓过来就变成"画面正常播、上面盖一句所有线路都无法播放"
+    LaunchedEffect(state.streamUrl, state.errorMessage) {
+        if (state.streamUrl == null || state.errorMessage != null) player.stop()
     }
 
     // token 到手即起播；先探 Content-Type 区分 HLS/MP4 线路，15 秒起播看门狗
@@ -331,7 +353,7 @@ fun PlayerScreen(
             waited += 500
             if (player.playbackState == Player.STATE_READY) return@LaunchedEffect
         }
-        viewModel.onPlaybackFailed(state.resumeSec)
+        failLine("起播超时${START_TIMEOUT_MS / 1000}s", state.resumeSec)
     }
 
     // 中插广告时间窗：错开首帧再后台解析播放表（广告最早也在第 6 分钟，不赶时间，也别跟起播抢带宽）
@@ -584,12 +606,21 @@ fun PlayerScreen(
         }
 
         val errorMessage = state.errorMessage
+        // 整页铺不透明底：这两页都不再看这一路流了，透出定格帧就会被读成"正常播放时弹提示"
         if (state.videoGone) {
-            GoneHint(title = state.goneTitle)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background),
+                contentAlignment = Alignment.Center
+            ) {
+                GoneHint(title = state.goneTitle)
+            }
         } else if (errorMessage != null) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
                     .padding(32.dp),
                 contentAlignment = Alignment.Center
             ) {

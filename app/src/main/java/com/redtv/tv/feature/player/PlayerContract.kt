@@ -67,3 +67,10 @@ internal fun skipFlashText(totalSec: Int): String = when {
     totalSec < 0 -> "快退 ${-totalSec} 秒"
     else -> "已回到原位"
 }
+
+/**
+ * 判死前复核：这一瞬间播放器其实已经播上了，就不算这条线死了。
+ * 弱 CDN 上 15 秒才出首帧、缓冲 10 秒又自己续上是常态，误判会把能看的片源换掉；
+ * 全部线路被这样烧完，就会在正常画面上盖一层"所有线路都无法播放"。
+ */
+internal fun shouldAbandonLine(isReady: Boolean, isPlaying: Boolean): Boolean = !isReady && !isPlaying
