@@ -11,5 +11,6 @@ data class HomeUiState(
     val latest: List<VideoBriefDto> = emptyList(),
     val allVideos: List<VideoBriefDto> = emptyList(), // 全部影视（首页直接展示）
     val continueWatch: List<ProgressItemDto> = emptyList(),
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val notice: String? = null // 一次性提示条（如"《XX》已下架"），UI 展示后由 clearNotice 消费
 )

@@ -55,6 +55,18 @@ class HomeViewModel(private val repository: LocalRepository) : ViewModel() {
                 _uiState.update { it.copy(isOnline = online) }
             }
         }
+        // 下架提示条：详情页/播放器退回时带来的片名在这里落成文案，由 UI 到时 clearNotice
+        viewModelScope.launch {
+            ServiceLocator.videoGoneNotice.collect { title ->
+                val text = title?.let { ErrorClassifier.goneNotice(it, "，已为你返回首页") }
+                _uiState.update { it.copy(notice = text) }
+            }
+        }
+    }
+
+    fun clearNotice() {
+        _uiState.update { it.copy(notice = null) }
+        ServiceLocator.consumeVideoGoneNotice()
     }
 
     /** 首启等待片库就绪：迁移链一完成立刻醒；断网时退回 5s 节拍重触发采集（首启断网失败原本无重试通道） */
@@ -87,10 +99,26 @@ class HomeViewModel(private val repository: LocalRepository) : ViewModel() {
                     }
                     return@launch
                 }
+                loadHome()
+                return@launch
             }
+
+            // 库非空也一样等迁移链收尾：开机四阶段里的"片库合并/红线清退"在后台删条目，
+            // 首页若在它之前渲染，用户点到的卡片可能正好在这一秒被打成墓碑——详情就成了"视频不存在"
+            val inTime = awaitLibraryReady()
             loadHome()
+            if (!inTime) {
+                // 超时放行后迁移才跑完：补拉一次，把"用户停在首页不动、不触发静默刷新"的窗口也关掉
+                ServiceLocator.libraryReady.first { it }
+                loadHome()
+            }
         }
     }
+
+    /** 迁移链最多等 LIBRARY_GATE_MS：清退卡死时宁可放行（下架已有兜底），不能让首页永久转圈 */
+    private suspend fun awaitLibraryReady(): Boolean =
+        ServiceLocator.libraryReady.value ||
+            withTimeoutOrNull(LIBRARY_GATE_MS) { ServiceLocator.libraryReady.first { it } } != null
 
     /** 错误页重试：片库仍为空则回到等待初始化流程，否则正常加载 */
     fun retryLoad() {
@@ -145,6 +173,9 @@ class HomeViewModel(private val repository: LocalRepository) : ViewModel() {
         // 首启等待最多 5 分钟（60 × 5s），与旧版一致
         private const val INIT_MAX_ATTEMPTS = 60
         private const val INIT_POLL_MS = 5_000L
+        // 非空库首帧最多等迁移链 8s：迁移是本地批量 UPDATE，正常远快于此；
+        // 真超 8s 说明卡死了，宁可放行（下架卡片已有兜底路径），不能让老人对着转圈
+        private const val LIBRARY_GATE_MS = 8_000L
 
         val Factory = viewModelFactory {
             initializer { HomeViewModel(ServiceLocator.repository) }

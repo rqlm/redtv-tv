@@ -37,6 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.redtv.tv.core.data.VideoBriefDto
+import com.redtv.tv.core.util.ErrorClassifier
 import com.redtv.tv.ui.theme.RedDeep
 
 /** 海报卡片：遥控器聚焦时放大+金色描边，适老高对比 */
@@ -180,6 +181,25 @@ fun ErrorHint(message: String, onRetry: () -> Unit) {
         Text(message, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.error)
         Spacer8()
         BigButton(text = "重新加载", onClick = onRetry)
+    }
+}
+
+/**
+ * 下架提示：只说明去向，不摆"重新加载"。
+ * 墓碑是永久的，一个按下去永远不会成功的按钮对老人来说就是"App 坏了"。
+ */
+@Composable
+fun GoneHint(title: String?) {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text(
+            text = ErrorClassifier.goneNotice(title, "，正在返回首页"),
+            style = MaterialTheme.typography.headlineSmall,
+            color = MaterialTheme.colorScheme.onBackground
+        )
     }
 }
 

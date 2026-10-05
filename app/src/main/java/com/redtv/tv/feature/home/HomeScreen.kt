@@ -66,6 +66,9 @@ import com.redtv.tv.ui.components.VideoCard
 /** 全部影视网格每批展开条数：60 部（4 列 15 行）约等于遥控器按到按钮的滚动距离，再大主线程就卡到按键 ANR */
 private const val GRID_PAGE_SIZE = 60
 
+/** 提示条自动消失时长：不该要求老人按遥控器去关掉一条横幅 */
+private const val NOTICE_AUTO_DISMISS_MS = 10_000L
+
 @Composable
 fun HomeScreen(
     onVideoClick: (Long) -> Unit,
@@ -133,6 +136,14 @@ fun HomeScreen(
             }
         }
     }
+    // 提示条到点自己消失（下架提示由详情页/播放器退回时点亮，断网提示不走这条——它由网络状态决定去留）
+    LaunchedEffect(state.notice) {
+        if (state.notice != null) {
+            delay(NOTICE_AUTO_DISMISS_MS)
+            viewModel.clearNotice()
+        }
+    }
+
     // 每张可聚焦卡挂此 modifier：记录焦点位置；组合时若命中"上次焦点键"则挂恢复请求。
     // 必须 remember：每次重组新建 lambda 会让下游卡片的入参永不相等，整棵首页树（含网格上百张卡）
     // 随任意一次 state 变化全量重组；lambda 内部是调用时现读 VM，语义不变
@@ -191,7 +202,10 @@ fun HomeScreen(
             ) {
                 // 断网只影响海报与播放，本地片库照常浏览：顶部提示条告知，不拦路
                 if (!state.isOnline) {
-                    OfflineBanner(modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp))
+                    NoticeBanner(
+                        text = "网络已断开，海报与播放暂不可用，影视列表仍可正常浏览",
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp)
+                    )
                 }
 
                 Text(
@@ -233,6 +247,17 @@ fun HomeScreen(
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 24.dp)
                 )
             }
+        }
+
+        // 提示条浮在首页顶部而不是随列表滚走：退回首页时焦点会恢复到上次那张卡片并把页面滚下去，
+        // 跟着滚走的提示条等于没提示，用户只会以为 App 莫名其妙回了首页
+        state.notice?.let { text ->
+            NoticeBanner(
+                text = text,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(horizontal = 24.dp, vertical = 12.dp)
+            )
         }
     }
 }
@@ -450,9 +475,9 @@ private fun AllVideosGrid(
     }
 }
 
-/** 断网提示条：片库在本地仍可浏览，仅海报加载与在线播放受影响 */
+/** 顶部提示条：断网与下架共用一套视觉语言——只告知，不拦路 */
 @Composable
-private fun OfflineBanner(modifier: Modifier = Modifier) {
+private fun NoticeBanner(text: String, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(10.dp),
@@ -471,7 +496,7 @@ private fun OfflineBanner(modifier: Modifier = Modifier) {
                     .background(Color(0xFFE6A23C))
             )
             Text(
-                text = "网络已断开，海报与播放暂不可用，影视列表仍可正常浏览",
+                text = text,
                 style = MaterialTheme.typography.bodyMedium,
                 color = Color(0xFFE6A23C)
             )

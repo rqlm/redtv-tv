@@ -15,7 +15,10 @@ data class PlayerUiState(
     val episodes: List<EpisodeDto> = emptyList(),
     val lines: List<LineDto> = emptyList(),
     /** 自动换线提示，UI 展示后由 clearNotice 消费 */
-    val notice: String? = null
+    val notice: String? = null,
+    /** 条目在播放前已被清退：线路列表注定为空，逐条重试是死路，UI 据此退回首页 */
+    val videoGone: Boolean = false,
+    val goneTitle: String? = null
 )
 
 /**

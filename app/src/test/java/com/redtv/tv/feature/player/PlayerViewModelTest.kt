@@ -1,9 +1,11 @@
 package com.redtv.tv.feature.player
 
+import com.redtv.tv.ServiceLocator
 import com.redtv.tv.core.data.EpisodeDto
 import com.redtv.tv.core.data.LineDto
 import com.redtv.tv.core.data.LocalRepository
 import com.redtv.tv.core.data.VideoDetailDto
+import com.redtv.tv.core.data.VideoGoneException
 import com.redtv.tv.core.util.ErrorClassifier
 import com.redtv.tv.core.util.NetworkMonitor
 import io.mockk.coEvery
@@ -113,9 +115,30 @@ class PlayerViewModelTest {
 
         val s = vm.uiState.value
         assertNull(s.streamUrl)
-        assertNotNull(s.errorMessage)
+        // 必须是换线用尽那句（带"按返回键更换线路"的指引），不能被发牌失败的泛化文案覆盖掉
+        assertEquals("所有线路都无法播放，请稍后重试或按返回键更换线路", s.errorMessage)
+        assertTrue(s.videoGone.not())
         assertTrue(!s.isLoading)
         coVerify(exactly = 2) { repo.requestPlay(any(), any(), any()) }
+    }
+
+    @Test
+    fun `条目下架时报下架状态且不再发牌`() = runTest(testDispatcher) {
+        coEvery { repo.getDetail(100) } returns Result.failure(VideoGoneException(100))
+        coEvery { repo.getTitle(100) } returns "亮剑"
+        ServiceLocator.consumeVideoGoneNotice()
+
+        val vm = newVm()
+        advanceUntilIdle()
+
+        val s = vm.uiState.value
+        assertTrue(s.videoGone)
+        assertEquals("亮剑", s.goneTitle)
+        assertNull(s.streamUrl)
+        assertTrue(!s.isLoading)
+        // 下架条目逐条试线必然全败，一次都不该发牌
+        coVerify(exactly = 0) { repo.requestPlay(any(), any(), any()) }
+        assertEquals("亮剑", ServiceLocator.videoGoneNotice.value)
     }
 
     @Test

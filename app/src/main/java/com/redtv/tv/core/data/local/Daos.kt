@@ -76,6 +76,10 @@ interface VideoDao {
     @Query("SELECT * FROM tb_video WHERE id = :videoId AND status = 1 AND deleted = 0 LIMIT 1")
     suspend fun getById(videoId: Long): VideoEntity?
 
+    /** 下架提示条要报得出片名，墓碑行也得查得到，所以刻意不带 status/deleted 过滤 */
+    @Query("SELECT title FROM tb_video WHERE id = :videoId LIMIT 1")
+    suspend fun getTitleById(videoId: Long): String?
+
     @Query("SELECT COUNT(*) FROM tb_video WHERE status = 1 AND deleted = 0")
     suspend fun countActive(): Int
 

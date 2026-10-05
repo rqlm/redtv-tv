@@ -1,10 +1,12 @@
 package com.redtv.tv.feature.detail
 
 import com.redtv.tv.MainDispatcherRule
+import com.redtv.tv.ServiceLocator
 import com.redtv.tv.core.data.EpisodeDto
 import com.redtv.tv.core.data.LineDto
 import com.redtv.tv.core.data.LocalRepository
 import com.redtv.tv.core.data.VideoDetailDto
+import com.redtv.tv.core.data.VideoGoneException
 import com.redtv.tv.core.data.WatchResumeDto
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -139,5 +141,49 @@ class DetailViewModelTest {
         advanceUntilIdle()
 
         coVerify(exactly = 0) { repo.getResumePoint(7) }
+    }
+
+    @Test
+    fun `条目下架时转成下架状态而非死路报错`() = runTest(testDispatcher) {
+        ServiceLocator.consumeVideoGoneNotice()
+        coEvery { repo.getDetail(7) } returns Result.failure(VideoGoneException(7))
+        coEvery { repo.getTitle(7) } returns "潜伏"
+
+        val vm = DetailViewModel(repo, 7)
+        advanceUntilIdle()
+
+        val s = vm.uiState.value
+        assertTrue(s.videoGone)
+        assertEquals("潜伏", s.goneTitle)
+        assertTrue(s.isLoading.not())
+        // 墓碑是永久的，不能再走 errorMessage：那条UI摆的是"重新加载"按钮，按下去永远不可能成功
+        assertNull(s.errorMessage)
+        assertEquals("潜伏", ServiceLocator.videoGoneNotice.value)
+    }
+
+    @Test
+    fun `下架条目查不到片名时仍标为下架`() = runTest(testDispatcher) {
+        ServiceLocator.consumeVideoGoneNotice()
+        coEvery { repo.getDetail(7) } returns Result.failure(VideoGoneException(7))
+        coEvery { repo.getTitle(7) } returns null
+
+        val vm = DetailViewModel(repo, 7)
+        advanceUntilIdle()
+
+        assertTrue(vm.uiState.value.videoGone)
+        assertNull(vm.uiState.value.goneTitle)
+        // 空串是"没片名也要给个说法"，与 null（无提示）区分开
+        assertEquals("", ServiceLocator.videoGoneNotice.value)
+    }
+
+    @Test
+    fun `真正的读库失败仍按错误页处理`() = runTest(testDispatcher) {
+        coEvery { repo.getDetail(7) } returns Result.failure(Exception("db locked"))
+
+        val vm = DetailViewModel(repo, 7)
+        advanceUntilIdle()
+
+        assertTrue(vm.uiState.value.videoGone.not())
+        assertEquals("db locked", vm.uiState.value.errorMessage)
     }
 }

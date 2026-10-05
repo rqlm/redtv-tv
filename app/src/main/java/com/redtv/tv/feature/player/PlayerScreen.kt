@@ -65,6 +65,7 @@ import com.redtv.tv.core.spider.CollectScheduler
 import com.redtv.tv.core.spider.PlaybackGate
 import com.redtv.tv.core.util.HttpClient
 import com.redtv.tv.ui.components.BigButton
+import com.redtv.tv.ui.components.GoneHint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -72,6 +73,9 @@ import kotlinx.coroutines.withContext
 
 /** 快进步长（秒），对齐主流 TV 端左右键跳读 */
 private const val SKIP_SEC = 15
+
+/** 下架提示在本页停留时长：够读完一句话，又不至于让人以为页面卡死 */
+private const val GONE_REDIRECT_MS = 1_500L
 
 /** 起播看门狗：超时未 READY 视为线路失效（CDN 假死只黑屏不报错） */
 private const val START_TIMEOUT_MS = 15_000L
@@ -97,6 +101,7 @@ fun PlayerScreen(
     resumeSec: Int,
     lineKey: String?,
     onBack: () -> Unit,
+    onGone: () -> Unit = {},
     viewModel: PlayerViewModel = viewModel(
         key = "player-$videoId",
         factory = PlayerViewModel.factory(videoId, episodeIndex, resumeSec, lineKey)
@@ -363,6 +368,14 @@ fun PlayerScreen(
         }
     }
 
+    // 条目下架：黑屏留着也没有任何按键能救回来，读完一句话的工夫就退回首页（首页顶部有提示条接住）
+    LaunchedEffect(state.videoGone) {
+        if (state.videoGone) {
+            delay(GONE_REDIRECT_MS)
+            onGone()
+        }
+    }
+
     // 播放中每 15 秒上报进度
     LaunchedEffect(state.streamUrl, state.episodeIndex) {
         if (state.streamUrl == null) return@LaunchedEffect
@@ -545,7 +558,9 @@ fun PlayerScreen(
         }
 
         val errorMessage = state.errorMessage
-        if (errorMessage != null) {
+        if (state.videoGone) {
+            GoneHint(title = state.goneTitle)
+        } else if (errorMessage != null) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()

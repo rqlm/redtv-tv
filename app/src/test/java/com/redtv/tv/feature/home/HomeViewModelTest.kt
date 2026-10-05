@@ -19,7 +19,9 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -41,6 +43,9 @@ class HomeViewModelTest {
 
     private val repo = mockk<LocalRepository>()
     private val onlineFlow = MutableStateFlow(true)
+    // 默认"迁移链已跑完"：绝大多数用例只关心渲染，不该被首帧门禁拖住
+    private val libraryReadyFlow = MutableStateFlow(true)
+    private val goneNoticeFlow = MutableStateFlow<String?>(null)
 
     private val featured = listOf(VideoBriefDto(id = 1, title = "亮剑", category = "抗战"))
     private val screenDto = HomeScreenDto(
@@ -57,6 +62,9 @@ class HomeViewModelTest {
         every { NetworkMonitor.currentOnline() } returns true
         mockkObject(ServiceLocator)
         every { ServiceLocator.retryCollect() } just Runs
+        every { ServiceLocator.libraryReady } returns libraryReadyFlow
+        every { ServiceLocator.videoGoneNotice } returns goneNoticeFlow
+        every { ServiceLocator.consumeVideoGoneNotice() } answers { goneNoticeFlow.value = null }
         every { repo.getContinueWatchFlow() } returns emptyFlow()
         coEvery { repo.isInitialized() } returns true
         coEvery { repo.getHomeScreen() } returns Result.success(screenDto)
@@ -217,5 +225,68 @@ class HomeViewModelTest {
         advanceUntilIdle()
 
         assertEquals(listOf(item), vm.uiState.value.continueWatch)
+    }
+
+    @Test
+    fun `迁移未收尾时首页不开帧 免得点到刚被清退的卡片`() = runTest(testDispatcher) {
+        libraryReadyFlow.value = false
+        val vm = HomeViewModel(repo)
+        advanceTimeBy(6_000)
+        runCurrent()
+
+        // 门禁放行前一次库都不查：这一刻查到的卡片随时可能被后台清退成墓碑
+        assertTrue(vm.uiState.value.isLoading)
+        assertEquals(emptyList<VideoBriefDto>(), vm.uiState.value.allVideos)
+        coVerify(exactly = 0) { repo.getHomeScreen() }
+
+        libraryReadyFlow.value = true
+        advanceUntilIdle()
+        assertEquals(featured, vm.uiState.value.allVideos)
+    }
+
+    @Test
+    fun `迁移迟迟不就绪时超时放行 就绪后再补拉一次`() = runTest(testDispatcher) {
+        libraryReadyFlow.value = false
+        val vm = HomeViewModel(repo)
+        advanceUntilIdle()
+
+        // 8s 门禁到点放行：宁可短暂给出可能含下架卡片的画面，也不能让老人对着转圈
+        assertEquals(featured, vm.uiState.value.allVideos)
+        assertTrue(vm.uiState.value.isLoading.not())
+
+        // 放行之后迁移才跑完：补拉一次，把"用户停在首页不动、静默刷新也不触发"的窗口关掉
+        val newer = listOf(VideoBriefDto(id = 2, title = "上甘岭", category = "抗美援朝"))
+        coEvery { repo.getHomeScreen() } returns Result.success(HomeScreenDto(featured = newer, allVideos = newer))
+        libraryReadyFlow.value = true
+        advanceUntilIdle()
+        assertEquals(newer, vm.uiState.value.allVideos)
+    }
+
+    @Test
+    fun `下架提示落成文案 消费后不再重现`() = runTest(testDispatcher) {
+        val vm = HomeViewModel(repo)
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.notice)
+
+        goneNoticeFlow.value = "亮剑"
+        advanceUntilIdle()
+        assertEquals("《亮剑》已下架，已为你返回首页", vm.uiState.value.notice)
+
+        vm.clearNotice()
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.notice)
+        // 提示是一次性的：源头也得清空，否则下次重建首页 VM 会把旧提示再弹一遍
+        assertNull(goneNoticeFlow.value)
+    }
+
+    @Test
+    fun `查不到片名时提示条也要说清去向`() = runTest(testDispatcher) {
+        val vm = HomeViewModel(repo)
+        advanceUntilIdle()
+
+        goneNoticeFlow.value = ""
+        advanceUntilIdle()
+
+        assertEquals("该影片已下架，已为你返回首页", vm.uiState.value.notice)
     }
 }

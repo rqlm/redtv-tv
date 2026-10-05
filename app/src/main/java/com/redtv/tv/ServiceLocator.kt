@@ -40,6 +40,20 @@ object ServiceLocator {
     private val _libraryReady = MutableStateFlow(false)
     val libraryReady: StateFlow<Boolean> = _libraryReady.asStateFlow()
 
+    // 下架条目提示（片名，可为空）：详情页/播放器发现条目已被清退时写入，首页提示条消费后置空。
+    // 放进程级而不是导航参数，是因为"退回首页"这条路不带自定义参数；null 表示"没有待显示的提示"
+    private val _videoGoneNotice = MutableStateFlow<String?>(null)
+    val videoGoneNotice: StateFlow<String?> = _videoGoneNotice.asStateFlow()
+
+    /** 空串是"查不到片名也要给个说法"的合法提示，不能和 null（无提示）混为一谈 */
+    fun notifyVideoGone(title: String?) {
+        _videoGoneNotice.value = title ?: ""
+    }
+
+    fun consumeVideoGoneNotice() {
+        _videoGoneNotice.value = null
+    }
+
     private lateinit var appContext: Context
 
     fun init(context: Context) {

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.redtv.tv.ServiceLocator
 import com.redtv.tv.core.data.LocalRepository
+import com.redtv.tv.core.data.VideoGoneException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -45,8 +46,15 @@ class DetailViewModel(
                     }
                 }
                 .onFailure { e ->
-                    _uiState.update {
-                        it.copy(isLoading = false, errorMessage = e.message ?: "加载失败")
+                    if (e is VideoGoneException) {
+                        // 卡片是清退前渲染的，详情页一查就下架了：报片名 + 点亮首页提示条，UI 负责退回
+                        viewModelScope.launch {
+                            val title = repository.getTitle(videoId)
+                            _uiState.update { it.copy(isLoading = false, videoGone = true, goneTitle = title) }
+                            ServiceLocator.notifyVideoGone(title)
+                        }
+                    } else {
+                        _uiState.update { it.copy(isLoading = false, errorMessage = e.message ?: "加载失败") }
                     }
                 }
         }

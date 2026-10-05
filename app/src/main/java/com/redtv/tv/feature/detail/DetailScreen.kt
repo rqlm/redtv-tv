@@ -47,12 +47,17 @@ import coil.compose.AsyncImage
 import com.redtv.tv.core.data.EpisodeDto
 import com.redtv.tv.ui.components.BigButton
 import com.redtv.tv.ui.components.ErrorHint
+import com.redtv.tv.ui.components.GoneHint
 import kotlinx.coroutines.delay
+
+/** 下架提示在本页停留时长：够读完一句话，又不至于让人以为页面卡住 */
+private const val GONE_REDIRECT_MS = 1_500L
 
 @Composable
 fun DetailScreen(
     videoId: Long,
     onPlay: (episodeIndex: Int, resumeSec: Int, lineKey: String?) -> Unit,
+    onGone: () -> Unit = {},
     viewModel: DetailViewModel = viewModel(key = "detail-$videoId", factory = DetailViewModel.factory(videoId))
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -84,12 +89,22 @@ fun DetailScreen(
         }
     }
 
+    // 下架条目留在本页就是死路：给一句去向说明，稍停一下让人读到，再退回首页
+    LaunchedEffect(state.videoGone) {
+        if (state.videoGone) {
+            delay(GONE_REDIRECT_MS)
+            onGone()
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         when {
             state.isLoading -> CircularProgressIndicator(
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.align(Alignment.Center)
             )
+
+            state.videoGone -> GoneHint(title = state.goneTitle)
 
             state.errorMessage != null -> ErrorHint(
                 message = state.errorMessage ?: "加载失败",

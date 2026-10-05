@@ -20,6 +20,12 @@ private const val CATALOG_LIMIT = 1500
 
 private const val TAG = "LocalRepository"
 
+/**
+ * 卡片还在、详情已下架（后台清退与首页渲染并发时才会撞上）：
+ * 墓碑是永久的，"重新加载"不可能成功，必须和真正的读库失败区分开，否则用户只会反复按重试。
+ */
+class VideoGoneException(val videoId: Long) : Exception("视频已下架: $videoId")
+
 class LocalRepository(
     private val context: Context
 ) {
@@ -100,8 +106,7 @@ class LocalRepository(
 
     // ---- 详情数据 ----
     suspend fun getDetail(videoId: Long): Result<VideoDetailDto> = ioResult("getDetail") {
-        val video = db.videoDao().getById(videoId)
-            ?: throw NoSuchElementException("视频不存在: $videoId")
+        val video = db.videoDao().getById(videoId) ?: throw VideoGoneException(videoId)
 
         val lines = db.playLineDao().getByVideoId(videoId)
             .groupBy { LineKey.format(it.sourceSiteId, it.lineName) }
@@ -138,6 +143,11 @@ class LocalRepository(
             resumeLineKey = progress?.lineKey
         )
     }
+
+    /** 下架兜底用：只取片名（含墓碑行）；查不到返回 null，由提示条的无片名文案兜住 */
+    suspend fun getTitle(videoId: Long): String? = ioResult("getTitle") {
+        db.videoDao().getTitleById(videoId)
+    }.getOrNull()
 
     /** 详情页返回时补读续播点：单行索引点查。不重拉线路——整页重载会把用户已选线路和焦点闪回去 */
     suspend fun getResumePoint(videoId: Long): Result<WatchResumeDto?> = ioResult("getResumePoint") {

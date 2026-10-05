@@ -12,6 +12,10 @@ object ErrorClassifier {
 
     const val OFFLINE_MSG = "网络未连接，请检查网线或WiFi后重试"
 
+    /** 下架条目的统一措辞：详情/播放页的"正在返回首页"和首页提示条得说同一件事 */
+    fun goneNotice(title: String?, tail: String): String =
+        (if (title.isNullOrEmpty()) "该影片已下架" else "《$title》已下架") + tail
+
     fun classify(t: Throwable?, isOnline: Boolean, fallback: String = "加载失败，请重试"): String = when {
         !isOnline -> OFFLINE_MSG
         t is UnknownHostException -> "网络解析失败，请检查网络后重试"

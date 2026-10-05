@@ -6,6 +6,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.redtv.tv.ServiceLocator
 import com.redtv.tv.core.data.LocalRepository
+import com.redtv.tv.core.data.VideoGoneException
 import com.redtv.tv.core.util.ErrorClassifier
 import com.redtv.tv.core.util.NetworkMonitor
 import kotlinx.coroutines.CoroutineScope
@@ -45,7 +46,16 @@ class PlayerViewModel(
     init {
         viewModelScope.launch {
             // 先拿详情定线路（导航显式选择的优先，其次上次记忆的），再发牌起播
-            repository.getDetail(videoId).onSuccess { detail ->
+            val result = repository.getDetail(videoId)
+            if (result.exceptionOrNull() is VideoGoneException) {
+                // 首页渲染之后条目才被打成墓碑（"继续观看"卡片是直接进播放器的）：
+                // 线路列表注定为空，逐条试线和"重试"都救不回来，说清去向退回首页
+                val title = repository.getTitle(videoId)
+                _uiState.update { it.copy(isLoading = false, videoGone = true, goneTitle = title) }
+                ServiceLocator.notifyVideoGone(title)
+                return@launch
+            }
+            result.onSuccess { detail ->
                 val preferred = _uiState.value.lineKey ?: detail.resumeLineKey
                 val line = detail.lines.firstOrNull { it.lineKey == preferred }
                     ?: detail.lines.firstOrNull()
@@ -121,12 +131,10 @@ class PlayerViewModel(
                     }
                 }
                 .onFailure {
-                    // 发牌失败同样视为该线不可用，继续自动换源
-                    if (!switchToNextLine(episodeIndex, resumeSec)) {
-                        _uiState.update {
-                            it.copy(isLoading = false, errorMessage = "获取播放地址失败，请稍后重试")
-                        }
-                    }
+                    // 发牌失败同样视为该线不可用，继续自动换源。
+                    // 全部线路试完时 switchToNextLine 已经写好准确文案（还带断网分类），
+                    // 这里不能再覆盖成"获取播放地址失败"——那句会把"换线路重试"的指引冲掉
+                    switchToNextLine(episodeIndex, resumeSec)
                 }
         }
     }
