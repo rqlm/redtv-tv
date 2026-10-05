@@ -74,6 +74,15 @@ import kotlinx.coroutines.withContext
 /** 快进步长（秒），对齐主流 TV 端左右键跳读 */
 private const val SKIP_SEC = 15
 
+/** 连按合并窗口：最后一次左右键之后静默这么久才一次性跳到位（长按自动Repeat也并成一次） */
+private const val SKIP_MERGE_MS = 500L
+
+/** 提示气泡最短停留：瞬跳也要来得及看清，不至于闪一下 */
+private const val FLASH_MIN_MS = 600L
+
+/** 提示气泡最长停留：线路卡住迟迟不恢复播放时，也不能一直压着画面 */
+private const val FLASH_MAX_MS = 2_500L
+
 /** 下架提示在本页停留时长：够读完一句话，又不至于让人以为页面卡死 */
 private const val GONE_REDIRECT_MS = 1_500L
 
@@ -137,6 +146,11 @@ fun PlayerScreen(
     var positionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
     var flashText by remember { mutableStateOf("") }
+    // 每次出提示都自增：文案常和上一次相同，只拿 flashText 当 key 的话计时不会重排
+    var flashTick by remember { mutableLongStateOf(0L) }
+    // 左右键连按先攒在这里，静默够久才落一次 seek
+    val skip = remember { SkipAccumulator() }
+    var skipTick by remember { mutableLongStateOf(0L) }
     // 源站拼进流里的中插广告时间窗（毫秒），空表表示没探到或本条不是 HLS
     var adWindows by remember { mutableStateOf<List<LongRange>>(emptyList()) }
     val focusRequester = remember { FocusRequester() }
@@ -149,6 +163,7 @@ fun PlayerScreen(
 
     fun flash(text: String) {
         flashText = text
+        flashTick = System.nanoTime()
         poke()
     }
 
@@ -165,10 +180,9 @@ fun PlayerScreen(
 
     fun seekBy(sec: Int) {
         if (state.streamUrl == null) return
-        val target = player.currentPosition + sec * 1000L
-        val dur = player.duration.coerceAtLeast(0L)
-        player.seekTo(if (dur > 0) target.coerceAtMost(dur) else target.coerceAtLeast(0L))
-        flash(if (sec > 0) "快进 ${SKIP_SEC} 秒" else "快退 ${SKIP_SEC} 秒")
+        // 气泡报的是累计要跳的总秒数，让用户边按边看到自己攒到了哪儿
+        flash(skipFlashText(skip.press(player.currentPosition, sec)))
+        skipTick = System.nanoTime()
     }
 
     // 两段式返回：先呼出控制层，再退出（主流TV端约定）
@@ -306,6 +320,7 @@ fun PlayerScreen(
             ProgressiveMediaSource.Factory(dsFactory).createMediaSource(mediaItem)
         }
         player.setMediaSource(mediaSource)
+        skip.cancel()
         if (state.resumeSec > 0) player.seekTo(state.resumeSec * 1000L)
         everReady = false
         player.prepare()
@@ -352,12 +367,23 @@ fun PlayerScreen(
         }
     }
 
-    // 操作提示气泡 1.2 秒后消失
-    LaunchedEffect(flashText) {
-        if (flashText.isNotEmpty()) {
-            delay(1_200)
-            flashText = ""
+    // 连按合并：最后一次按键静默够久才一次性跳到位，中途播放器继续前进也不影响跨度（落点记在首拍）
+    LaunchedEffect(skipTick) {
+        if (skipTick == 0L) return@LaunchedEffect
+        delay(SKIP_MERGE_MS)
+        skip.commitAt(player.duration.coerceAtLeast(0L))?.let { player.seekTo(it) }
+    }
+
+    // 操作提示气泡：停够让人看清的时间后，一恢复播放就立刻收掉；卡着不播放时最多压 FLASH_MAX_MS
+    LaunchedEffect(flashTick) {
+        if (flashText.isEmpty()) return@LaunchedEffect
+        delay(FLASH_MIN_MS)
+        var waited = FLASH_MIN_MS
+        while (buffering && waited < FLASH_MAX_MS) {
+            delay(100)
+            waited += 100
         }
+        flashText = ""
     }
 
     // 自动换源提示 3 秒后消失

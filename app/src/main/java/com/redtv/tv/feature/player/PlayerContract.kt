@@ -31,3 +31,39 @@ fun episodeLabel(state: PlayerUiState): String {
     val head = "第${state.episodeIndex}集"
     return if (total > current) "$head · 共${total}集 · 本线${current}集" else "$head · 共${current}集"
 }
+
+/**
+ * 左右键连按合并：按键只累加、不立刻喂给播放器，静默够久才一次性跳到位。
+ * 连按是想跳到几分钟外，一段一段 15 秒地 seek 会让 HLS 反复重建缓冲，看着就像卡死。
+ * 落点记在首拍的起点上，所以累计期间播放器自己往前走的那几秒不会被算丢。
+ */
+internal class SkipAccumulator {
+    private var anchorMs = 0L
+    private var totalSec = 0
+
+    /** 按一次方向键，dir＝带符号步长（秒）；返回气泡要显示的累计秒数 */
+    fun press(fromMs: Long, dir: Int): Int {
+        if (totalSec == 0) anchorMs = fromMs.coerceAtLeast(0L)
+        totalSec += dir
+        return totalSec
+    }
+
+    /** 静默到期算出一次性落点；没有待落地的按键（含快进快退正好抵消）返回 null */
+    fun commitAt(durationMs: Long): Long? {
+        if (totalSec == 0) return null
+        val target = anchorMs + totalSec * 1000L
+        totalSec = 0
+        return if (durationMs > 0) target.coerceIn(0L, durationMs) else target.coerceAtLeast(0L)
+    }
+
+    /** 换集/换线后累计作废：落点是按上一集的进度算的，再落地会跳到不相干的位置 */
+    fun cancel() {
+        totalSec = 0
+    }
+}
+
+internal fun skipFlashText(totalSec: Int): String = when {
+    totalSec > 0 -> "快进 $totalSec 秒"
+    totalSec < 0 -> "快退 ${-totalSec} 秒"
+    else -> "已回到原位"
+}
