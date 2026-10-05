@@ -123,6 +123,13 @@ interface VideoDao {
 
     @Query("UPDATE tb_video SET deleted = 0, status = 1, update_time = :now WHERE id = :id")
     suspend fun restoreFromTombstone(id: Long, now: Long): Int
+
+    /**
+     * 墓碑口径归一：离线改库与旧版采集都留过 deleted=1 却 status=1 的行。
+     * 只改 status、不动 update_time——回滚清退是按墓碑身上的时间戳认领线路的，改了就再也认不回来。
+     */
+    @Query("UPDATE tb_video SET status = 0 WHERE deleted = 1 AND status = 1")
+    suspend fun normalizeTombstoneStatus(): Int
 }
 
 @Dao
@@ -170,6 +177,15 @@ interface PlayLineDao {
     /** 回滚清退：只认与墓碑同一时间戳软删的那批线路，更早被探活判死的线路不能跟着复活 */
     @Query("UPDATE tb_play_line SET deleted = 0, update_time = :now WHERE video_id = :videoId AND deleted = 1 AND update_time = :purgedAt")
     suspend fun restoreLinesPurgedAt(videoId: Long, purgedAt: Long, now: Long): Int
+
+    /**
+     * 墓碑名下的活线路并入墓碑口径：旧版回源重建没有按 video.deleted 过滤，把线路挂到了已清退的条目上。
+     * 时间戳对齐所属墓碑的 update_time，这样将来这部真被回滚时 restoreLinesPurgedAt 仍然认得到它们。
+     */
+    @Query("""UPDATE tb_play_line SET deleted = 1,
+        update_time = (SELECT v.update_time FROM tb_video v WHERE v.id = tb_play_line.video_id)
+        WHERE deleted = 0 AND video_id IN (SELECT id FROM tb_video WHERE deleted = 1)""")
+    suspend fun tombstoneOrphanLines(): Int
 }
 
 @Dao

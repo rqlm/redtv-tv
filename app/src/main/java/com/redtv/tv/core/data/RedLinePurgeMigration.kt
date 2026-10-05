@@ -38,6 +38,10 @@ import kotlinx.coroutines.withContext
  * 它在豆瓣片单里，但"在片单"不是保留理由；分类器早已因"大将(?!军)"不再回采它，这一刀清的是存量行。
  *
  * 走墓碑而不是物理删：dedup_key 还在，采集端命中即永久拒绝，不会下轮又爬回来。
+ * v12 不动片单，只归一墓碑口径：预置库里漏了 1 行 deleted=1 却 status=1（离线改库时只写了 deleted），
+ * 另有 14 部墓碑名下挂着 26 条活线路（旧版回源重建没按 video.deleted 过滤）。两者都不影响出卡片
+ * （卡片查询同时卡 status=1 与 deleted=0），但会让"按 status=0 数墓碑"和线路统计对不上账。
+ *
  * 覆盖升级不重拷 asset 片库，所以同一份表也写进了 asset 库，老设备靠这里补——按标题+年份定位，不认 id。
  */
 object RedLinePurgeMigration {
@@ -47,7 +51,7 @@ object RedLinePurgeMigration {
     private const val KEY_DONE = "purged_version"
 
     /** 口径变了就 +1，让已经跑过的设备再来一轮（重跑幂等：退的已退、回的已回） */
-    private const val VERSION = 11
+    private const val VERSION = 12
 
     internal data class Entry(val title: String, val year: String)
 
@@ -156,7 +160,14 @@ object RedLinePurgeMigration {
         Entry("铜鼓密码", "2019")                  // 日本间谍、抗日、护宝
     )
 
-    internal data class Stats(val purged: Int, val restored: Int, val linesDropped: Int, val linesRestored: Int)
+    internal data class Stats(
+        val purged: Int,
+        val restored: Int,
+        val linesDropped: Int,
+        val linesRestored: Int,
+        val statusNormalized: Int = 0,
+        val orphanLinesTombstoned: Int = 0,
+    )
 
     suspend fun runIfNeeded(context: Context) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -169,6 +180,7 @@ object RedLinePurgeMigration {
             TAG,
             "红线清退迁移完成(v$VERSION)：本轮回退 ${stats.restored} 部（线路 +${stats.linesRestored}），" +
                 "本轮清退 ${stats.purged} 部（线路 -${stats.linesDropped}）；" +
+                "墓碑口径归一 status ${stats.statusNormalized} 行、孤儿线路 ${stats.orphanLinesTombstoned} 条；" +
                 "表内共 ${PURGES.size} 退 / ${RESTORES.size} 回，已在库外的不重复计"
         )
     }
@@ -179,6 +191,8 @@ object RedLinePurgeMigration {
         var restored = 0
         var linesDropped = 0
         var linesRestored = 0
+        var statusNormalized = 0
+        var orphanLines = 0
         db.withTransaction {
             val now = System.currentTimeMillis()
             for (entry in RESTORES) {
@@ -193,7 +207,10 @@ object RedLinePurgeMigration {
                     purged += db.videoDao().markTombstone(id, now)
                 }
             }
+            // 归一放最后：本轮被退回的条目此时已是活条目，它名下那些曾挂在墓碑上的线路本就该跟着活
+            statusNormalized = db.videoDao().normalizeTombstoneStatus()
+            orphanLines = db.playLineDao().tombstoneOrphanLines()
         }
-        return Stats(purged, restored, linesDropped, linesRestored)
+        return Stats(purged, restored, linesDropped, linesRestored, statusNormalized, orphanLines)
     }
 }
