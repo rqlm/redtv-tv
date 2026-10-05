@@ -6,6 +6,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Build
+import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -16,6 +17,8 @@ import kotlinx.coroutines.flow.asStateFlow
  * 等 VALIDATED 会把"能正常播放但探测不通"误判成断网。
  */
 object NetworkMonitor {
+
+    private const val TAG = "NetworkMonitor"
 
     private var cm: ConnectivityManager? = null
 
@@ -47,6 +50,9 @@ object NetworkMonitor {
                 @Suppress("DEPRECATION")
                 service.registerNetworkCallback(request, callback)
             }
+        }.onFailure {
+            // 注册失败就只剩启动那一刻的快照：之后真断网也不会提示，必须留痕才查得出来
+            Log.w(TAG, "网络回调注册失败，在线状态停留在启动快照: ${it.message}")
         }
     }
 

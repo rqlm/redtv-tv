@@ -104,10 +104,16 @@ object HlsAdSkimmer {
         return windows
     }
 
-    /** 拉取播放表正文；响应不像 m3u8（直连 mp4）时读满首块即收手并返回 null */
+    /**
+     * 拉取播放表正文；响应不像 m3u8（直连 mp4）时读满首块即收手并返回 null。
+     * 失败必须留痕："广告又开始跳了"这类问题只能从这里的日志起查。
+     */
     private fun readPlaylist(url: String): String? = runCatching {
         HttpClient.probeGet(url).use { response ->
-            if (!response.isSuccessful) return@runCatching null
+            if (!response.isSuccessful) {
+                Log.w(TAG, "播放表响应 HTTP ${response.code}，本轮不跳广告: $url")
+                return@runCatching null
+            }
             val body = response.body ?: return@runCatching null
             val out = ByteArrayOutputStream(PROBE_BYTES * 16)
             val buf = ByteArray(PROBE_BYTES)
@@ -126,5 +132,6 @@ object HlsAdSkimmer {
             val text = out.toString("UTF-8")
             if (!text.trimStart().startsWith("#EXTM3U")) null else text
         }
-    }.getOrNull()
+    }.onFailure { Log.w(TAG, "播放表读取异常，本轮不跳广告: ${it.message}") }
+        .getOrNull()
 }
