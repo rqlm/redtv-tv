@@ -21,20 +21,26 @@ class CollectWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
-        // 采集线程降到后台优先级，解码和 UI 线程抢 CPU 时永远让路
-        Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
         if (!NetworkMonitor.currentOnline()) {
             android.util.Log.i("CollectWorker", "当前无网络，稍后重试")
             return Result.retry()
         }
+        // 采集线程降到后台优先级，解码和 UI 线程抢 CPU 时永远让路。
+        // 退出前必须还原：这是 WorkManager 复用的线程池线程，不还原就把 BACKGROUND 档带给同池的回填 Worker
+        val previousPriority = Process.getThreadPriority(Process.myTid())
+        Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
         return try {
             val collector = CollectorService(applicationContext)
             val result = collector.collectAll()
 
             when {
                 result.error == CollectorService.ERR_IN_PROGRESS -> Result.retry()
+                // 配置性错误（无可用采集源）不是重试能救的：也要落时间戳，否则每次播放稳定 30s 都会重排一张工单去撞
+                result.error != null -> {
+                    CollectScheduler.onCollectFinished(applicationContext)
+                    Result.failure()
+                }
                 // 逐源异常在 collectAll 内部被吞掉，扫描数为 0 说明所有源都没抓到：按失败重试，不再假成功
-                result.error != null -> Result.failure()
                 result.scanned == 0 -> {
                     android.util.Log.w("CollectWorker", "所有采集源均无响应，稍后重试")
                     Result.retry()
@@ -57,6 +63,8 @@ class CollectWorker(
         } catch (e: Exception) {
             android.util.Log.e("CollectWorker", "采集异常，稍后重试", e)
             Result.retry()
+        } finally {
+            Process.setThreadPriority(previousPriority)
         }
     }
 }
