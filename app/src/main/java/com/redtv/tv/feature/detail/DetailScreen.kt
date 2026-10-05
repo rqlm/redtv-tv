@@ -85,6 +85,12 @@ fun DetailScreen(
             state.detail != null -> {
                 val detail = state.detail!!
                 val line = detail.lines.getOrNull(state.selectedLineIndex)
+                // 进度按 (设备, 影片) 只存一条，续播点得同时供大按钮和选集格子用：
+                // 只给大按钮用的话，点被标成"看至此集"的那一格会从头播，标记反而骗了用户
+                val resumeEp = detail.resumeEpisodeIndex?.takeIf { target ->
+                    line?.episodes?.any { it.episodeIndex == target } == true
+                }
+                val resumeSec = detail.resumePositionSec ?: 0
 
                 Column(
                     modifier = Modifier
@@ -131,10 +137,6 @@ fun DetailScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             if (line != null && line.episodes.isNotEmpty()) {
-                                val resumeEp = detail.resumeEpisodeIndex?.takeIf { target ->
-                                    line.episodes.any { it.episodeIndex == target }
-                                }
-                                val resumeSec = detail.resumePositionSec ?: 0
                                 BigButton(
                                     modifier = playFocusModifier,
                                     text = if (resumeEp != null) "继续播放 第${resumeEp}集" else "开始播放",
@@ -188,7 +190,13 @@ fun DetailScreen(
                         EpisodeGrid(
                             episodes = line.episodes,
                             currentEpisode = detail.resumeEpisodeIndex,
-                            onClick = { onPlay(it.episodeIndex, 0, line.lineKey) }
+                            onClick = {
+                                onPlay(
+                                    it.episodeIndex,
+                                    if (it.episodeIndex == resumeEp) resumeSec else 0,
+                                    line.lineKey
+                                )
+                            }
                         )
                     }
                 }
