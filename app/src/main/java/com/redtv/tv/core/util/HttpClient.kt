@@ -18,29 +18,34 @@ object HttpClient {
     private const val CMS_UA =
         "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"
 
-    private val cms: OkHttpClient by lazy {
+    internal val cmsClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
+            // readTimeout 只约束"单次读取"，慢滴流的响应能一直续下去。采集/回填批次是按时间预算排的
+            // （回填单批 8 分钟），一个卡死的请求就能把预算吃穿、整批白跑，所以给整个调用封顶。
+            // 60 秒远高于正常返回耗时，只切病理响应。
+            .callTimeout(60, TimeUnit.SECONDS)
             .build()
     }
 
     /** 播放表探测/起播嗅探口径：8 秒足够，且不能拖住播放页 */
-    private val probe: OkHttpClient by lazy {
-        cms.newBuilder()
+    internal val probeClient: OkHttpClient by lazy {
+        cmsClient.newBuilder()
             .connectTimeout(8, TimeUnit.SECONDS)
             .readTimeout(8, TimeUnit.SECONDS)
+            .callTimeout(12, TimeUnit.SECONDS)
             .build()
     }
 
     /** CMS 接口请求（带 UA，跟随重定向） */
-    fun cmsGet(url: String): Response = cms.newCall(build(url, CMS_UA)).execute()
+    fun cmsGet(url: String): Response = cmsClient.newCall(build(url, CMS_UA)).execute()
 
     /**
      * 播放地址探测请求。刻意不带自定义 UA：CDN 对 m3u8/ts 的 UA 校验和 CMS 不是一套，
      * 换成浏览器 UA 有被拒的风险，沿用系统默认最稳。
      */
-    fun probeGet(url: String): Response = probe.newCall(build(url, userAgent = null)).execute()
+    fun probeGet(url: String): Response = probeClient.newCall(build(url, userAgent = null)).execute()
 
     private fun build(url: String, userAgent: String?): Request = Request.Builder()
         .url(url)

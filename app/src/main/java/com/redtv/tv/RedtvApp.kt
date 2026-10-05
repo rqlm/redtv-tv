@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import android.util.Log
 import androidx.work.Configuration
 import androidx.work.WorkManager
 import com.redtv.tv.core.spider.CollectWorkerFactory
@@ -32,32 +33,34 @@ class RedtvApp : Application(), Configuration.Provider {
     /**
      * 采集改到播放稳定期触发后，撤掉老版本排下的"每日 4:00"周期工单，
      * 否则升级过的设备仍会在凌晨偷偷跑一轮。
+     *
+     * Application.onCreate 里抛异常整个 App 就打不开了，而这是纯清理动作——失败不影响任何功能，
+     * 老工单最坏也只是多跑一轮采集，不值得为它把开机赌上。
      */
     private fun cancelLegacyDailyCollect() {
-        WorkManager.getInstance(this).cancelUniqueWork("daily_collect")
+        runCatching {
+            WorkManager.getInstance(this).cancelUniqueWork("daily_collect")
+        }.onFailure { Log.w(TAG, "撤销旧版每日采集工单失败（不影响使用）: ${it.message}") }
     }
 
     /**
-     * 请求电池优化豁免，确保 WorkManager 定时任务不被 Doze 模式延迟
+     * 请求电池优化豁免，确保 WorkManager 定时任务不被 Doze 模式延迟。
+     * 同样只图不因"要省电设置"而开不了机：拿不到豁免最多是定时采集被延后。
      */
     private fun requestBatteryOptimizationExemption() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+        runCatching {
             val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
-            val isIgnoring = powerManager.isIgnoringBatteryOptimizations(packageName)
-
-            if (!isIgnoring) {
-                try {
-                    val intent = Intent().apply {
-                        action = Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS
-                        data = Uri.parse("package:$packageName")
-                    }
-                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    startActivity(intent)
-                } catch (e: Exception) {
-                    // 部分厂商可能不支持此 Intent，静默失败
-                    android.util.Log.w(TAG, "电池优化豁免请求失败，定时采集可能被 Doze 延迟", e)
-                }
+            if (powerManager.isIgnoringBatteryOptimizations(packageName)) return
+            val intent = Intent().apply {
+                action = Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS
+                data = Uri.parse("package:$packageName")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
+            startActivity(intent)
+        }.onFailure {
+            // 部分厂商 ROM 不支持此 Intent，也可能没有这个设置页
+            Log.w(TAG, "电池优化豁免请求失败，定时采集可能被 Doze 延迟", it)
         }
     }
 }
