@@ -50,9 +50,15 @@ internal class SkipAccumulator {
 
     /** 静默到期算出一次性落点；没有待落地的按键（含快进快退正好抵消）返回 null */
     fun commitAt(durationMs: Long): Long? {
+        val target = peekAt(durationMs)
+        totalSec = 0
+        return target
+    }
+
+    /** 只看不落地：连按期间进度条要跟着指向同一个落点，但 seek 仍要等静默到期 */
+    fun peekAt(durationMs: Long): Long? {
         if (totalSec == 0) return null
         val target = anchorMs + totalSec * 1000L
-        totalSec = 0
         return if (durationMs > 0) target.coerceIn(0L, durationMs) else target.coerceAtLeast(0L)
     }
 
@@ -62,10 +68,18 @@ internal class SkipAccumulator {
     }
 }
 
-internal fun skipFlashText(totalSec: Int): String = when {
-    totalSec > 0 -> "快进 $totalSec 秒"
-    totalSec < 0 -> "快退 ${-totalSec} 秒"
-    else -> "已回到原位"
+/** 气泡跨度用"分+秒"报：连按攒到几分钟外时，"快进 300 秒"要心算，老人算不过来 */
+internal fun skipFlashText(totalSec: Int): String {
+    if (totalSec == 0) return "已回到原位"
+    val abs = if (totalSec < 0) -totalSec else totalSec
+    val m = abs / 60
+    val s = abs % 60
+    val span = when {
+        m == 0 -> "$s 秒"
+        s == 0 -> "$m 分"
+        else -> "$m 分 $s 秒"
+    }
+    return (if (totalSec > 0) "快进 " else "快退 ") + span
 }
 
 /**

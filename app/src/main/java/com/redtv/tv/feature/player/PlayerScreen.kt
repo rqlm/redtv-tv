@@ -151,6 +151,8 @@ fun PlayerScreen(
     // 左右键连按先攒在这里，静默够久才落一次 seek
     val skip = remember { SkipAccumulator() }
     var skipTick by remember { mutableLongStateOf(0L) }
+    // 连按期间进度条要立刻指向落点（seek 还没落地，播放器位置仍停在原处）
+    var pendingSeekMs by remember { mutableStateOf<Long?>(null) }
     // 源站拼进流里的中插广告时间窗（毫秒），空表表示没探到或本条不是 HLS
     var adWindows by remember { mutableStateOf<List<LongRange>>(emptyList()) }
     val focusRequester = remember { FocusRequester() }
@@ -180,8 +182,9 @@ fun PlayerScreen(
 
     fun seekBy(sec: Int) {
         if (state.streamUrl == null) return
-        // 气泡报的是累计要跳的总秒数，让用户边按边看到自己攒到了哪儿
+        // 气泡报的是累计要跳的总跨度，让用户边按边看到自己攒到了哪儿
         flash(skipFlashText(skip.press(player.currentPosition, sec)))
+        pendingSeekMs = skip.peekAt(player.duration.coerceAtLeast(0L))
         skipTick = System.nanoTime()
     }
 
@@ -343,6 +346,7 @@ fun PlayerScreen(
         }
         player.setMediaSource(mediaSource)
         skip.cancel()
+        pendingSeekMs = null
         if (state.resumeSec > 0) player.seekTo(state.resumeSec * 1000L)
         everReady = false
         player.prepare()
@@ -393,7 +397,12 @@ fun PlayerScreen(
     LaunchedEffect(skipTick) {
         if (skipTick == 0L) return@LaunchedEffect
         delay(SKIP_MERGE_MS)
-        skip.commitAt(player.duration.coerceAtLeast(0L))?.let { player.seekTo(it) }
+        skip.commitAt(player.duration.coerceAtLeast(0L))?.let {
+            player.seekTo(it)
+            // 落点先顶上位置，等播放器的 currentPosition 追上来再交还，否则进度条会闪回原位
+            positionMs = it
+        }
+        pendingSeekMs = null
     }
 
     // 操作提示气泡：停够让人看清的时间后，一恢复播放就立刻收掉；卡着不播放时最多压 FLASH_MAX_MS
@@ -549,11 +558,13 @@ fun PlayerScreen(
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000))))
                     .padding(horizontal = 32.dp, vertical = 20.dp)
             ) {
+                // 连按期间显示要跳去的落点，落地后交还播放器真实位置
+                val shownMs = pendingSeekMs ?: positionMs
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(fmtTime(positionMs), fontSize = 26.sp, color = Color.White)
+                    Text(fmtTime(shownMs), fontSize = 26.sp, color = Color.White)
                     Spacer(Modifier.width(16.dp))
                     LinearProgressIndicator(
-                        progress = { if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f },
+                        progress = { if (durationMs > 0) (shownMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f },
                         modifier = Modifier
                             .weight(1f)
                             .height(10.dp)
