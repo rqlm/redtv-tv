@@ -161,6 +161,10 @@ private fun SourceSitesSection(
     }
 
     val dpadEscape = dpadEscapeModifier()
+    SectionHint(
+        text = "想打字就按【确定】调出键盘，打完按【返回】收起；按【上/下】可以直接离开这一格。",
+        modifier = Modifier.padding(top = 14.dp)
+    )
     TextField(
         value = name,
         onValueChange = onNameChange,
