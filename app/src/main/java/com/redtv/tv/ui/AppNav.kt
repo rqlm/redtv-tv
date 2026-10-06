@@ -1,6 +1,8 @@
 package com.redtv.tv.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -9,7 +11,9 @@ import androidx.navigation.navArgument
 import com.redtv.tv.feature.detail.DetailScreen
 import com.redtv.tv.feature.home.HomeScreen
 import com.redtv.tv.feature.player.PlayerScreen
+import com.redtv.tv.feature.settings.AddSourceScreen
 import com.redtv.tv.feature.settings.SettingsScreen
+import com.redtv.tv.feature.settings.SettingsViewModel
 import java.net.URLEncoder
 
 @Composable
@@ -27,7 +31,23 @@ fun AppNav() {
             )
         }
         composable("settings") {
-            SettingsScreen(onVideoClick = { id -> navController.navigate("detail/$id") })
+            SettingsScreen(
+                onVideoClick = { id -> navController.navigate("detail/$id") },
+                onAddSource = { navController.navigate("settings/add-source") }
+            )
+        }
+        composable("settings/add-source") { entry ->
+            // 共用设置页那一份 ViewModel：填写页存进的状态（名称/地址/反馈）退回时还在，
+            // 各自 new 一个的话，退回来的列表就不会带上刚保存的那一条。
+            // getBackStackEntry 要跟着这一格的 entry 记住：它每次重组都新取一个 store，导航状态就散了。
+            val settingsEntry = remember(entry) { navController.getBackStackEntry("settings") }
+            AddSourceScreen(
+                onBack = { navController.popBackStack() },
+                viewModel = viewModel(
+                    viewModelStoreOwner = settingsEntry,
+                    factory = SettingsViewModel.Factory
+                )
+            )
         }
         composable(
             route = "detail/{videoId}",

@@ -61,8 +61,11 @@ class SettingsViewModel(private val repository: LocalRepository) : ViewModel() {
         _uiState.update { it.copy(sourceUrl = value) }
     }
 
-    /** 保存即止，不触发采集：界面拿到成功文案后自己重读列表 */
-    fun addSource() {
+    /**
+     * 保存即止，不触发采集。成功回调 onSaved 让填写页自己退场——
+     * 留在原地只会让老人以为没保存上，再填一遍同样的地址。
+     */
+    fun addSource(onSaved: () -> Unit = {}) {
         val name = _uiState.value.sourceName
         val url = _uiState.value.sourceUrl
         viewModelScope.launch {
@@ -83,6 +86,7 @@ class SettingsViewModel(private val repository: LocalRepository) : ViewModel() {
                     )
                 )
             }
+            onSaved()
         }
     }
 
