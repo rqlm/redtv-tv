@@ -260,6 +260,13 @@ interface WatchProgressDao {
 
     @Query("UPDATE tb_watch_progress SET video_id = :keeper WHERE video_id = :loser")
     suspend fun reassignVideo(loser: Long, keeper: Long): Int
+
+    /**
+     * 清退即清痕迹：进度行挂在墓碑条目上就再也显示不出来、也点不回去（读路径 getBriefByIds
+     * 带 status=1 AND deleted=0），留着只是脏数据。活条目的进度一行都不碰。
+     */
+    @Query("DELETE FROM tb_watch_progress WHERE video_id IN (SELECT id FROM tb_video WHERE deleted = 1 OR status = 0)")
+    suspend fun deleteProgressOfPurged(): Int
 }
 
 @Dao

@@ -55,6 +55,11 @@ import kotlinx.coroutines.withContext
  * （《跨过鸭绿江》单集行标 2021、40 集行标 2020），其余本就是老电影。采集/回填写库侧由
  * rejectsSingleEpisode 拦住下一轮。
  *
+ * v14 清退即清痕迹：进度行只要挂在已清退/已下架的条目上，读路径(getBriefByIds 卡 status=1 AND
+ * deleted=0)就永远带它不回首页，用户看到的是"历史记录没了"却点不回去。用户裁决"只清痕迹，不恢复片子"，
+ * 所以这里删掉这些行；一条 SQL 按墓碑口径扫，本轮新退的和 v1~v13 遗留的一并收，活条目的进度不碰。
+ * 预置库的进度表本来就是 0 行，这一刀只落在已经看过片的设备上。
+ *
  * 覆盖升级不重拷 asset 片库，所以同一份表也写进了 asset 库，老设备靠这里补——按标题+年份定位，不认 id。
  */
 object RedLinePurgeMigration {
@@ -64,7 +69,7 @@ object RedLinePurgeMigration {
     private const val KEY_DONE = "purged_version"
 
     /** 口径变了就 +1，让已经跑过的设备再来一轮（重跑幂等：退的已退、回的已回） */
-    private const val VERSION = 13
+    private const val VERSION = 14
 
     internal data class Entry(val title: String, val year: String)
 
@@ -186,6 +191,7 @@ object RedLinePurgeMigration {
         /** 下面两项是 purged 的拆分，只为日志对得上账：清单之外的两轮按模式扫出来的存量 */
         val sportPurged: Int = 0,
         val singleEpisodePurged: Int = 0,
+        val progressPruned: Int = 0,
     )
 
     suspend fun runIfNeeded(context: Context) {
@@ -201,6 +207,7 @@ object RedLinePurgeMigration {
                 "本轮清退 ${stats.purged} 部（线路 -${stats.linesDropped}）；" +
                 "墓碑口径归一 status ${stats.statusNormalized} 行、孤儿线路 ${stats.orphanLinesTombstoned} 条；" +
                 "清单之外按模式扫出 赛事 ${stats.sportPurged} 条、单集形态 ${stats.singleEpisodePurged} 部；" +
+                "清退条目名下的观看痕迹删 ${stats.progressPruned} 条；" +
                 "表内共 ${PURGES.size} 退 / ${RESTORES.size} 回，已在库外的不重复计"
         )
     }
@@ -215,6 +222,7 @@ object RedLinePurgeMigration {
         var orphanLines = 0
         var sportPurged = 0
         var singleEpisodePurged = 0
+        var progressPruned = 0
         db.withTransaction {
             val now = System.currentTimeMillis()
             for (entry in RESTORES) {
@@ -247,8 +255,11 @@ object RedLinePurgeMigration {
             // 归一放最后：本轮被退回的条目此时已是活条目，它名下那些曾挂在墓碑上的线路本就该跟着活
             statusNormalized = db.videoDao().normalizeTombstoneStatus()
             orphanLines = db.playLineDao().tombstoneOrphanLines()
+            /* 痕迹跟着片子走：删的只认墓碑，所以放在全部清退之后跑一次，既收本轮，
+             * 也收 v1~v13 遗留在设备上的幽灵进度行 */
+            progressPruned = db.progressDao().deleteProgressOfPurged()
         }
         return Stats(purged, restored, linesDropped, linesRestored, statusNormalized, orphanLines,
-            sportPurged, singleEpisodePurged)
+            sportPurged, singleEpisodePurged, progressPruned)
     }
 }
