@@ -34,13 +34,16 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.onFocusEvent
@@ -60,6 +63,7 @@ import com.redtv.tv.core.data.VideoBriefDto
 import com.redtv.tv.ui.components.ErrorHint
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import com.redtv.tv.ui.components.SectionRow
 import com.redtv.tv.ui.components.VideoCard
 
@@ -73,6 +77,7 @@ private const val NOTICE_AUTO_DISMISS_MS = 10_000L
 fun HomeScreen(
     onVideoClick: (Long) -> Unit,
     onResumeWatch: (videoId: Long, episodeIndex: Int, positionSec: Int) -> Unit,
+    onOpenSettings: () -> Unit,
     viewModel: HomeViewModel = viewModel(factory = HomeViewModel.Factory)
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -92,6 +97,11 @@ fun HomeScreen(
 
     // 仅冷启动焦点落在"继续观看"最近一条：老人开机按确定即可续播；返回首页不抢焦点
     val resumeFocusRequester = remember { FocusRequester() }
+    // 悬浮的设置/回顶按钮压在内容之上，几何焦点搜索永远走不到它们（候选被内容节点的矩形包住）。
+    // 只能显式接边：轮播按上=进设置，网格最右列按右=进回顶；反向各留一条边，别让焦点困在按钮里
+    val settingsFocusRequester = remember { FocusRequester() }
+    val bannerFocusRequester = remember { FocusRequester() }
+    val backToTopFocusRequester = remember { FocusRequester() }
     // 冷启动资格在首页每次进入组合的那一刻定死（此刻 lastFocusedKey 为空 = 用户还没在首页聚焦过任何卡片）。
     // 不能等到 effect 里现读：用户看完一集回到首页时 continueWatch 由空变非空、抢焦分支又会触发，
     // 与下面的"恢复离开前焦点"两条请求互相打架，焦点落哪取决于谁晚 500ms。
@@ -100,6 +110,7 @@ fun HomeScreen(
     // 网格已展开的条数：跨导航保留，否则从第 N 页的卡片返回后该卡片已被折叠、焦点无处可回
     var gridShown by rememberSaveable { mutableStateOf(GRID_PAGE_SIZE) }
     val homeScrollState = rememberScrollState()
+    val homeScope = rememberCoroutineScope()
     // 懒加载：滚到距底部不足一屏时自动续批展开，替代"加载更多"按钮；
     // 延迟复查等 layout 稳定，防止 maxValue 未更新时连环触发把千部全部组合
     LaunchedEffect(homeScrollState.value) {
@@ -162,6 +173,9 @@ fun HomeScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
+        // 一键回顶：下翻超过一整屏才出现（贴顶时按它没有意义，还白占一个焦点位）
+        val showBackToTop = homeScrollState.value > homeScrollState.viewportSize
+
         when {
             state.isInitializing -> Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -219,6 +233,9 @@ fun HomeScreen(
                     videos = state.featured,
                     onVideoClick = onVideoClick,
                     pagerFocusMod = focusMod("banner"),
+                    // 设置按钮悬浮在轮播右上角，只有显式接边才按得到
+                    bannerFocusRequester = bannerFocusRequester,
+                    upFocusRequester = settingsFocusRequester,
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp)
                 )
 
@@ -244,6 +261,10 @@ fun HomeScreen(
                     shown = gridShown,
                     onVideoClick = { onVideoClick(it.id) },
                     focusMod = focusMod,
+                    // 回顶按钮悬浮在网格右下角，最右列按右才是它
+                    lastColumnEdgeModifier = if (showBackToTop)
+                        Modifier.focusProperties { right = backToTopFocusRequester }
+                    else Modifier,
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 24.dp)
                 )
             }
@@ -256,9 +277,90 @@ fun HomeScreen(
                 text = text,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(horizontal = 24.dp, vertical = 12.dp)
+                    // 右侧留出设置按钮的位子，两条都贴顶就会叠在一起
+                    .padding(start = 24.dp, end = 160.dp, top = 12.dp, bottom = 12.dp)
             )
         }
+
+        // 设置入口悬浮在右上角而不是跟在标题旁边：冷启动焦点落在"继续观看"会把标题滚出屏幕，
+        // 跟着滚走的入口等于没有入口；片库翻到深处也还能直接进设置页
+        if (!state.isInitializing && !state.isLoading && state.errorMessage == null) {
+            SettingsChip(
+                onClick = onOpenSettings,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 20.dp, end = 24.dp)
+                    .focusRequester(settingsFocusRequester)
+                    // 左/下都退回轮播：按钮压在轮播矩形里，几何焦点搜索找不到出口，不接就是焦点黑洞
+                    .focusProperties {
+                        left = bannerFocusRequester
+                        down = bannerFocusRequester
+                    }
+                    .then(focusMod("settings"))
+            )
+        }
+
+        // 右下角悬浮，避开顶部提示条；回顶后焦点交回续播第一张卡，别让它落在即将消失的按钮上
+        if (showBackToTop) {
+            BackToTopButton(
+                onClick = {
+                    homeScope.launch {
+                        viewModel.lastFocusedKey = null
+                        homeScrollState.animateScrollTo(0)
+                        runCatching { resumeFocusRequester.requestFocus() }
+                    }
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 32.dp, bottom = 40.dp)
+                    .focusRequester(backToTopFocusRequester)
+                    .focusProperties { down = bannerFocusRequester }
+            )
+        }
+    }
+}
+
+/** 首页右上角设置入口 */
+@Composable
+private fun SettingsChip(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    var focused by remember { mutableStateOf(false) }
+    Surface(
+        modifier = modifier
+            .onFocusChanged { focused = it.hasFocus }
+            .scale(if (focused) 1.06f else 1.0f)
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = if (focused) BorderStroke(2.dp, MaterialTheme.colorScheme.secondary) else null
+    ) {
+        Text(
+            text = "设置",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
+        )
+    }
+}
+
+/** 悬浮回顶按钮：文字即功能，电视上没有比"回到顶部"更好懂的图标 */
+@Composable
+private fun BackToTopButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    var focused by remember { mutableStateOf(false) }
+    Surface(
+        modifier = modifier
+            .onFocusChanged { focused = it.hasFocus }
+            .scale(if (focused) 1.06f else 1.0f)
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.primary,
+        border = if (focused) BorderStroke(3.dp, MaterialTheme.colorScheme.secondary) else null
+    ) {
+        Text(
+            text = "回到顶部",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onPrimary,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
+        )
     }
 }
 
@@ -269,11 +371,16 @@ private fun FeaturedBanner(
     videos: List<VideoBriefDto>,
     onVideoClick: (Long) -> Unit,
     pagerFocusMod: Modifier = Modifier,
+    bannerFocusRequester: FocusRequester? = null,
+    upFocusRequester: FocusRequester? = null,
     modifier: Modifier = Modifier
 ) {
     if (videos.isEmpty()) return
     var focused by remember { mutableStateOf(false) }
     val pagerState = rememberPagerState(pageCount = { videos.size })
+    // 焦点实际落在页内容的 clickable 上，接边只挂 pager 节点按"上"是没反应的，两层都要挂
+    val upEdge = if (upFocusRequester != null)
+        Modifier.focusProperties { up = upFocusRequester } else Modifier
 
     // 焦点未落在轮播上时 5 秒自动轮换（对齐主流TV端banner行为）
     LaunchedEffect(videos.size, focused) {
@@ -289,6 +396,11 @@ private fun FeaturedBanner(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(280.dp)
+                .then(
+                    if (bannerFocusRequester != null)
+                        Modifier.focusRequester(bannerFocusRequester) else Modifier
+                )
+                .then(upEdge)
                 .then(pagerFocusMod)
                 .clip(RoundedCornerShape(16.dp))
                 .onFocusChanged { focused = it.hasFocus }
@@ -297,6 +409,7 @@ private fun FeaturedBanner(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .then(upEdge)
                     .clickable { onVideoClick(video.id) }
             ) {
                 // 竖版海报直接 Crop 会被裁成中间一条；改为暗化 Crop 铺底 + Fit 完整海报居中
@@ -423,6 +536,7 @@ private fun AllVideosGrid(
     shown: Int,
     onVideoClick: (VideoBriefDto) -> Unit,
     focusMod: (String) -> Modifier = { Modifier },
+    lastColumnEdgeModifier: Modifier = Modifier,
     modifier: Modifier = Modifier
 ) {
     if (videos.isEmpty()) return
@@ -457,6 +571,7 @@ private fun AllVideosGrid(
                                 onClick = { onVideoClick(visible[index]) },
                                 modifier = Modifier
                                     .weight(1f)
+                                    .then(if (colIndex == columns - 1) lastColumnEdgeModifier else Modifier)
                                     .then(focusMod("grid-${visible[index].id}"))
                             )
                         } else {

@@ -121,10 +121,33 @@ private fun BoxScope.CornerChip(text: String, alignment: Alignment, background: 
     )
 }
 
-/** 首页一个板块：标题 + 横向卡片列表 */
+/** 板块标题：左侧主色竖条 + 标题，首页与设置页共用同一套视觉 */
+@Composable
+fun SectionTitle(title: String, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier.padding(start = 24.dp, top = 20.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .width(6.dp)
+                .height(26.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(MaterialTheme.colorScheme.primary)
+        )
+        Text(
+            text = title,
+            style = MaterialTheme.typography.headlineSmall,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.padding(start = 12.dp)
+        )
+    }
+}
+
+/** 首页一个板块：标题 + 横向卡片列表。title=null 时不渲染标题行（设置页自己已有板块标题） */
 @Composable
 fun SectionRow(
-    title: String,
+    title: String?,
     videos: List<VideoBriefDto>,
     onVideoClick: (VideoBriefDto) -> Unit,
     modifier: Modifier = Modifier,
@@ -132,24 +155,7 @@ fun SectionRow(
 ) {
     if (videos.isEmpty()) return
     Column(modifier = modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.padding(start = 24.dp, top = 20.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(6.dp)
-                    .height(26.dp)
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(MaterialTheme.colorScheme.primary)
-            )
-            Text(
-                text = title,
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.padding(start = 12.dp)
-            )
-        }
+        title?.let { SectionTitle(it) }
         // 手动 Row+全量组合：LazyRow 屏外卡片不组合，焦点恢复 requestFocus 会抛异常；Row 配 horizontalScroll 可 bringIntoView
         Row(
             modifier = Modifier

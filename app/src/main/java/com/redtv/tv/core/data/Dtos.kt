@@ -20,7 +20,9 @@ data class ProgressItemDto(
     val category: String? = null,
     val episodeIndex: Int = 0,
     val positionSec: Int = 0,
-    val durationSec: Int = 0
+    val durationSec: Int = 0,
+    /** 看到最后一集且这一集看过 85%：首页那一栏不再展示，改由设置页「已看完」列出来 */
+    val finished: Boolean = false
 )
 
 /** 首页一屏的四个数据块，字段与 HomeUiState 一一对应 */
@@ -29,6 +31,19 @@ data class HomeScreenDto(
     val latest: List<VideoBriefDto> = emptyList(),
     val continueWatch: List<ProgressItemDto> = emptyList(),
     val allVideos: List<VideoBriefDto> = emptyList()
+)
+
+/** 设置页「影视接口」列表项 */
+data class SourceSiteDto(
+    val id: Long = 0,
+    val name: String = "",
+    val apiUrl: String = ""
+)
+
+/** 设置页「存储」：图片缓存可以清，片库数据库不能清 */
+data class StorageDto(
+    val imageCacheBytes: Long = 0,
+    val libraryBytes: Long = 0
 )
 
 data class EpisodeDto(

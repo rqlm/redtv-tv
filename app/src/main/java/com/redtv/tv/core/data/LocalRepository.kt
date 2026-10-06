@@ -2,10 +2,13 @@ package com.redtv.tv.core.data
 
 import android.content.Context
 import android.util.Log
+import coil.Coil
 import com.redtv.tv.DeviceId
 import com.redtv.tv.core.data.local.AppDatabase
 import com.redtv.tv.core.data.local.PlayLineEntity
+import com.redtv.tv.core.data.local.SourceSiteEntity
 import com.redtv.tv.core.data.local.VideoBriefRow
+import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -66,11 +69,11 @@ class LocalRepository(
             targets.mapNotNull { byId[it.videoId] }
         }
 
-        val progresses = db.progressDao().getRecent(deviceId, 12)
+        val progresses = db.progressDao().getRecent(deviceId, WatchProgressRules.CONTINUE_WATCH_SCAN)
         HomeScreenDto(
             featured = featured.map { it.toDto() },
             latest = latest.map { it.toDto() },
-            continueWatch = toProgressItems(progresses),
+            continueWatch = toProgressItems(progresses).toContinueWatch(),
             allVideos = catalogBriefs()
         )
     }
@@ -98,11 +101,21 @@ class LocalRepository(
                     category = video.category,
                     episodeIndex = progress.episodeIndex,
                     positionSec = progress.positionSec,
-                    durationSec = progress.durationSec
+                    durationSec = progress.durationSec,
+                    finished = WatchProgressRules.isFinished(
+                        episodeIndex = progress.episodeIndex,
+                        episodeCount = video.episodeCount,
+                        positionSec = progress.positionSec,
+                        durationSec = progress.durationSec
+                    )
                 )
             }
         }
     }
+
+    /** 首页那一栏：看完的不展示（它们改由设置页「已看完」列出来），并且只留最近 20 部 */
+    private fun List<ProgressItemDto>.toContinueWatch(): List<ProgressItemDto> =
+        filterNot { it.finished }.take(WatchProgressRules.CONTINUE_WATCH_LIMIT)
 
     // ---- 详情数据 ----
     suspend fun getDetail(videoId: Long): Result<VideoDetailDto> = ioResult("getDetail") {
@@ -222,12 +235,67 @@ class LocalRepository(
      * （HomeViewModel 的 Main）；进度每 15 秒写一次，等于播放期间反复在主线程读库。
      * 建流本身也放进 flow{} 里延后求值，否则 deviceId 的 SharedPreferences 首读会卡在 Main。
      */
-    fun getContinueWatchFlow(limit: Int = 12): Flow<List<ProgressItemDto>> =
+    fun getContinueWatchFlow(): Flow<List<ProgressItemDto>> =
         flow {
             emitAll(
-                db.progressDao().getRecentFlow(deviceId, limit).map { toProgressItems(it) }
+                db.progressDao().getRecentFlow(deviceId, WatchProgressRules.CONTINUE_WATCH_SCAN)
+                    .map { toProgressItems(it).toContinueWatch() }
             )
         }.flowOn(Dispatchers.IO)
+
+    /** 设置页「已看完」：进度行不删，看完的只是从首页挪到这里，所以这里要扫全量而不是最近若干条 */
+    suspend fun getFinishedWatch(): Result<List<ProgressItemDto>> = ioResult("getFinishedWatch") {
+        toProgressItems(db.progressDao().getAllForDevice(deviceId)).filter { it.finished }
+    }
+
+    // ---- 设置页：影视接口 ----
+    suspend fun getSourceSites(): Result<List<SourceSiteDto>> = ioResult("getSourceSites") {
+        db.sourceSiteDao().getAllActive().map { SourceSiteDto(id = it.id, name = it.name, apiUrl = it.apiUrl) }
+    }
+
+    /**
+     * 保存即止，不触发采集（用户口径"存下来，不自动采集"）：新地址要等下一轮播放稳定期的定时采集才生效。
+     *
+     * 返回 null 表示已写入，否则是给老人看的那句拒收原因。tb_source_site 没有唯一索引，
+     * 查重靠 check-then-insert——这页只有一个人用、采集也不写这张表，撞车的窗口窄到不值得上事务。
+     */
+    suspend fun addSourceSite(name: String, apiUrl: String): String? = withContext(Dispatchers.IO) {
+        val existing = db.sourceSiteDao().getAllActive().map { it.apiUrl }
+        SourceSiteRules.validate(name, apiUrl, existing.toSet())?.let { return@withContext it }
+        val rowId = db.sourceSiteDao().insert(
+            SourceSiteEntity(name = name.trim(), apiUrl = apiUrl.trim())
+        )
+        // autoGenerate 主键下 IGNORE 几乎不会命中，真命中了说明地址已经落过两行，说清楚比静默成功好
+        if (rowId <= 0) "这个地址已经添加过了" else null
+    }
+
+    // ---- 设置页：存储 ----
+    suspend fun getStorageStats(): Result<StorageDto> = ioResult("getStorageStats") {
+        StorageDto(imageCacheBytes = dirSizeBytes(imageCacheDir()), libraryBytes = libraryBytes())
+    }
+
+    /**
+     * 只清海报图片缓存。数据库文件是片库本身（唯一一份，重装就没了），绝不能混进"清理缓存"。
+     * 走 Coil 自己的 DiskCache.clear()，它同时维护缓存索引；索引不在才退化成直接删目录。
+     */
+    suspend fun clearImageCache(): Result<Unit> = ioResult("clearImageCache") {
+        val cache = Coil.imageLoader(context).diskCache
+        if (cache != null) cache.clear() else imageCacheDir().deleteRecursively()
+        Unit
+    }
+
+    /** Coil 默认落在 cacheDir/image_cache；拿不到它的目录对象时按同一个约定名兜底 */
+    private fun imageCacheDir(): File =
+        Coil.imageLoader(context).diskCache?.directory?.toFile()
+            ?: File(context.cacheDir, "image_cache")
+
+    private fun libraryBytes(): Long {
+        val base = context.getDatabasePath(AppDatabase.DB_NAME)
+        return listOf(base, File("${base.path}-wal"), File("${base.path}-shm")).sumOf { it.length() }
+    }
+
+    private fun dirSizeBytes(dir: File): Long =
+        if (!dir.exists()) 0L else dir.walkBottomUp().filter { it.isFile }.sumOf { it.length() }
 
     data class PlayUrlInfo(
         val playUrl: String,

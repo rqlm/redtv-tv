@@ -220,6 +220,10 @@ interface WatchProgressDao {
     @Query("SELECT * FROM tb_watch_progress WHERE device_id = :deviceId ORDER BY update_time DESC LIMIT :limit")
     suspend fun getRecent(deviceId: String, limit: Int): List<WatchProgressEntity>
 
+    /** 设置页「已看完」要翻得到全部历史，不像首页那样只取最近若干条 */
+    @Query("SELECT * FROM tb_watch_progress WHERE device_id = :deviceId ORDER BY update_time DESC")
+    suspend fun getAllForDevice(deviceId: String): List<WatchProgressEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(progress: WatchProgressEntity)
 
@@ -274,8 +278,15 @@ interface SourceSiteDao {
     @Query("SELECT * FROM tb_source_site WHERE status = 1 ORDER BY id")
     suspend fun getAllActive(): List<SourceSiteEntity>
 
+    /** 设置页查重：tb_source_site 没有唯一索引，重复地址只能靠这里挡 */
+    @Query("SELECT COUNT(*) FROM tb_source_site WHERE api_url = :apiUrl")
+    suspend fun countByUrl(apiUrl: String): Int
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertAll(sites: List<SourceSiteEntity>): List<Long>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insert(site: SourceSiteEntity): Long
 }
 
 @Dao

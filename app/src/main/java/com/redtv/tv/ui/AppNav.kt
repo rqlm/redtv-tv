@@ -9,6 +9,7 @@ import androidx.navigation.navArgument
 import com.redtv.tv.feature.detail.DetailScreen
 import com.redtv.tv.feature.home.HomeScreen
 import com.redtv.tv.feature.player.PlayerScreen
+import com.redtv.tv.feature.settings.SettingsScreen
 import java.net.URLEncoder
 
 @Composable
@@ -21,8 +22,12 @@ fun AppNav() {
                 onVideoClick = { id -> navController.navigate("detail/$id") },
                 onResumeWatch = { videoId, ep, sec ->
                     navController.navigate("player/$videoId/$ep/$sec")
-                }
+                },
+                onOpenSettings = { navController.navigate("settings") }
             )
+        }
+        composable("settings") {
+            SettingsScreen(onVideoClick = { id -> navController.navigate("detail/$id") })
         }
         composable(
             route = "detail/{videoId}",

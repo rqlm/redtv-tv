@@ -28,8 +28,10 @@ abstract class AppDatabase : RoomDatabase() {
          * 预置片库（975 部已审红色内容 + 105 条红线墓碑，已做过一次三项两同存量合并）。
          * 无 root 的真机推不进 run-as，首启空库又会触发在线采集，所以只能随 APK 分发。
          * 该文件的 room_master_table.identity_hash 必须与编译出的 schema 一致。
+         *
+         * 库文件名与 asset 文件名同一个：设置页「存储」按它算片库占用，别拆成两个常量各写一份。
          */
-        private const val SEEDED_DB_ASSET = "redtv.db"
+        const val DB_NAME = "redtv.db"
 
         @Volatile
         private var INSTANCE: AppDatabase? = null
@@ -39,9 +41,9 @@ abstract class AppDatabase : RoomDatabase() {
                 val instance = Room.databaseBuilder(
                     context.applicationContext,
                     AppDatabase::class.java,
-                    "redtv.db"
+                    DB_NAME
                 )
-                    .createFromAsset(SEEDED_DB_ASSET)
+                    .createFromAsset(DB_NAME)
                     .fallbackToDestructiveMigration()
                     .build()
                 INSTANCE = instance
