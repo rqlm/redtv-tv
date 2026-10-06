@@ -232,22 +232,13 @@ interface WatchProgressDao {
      * update_time 必须由调用方在"上报那一刻"取好传进来（而非落库时取），因为并发上报的
      * 提交顺序不定：切集瞬间 15s 周期上报与退出补报同时在 IO 上排队，谁先抢到线程不确定，
      * 少了这道 WHERE 就会让旧集的位置盖掉新集，"继续观看"退回第 1 集从头播。
+     *
+     * 不能写成 UPSERT：ON CONFLICT DO UPDATE 要 SQLite 3.24，而 Android 10 自带 3.22、
+     * Android 9 自带 3.19，minSdk 又是 21，UPSERT 在那些机器上每次上报都抛语法错误、
+     * 被 ioResult 吞成日志，表现就是"播得好好的但历史永远空的"。拆成两条通用语句：
+     * 没有行就先落一条（IGNORE 让已有行原样不动），再走带单调守卫的 UPDATE。
      */
-    @Query(
-        """
-        INSERT INTO tb_watch_progress
-            (device_id, video_id, episode_index, position_sec, duration_sec, line_key, update_time)
-        VALUES
-            (:deviceId, :videoId, :episodeIndex, :positionSec, :durationSec, :lineKey, :updateTime)
-        ON CONFLICT(device_id, video_id) DO UPDATE SET
-            episode_index = excluded.episode_index,
-            position_sec = excluded.position_sec,
-            duration_sec = excluded.duration_sec,
-            line_key = excluded.line_key,
-            update_time = excluded.update_time
-        WHERE tb_watch_progress.update_time <= excluded.update_time
-        """
-    )
+    @Transaction
     suspend fun reportMonotonic(
         deviceId: String,
         videoId: Long,
@@ -256,7 +247,44 @@ interface WatchProgressDao {
         durationSec: Int,
         lineKey: String?,
         updateTime: Long
+    ) {
+        insertIfAbsent(
+            WatchProgressEntity(
+                deviceId = deviceId,
+                videoId = videoId,
+                episodeIndex = episodeIndex,
+                positionSec = positionSec,
+                durationSec = durationSec,
+                lineKey = lineKey,
+                updateTime = updateTime
+            )
+        )
+        bumpMonotonic(deviceId, videoId, episodeIndex, positionSec, durationSec, lineKey, updateTime)
+    }
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIfAbsent(progress: WatchProgressEntity)
+
+    @Query(
+        """
+        UPDATE tb_watch_progress SET
+            episode_index = :episodeIndex,
+            position_sec = :positionSec,
+            duration_sec = :durationSec,
+            line_key = :lineKey,
+            update_time = :updateTime
+        WHERE device_id = :deviceId AND video_id = :videoId AND update_time <= :updateTime
+        """
     )
+    suspend fun bumpMonotonic(
+        deviceId: String,
+        videoId: Long,
+        episodeIndex: Int,
+        positionSec: Int,
+        durationSec: Int,
+        lineKey: String?,
+        updateTime: Long
+    ): Int
 
     /** UNIQUE(device_id, video_id)：保留方在该设备已有进度的话，落败方的进度行只能丢掉（用户看的是保留方那份） */
     @Query("DELETE FROM tb_watch_progress WHERE video_id = :loser AND device_id IN (SELECT device_id FROM tb_watch_progress WHERE video_id = :keeper)")

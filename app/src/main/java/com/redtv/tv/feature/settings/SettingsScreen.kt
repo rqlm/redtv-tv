@@ -41,6 +41,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -186,26 +187,35 @@ private fun SourceSitesSection(
 }
 
 /**
- * 单行输入框会把上下键当成光标移动吃掉，遥控器按进来就出不去，下面的板块全成了死角。
- * 这两格没有多行内容，上下键直接交还焦点系统。
+ * 遥控器进这两格输入框要能出得去，也要能按得到：
+ * - 上下键会被单行输入框当成光标移动吃掉，按进来就出不去，下面的板块全成了死角，直接交还焦点系统；
+ * - 光标一落上去系统就自动弹软键盘，把「添加接口 / 已看完 / 存储空间 / 关于」整片盖住，
+ *   老人根本不知道自己是被键盘挡住的。所以聚焦只隐藏键盘，要输入得自己按【确定】把它叫出来。
  */
 @Composable
 private fun dpadEscapeModifier(): Modifier {
     val focusManager = LocalFocusManager.current
-    return Modifier.onPreviewKeyEvent { event ->
-        if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-        when (event.key) {
-            Key.DirectionDown -> {
-                focusManager.moveFocus(FocusDirection.Down)
-                true
+    val keyboard = LocalSoftwareKeyboardController.current
+    return Modifier
+        .onFocusChanged { if (it.hasFocus) keyboard?.hide() }
+        .onPreviewKeyEvent { event ->
+            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            when (event.key) {
+                Key.DirectionDown -> {
+                    focusManager.moveFocus(FocusDirection.Down)
+                    true
+                }
+                Key.DirectionUp -> {
+                    focusManager.moveFocus(FocusDirection.Up)
+                    true
+                }
+                Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
+                    keyboard?.show()
+                    true
+                }
+                else -> false
             }
-            Key.DirectionUp -> {
-                focusManager.moveFocus(FocusDirection.Up)
-                true
-            }
-            else -> false
         }
-    }
 }
 
 /**
