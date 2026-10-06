@@ -124,6 +124,43 @@ class VideoNormalizerTest {
         )
     }
 
+    // ---- 赛事录像：只认标题，不下简介 ----
+
+    @Test
+    fun `classify 赛事录像凭标题即拒`() {
+        assertNull(VideoNormalizer.classify(
+            "10月2日25-26赛季贵州村超国际足球赛第2轮南昌满天星足球队VS柬埔寨四季花明星足球队",
+            "电影", "大陆"))
+        assertNull(VideoNormalizer.classify("CBA常规赛第12轮辽宁本钢VS广东东莞大益", "国产剧", "大陆"))
+        assertNull(VideoNormalizer.classify("2026世界杯亚洲区预选赛 中国VS日本", "电影", ""))
+    }
+
+    @Test
+    fun `classify 南昌裸词不再放行但南昌起义照旧`() {
+        // 城市名单独不能证明是革命题材：源站的球队名里就带着它
+        assertNull(VideoNormalizer.classify("南昌满天星足球队热身赛集锦", "", "大陆"))
+        assertEquals("革命历史", VideoNormalizer.classify("南昌起义", "", "大陆"))
+    }
+
+    @Test
+    fun `classify 赛事词不拦简介`() {
+        // 《小楼又东风》简介里有"两大敌对阵营"，赛事词一旦下进简介判定就会把它拒了
+        assertEquals("谍战",
+            VideoNormalizer.classify("小楼又东风", "大陆剧", "中国大陆",
+                "上海名媛吕晗芝因父亲被汉奸杀害，家道中落，从此走上了抗战的道路。" +
+                    "与吕晗芝命运紧密相关的两个男人，却分别属于两大敌对阵营，" +
+                    "高晨实际上是中共地下党的情报人员，韩寿民曾是国民党军统优秀特工。")
+        )
+    }
+
+    @Test
+    fun `乱世三美人 已进永久黑名单`() {
+        assertTrue(VideoNormalizer.isBlacklisted("乱世三美人"))
+        assertNull(VideoNormalizer.classify("乱世三美人", "", "大陆",
+            "电视剧由小说《胭脂河》改编，以抗日战争后期为历史背景，以三位风尘女子的爱情故事为主线，" +
+                "反映了当时纷繁复杂的战乱生活，地处大后方的山城也危机四伏。"))
+    }
+
     // ---- normTitle：归一化 ----
 
     @Test

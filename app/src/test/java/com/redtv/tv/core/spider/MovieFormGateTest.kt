@@ -13,7 +13,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 形态闸门（电视剧形态为先）：只拦"同名剧集已在库 + 来件是单集电影形态"的新条目。
+ * 形态闸门两道：rejectsMovieForm 只拦"同名剧集已在库 + 来件是单集电影形态"的新条目；
+ * rejectsSingleEpisode 不看同名，按用户口径"我要的是电视剧，只有一集的肯定不是，2026 及以后除外"拦。
  */
 class MovieFormGateTest {
 
@@ -74,5 +75,28 @@ class MovieFormGateTest {
         coEvery { dao.countActiveSeriesWithTitle(capture(slot)) } returns 0
         dao.rejectsMovieForm("亮%剑", 1)
         assertEquals("亮\\%剑|%", slot.captured)
+    }
+
+    // ---- rejectsSingleEpisode ----
+
+    @Test
+    fun `只有一集的旧片按电视剧口径拒收`() {
+        assertTrue(rejectsSingleEpisode("1965", 1))
+        assertTrue(rejectsSingleEpisode("2025", 1))
+        // 认不出年份的单集只会是源站拼出来的短片，一样不收
+        assertTrue(rejectsSingleEpisode(null, 1))
+    }
+
+    @Test
+    fun `2026 及以后的单集是还没更完 不动`() {
+        assertFalse(rejectsSingleEpisode("2026", 1))
+        assertFalse(rejectsSingleEpisode("2027", 1))
+    }
+
+    @Test
+    fun `多集与零集都不归这道闸门管`() {
+        assertFalse(rejectsSingleEpisode("2011", 40))
+        // 零集是源站没给播放地址，不是"只有一集"
+        assertFalse(rejectsSingleEpisode("2011", 0))
     }
 }

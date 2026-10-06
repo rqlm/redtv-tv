@@ -11,6 +11,7 @@ import com.redtv.tv.core.util.ErrorClassifier
 import com.redtv.tv.core.util.NetworkMonitor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -38,16 +39,21 @@ class HomeViewModel(private val repository: LocalRepository) : ViewModel() {
     init {
         checkInitialization()
         // 常驻收集观看进度：tb_watch_progress 一变即刷新"继续观看"，无需等页面 resume。
-        // 这条流活在整个进程生命周期，抛出去就是首页崩溃，故只记日志、保留上一次列表（界面不闪空）
+        // 这条流活在整个进程生命周期，抛出去就是首页崩溃，所以只记日志、保留上一次列表（界面不闪空）；
+        // 但一次异常不能把列表永久冻住——"看了不进历史记录"就是这么来的，歇一会儿再重订阅
         viewModelScope.launch {
-            try {
-                repository.getContinueWatchFlow().collect { list ->
-                    _uiState.update { it.copy(continueWatch = list) }
+            while (isActive) {
+                try {
+                    repository.getContinueWatchFlow().collect { list ->
+                        _uiState.update { it.copy(continueWatch = list) }
+                    }
+                    return@launch
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e(TAG, "继续观看流中断，保留上次列表后重订阅", e)
+                    delay(REPORT_RESUBSCRIBE_MS)
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.e(TAG, "继续观看流中断，保留上次列表", e)
             }
         }
         viewModelScope.launch {
@@ -176,6 +182,8 @@ class HomeViewModel(private val repository: LocalRepository) : ViewModel() {
         // 非空库首帧最多等迁移链 8s：迁移是本地批量 UPDATE，正常远快于此；
         // 真超 8s 说明卡死了，宁可放行（下架卡片已有兜底路径），不能让老人对着转圈
         private const val LIBRARY_GATE_MS = 8_000L
+        // 常驻流断了隔多久重订阅：给瞬时故障（库锁、迁移中）留出恢复窗口，又不必贴着 CPU 空转
+        private const val REPORT_RESUBSCRIBE_MS = 3_000L
 
         val Factory = viewModelFactory {
             initializer { HomeViewModel(ServiceLocator.repository) }

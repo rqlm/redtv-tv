@@ -137,6 +137,7 @@ class CollectorService(private val context: Context) {
                     }
 
                     val dedupKey = VideoNormalizer.dedupKey(item.name, item.year)
+                    val episodeCount = maxEpisodeCount(item)
                     val existing = db.videoDao().findByDedupKey(dedupKey)
                         ?: db.videoDao().findDuplicate(item.name, VideoNormalizer.cleanYear(item.year), item.desc)
 
@@ -151,8 +152,11 @@ class CollectorService(private val context: Context) {
                         // 补充新线路
                         val linesAdded = insertPlayLines(existing.id, site.id, item)
                         newLines += linesAdded
-                    } else if (db.videoDao().rejectsMovieForm(item.name, maxEpisodeCount(item))) {
+                    } else if (db.videoDao().rejectsMovieForm(item.name, episodeCount)) {
                         android.util.Log.d("CollectorService", "《${item.name}》剧集形态已在库，拒收电影形态")
+                        rejected++
+                    } else if (rejectsSingleEpisode(VideoNormalizer.cleanYear(item.year), episodeCount)) {
+                        android.util.Log.i("CollectorService", "《${item.name}》(${item.year.ifBlank { "-" }}) 只有一集，不是电视剧，拒收")
                         rejected++
                     } else if (SynopsisGate.rejects(context, item.name, item.desc)) {
                         android.util.Log.i("CollectorService", "《${item.name}》简介与片单同名条目零重合，判同名异物拒收")

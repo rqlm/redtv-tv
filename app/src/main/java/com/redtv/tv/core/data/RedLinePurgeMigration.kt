@@ -4,6 +4,8 @@ import android.content.Context
 import android.util.Log
 import androidx.room.withTransaction
 import com.redtv.tv.core.data.local.AppDatabase
+import com.redtv.tv.core.spider.SINGLE_EPISODE_EXEMPT_YEAR
+import com.redtv.tv.core.spider.VideoNormalizer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -30,7 +32,7 @@ import kotlinx.coroutines.withContext
  * 一个敌人实体都挑不出来，与 v1 维持清退的《黎明追剿》同型。两者都在豆瓣总表里，但"在片单"不是保留理由。
  * v9 退的是三条源站赛事录像："贵州村超"足球赛被当成 vod 发布，标题里的"南昌满天星足球队"撞上
  * 革命历史的"南昌"关键词，简介又是"暂无简介"，三道闸门一道都没拦住。赛事标题逐日变化，逐条进标题
- * 黑名单没有意义，真正的拦截靠 NEGATIVE_TITLE 的赛事词；这张表只负责把已经爬到设备上的清掉。
+ * 黑名单没有意义，真正的拦截靠 SPORT_TITLE 的赛事词；这张表只负责把已经爬到设备上的清掉。
  * v10 退的是一条源站古装短剧：《携女和离，我转身嫁给大将军》(2026) 简介为空，靠"大将军"里的"大将"
  * 命中革命历史。同族标题会换着后缀反复上架，所以两处都收紧了分类器（"大将"排除"大将军"、加"和离"体裁词）。
  * v11 退的是预置库里的《护国大将军》(2011)：简介 121 字通篇辛亥革命、袁世凯刺杀宋教仁、挫败二次革命，
@@ -42,6 +44,17 @@ import kotlinx.coroutines.withContext
  * 另有 14 部墓碑名下挂着 26 条活线路（旧版回源重建没按 video.deleted 过滤）。两者都不影响出卡片
  * （卡片查询同时卡 status=1 与 deleted=0），但会让"按 status=0 数墓碑"和线路统计对不上账。
  *
+ * v13 是三件事一起，前两件是点名的，第三件是口径：
+ * ① 《乱世三美人》(1988)——简介自陈"以三位风尘女子的爱情故事为主线"，抗日战争只是"地处大后方的山城"
+ * 这层背景，与 v5 退掉的《烽火佳人》《黎明追剿》同型，依据同时进标题黑名单。
+ * ② 赛事录像改成按词表扫标题兜底清退。赛事名逐日变化（"10月2日……第2轮……VS……"），抄进按标题+年份
+ * 的清单只能拦住已经见过的那一场。清扫复用 VideoNormalizer 闸门那份 SPORT_TITLE，不在 SQL 里抄第二遍，
+ * 否则两处口径迟早各自漂移，漏扫的录像会一直挂在设备上。
+ * ③ 用户口径"我要的是电视剧，只有一集的肯定不是，2026 年及以后除外"：预置库 56 部单集条目按同一把尺
+ * 清退 55 部，唯一豁免《孤雁》(2026)。这批不是丢内容——56 部里 20 部的同名剧集版已在库里且年份不同
+ * （《跨过鸭绿江》单集行标 2021、40 集行标 2020），其余本就是老电影。采集/回填写库侧由
+ * rejectsSingleEpisode 拦住下一轮。
+ *
  * 覆盖升级不重拷 asset 片库，所以同一份表也写进了 asset 库，老设备靠这里补——按标题+年份定位，不认 id。
  */
 object RedLinePurgeMigration {
@@ -51,7 +64,7 @@ object RedLinePurgeMigration {
     private const val KEY_DONE = "purged_version"
 
     /** 口径变了就 +1，让已经跑过的设备再来一轮（重跑幂等：退的已退、回的已回） */
-    private const val VERSION = 12
+    private const val VERSION = 13
 
     internal data class Entry(val title: String, val year: String)
 
@@ -134,7 +147,7 @@ object RedLinePurgeMigration {
         Entry("黎明", "2012"),                     // 30 年代上海滩兄弟情变，通篇零敌人实体
 
         /* v9：源站赛事录像。标题里"南昌满天星足球队"撞上革命历史的"南昌"关键词，简介是"暂无简介"，
-         * 逐日变化的赛事名进标题黑名单没意义，拦后续靠 NEGATIVE_TITLE 的赛事词 */
+         * 逐日变化的赛事名进标题黑名单没意义，拦后续靠 SPORT_TITLE 的赛事词（只作用在标题上） */
         Entry("10月2日25-26赛季贵州村超国际足球赛第2轮南昌满天星足球队VS柬埔寨四季花明星足球队", "2026"),
         Entry("10月1日25-26赛季贵州村超国际足球赛山东科技大学中邦国际足球队VS南昌满天星足球队", "2026"),
         Entry("9月30日25-26赛季贵州村超国际足球赛南昌满天星足球队VS贵阳红润·林城足球队", "2026"),
@@ -145,7 +158,10 @@ object RedLinePurgeMigration {
 
         /* v11：预置库存量。v6 人工裁决口径下"近代反侵略/旧民主主义"整桶退库，这部当时漏在表外——
          * 它的分类靠"革命历史"关键词进的，简介里没有一个敌人实体词。拒采依据已进标题黑名单 */
-        Entry("护国大将军", "2011")
+        Entry("护国大将军", "2011"),
+
+        /* v13：用户点名。靠"以抗日战争后期为历史背景"这句话过的简介兜底，主线却是三位风尘女子的爱情 */
+        Entry("乱世三美人", "1988")
     )
 
     /** v1 误退、按总表简介证据捞回：敌人实体词与战争年代主线都在 */
@@ -167,6 +183,9 @@ object RedLinePurgeMigration {
         val linesRestored: Int,
         val statusNormalized: Int = 0,
         val orphanLinesTombstoned: Int = 0,
+        /** 下面两项是 purged 的拆分，只为日志对得上账：清单之外的两轮按模式扫出来的存量 */
+        val sportPurged: Int = 0,
+        val singleEpisodePurged: Int = 0,
     )
 
     suspend fun runIfNeeded(context: Context) {
@@ -181,6 +200,7 @@ object RedLinePurgeMigration {
             "红线清退迁移完成(v$VERSION)：本轮回退 ${stats.restored} 部（线路 +${stats.linesRestored}），" +
                 "本轮清退 ${stats.purged} 部（线路 -${stats.linesDropped}）；" +
                 "墓碑口径归一 status ${stats.statusNormalized} 行、孤儿线路 ${stats.orphanLinesTombstoned} 条；" +
+                "清单之外按模式扫出 赛事 ${stats.sportPurged} 条、单集形态 ${stats.singleEpisodePurged} 部；" +
                 "表内共 ${PURGES.size} 退 / ${RESTORES.size} 回，已在库外的不重复计"
         )
     }
@@ -193,6 +213,8 @@ object RedLinePurgeMigration {
         var linesRestored = 0
         var statusNormalized = 0
         var orphanLines = 0
+        var sportPurged = 0
+        var singleEpisodePurged = 0
         db.withTransaction {
             val now = System.currentTimeMillis()
             for (entry in RESTORES) {
@@ -207,10 +229,26 @@ object RedLinePurgeMigration {
                     purged += db.videoDao().markTombstone(id, now)
                 }
             }
+            /* 赛事存量：标题逐日变化，认不了"标题+年份"，只能拿闸门那份词表扫一遍活条目标题。
+             * 放在清单之后扫，同一批里刚被清单退掉的不会再被计第二次（查询只取 deleted=0） */
+            for (row in db.videoDao().getActiveTitleRows()) {
+                if (!VideoNormalizer.isSportsTitle(row.title)) continue
+                linesDropped += db.playLineDao().softDeleteAllForVideo(row.id, now)
+                purged += db.videoDao().markTombstone(row.id, now)
+                sportPurged++
+            }
+            /* 单集形态存量：用户口径"我要的是电视剧"。豁免线与采集闸门共用同一个常量，
+             * 免得将来调这一年时只改了一处 */
+            for (id in db.videoDao().getActiveSingleEpisodeIds(SINGLE_EPISODE_EXEMPT_YEAR)) {
+                linesDropped += db.playLineDao().softDeleteAllForVideo(id, now)
+                purged += db.videoDao().markTombstone(id, now)
+                singleEpisodePurged++
+            }
             // 归一放最后：本轮被退回的条目此时已是活条目，它名下那些曾挂在墓碑上的线路本就该跟着活
             statusNormalized = db.videoDao().normalizeTombstoneStatus()
             orphanLines = db.playLineDao().tombstoneOrphanLines()
         }
-        return Stats(purged, restored, linesDropped, linesRestored, statusNormalized, orphanLines)
+        return Stats(purged, restored, linesDropped, linesRestored, statusNormalized, orphanLines,
+            sportPurged, singleEpisodePurged)
     }
 }

@@ -30,8 +30,8 @@ class RedLinePurgeMigrationTest {
         // v1 判退 16 部（v2 退回 8 部、维持 8 部），v3 越界审查加 3 部，v4 边缘条目简介全审再加 3 部，
         // v5 活条目全量简介审再加 19 部，v6 ②③桶人工确认再加 24 部，v7 采后复查补漏 1 部，
         // v8 设备自采九条逐条读简介再退 2 部，v9 源站赛事录像再退 3 条，v10 源站古装短剧再退 1 条，
-        // v11 预置库存量按 v6 口径补退 1 部
-        assertEquals(73, RedLinePurgeMigration.PURGES.size + RedLinePurgeMigration.RESTORES.size)
+        // v11 预置库存量按 v6 口径补退 1 部，v13 用户点名再退 1 部
+        assertEquals(74, RedLinePurgeMigration.PURGES.size + RedLinePurgeMigration.RESTORES.size)
     }
 
     @Test
@@ -83,7 +83,7 @@ class RedLinePurgeMigrationTest {
         "替身|2026",                    // 片单里有一部真《替身》(1943 哈尔滨地下斗争)，不能拿剧名连坐；
                                         // 拦它靠"近未来"体裁词 + 墓碑，见 VideoNormalizer.NEGATIVE_TITLE
         /* v9 源站赛事录像：赛事名逐日变化，抄进标题黑名单只能拦住这一场，
-         * 拦后续靠 NEGATIVE_TITLE 的"足球|篮球|村超|赛季" */
+         * 拦后续靠 SPORT_TITLE 那份只作用于标题的赛事词表 */
         "10月2日25-26赛季贵州村超国际足球赛第2轮南昌满天星足球队VS柬埔寨四季花明星足球队|2026",
         "10月1日25-26赛季贵州村超国际足球赛山东科技大学中邦国际足球队VS南昌满天星足球队|2026",
         "9月30日25-26赛季贵州村超国际足球赛南昌满天星足球队VS贵阳红润·林城足球队|2026",

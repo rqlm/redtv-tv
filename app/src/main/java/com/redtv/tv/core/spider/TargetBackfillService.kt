@@ -186,8 +186,14 @@ class TargetBackfillService(private val context: Context) {
             return
         }
         // 片单里同名既有电影版也有剧集版：库里已是剧集形态时，电影版不再入新行
-        if (db.videoDao().rejectsMovieForm(item.name, collector.maxEpisodeCount(item))) {
+        val episodeCount = collector.maxEpisodeCount(item)
+        if (db.videoDao().rejectsMovieForm(item.name, episodeCount)) {
             Log.d(TAG, "《${item.name}》剧集形态已在库，跳过电影形态命中")
+            return
+        }
+        // 用户口径"我要的是电视剧，只有一集的肯定不是"：只看形态，不要求库里先有同名剧集
+        if (rejectsSingleEpisode(VideoNormalizer.cleanYear(item.year), episodeCount)) {
+            Log.i(TAG, "《${item.name}》(${item.year.ifBlank { "-" }}) 只有一集，不是电视剧，跳过")
             return
         }
         // 按片名搜索最容易撞上同名异物（搜"灵与肉"带回 1992 台湾片），简介与片单零重合即拒收

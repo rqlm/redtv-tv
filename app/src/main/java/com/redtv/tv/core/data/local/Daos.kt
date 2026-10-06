@@ -33,6 +33,14 @@ data class DedupVideoRow(
     val description: String?
 )
 
+/** 清退迁移扫描用：只要 id 和标题，赛事词表回 Kotlin 判，936 行犯不着把简介一起拉进内存 */
+data class VideoTitleRow(
+    @ColumnInfo(name = "id")
+    val id: Long,
+    @ColumnInfo(name = "title")
+    val title: String
+)
+
 data class VideoLineStat(
     @ColumnInfo(name = "video_id")
     val videoId: Long,
@@ -117,6 +125,19 @@ interface VideoDao {
     /** 清退用：先按标题+年份取回活条目 id，线路要跟着软删，不能一句 UPDATE 带过 */
     @Query("SELECT id FROM tb_video WHERE title = :title AND IFNULL(year, '##NULL##') = IFNULL(:year, '##NULL##') AND deleted = 0")
     suspend fun getActiveIdsByTitleYear(title: String, year: String?): List<Long>
+
+    /** 赛事清扫用：标题逐日变化，进不了按标题+年份的清单，只能把活条目的标题交给词表判 */
+    @Query("SELECT id, title FROM tb_video WHERE deleted = 0")
+    suspend fun getActiveTitleRows(): List<VideoTitleRow>
+
+    /**
+     * 单集形态清扫用：活线路最大集序号**恰好**为 1 才算单集——一行是 0 集的条目通常是被探活判死了线路的
+     * 正常剧集，跟着清退就永久拒采了。年份按整数比，无年份落 0 一并清退（与采集端 rejectsSingleEpisode 同口径）。
+     */
+    @Query("""SELECT v.id FROM tb_video v WHERE v.deleted = 0
+        AND (SELECT MAX(l.episode_index) FROM tb_play_line l WHERE l.video_id = v.id AND l.deleted = 0) = 1
+        AND IFNULL(CAST(v.year AS INTEGER), 0) < :cutoffYear""")
+    suspend fun getActiveSingleEpisodeIds(cutoffYear: Int): List<Long>
 
     @Query("SELECT id, update_time FROM tb_video WHERE title = :title AND IFNULL(year, '##NULL##') = IFNULL(:year, '##NULL##') AND deleted = 1")
     suspend fun getTombstonesByTitleYear(title: String, year: String?): List<VideoTombstoneRow>

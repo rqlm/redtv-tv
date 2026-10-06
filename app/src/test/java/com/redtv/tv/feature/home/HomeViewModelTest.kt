@@ -18,6 +18,7 @@ import io.mockk.unmockkObject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -224,6 +225,24 @@ class HomeViewModelTest {
         flow.value = listOf(item)
         advanceUntilIdle()
 
+        assertEquals(listOf(item), vm.uiState.value.continueWatch)
+    }
+
+    @Test
+    fun `常驻Flow抛一次后自动重订阅 不把继续观看冻死`() = runTest(testDispatcher) {
+        val item = ProgressItemDto(videoId = 9, title = "和平年代", episodeIndex = 3)
+        val broken = flow<List<ProgressItemDto>> {
+            emit(emptyList())
+            throw IllegalStateException("db locked")
+        }
+        every { repo.getContinueWatchFlow() } returnsMany
+            listOf(broken, MutableStateFlow(listOf(item)))
+        coEvery { repo.getHomeScreen() } returns Result.success(HomeScreenDto(featured = featured))
+
+        val vm = HomeViewModel(repo)
+        advanceUntilIdle()
+
+        // 一次库异常就把列表永久冻住＝用户看到的"看了不进历史记录"，断流必须自己接回来
         assertEquals(listOf(item), vm.uiState.value.continueWatch)
     }
 

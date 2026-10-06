@@ -99,6 +99,12 @@ private const val STALL_CUM_SWITCH_SEC = 25
 /** 连续播放多少秒算"看得稳"，此时才顺手触发一轮采集 */
 private const val STABLE_PLAY_SEC = 30
 
+/** 起播后第一次落进度的延迟：翻两分钟就退出的片也要在"继续观看"里找得回来（原先要等满 15 秒才有第一条） */
+private const val FIRST_REPORT_MS = 5_000L
+
+/** 首条之后每隔这么久跟一次进度 */
+private const val REPORT_INTERVAL_MS = 15_000L
+
 /** 卡顿诊断日志 TAG：logcat -s PlayerStall 可完整复盘每次缓冲时长与换线原因 */
 private const val STALL_TAG = "PlayerStall"
 
@@ -202,6 +208,26 @@ fun PlayerScreen(
         return true
     }
 
+    /**
+     * 把播放器当前位置落库，时机守卫留给调用方：周期上报要求此刻真的在播（卡住时位置不动，
+     * 写进去只是白刷一次列表），退出路径见 reportOnExit。
+     */
+    fun reportWatched() {
+        viewModel.reportProgress(
+            positionSec = (player.currentPosition.coerceAtLeast(0L) / 1000).toInt(),
+            durationSec = (player.duration.coerceAtLeast(0L) / 1000).toInt()
+        )
+    }
+
+    /**
+     * 退出与切后台时的落库守卫：只看 everReady——这一集到底有没有真正播过。
+     * 拿瞬时的 isPlaying/READY 守这道门，等于"卡在缓冲里退出＝刚才那几分钟白看"，
+     * 而弱线播着播着就进缓冲正是本片的常态。已播完的不报：位置已是片尾，存成续播点进去就结束。
+     */
+    fun reportOnExit() {
+        if (everReady && player.playbackState != Player.STATE_ENDED) reportWatched()
+    }
+
     // 两段式返回：先呼出控制层，再退出（主流TV端约定）
     BackHandler {
         if (controlsVisible) controlsVisible = false else onBack()
@@ -220,12 +246,7 @@ fun PlayerScreen(
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_STOP -> {
-                    if (player.playbackState == Player.STATE_READY || player.isPlaying) {
-                        viewModel.reportProgress(
-                            positionSec = (player.currentPosition / 1000).toInt(),
-                            durationSec = (player.duration.coerceAtLeast(0) / 1000).toInt()
-                        )
-                    }
+                    reportOnExit()
                     player.pause()
                 }
 
@@ -243,12 +264,7 @@ fun PlayerScreen(
 
     DisposableEffect(player) {
         onDispose {
-            if (player.isPlaying || player.playbackState == Player.STATE_READY) {
-                viewModel.reportProgress(
-                    positionSec = (player.currentPosition / 1000).toInt(),
-                    durationSec = (player.duration.coerceAtLeast(0) / 1000).toInt()
-                )
-            }
+            reportOnExit()
             player.release()
         }
     }
@@ -433,17 +449,13 @@ fun PlayerScreen(
         }
     }
 
-    // 播放中每 15 秒上报进度
+    // 进度上报：起播 5 秒先落一条，之后每 15 秒跟一次（只等 15 秒的话，翻两分钟就退出的片根本留不下痕）
     LaunchedEffect(state.streamUrl, state.episodeIndex) {
         if (state.streamUrl == null) return@LaunchedEffect
+        delay(FIRST_REPORT_MS)
         while (isActive) {
-            delay(15_000)
-            if (player.isPlaying) {
-                viewModel.reportProgress(
-                    positionSec = (player.currentPosition / 1000).toInt(),
-                    durationSec = (player.duration.coerceAtLeast(0) / 1000).toInt()
-                )
-            }
+            if (player.isPlaying) reportWatched()
+            delay(REPORT_INTERVAL_MS)
         }
     }
 
