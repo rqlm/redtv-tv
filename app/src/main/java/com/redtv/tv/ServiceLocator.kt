@@ -3,6 +3,7 @@ package com.redtv.tv
 import android.content.Context
 import android.util.Log
 import com.redtv.tv.core.data.CategoryFixMigration
+import com.redtv.tv.core.data.CoverFixMigration
 import com.redtv.tv.core.data.DataInitializer
 import com.redtv.tv.core.data.LibraryDedupMigration
 import com.redtv.tv.core.data.LocalRepository
@@ -61,13 +62,14 @@ object ServiceLocator {
         appContext = context.applicationContext
         repository = LocalRepository(context.applicationContext)
 
-        // 开机四阶段：顺序有业务含义（先合并去重，再清退，最后校正分类），但各阶段独立兜底——
+        // 开机五阶段：顺序有业务含义（先合并去重，再清退，然后校正分类，最后换封面），但各阶段独立兜底——
         // 首启采集失败不该连累迁移；迁移失败自己不写 marker，下次开机自动重试
         appScope.launch {
             runStage("数据初始化") { DataInitializer.initialize(appContext) }
             runStage("片库合并") { LibraryDedupMigration.runIfNeeded(appContext) }
             runStage("红线清退") { RedLinePurgeMigration.runIfNeeded(appContext) }
             runStage("分类校正") { CategoryFixMigration.runIfNeeded(appContext) }
+            runStage("封面替换") { CoverFixMigration.runIfNeeded(appContext) }
             _libraryReady.value = true
         }
     }

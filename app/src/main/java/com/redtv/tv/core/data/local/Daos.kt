@@ -122,6 +122,13 @@ interface VideoDao {
     @Query("UPDATE tb_video SET category = :category, update_time = :now WHERE title = :title AND IFNULL(year, '##NULL##') = IFNULL(:year, '##NULL##') AND deleted = 0")
     suspend fun updateCategoryByTitleYear(title: String, year: String?, category: String, now: Long = System.currentTimeMillis()): Int
 
+    /**
+     * 换封面用，同样按标题+年份定位。刻意不动 update_time：首页排序认的是 create_time，
+     * 而墓碑回滚是按 video.update_time 认领线路的，这里蹭一下时间戳就会把那条口径搅浑。
+     */
+    @Query("UPDATE tb_video SET cover_url = :cover WHERE title = :title AND IFNULL(year, '##NULL##') = IFNULL(:year, '##NULL##') AND deleted = 0")
+    suspend fun updateCoverByTitleYear(title: String, year: String?, cover: String): Int
+
     /** 清退用：先按标题+年份取回活条目 id，线路要跟着软删，不能一句 UPDATE 带过 */
     @Query("SELECT id FROM tb_video WHERE title = :title AND IFNULL(year, '##NULL##') = IFNULL(:year, '##NULL##') AND deleted = 0")
     suspend fun getActiveIdsByTitleYear(title: String, year: String?): List<Long>
