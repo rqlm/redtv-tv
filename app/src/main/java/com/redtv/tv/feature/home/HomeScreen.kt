@@ -1,5 +1,6 @@
 package com.redtv.tv.feature.home
 
+import android.util.Log
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -51,6 +52,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -72,6 +74,14 @@ private const val GRID_PAGE_SIZE = 60
 
 /** 提示条自动消失时长：不该要求老人按遥控器去关掉一条横幅 */
 private const val NOTICE_AUTO_DISMISS_MS = 10_000L
+
+/** 冷启动抢焦最多重试几次、每次隔多久：慢设备上首帧组合比数据到达晚，一次不中就再来 */
+private const val COLD_START_FOCUS_ATTEMPTS = 10
+private const val FOCUS_RETRY_MS = 500L
+
+/** 发出焦点请求后给焦点事件留的派发时间，之后才判定是否真的落地 */
+private const val FOCUS_LAND_CHECK_MS = 120L
+private const val TAG_FOCUS = "HomeFocus"
 
 @Composable
 fun HomeScreen(
@@ -107,6 +117,10 @@ fun HomeScreen(
     // 与下面的"恢复离开前焦点"两条请求互相打架，焦点落哪取决于谁晚 500ms。
     // 用 remember 而非 rememberSaveable——返回首页时必须重新求值，否则会把冷启动那次的答案存回来
     val coldStartCandidate = remember { viewModel.lastFocusedKey == null }
+    // 冷启动焦点要落到"继续观看"第一张卡上，就必须先把 view 层焦点拿到手：
+    // API 28 实测窗口根 View 在启动后几十秒内根本没被赋焦，此时 Compose 的 requestFocus
+    // 既不抛异常也不生效，"没抛异常＝成功"的老判据会把循环提前收手，焦点就此悬空
+    val composeView = LocalView.current
     // 网格已展开的条数：跨导航保留，否则从第 N 页的卡片返回后该卡片已被折叠、焦点无处可回
     var gridShown by rememberSaveable { mutableStateOf(GRID_PAGE_SIZE) }
     val homeScrollState = rememberScrollState()
@@ -127,13 +141,24 @@ fun HomeScreen(
     }
     LaunchedEffect(state.continueWatch.size) {
         if (coldStartCandidate && !viewModel.resumeFocusDone && state.continueWatch.isNotEmpty()) {
-            // 进度数据可能早于首页内容组合到达（还在loading转圈），卡片没上树时 requestFocus 会抛异常，重试直到成功
-            for (i in 0 until 10) {
-                delay(500)
+            // 进度数据可能早于首页内容组合到达（还在loading转圈），卡片没上树时 requestFocus 会抛异常，重试直到成功。
+            // 成功与否只认"焦点事件真的落到了那张卡上"：requestFocus 不抛异常不代表焦点落地（见 composeView）
+            var landed = false
+            for (i in 0 until COLD_START_FOCUS_ATTEMPTS) {
+                delay(FOCUS_RETRY_MS)
                 if (viewModel.resumeFocusDone) break
-                val ok = runCatching { resumeFocusRequester.requestFocus() }.isSuccess
-                if (ok) { viewModel.resumeFocusDone = true; break }
+                val targetKey = viewModel.uiState.value.continueWatch.firstOrNull()
+                    ?.let { "resume-${it.videoId}" } ?: continue
+                if (!composeView.isFocused) composeView.requestFocus()
+                runCatching { resumeFocusRequester.requestFocus() }
+                delay(FOCUS_LAND_CHECK_MS)
+                if (viewModel.lastFocusedKey == targetKey) {
+                    landed = true
+                    viewModel.resumeFocusDone = true
+                    break
+                }
             }
+            Log.d(TAG_FOCUS, "冷启动聚焦续播卡 ${if (landed) "成功" else "未落地（$COLD_START_FOCUS_ATTEMPTS 次重试耗尽）"}")
         }
     }
 
