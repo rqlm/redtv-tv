@@ -12,8 +12,8 @@ android {
         applicationId = "com.redtv.tv"
         minSdk = 21
         targetSdk = 34
-        versionCode = 64
-        versionName = "0.4.60-offline"
+        versionCode = 65
+        versionName = "0.4.61-offline"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

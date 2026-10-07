@@ -80,7 +80,18 @@ fun ReviewScreen(
                     )
                 }
                 SettingGroup {
-                    SettingActionRow(text = "本次复查已完成", onClick = viewModel::markDone)
+                    SettingActionRow(
+                        text = if (state.confirmMarkDone) "再按一次：结束本轮复查" else "本次复查已完成",
+                        onClick = viewModel::requestMarkDone
+                    )
+                    // 第一次按只把后果摆出来，不写游标；这一行必须写在按钮下面，让人抬手之前就看见
+                    if (state.confirmMarkDone) {
+                        SettingDivider()
+                        SettingHint(
+                            "按下去这一轮的待查条目就不再列出来了（片子还在片库里，接口也照样继续采）。" +
+                                "要退的先退完；半分钟内不按第二下，这一行自己收回。"
+                        )
+                    }
                 }
             }
             NoticeLine(state.notice)

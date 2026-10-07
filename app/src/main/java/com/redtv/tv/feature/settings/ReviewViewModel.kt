@@ -8,6 +8,8 @@ import com.redtv.tv.ServiceLocator
 import com.redtv.tv.core.data.LocalRepository
 import com.redtv.tv.core.data.ReviewItemDto
 import com.redtv.tv.core.data.ReviewQueueDto
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,6 +21,7 @@ data class ReviewUiState(
     val items: List<ReviewItemDto> = emptyList(),
     val truncated: Boolean = false,
     val sinceMs: Long = 0,
+    val confirmMarkDone: Boolean = false,
     val notice: String? = null
 )
 
@@ -30,6 +33,8 @@ class ReviewViewModel(private val repository: LocalRepository) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ReviewUiState())
     val uiState: StateFlow<ReviewUiState> = _uiState.asStateFlow()
+
+    private var confirmJob: Job? = null
 
     init {
         load()
@@ -64,7 +69,31 @@ class ReviewViewModel(private val repository: LocalRepository) : ViewModel() {
         }
     }
 
-    fun markDone() {
+    /**
+     * 「本次复查已完成」要按两次。
+     *
+     * 它推的是游标：按下去之后这一轮的待查条目不再列出，看着像"复查过了"，其实可能是"还没看就翻篇"。
+     * 实测就踩过这个——雷电原本待查 2 部，一次误按后设置页变成「无待查」，而《群星闪耀时》还活着。
+     * 所以第一次只把后果摆在人眼前（用户原话"给本次复查已完成加二次确认"）；
+     * 隔太久没按第二下就自己收回，免得老人按了一次走开、回来随手一按就当成确认。
+     * 「清退这一部」仍是一键无确认，那是用户定的口径，不要顺手也加上。
+     */
+    fun requestMarkDone() {
+        if (!_uiState.value.confirmMarkDone) {
+            confirmJob?.cancel()
+            _uiState.update { it.copy(confirmMarkDone = true, notice = null) }
+            confirmJob = viewModelScope.launch {
+                delay(MARK_DONE_CONFIRM_WINDOW_MS)
+                _uiState.update { it.copy(confirmMarkDone = false) }
+            }
+            return
+        }
+        confirmJob?.cancel()
+        _uiState.update { it.copy(confirmMarkDone = false) }
+        markDone()
+    }
+
+    private fun markDone() {
         viewModelScope.launch {
             val ok = repository.markReviewDone().isSuccess
             _uiState.update {
@@ -78,6 +107,9 @@ class ReviewViewModel(private val repository: LocalRepository) : ViewModel() {
     }
 
     companion object {
+        /** 确认窗口：够老人读完那一行再抬手按第二下，又不至于让"待确认"一直挂着 */
+        const val MARK_DONE_CONFIRM_WINDOW_MS = 30_000L
+
         val Factory = viewModelFactory {
             initializer { ReviewViewModel(ServiceLocator.repository) }
         }

@@ -8,6 +8,7 @@ import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -107,7 +108,8 @@ class ReviewViewModelTest {
 
         val vm = ReviewViewModel(repo)
         advanceUntilIdle()
-        vm.markDone()
+        vm.requestMarkDone()
+        vm.requestMarkDone()
         advanceUntilIdle()
 
         coVerify(exactly = 1) { repo.markReviewDone() }
@@ -121,10 +123,90 @@ class ReviewViewModelTest {
 
         val vm = ReviewViewModel(repo)
         advanceUntilIdle()
-        vm.markDone()
+        vm.requestMarkDone()
+        vm.requestMarkDone()
         advanceUntilIdle()
 
         assertTrue(vm.uiState.value.notice!!.contains("没写上"))
+    }
+
+    @Test
+    fun `第一次按只出确认，游标一个字都不写`() = runTest(testDispatcher) {
+        stubQueue(suspect, listed)
+        coEvery { repo.markReviewDone() } returns Result.success(Unit)
+
+        val vm = ReviewViewModel(repo)
+        advanceUntilIdle()
+
+        // 这里不能 advanceUntilIdle：它会把虚拟时间一路推到确认窗口之外，把待确认自己等成了收回
+        vm.requestMarkDone()
+
+        assertTrue(vm.uiState.value.confirmMarkDone)
+        coVerify(exactly = 0) { repo.markReviewDone() }
+        assertEquals(listOf(11L, 12L), vm.uiState.value.items.map { it.videoId })
+    }
+
+    @Test
+    fun `按完第二下确认态就收回，不会一直挂着`() = runTest(testDispatcher) {
+        stubQueue(suspect)
+        coEvery { repo.markReviewDone() } returns Result.success(Unit)
+
+        val vm = ReviewViewModel(repo)
+        advanceUntilIdle()
+        vm.requestMarkDone()
+        vm.requestMarkDone()
+        advanceUntilIdle()
+
+        assertFalse(vm.uiState.value.confirmMarkDone)
+    }
+
+    @Test
+    fun `过了确认窗口没人按，确认态自己收回`() = runTest(testDispatcher) {
+        stubQueue(suspect)
+
+        val vm = ReviewViewModel(repo)
+        advanceUntilIdle()
+        vm.requestMarkDone()
+        assertTrue(vm.uiState.value.confirmMarkDone)
+
+        advanceTimeBy(ReviewViewModel.MARK_DONE_CONFIRM_WINDOW_MS + 1)
+        advanceUntilIdle()
+
+        assertFalse(vm.uiState.value.confirmMarkDone)
+        coVerify(exactly = 0) { repo.markReviewDone() }
+    }
+
+    @Test
+    fun `窗口过后那一行已经收回，再按一次还是只出确认`() = runTest(testDispatcher) {
+        stubQueue(suspect)
+        coEvery { repo.markReviewDone() } returns Result.success(Unit)
+
+        val vm = ReviewViewModel(repo)
+        advanceUntilIdle()
+        vm.requestMarkDone()
+        advanceTimeBy(ReviewViewModel.MARK_DONE_CONFIRM_WINDOW_MS + 1)
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.confirmMarkDone)
+
+        vm.requestMarkDone()
+
+        assertTrue(vm.uiState.value.confirmMarkDone)
+        coVerify(exactly = 0) { repo.markReviewDone() }
+    }
+
+    @Test
+    fun `确认态挂着的这一轮不该顺手把上一条反馈也留在屏上`() = runTest(testDispatcher) {
+        stubQueue(suspect, listed)
+        coEvery { repo.purgeReviewed(11) } returns Result.success(6)
+
+        val vm = ReviewViewModel(repo)
+        advanceUntilIdle()
+        vm.purge(suspect)
+        advanceUntilIdle()
+
+        vm.requestMarkDone()
+
+        assertEquals(null, vm.uiState.value.notice)
     }
 
     @Test
