@@ -22,8 +22,13 @@ object LibraryDedupMigration {
     private const val PREFS = "library_dedup"
     private const val KEY_DONE = "merged_version"
 
-    /** 合并口径变了就 +1，让已经跑过的设备再来一轮 */
-    private const val VERSION = 2
+    /**
+     * 合并口径变了就 +1，让已经跑过的设备再来一轮。
+     *
+     * 3：一次性守卫挡不住"迁移跑完之后采集才造出来的重复"——《征途2026》是设备在合并完成后
+     * 自采的，点名表虽有规则但永不重跑。并成墓碑后 dedup_key 还在，采集端命中即拒收，不会再长回来。
+     */
+    private const val VERSION = 3
 
     /**
      * 三项两同点名补不上的重复：源站把年份拼进剧名（百度源惯于"征途2026"），
