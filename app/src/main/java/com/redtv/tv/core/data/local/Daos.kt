@@ -179,6 +179,10 @@ interface PlayLineDao {
     @Query("UPDATE tb_play_line SET weight = weight + :delta, update_time = :now WHERE video_id = :videoId AND source_site_id = :siteId AND IFNULL(line_name, '##NULL##') = IFNULL(:lineName, '##NULL##')")
     suspend fun updateWeight(videoId: Long, siteId: Long, lineName: String?, delta: Int, now: Long = System.currentTimeMillis()): Int
 
+    /** 测速写权用绝对值（见 LineSpeed.weights）：只碰活线路，墓碑行名下的线路不该被任何按 video 维度的批量写复活 */
+    @Query("UPDATE tb_play_line SET weight = :weight, update_time = :now WHERE video_id = :videoId AND source_site_id = :siteId AND IFNULL(line_name, '##NULL##') = IFNULL(:lineName, '##NULL##') AND deleted = 0")
+    suspend fun setWeight(videoId: Long, siteId: Long, lineName: String?, weight: Int, now: Long = System.currentTimeMillis()): Int
+
     /** 幂等采集用：某视频在某源某线路下已入库的集序号 */
     @Query("SELECT episode_index FROM tb_play_line WHERE video_id = :videoId AND source_site_id = :siteId AND deleted = 0 AND (line_name = :lineName OR (line_name IS NULL AND :lineName IS NULL))")
     suspend fun getExistingEpisodeIndexes(videoId: Long, siteId: Long, lineName: String?): List<Int>
@@ -186,6 +190,10 @@ interface PlayLineDao {
     /** 形态判定用：该条目活线路的最大集序号（<=1 即电影形态） */
     @Query("SELECT IFNULL(MAX(episode_index), 0) FROM tb_play_line WHERE video_id = :videoId AND deleted = 0")
     suspend fun maxActiveEpisodeIndex(videoId: Long): Int
+
+    /** 测速选集用：没有续播点时测最早那一集 */
+    @Query("SELECT IFNULL(MIN(episode_index), 0) FROM tb_play_line WHERE video_id = :videoId AND deleted = 0")
+    suspend fun minActiveEpisodeIndex(videoId: Long): Int
 
     @Query("SELECT video_id, COUNT(*) AS line_count, MAX(episode_index) AS max_episode FROM tb_play_line WHERE deleted = 0 GROUP BY video_id")
     suspend fun getActiveLineStats(): List<VideoLineStat>

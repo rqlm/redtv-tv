@@ -1,27 +1,36 @@
 package com.redtv.tv.feature.detail
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.redtv.tv.ServiceLocator
 import com.redtv.tv.core.data.LocalRepository
+import com.redtv.tv.core.data.VideoDetailDto
 import com.redtv.tv.core.data.VideoGoneException
+import com.redtv.tv.core.player.LineSpeed
+import com.redtv.tv.core.player.LineSpeedTester
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 class DetailViewModel(
     private val repository: LocalRepository,
-    private val videoId: Long
+    private val videoId: Long,
+    private val speedTester: LineSpeedTester = LineSpeedTester()
 ) : ViewModel() {
 
     private val _uiState: MutableStateFlow<DetailUiState> = MutableStateFlow(DetailUiState(isLoading = true))
     val uiState: StateFlow<DetailUiState> = _uiState.asStateFlow()
 
     private var lineTouchedByUser = false
+
+    /** 上次真播过的那条线路在列表里的位次；null = 这部还没播过 */
+    private var rememberedLineIndex: Int? = null
 
     init {
         loadDetail()
@@ -33,10 +42,11 @@ class DetailViewModel(
             repository.getDetail(videoId)
                 .onSuccess { detail ->
                     // copy 保留用户已选线路，重试不清零；首次加载默认选上次播放过的线路
+                    val remembered = detail.resumeLineKey?.let { key ->
+                        detail.lines.indexOfFirst { it.lineKey == key }.takeIf { it >= 0 }
+                    }
+                    rememberedLineIndex = remembered
                     _uiState.update { st ->
-                        val remembered = detail.resumeLineKey?.let { key ->
-                            detail.lines.indexOfFirst { it.lineKey == key }.takeIf { it >= 0 }
-                        }
                         st.copy(
                             isLoading = false,
                             detail = detail,
@@ -44,6 +54,7 @@ class DetailViewModel(
                             selectedLineIndex = if (!lineTouchedByUser && remembered != null) remembered else st.selectedLineIndex
                         )
                     }
+                    speedTestIfNeeded(detail)
                 }
                 .onFailure { e ->
                     if (e is VideoGoneException) {
@@ -83,12 +94,44 @@ class DetailViewModel(
         }
     }
 
+    /**
+     * 进详情页时实测这部剧的候选线路，最快的一条写高 weight 并占住默认选中（用户口径）。
+     *
+     * 两条不许碰的线：**用户手选过的那条永久优先**（[lineTouchedByUser]），以及**上次真播过的那条
+     * 永久优先**（[rememberedLineIndex]，来自 tb_watch_progress.line_key）——这两种情况下测速只改
+     * 库里的 weight（下次进来顺序就对了），不许把当前这一页的选中项抢走。
+     *
+     * 全程后台、失败静默：测速是锦上添花，绝不能把详情页变成错误页。线路只有一条时没得比，直接跳过。
+     */
+    private fun speedTestIfNeeded(detail: VideoDetailDto) {
+        if (lineTouchedByUser || detail.lines.size < 2) return
+        viewModelScope.launch {
+            // 节流判据要读 prefs（磁盘活），放进协程里再判，别卡在详情页渲染那一帧上
+            if (!repository.shouldSpeedTest(videoId)) return@launch
+            val candidates = repository.getLineCandidates(videoId).getOrNull().orEmpty()
+            if (candidates.size < 2) return@launch
+            val samples = withTimeoutOrNull(SPEED_TEST_TOTAL_MS) { speedTester.measure(candidates) }
+                ?: return@launch
+            val ranked = LineSpeed.rank(samples)
+            repository.applySpeedResult(videoId, LineSpeed.weights(ranked), System.currentTimeMillis())
+            Log.d(LineSpeed.TAG, "《${detail.title}》测速完成：" +
+                ranked.joinToString { "${it.lineKey}=${it.bytesPerSec / 1024}KB/s" })
+            val winner = ranked.firstOrNull { it.bytes > 0 } ?: return@launch
+            if (lineTouchedByUser || rememberedLineIndex != null) return@launch
+            val index = _uiState.value.detail?.lines?.indexOfFirst { it.lineKey == winner.lineKey } ?: -1
+            if (index >= 0) _uiState.update { it.copy(selectedLineIndex = index) }
+        }
+    }
+
     fun onLineSelected(index: Int) {
         lineTouchedByUser = true
         _uiState.update { it.copy(selectedLineIndex = index) }
     }
 
     companion object {
+        /** 整轮测速的封顶：单条 3 秒预算 + 播放表下钻的余量，超了就这轮不写结果、下次再测 */
+        private const val SPEED_TEST_TOTAL_MS = 15_000L
+
         fun factory(videoId: Long) = viewModelFactory {
             initializer { DetailViewModel(ServiceLocator.repository, videoId) }
         }

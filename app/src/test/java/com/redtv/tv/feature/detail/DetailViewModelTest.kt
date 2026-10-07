@@ -3,11 +3,14 @@ package com.redtv.tv.feature.detail
 import com.redtv.tv.MainDispatcherRule
 import com.redtv.tv.ServiceLocator
 import com.redtv.tv.core.data.EpisodeDto
+import com.redtv.tv.core.data.LineCandidateDto
 import com.redtv.tv.core.data.LineDto
 import com.redtv.tv.core.data.LocalRepository
 import com.redtv.tv.core.data.VideoDetailDto
 import com.redtv.tv.core.data.VideoGoneException
 import com.redtv.tv.core.data.WatchResumeDto
+import com.redtv.tv.core.player.LineSpeedTester
+import com.redtv.tv.core.player.SpeedSample
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -41,9 +44,23 @@ class DetailViewModelTest {
     )
     private val detail = VideoDetailDto(id = 7, title = "潜伏", lines = lines)
 
+    /** 测速器逐个用例自带，默认不进测速分支 */
+    private val tester = mockk<LineSpeedTester>()
+
     @Before
     fun setup() {
         coEvery { repo.getDetail(7) } returns Result.success(detail)
+        coEvery { repo.shouldSpeedTest(any(), any()) } returns false
+    }
+
+    /** 打开测速分支：候选线路按当前 lines 造，测速结果由调用方给 */
+    private fun stubSpeedTest(samples: List<SpeedSample>) {
+        coEvery { repo.shouldSpeedTest(any(), any()) } returns true
+        coEvery { repo.getLineCandidates(7) } returns Result.success(
+            lines.map { LineCandidateDto(it.lineKey, "http://x/${it.lineKey}") }
+        )
+        coEvery { tester.measure(any()) } returns samples
+        coEvery { repo.applySpeedResult(any(), any(), any()) } returns Result.success(Unit)
     }
 
     @Test
@@ -185,5 +202,108 @@ class DetailViewModelTest {
 
         assertTrue(vm.uiState.value.videoGone.not())
         assertEquals("db locked", vm.uiState.value.errorMessage)
+    }
+
+    @Test
+    fun `进详情页测速：最快那条写最高权重并占默认选中`() = runTest(testDispatcher) {
+        val samples = listOf(
+            SpeedSample("1#线路A", 100_000, 1000),
+            SpeedSample("2#线路B", 0, 50),
+            SpeedSample("3#线路C", 200_000, 1000)
+        )
+        stubSpeedTest(samples)
+
+        val vm = DetailViewModel(repo, 7, tester)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) {
+            repo.applySpeedResult(
+                7,
+                mapOf("3#线路C" to 100, "1#线路A" to 90, "2#线路B" to -50),
+                any()
+            )
+        }
+        assertEquals(2, vm.uiState.value.selectedLineIndex)
+    }
+
+    @Test
+    fun `上次播过的那条永久优先：测速只改权重不抢选中`() = runTest(testDispatcher) {
+        coEvery { repo.getDetail(7) } returns Result.success(detail.copy(resumeLineKey = "2#线路B"))
+        stubSpeedTest(
+            listOf(
+                SpeedSample("1#线路A", 100_000, 1000),
+                SpeedSample("2#线路B", 150_000, 1000),
+                SpeedSample("3#线路C", 500_000, 1000)
+            )
+        )
+
+        val vm = DetailViewModel(repo, 7, tester)
+        advanceUntilIdle()
+
+        // 测速赢家是线路C，但用户上次播的是线路B——那一页不许被抢走，权重照样写进库
+        coVerify(exactly = 1) { repo.applySpeedResult(7, any(), any()) }
+        assertEquals(1, vm.uiState.value.selectedLineIndex)
+    }
+
+    @Test
+    fun `测速期间用户手选：结果回来也不抢`() = runTest(testDispatcher) {
+        val samples = listOf(
+            SpeedSample("1#线路A", 100_000, 1000),
+            SpeedSample("2#线路B", 150_000, 1000),
+            SpeedSample("3#线路C", 500_000, 1000)
+        )
+        stubSpeedTest(samples)
+        lateinit var vm: DetailViewModel
+        coEvery { tester.measure(any()) } coAnswers {
+            vm.onLineSelected(0)
+            samples
+        }
+
+        vm = DetailViewModel(repo, 7, tester)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { repo.applySpeedResult(7, any(), any()) }
+        assertEquals(0, vm.uiState.value.selectedLineIndex)
+    }
+
+    @Test
+    fun `一条都没拉通时保持原选中`() = runTest(testDispatcher) {
+        stubSpeedTest(
+            listOf(
+                SpeedSample("1#线路A", 0, 3000),
+                SpeedSample("2#线路B", 0, 3000),
+                SpeedSample("3#线路C", 0, 3000)
+            )
+        )
+
+        val vm = DetailViewModel(repo, 7, tester)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) {
+            repo.applySpeedResult(7, mapOf("1#线路A" to -50, "2#线路B" to -50, "3#线路C" to -50), any())
+        }
+        assertEquals(0, vm.uiState.value.selectedLineIndex)
+        assertNull(vm.uiState.value.errorMessage)
+    }
+
+    @Test
+    fun `12小时内测过就不再打扰`() = runTest(testDispatcher) {
+        val vm = DetailViewModel(repo, 7, tester)
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { repo.getLineCandidates(7) }
+        coVerify(exactly = 0) { tester.measure(any()) }
+        assertTrue(vm.uiState.value.isLoading.not())
+    }
+
+    @Test
+    fun `只有一条线路时没得比不测速`() = runTest(testDispatcher) {
+        coEvery { repo.getDetail(7) } returns
+            Result.success(detail.copy(lines = listOf(lines.first())))
+
+        DetailViewModel(repo, 7, tester)
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { repo.shouldSpeedTest(any(), any()) }
     }
 }

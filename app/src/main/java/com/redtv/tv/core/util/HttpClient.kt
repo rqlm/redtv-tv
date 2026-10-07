@@ -47,6 +47,21 @@ object HttpClient {
      */
     fun probeGet(url: String): Response = probeClient.newCall(build(url, userAgent = null)).execute()
 
+    /**
+     * 线路测速口径：详情页一进来就要出结果，所以单条封顶 3 秒——**慢本身就是这里要测的量**，
+     * 拉不满预算只说明它慢，不该把详情页拖住。
+     */
+    internal val speedClient: OkHttpClient by lazy {
+        probeClient.newBuilder()
+            .connectTimeout(3, TimeUnit.SECONDS)
+            .readTimeout(3, TimeUnit.SECONDS)
+            .callTimeout(4, TimeUnit.SECONDS)
+            .build()
+    }
+
+    /** 测速取字节：与 probeGet 同一套 UA/重定向口径，只是超时更紧 */
+    fun speedGet(url: String): Response = speedClient.newCall(build(url, userAgent = null)).execute()
+
     private fun build(url: String, userAgent: String?): Request = Request.Builder()
         .url(url)
         .apply { if (userAgent != null) header("User-Agent", userAgent) }

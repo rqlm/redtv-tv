@@ -58,6 +58,12 @@ data class LineDto(
     val episodes: List<EpisodeDto> = emptyList()
 )
 
+/** 测速候选：一条线路在某集上实际要拉的那个播放地址 */
+data class LineCandidateDto(
+    val lineKey: String = "",
+    val playUrl: String = ""
+)
+
 data class VideoDetailDto(
     val id: Long = 0,
     val title: String = "",

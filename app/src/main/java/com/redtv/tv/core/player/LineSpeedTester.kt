@@ -1,0 +1,133 @@
+package com.redtv.tv.core.player
+
+import android.util.Log
+import com.redtv.tv.core.data.LineCandidateDto
+import com.redtv.tv.core.util.HttpClient
+import java.io.ByteArrayOutputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+
+/**
+ * 详情页线路测速（SPEED-1）。
+ *
+ * 用户口径：**进详情页时测这部剧的候选线路**，最快的一条写高 weight 并默认选中；
+ * **同一部 12 小时内不重测**；**用户手选过的那条永久优先**（那条判断在 DetailViewModel，
+ * 这里只管"谁最快"）。详情页那排线路的标题本来就写着"自动选择最流畅的"，而此前它只是
+ * 高亮列表第一条——hhyun/feifan 这类历史上 100% 死线恰恰常排第一，所以这是把一句空头承诺补成真的。
+ */
+object LineSpeed {
+
+    const val TAG = "LineSpeed"
+
+    /** 每条线路最多拉这么多字节 */
+    const val MAX_BYTES = 256L * 1024
+
+    /** 每条线路的测速预算：先到为止。慢本身就是这里要测的量，所以超时不重试、不判死 */
+    const val BUDGET_MS = 3_000L
+
+    /** 最快那条的权重；其余按名次递减。只给绝对值不累加，否则每 12 小时重测会把 weight 越推越高 */
+    private const val WIN_WEIGHT = 100
+    private const val RANK_STEP = 10
+    private const val MIN_ALIVE_WEIGHT = 10
+
+    /** 一个字节都没拉到：压到所有活线路之下，但不删线——瞬时抖动不该判死一条线路 */
+    internal const val DEAD_WEIGHT = -50
+
+    /** 由快到慢：0 字节的无论算出来的"速度"多高都排最后 */
+    fun rank(samples: List<SpeedSample>): List<SpeedSample> =
+        samples.sortedWith(
+            compareByDescending<SpeedSample> { it.bytes > 0 }
+                .thenByDescending { it.bytesPerSec }
+                .thenByDescending { it.bytes }
+        )
+
+    fun weights(ranked: List<SpeedSample>): Map<String, Int> = ranked.mapIndexed { index, sample ->
+        sample.lineKey to if (sample.bytes <= 0L) DEAD_WEIGHT
+        else maxOf(MIN_ALIVE_WEIGHT, WIN_WEIGHT - index * RANK_STEP)
+    }.toMap()
+}
+
+/** 一条线路的一次测速样本：[bytes] 是在 [elapsedMs] 内实际收到的字节数 */
+data class SpeedSample(val lineKey: String, val bytes: Long, val elapsedMs: Long) {
+
+    /** 整型够用（最快也就几 MB/s），比较时也不受浮点误差影响 */
+    val bytesPerSec: Long get() = if (elapsedMs <= 0L) 0L else bytes * 1000 / elapsedMs
+}
+
+/** 取字节的部分。判据留在 [LineSpeed] 里可单测，这里靠真机取证。 */
+class LineSpeedTester {
+
+    /** 并行测：候选线路分属不同 CDN，串行会让总耗时线性叠加到十几秒 */
+    suspend fun measure(candidates: List<LineCandidateDto>): List<SpeedSample> = coroutineScope {
+        candidates.map { candidate -> async(Dispatchers.IO) { measureOne(candidate) } }
+            .map { it.await() }
+    }
+
+    private fun measureOne(candidate: LineCandidateDto): SpeedSample {
+        val startNs = System.nanoTime()
+        val bytes = runCatching { download(byteSource(candidate.playUrl)) }
+            .onFailure { Log.w(LineSpeed.TAG, "测速异常，按 0 字节计: ${candidate.lineKey} ${it.message}") }
+            .getOrDefault(0L)
+        return SpeedSample(candidate.lineKey, bytes, (System.nanoTime() - startNs) / 1_000_000L)
+    }
+
+    /**
+     * 播放地址 → 真正要拉字节的地址。m3u8 只有一两 KB，测它等于测 DNS，所以先读头部判类型：
+     * 主播放表下钻一层取媒体表的第一个分片，直连文件（mp4）原样返回。
+     * 分片挑选口径与 [HlsAdSkimmer.resolveChild] 一致（首个非 `#` 行）。
+     */
+    internal fun byteSource(playUrl: String): String {
+        val head = readHead(playUrl) ?: return playUrl
+        if (!head.trimStart().startsWith("#EXTM3U")) return playUrl
+        if (!head.contains("#EXT-X-STREAM-INF")) return HlsAdSkimmer.resolveChild(head, playUrl) ?: playUrl
+        val variant = HlsAdSkimmer.resolveChild(head, playUrl) ?: return playUrl
+        val media = readHead(variant) ?: return variant
+        return HlsAdSkimmer.resolveChild(media, variant) ?: variant
+    }
+
+    /** 拉满 [LineSpeed.MAX_BYTES] 或花完 [LineSpeed.BUDGET_MS] 就收手，返回实际字节数 */
+    private fun download(url: String): Long {
+        val deadlineNs = System.nanoTime() + LineSpeed.BUDGET_MS * 1_000_000L
+        HttpClient.speedGet(url).use { response ->
+            if (!response.isSuccessful) {
+                Log.w(LineSpeed.TAG, "测速响应 HTTP ${response.code}: $url")
+                return 0L
+            }
+            val body = response.body ?: return 0L
+            val buf = ByteArray(8 * 1024)
+            var total = 0L
+            body.byteStream().use { ins ->
+                while (total < LineSpeed.MAX_BYTES && System.nanoTime() < deadlineNs) {
+                    val read = ins.read(buf)
+                    if (read <= 0) break
+                    total += read
+                }
+            }
+            return total
+        }
+    }
+
+    /** 只读头部：够判断类型并拿到第一个分片地址即可 */
+    private fun readHead(url: String): String? = runCatching {
+        HttpClient.speedGet(url).use { response ->
+            if (!response.isSuccessful) {
+                Log.w(LineSpeed.TAG, "测速读播放表 HTTP ${response.code}: $url")
+                return@runCatching null
+            }
+            val body = response.body ?: return@runCatching null
+            val out = ByteArrayOutputStream(HEAD_BYTES)
+            val buf = ByteArray(HEAD_BYTES)
+            body.byteStream().use { ins ->
+                val read = ins.read(buf)
+                if (read > 0) out.write(buf, 0, read)
+            }
+            out.toString("UTF-8")
+        }
+    }.onFailure { Log.w(LineSpeed.TAG, "测速读播放表异常: ${it.message}") }
+        .getOrNull()
+
+    private companion object {
+        const val HEAD_BYTES = 4096
+    }
+}
