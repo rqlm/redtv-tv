@@ -24,6 +24,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -215,7 +216,7 @@ class PlayerViewModelTest {
 
         val vm = newVm()
         advanceUntilIdle()
-        vm.onNextEpisode()
+        assertTrue("中间集放完要自动接上下一集", vm.onNextEpisode())
         advanceUntilIdle()
 
         assertEquals(2, vm.uiState.value.episodeIndex)
@@ -229,7 +230,7 @@ class PlayerViewModelTest {
         val vm = newVm(episodeIndex = 2) // 已是末集(共2集)
         advanceUntilIdle()
         val urlBefore = vm.uiState.value.streamUrl
-        vm.onNextEpisode()
+        assertFalse("末集没有下一集可接，调用方要自己收场", vm.onNextEpisode())
         advanceUntilIdle()
 
         assertEquals(2, vm.uiState.value.episodeIndex)

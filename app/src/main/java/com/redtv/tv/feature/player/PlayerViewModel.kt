@@ -84,10 +84,15 @@ class PlayerViewModel(
         if (idx > 0) play(eps[idx - 1].episodeIndex)
     }
 
-    fun onNextEpisode() {
+    /** 返回 false 表示没有下一集可放了（已是最后一集，或单集条目），调用方要自己收场 */
+    fun onNextEpisode(): Boolean {
         val eps = _uiState.value.episodes
         val idx = eps.indexOfFirst { it.episodeIndex == _uiState.value.episodeIndex }
-        if (idx >= 0 && idx < eps.lastIndex) play(eps[idx + 1].episodeIndex)
+        if (idx in 0 until eps.lastIndex) {
+            play(eps[idx + 1].episodeIndex)
+            return true
+        }
+        return false
     }
 
     /** 播放器报错 / 黑屏超时回调：自动切换到下一条线路续播；断网时逐条换线必然全败，直接报网络错误 */

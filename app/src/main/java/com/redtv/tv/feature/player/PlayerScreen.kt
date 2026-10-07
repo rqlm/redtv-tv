@@ -86,6 +86,9 @@ private const val FLASH_MAX_MS = 2_500L
 /** 下架提示在本页停留时长：够读完一句话，又不至于让人以为页面卡死 */
 private const val GONE_REDIRECT_MS = 1_500L
 
+/** 全剧播完的提示停留时长：够读完"本剧已看完"，再自己退回上一页；期间老人按键就归他接管 */
+private const val FINISH_REDIRECT_MS = 3_000L
+
 /** 起播看门狗：超时未 READY 视为线路失效（CDN 假死只黑屏不报错） */
 private const val START_TIMEOUT_MS = 15_000L
 
@@ -147,6 +150,11 @@ fun PlayerScreen(
     var controlsVisible by remember { mutableStateOf(true) }
     var interactionTick by remember { mutableLongStateOf(0L) }
     var playing by remember { mutableStateOf(true) }
+    // 「已暂停」只能由这一格决定：isPlaying 在片尾换集、缓冲前后同样是 false，拿它当依据就会
+    // 在根本没人按暂停的时候打出大字，还因为 OSD 只在 playing 时隐藏而常驻不消。
+    var userPaused by remember { mutableStateOf(false) }
+    // 最后一集放完：提示"本剧已看完"，够读完再自动退回上一页
+    var seriesEnded by remember { mutableStateOf(false) }
     var buffering by remember { mutableStateOf(false) }
     var everReady by remember { mutableStateOf(false) }
     var positionMs by remember { mutableLongStateOf(0L) }
@@ -180,8 +188,10 @@ fun PlayerScreen(
             viewModel.play(state.episodeIndex, state.resumeSec)
         } else if (player.isPlaying) {
             player.pause()
+            userPaused = true
         } else {
             player.play()
+            userPaused = false
         }
         poke()
     }
@@ -279,7 +289,7 @@ fun PlayerScreen(
             override fun onPlaybackStateChanged(playbackState: Int) {
                 buffering = playbackState == Player.STATE_BUFFERING
                 PlaybackGate.onBuffering(buffering)
-                if (playbackState == Player.STATE_ENDED) viewModel.onNextEpisode()
+                if (playbackState == Player.STATE_ENDED && !viewModel.onNextEpisode()) seriesEnded = true
                 if (playbackState == Player.STATE_READY) {
                     everReady = true
                     durationMs = player.duration.coerceAtLeast(0L)
@@ -365,6 +375,9 @@ fun PlayerScreen(
         pendingSeekMs = null
         if (state.resumeSec > 0) player.seekTo(state.resumeSec * 1000L)
         everReady = false
+        // 换集＝新的一格：上一集的暂停意图和"已看完"收尾都不能带过来
+        userPaused = false
+        seriesEnded = false
         player.prepare()
         poke()
         var waited = 0L
@@ -449,6 +462,14 @@ fun PlayerScreen(
         }
     }
 
+    // 全剧放完：同样别把人留在黑屏上，让他读完"本剧已看完"再走（按键能截胡，见 onPreviewKeyEvent）
+    LaunchedEffect(seriesEnded) {
+        if (!seriesEnded) return@LaunchedEffect
+        controlsVisible = true
+        delay(FINISH_REDIRECT_MS)
+        onBack()
+    }
+
     // 进度上报：起播 5 秒先落一条，之后每 15 秒跟一次（只等 15 秒的话，翻两分钟就退出的片根本留不下痕）
     LaunchedEffect(state.streamUrl, state.episodeIndex) {
         if (state.streamUrl == null) return@LaunchedEffect
@@ -478,6 +499,8 @@ fun PlayerScreen(
             .focusable()
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                // 片尾那几秒里老人一按键就说明他要自己接管，别再把他送走
+                seriesEnded = false
                 when (event.key) {
                     Key.DirectionCenter, Key.Spacebar,
                     Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause -> { togglePlay(); true }
@@ -485,7 +508,10 @@ fun PlayerScreen(
                     Key.DirectionLeft, Key.MediaRewind, Key.MediaSkipBackward -> { seekBy(-SKIP_SEC); true }
                     Key.DirectionRight, Key.MediaFastForward, Key.MediaSkipForward -> { seekBy(SKIP_SEC); true }
                     Key.DirectionUp, Key.MediaPrevious -> { viewModel.onPrevEpisode(); flash("上一集"); true }
-                    Key.DirectionDown, Key.MediaNext -> { viewModel.onNextEpisode(); flash("下一集"); true }
+                    Key.DirectionDown, Key.MediaNext -> {
+                        flash(if (viewModel.onNextEpisode()) "下一集" else "已经是最后一集")
+                        true
+                    }
                     else -> false
                 }
             }
@@ -549,7 +575,18 @@ fun PlayerScreen(
                         color = Color.White.copy(alpha = 0.9f)
                     )
                 }
-            } else if (!playing) {
+            } else if (seriesEnded) {
+                Text(
+                    text = "本剧已看完",
+                    style = MaterialTheme.typography.displaySmall,
+                    color = Color.White.copy(alpha = 0.9f),
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0x99000000))
+                        .padding(horizontal = 28.dp, vertical = 10.dp)
+                )
+            } else if (userPaused && !playing) {
                 Text(
                     text = "已暂停",
                     style = MaterialTheme.typography.displaySmall,
