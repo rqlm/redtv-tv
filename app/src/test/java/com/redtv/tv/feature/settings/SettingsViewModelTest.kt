@@ -93,6 +93,34 @@ class SettingsViewModelTest {
         )
     }
 
+    /**
+     * 填写页把"退回设置页"挂在这个回调上，所以它必须只在成功时响一次：
+     * 少了＝老人存完还留在空页面上不知道成没成，多了＝一次保存连退两级。
+     */
+    @Test
+    fun `添加成功才通知界面退回，被拒时不退回`() = runTest(testDispatcher) {
+        stubLoad()
+        val added = sites + SourceSiteDto(id = 2, name = "新源", apiUrl = "https://n.com/api")
+        coEvery { repo.addSourceSite("新源", "https://n.com/api") } returns null
+        coEvery { repo.getSourceSites() } returnsMany listOf(Result.success(sites), Result.success(added))
+
+        var saved = 0
+        val vm = SettingsViewModel(repo)
+        advanceUntilIdle()
+        vm.onSourceNameChange("新源")
+        vm.onSourceUrlChange("https://n.com/api")
+        vm.addSource(onSaved = { saved++ })
+        advanceUntilIdle()
+        assertEquals(1, saved)
+
+        coEvery { repo.addSourceSite("坏源", "ftp://a.com") } returns "接口地址要以 http:// 或 https:// 开头"
+        vm.onSourceNameChange("坏源")
+        vm.onSourceUrlChange("ftp://a.com")
+        vm.addSource(onSaved = { saved++ })
+        advanceUntilIdle()
+        assertEquals(1, saved)
+    }
+
     @Test
     fun `添加被拒时保留输入并说明原因`() = runTest(testDispatcher) {
         stubLoad()
