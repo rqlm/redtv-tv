@@ -1,0 +1,154 @@
+package com.redtv.tv.feature.settings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.redtv.tv.core.data.ReviewItemDto
+import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * 采后复查页：只列接口自己采回来的新增条目，逐条给证据、逐条一键退。
+ *
+ * 版式沿用设置那一脉的分组卡片（用户口径"设置页 要按照一个UI风格设置"），
+ * 一条片子一块面板：片名行 → 证据与简介 → 「清退这一部」。
+ */
+@Composable
+fun ReviewScreen(
+    viewModel: ReviewViewModel = viewModel(factory = ReviewViewModel.Factory)
+) {
+    val state by viewModel.uiState.collectAsState()
+
+    LaunchedEffect(state.notice) {
+        if (state.notice != null) {
+            delay(NOTICE_AUTO_DISMISS_MS)
+            viewModel.clearNotice()
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .verticalScroll(rememberScrollState())
+            .padding(bottom = 48.dp)
+    ) {
+        Text(
+            text = "采后复查",
+            style = MaterialTheme.typography.displaySmall,
+            color = MaterialTheme.colorScheme.secondary,
+            modifier = Modifier.padding(start = 24.dp, top = 24.dp)
+        )
+
+        // 同设置页：composable lambda 里提前 return 会让 Compose 组结构对不上，loading 换内容时直接崩
+        if (state.isLoading) {
+            CircularProgressIndicator(
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(start = 24.dp, top = 32.dp)
+            )
+        } else {
+            SettingHint(
+                "这些是影视接口自己采回来的新片子。红线口径：只收抗战、谍战、革命历史这类红色电视剧，" +
+                    "拿不准的就退掉。"
+            )
+            if (state.items.isEmpty()) {
+                SettingHint("自上次复查以来没有新增条目。")
+            } else {
+                state.items.forEach { item ->
+                    ReviewCard(item = item, onPurge = { viewModel.purge(item) })
+                }
+                if (state.truncated) {
+                    SettingHint(
+                        "新增超过 ${state.items.size} 部，这里只显示最近这些；先把该退的退完，" +
+                            "点「本次复查已完成」后再进来接着看剩下的。"
+                    )
+                }
+                SettingGroup {
+                    SettingActionRow(text = "本次复查已完成", onClick = viewModel::markDone)
+                }
+            }
+            NoticeLine(state.notice)
+        }
+    }
+}
+
+@Composable
+private fun ReviewCard(item: ReviewItemDto, onPurge: () -> Unit) {
+    SettingGroup {
+        SettingRow(
+            title = item.title,
+            value = listOf(item.year, "共${item.episodeCount}集", "${item.lineCount}条线路")
+                .filter { it.isNotBlank() }
+                .joinToString(" · ")
+        )
+        SettingDivider()
+        Column(
+            modifier = Modifier.padding(
+                horizontal = 20.dp,
+                vertical = 14.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = evidenceText(item),
+                style = MaterialTheme.typography.bodyMedium,
+                // 两条豆瓣证据都没有的条目是本页唯一要盯的：给它红色，别让人自己数
+                color = if (item.needsAttention) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.secondary
+                }
+            )
+            Text(
+                text = "来源 ${item.sourceName.ifBlank { "未知接口" }} · " +
+                    "入库 ${COLLECTED_AT_FORMAT.format(Date(item.collectedAt))}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = item.synopsisText(),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 6
+            )
+        }
+        SettingDivider()
+        SettingActionRow(text = "清退这一部（下架，不再采回）", onClick = onPurge)
+    }
+}
+
+/** 豆瓣片单与简介总表是两份独立证据，分开列：**在片单 ≠ 保留理由**，最终判据是简介 */
+internal fun evidenceText(item: ReviewItemDto): String {
+    val douban = when {
+        item.doubanListed && item.synopsisListed -> "豆瓣片单与简介总表都有同名条目"
+        item.doubanListed -> "豆瓣片单里有同名同年条目"
+        item.synopsisListed -> "简介总表里有同名条目"
+        else -> "无豆瓣证据：片单和简介总表都查不到这个名字"
+    }
+    val category = if (item.category.isNotBlank()) " · 分类「${item.category}」" else ""
+    return "$douban$category"
+}
+
+/** 简介在库里存的是源站原文，可能带换行；页面上只给人看前 80 字，够判"是不是红色"了 */
+internal fun ReviewItemDto.synopsisText(): String {
+    val flat = synopsis.replace('\n', ' ').replace('\r', ' ').trim()
+    return if (flat.isEmpty()) "（源站没给简介）" else if (flat.length > 80) flat.take(80) + "…" else flat
+}
+
+private val COLLECTED_AT_FORMAT = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA)

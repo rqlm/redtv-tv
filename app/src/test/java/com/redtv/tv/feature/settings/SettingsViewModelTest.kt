@@ -16,6 +16,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 
@@ -32,6 +33,12 @@ class SettingsViewModelTest {
     private val sites = listOf(SourceSiteDto(id = 1, name = "天堂资源", apiUrl = "https://s.com/api"))
     private val finished = listOf(ProgressItemDto(videoId = 7, title = "亮剑", finished = true))
 
+    /** 每个用例都会走一遍 loadAll，"待查几部"给个默认桩，别让无关用例撞上 no answer found */
+    @Before
+    fun stubReviewCount() {
+        coEvery { repo.countReviewPending() } returns Result.success(0)
+    }
+
     private fun stubLoad(
         storage: StorageDto = StorageDto(imageCacheBytes = 1024, libraryBytes = 2048)
     ) {
@@ -43,6 +50,7 @@ class SettingsViewModelTest {
     @Test
     fun `进入设置页一次读齐三块内容`() = runTest(testDispatcher) {
         stubLoad()
+        coEvery { repo.countReviewPending() } returns Result.success(3)
 
         val vm = SettingsViewModel(repo)
         advanceUntilIdle()
@@ -53,6 +61,19 @@ class SettingsViewModelTest {
         assertEquals(finished, s.finished)
         assertEquals(1024L, s.storage.imageCacheBytes)
         assertEquals(2048L, s.storage.libraryBytes)
+        assertEquals(3, s.reviewPending)
+    }
+
+    @Test
+    fun `待查数读失败时设置页照常出来`() = runTest(testDispatcher) {
+        stubLoad()
+        coEvery { repo.countReviewPending() } returns Result.failure(Exception("db locked"))
+
+        val vm = SettingsViewModel(repo)
+        advanceUntilIdle()
+
+        assertFalse(vm.uiState.value.isLoading)
+        assertEquals(0, vm.uiState.value.reviewPending)
     }
 
     @Test
@@ -60,6 +81,7 @@ class SettingsViewModelTest {
         coEvery { repo.getSourceSites() } returns Result.success(sites)
         coEvery { repo.getFinishedWatch() } returns Result.failure(Exception("db locked"))
         coEvery { repo.getStorageStats() } returns Result.success(StorageDto())
+        coEvery { repo.countReviewPending() } returns Result.success(0)
 
         val vm = SettingsViewModel(repo)
         advanceUntilIdle()

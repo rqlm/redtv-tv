@@ -41,6 +41,28 @@ data class VideoTitleRow(
     val title: String
 )
 
+/** 采后复查队列的一行：来源站点名与线路数是 JOIN/子查询算出来的，不在 tb_video 里 */
+data class ReviewRow(
+    @ColumnInfo(name = "video_id")
+    val id: Long,
+    @ColumnInfo(name = "title")
+    val title: String,
+    @ColumnInfo(name = "year")
+    val year: String?,
+    @ColumnInfo(name = "category")
+    val category: String?,
+    @ColumnInfo(name = "synopsis")
+    val synopsis: String?,
+    @ColumnInfo(name = "createTime")
+    val createTime: Long,
+    @ColumnInfo(name = "source_name")
+    val sourceName: String?,
+    @ColumnInfo(name = "line_count")
+    val lineCount: Int,
+    @ColumnInfo(name = "episode_count")
+    val episodeCount: Int
+)
+
 data class VideoLineStat(
     @ColumnInfo(name = "video_id")
     val videoId: Long,
@@ -158,6 +180,28 @@ interface VideoDao {
      */
     @Query("UPDATE tb_video SET status = 0 WHERE deleted = 1 AND status = 1")
     suspend fun normalizeTombstoneStatus(): Int
+
+    /**
+     * 采后复查队列：只看上次复查之后入库的活条目，最新在前。
+     * 简介只取前 200 字（页面显示 80，多留一点给"要不要清退"的判断），别把整段拉进列表内存。
+     */
+    @Query("""SELECT v.id AS video_id, v.title, v.year, v.category,
+        SUBSTR(v.description, 1, 200) AS synopsis, v.create_time AS createTime,
+        s.name AS source_name,
+        IFNULL((SELECT COUNT(*) FROM tb_play_line l WHERE l.video_id = v.id AND l.deleted = 0), 0) AS line_count,
+        IFNULL((SELECT MAX(l.episode_index) FROM tb_play_line l WHERE l.video_id = v.id AND l.deleted = 0), 0) AS episode_count
+        FROM tb_video v LEFT JOIN tb_source_site s ON s.id = v.source_site_id
+        WHERE v.deleted = 0 AND v.create_time > :sinceMs
+        ORDER BY v.create_time DESC LIMIT :limit""")
+    suspend fun getReviewRows(sinceMs: Long, limit: Int): List<ReviewRow>
+
+    /** 「本次复查已完成」把游标推到这里：清退掉的不算，只认还活着的最新入库时间 */
+    @Query("SELECT IFNULL(MAX(create_time), 0) FROM tb_video WHERE deleted = 0")
+    suspend fun maxActiveCreateTime(): Long
+
+    /** 设置页那一行只报"待查几部"，犯不着把整页队列和豆瓣证据都算出来 */
+    @Query("SELECT COUNT(*) FROM tb_video WHERE deleted = 0 AND create_time > :sinceMs")
+    suspend fun countReviewRows(sinceMs: Long): Int
 }
 
 @Dao

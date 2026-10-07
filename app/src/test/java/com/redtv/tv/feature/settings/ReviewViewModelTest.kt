@@ -1,0 +1,153 @@
+package com.redtv.tv.feature.settings
+
+import com.redtv.tv.core.data.LocalRepository
+import com.redtv.tv.core.data.ReviewItemDto
+import com.redtv.tv.core.data.ReviewQueueDto
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.mockk
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ReviewViewModelTest {
+
+    private val testDispatcher = StandardTestDispatcher()
+
+    @get:Rule
+    val mainRule = com.redtv.tv.MainDispatcherRule(testDispatcher)
+
+    private val repo = mockk<LocalRepository>()
+
+    private val suspect = ReviewItemDto(
+        videoId = 11, title = "某部自采剧", year = "2031", synopsis = "完全对不上的简介",
+        category = "国产剧", sourceName = "天堂资源", lineCount = 6, episodeCount = 30,
+        collectedAt = 1_700_000_000_000L
+    )
+    private val listed = ReviewItemDto(
+        videoId = 12, title = "亮剑", year = "2005", synopsis = "Loading...",
+        category = "抗战剧", doubanListed = true, synopsisListed = true
+    )
+
+    private fun stubQueue(vararg items: ReviewItemDto, truncated: Boolean = false) {
+        coEvery { repo.getReviewQueue() } returns Result.success(
+            ReviewQueueDto(items = items.toList(), sinceMs = 999L, truncated = truncated)
+        )
+    }
+
+    @Test
+    fun `进复查页读到的就是上次游标之后的新增`() = runTest(testDispatcher) {
+        stubQueue(suspect, listed)
+
+        val vm = ReviewViewModel(repo)
+        advanceUntilIdle()
+
+        val s = vm.uiState.value
+        assertFalse(s.isLoading)
+        assertEquals(999L, s.sinceMs)
+        assertEquals(listOf(11L, 12L), s.items.map { it.videoId })
+        coVerify(exactly = 1) { repo.getReviewQueue() }
+    }
+
+    @Test
+    fun `队列读失败不该把页面卡在加载态`() = runTest(testDispatcher) {
+        coEvery { repo.getReviewQueue() } returns Result.failure(Exception("db locked"))
+
+        val vm = ReviewViewModel(repo)
+        advanceUntilIdle()
+
+        assertFalse(vm.uiState.value.isLoading)
+        assertTrue(vm.uiState.value.items.isEmpty())
+    }
+
+    @Test
+    fun `一键清退只动按的那一条，退完立刻从队列里消失`() = runTest(testDispatcher) {
+        stubQueue(suspect, listed)
+        coEvery { repo.purgeReviewed(11) } returns Result.success(6)
+
+        val vm = ReviewViewModel(repo)
+        advanceUntilIdle()
+        vm.purge(suspect)
+        advanceUntilIdle()
+
+        val s = vm.uiState.value
+        assertEquals(listOf(12L), s.items.map { it.videoId })
+        assertEquals("「某部自采剧」已清退：6 条线路一起下架，采集端不会再采回它", s.notice)
+        coVerify(exactly = 1) { repo.purgeReviewed(11) }
+        coVerify(exactly = 0) { repo.purgeReviewed(12) }
+    }
+
+    @Test
+    fun `清退写库失败时队列原样不动，并且说清楚没动`() = runTest(testDispatcher) {
+        stubQueue(suspect, listed)
+        coEvery { repo.purgeReviewed(11) } returns Result.failure(Exception("db locked"))
+
+        val vm = ReviewViewModel(repo)
+        advanceUntilIdle()
+        vm.purge(suspect)
+        advanceUntilIdle()
+
+        val s = vm.uiState.value
+        assertEquals(listOf(11L, 12L), s.items.map { it.videoId })
+        assertTrue(s.notice!!.contains("清退失败"))
+        assertTrue(s.notice!!.contains("片库没动"))
+    }
+
+    @Test
+    fun `本次复查完成后反馈告诉用户下次只看新长的`() = runTest(testDispatcher) {
+        stubQueue(suspect)
+        coEvery { repo.markReviewDone() } returns Result.success(Unit)
+
+        val vm = ReviewViewModel(repo)
+        advanceUntilIdle()
+        vm.markDone()
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { repo.markReviewDone() }
+        assertTrue(vm.uiState.value.notice!!.contains("下次进来"))
+    }
+
+    @Test
+    fun `游标没写上就别谎报完成`() = runTest(testDispatcher) {
+        stubQueue(suspect)
+        coEvery { repo.markReviewDone() } returns Result.failure(Exception("prefs 写失败"))
+
+        val vm = ReviewViewModel(repo)
+        advanceUntilIdle()
+        vm.markDone()
+        advanceUntilIdle()
+
+        assertTrue(vm.uiState.value.notice!!.contains("没写上"))
+    }
+
+    @Test
+    fun `超过一页时提示先退完再接着看`() = runTest(testDispatcher) {
+        stubQueue(suspect, truncated = true)
+
+        val vm = ReviewViewModel(repo)
+        advanceUntilIdle()
+
+        assertTrue(vm.uiState.value.truncated)
+    }
+
+    @Test
+    fun `界面读走反馈后把它清空`() = runTest(testDispatcher) {
+        stubQueue(suspect)
+        coEvery { repo.purgeReviewed(11) } returns Result.success(6)
+
+        val vm = ReviewViewModel(repo)
+        advanceUntilIdle()
+        vm.purge(suspect)
+        advanceUntilIdle()
+        vm.clearNotice()
+
+        assertEquals(null, vm.uiState.value.notice)
+    }
+}

@@ -28,6 +28,7 @@ data class SettingsUiState(
     val sources: List<SourceSiteDto> = emptyList(),
     val finished: List<ProgressItemDto> = emptyList(),
     val storage: StorageDto = StorageDto(),
+    val reviewPending: Int = 0,
     val sourceName: String = "",
     val sourceUrl: String = "",
     val notice: SettingsNotice? = null
@@ -47,8 +48,15 @@ class SettingsViewModel(private val repository: LocalRepository) : ViewModel() {
             val sources = repository.getSourceSites().getOrNull() ?: emptyList()
             val finished = repository.getFinishedWatch().getOrNull() ?: emptyList()
             val storage = repository.getStorageStats().getOrNull() ?: StorageDto()
+            val reviewPending = repository.countReviewPending().getOrNull() ?: 0
             _uiState.update {
-                it.copy(isLoading = false, sources = sources, finished = finished, storage = storage)
+                it.copy(
+                    isLoading = false,
+                    sources = sources,
+                    finished = finished,
+                    storage = storage,
+                    reviewPending = reviewPending
+                )
             }
         }
     }

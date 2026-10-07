@@ -32,6 +32,10 @@ object SynopsisGate {
         return rejects(normalize(title), descNorm, reference(context))
     }
 
+    /** 采后复查页用：简介总表里有没有同名条目。只问有无，不做零重合判定，与闸门共用同一份懒加载索引 */
+    fun listed(context: Context, title: String): Boolean =
+        reference(context).containsKey(normalize(title))
+
     /** 判定核心（与 Android 无关）：来件简介与片单同名片段一个字符二元组都不重合即同名异物 */
     internal fun rejects(titleKey: String, descNorm: String, refs: Map<String, String>): Boolean {
         if (descNorm.length < MIN_TEXT_LEN) return false

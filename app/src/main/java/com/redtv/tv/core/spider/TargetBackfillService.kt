@@ -253,25 +253,8 @@ class TargetBackfillService(private val context: Context) {
         out
     }
 
-    /** 极简 CSV 行解析：支持双引号包裹与 "" 转义 */
-    private fun parseCsvRow(line: String): List<String> {
-        val out = mutableListOf<String>()
-        val sb = StringBuilder()
-        var inQuotes = false
-        var i = 0
-        while (i < line.length) {
-            val c = line[i]
-            when {
-                c == '"' && inQuotes && i + 1 < line.length && line[i + 1] == '"' -> { sb.append('"'); i++ }
-                c == '"' -> inQuotes = !inQuotes
-                c == ',' && !inQuotes -> { out.add(sb.toString().trim()); sb.setLength(0) }
-                else -> sb.append(c)
-            }
-            i++
-        }
-        out.add(sb.toString().trim())
-        return out
-    }
+    /** 极简 CSV 行解析见 DoubanDoulist.parseRow：片单两份 asset 的读法只留一处 */
+    private fun parseCsvRow(line: String): List<String> = DoubanDoulist.parseRow(line)
 
     data class BackfillBatchResult(
         val done: Boolean,

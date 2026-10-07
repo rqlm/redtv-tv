@@ -2,12 +2,16 @@ package com.redtv.tv.core.data
 
 import android.content.Context
 import android.util.Log
+import androidx.room.withTransaction
 import coil.Coil
 import com.redtv.tv.DeviceId
 import com.redtv.tv.core.data.local.AppDatabase
 import com.redtv.tv.core.data.local.PlayLineEntity
+import com.redtv.tv.core.data.local.ReviewRow
 import com.redtv.tv.core.data.local.SourceSiteEntity
 import com.redtv.tv.core.data.local.VideoBriefRow
+import com.redtv.tv.core.spider.DoubanDoulist
+import com.redtv.tv.core.spider.SynopsisGate
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -30,6 +34,15 @@ private const val SPEED_TEST_INTERVAL_MS = 12 * 60 * 60 * 1000L
 private const val PREF = "redtv"
 private const val SPEED_TESTED_KEY = "line_speed_"
 
+/** 采后复查游标：上次点「本次复查已完成」时片库里最新的入库时刻 */
+private const val REVIEW_MARK_KEY = "review_mark"
+
+/** 复查一页最多列这么多条：遥控器整页滚着看，再多就不是给人逐条判的了 */
+private const val REVIEW_PAGE_LIMIT = 100
+
+/** 清退/游标推进都打这一行，装机取证时一眼对上 */
+private const val REVIEW_TAG = "Review"
+
 /**
  * 卡片还在、详情已下架（后台清退与首页渲染并发时才会撞上）：
  * 墓碑是永久的，"重新加载"不可能成功，必须和真正的读库失败区分开，否则用户只会反复按重试。
@@ -42,6 +55,8 @@ class LocalRepository(
     private val db by lazy { AppDatabase.getDatabase(context) }
     private val deviceId by lazy { DeviceId.get(context) }
     private val speedPrefs by lazy { context.getSharedPreferences(PREF, Context.MODE_PRIVATE) }
+    /** 同一个 prefs 文件（getSharedPreferences 按文件名缓存，拿到的就是同一个实例） */
+    private val reviewPrefs by lazy { context.getSharedPreferences(PREF, Context.MODE_PRIVATE) }
 
     /** 检查数据库是否已初始化（有视频数据） */
     suspend fun isInitialized(): Boolean = withContext(Dispatchers.IO) {
@@ -210,6 +225,78 @@ class LocalRepository(
             speedPrefs.edit().putLong(SPEED_TESTED_KEY + videoId, testedAtMs).apply()
             Unit
         }
+
+    // ---- 采后复查（REVIEW-TOOL）----
+
+    /**
+     * 上次复查的游标。从没复查过时用**首次安装时刻**：预置片库那 879 部的 create_time 是打包机上
+     * 采集的时间，必然早于装机时刻，所以这条基线天然把自带片挡在门外，只露出设备自己采回来的。
+     */
+    suspend fun reviewSinceMs(): Long = withContext(Dispatchers.IO) {
+        val mark = reviewPrefs.getLong(REVIEW_MARK_KEY, 0L)
+        if (mark > 0L) mark else installTimeMs()
+    }
+
+    private fun installTimeMs(): Long = runCatching {
+        context.packageManager.getPackageInfo(context.packageName, 0).firstInstallTime
+    }.getOrDefault(0L)
+
+    /** 设置页那一行只报"待查几部"，不整页拉队列、更不逐条算豆瓣证据 */
+    suspend fun countReviewPending(): Result<Int> = ioResult("countReviewPending") {
+        db.videoDao().countReviewRows(reviewSinceMs())
+    }
+
+    /** 一页复查队列：多取一条只为判断"还有更早的新增没显示"，不把它列给人看 */
+    suspend fun getReviewQueue(limit: Int = REVIEW_PAGE_LIMIT): Result<ReviewQueueDto> =
+        ioResult("getReviewQueue") {
+            val since = reviewSinceMs()
+            val rows = db.videoDao().getReviewRows(since, limit + 1)
+            ReviewQueueDto(
+                items = rows.take(limit).map { it.toReviewDto() },
+                sinceMs = since,
+                truncated = rows.size > limit
+            )
+        }
+
+    /**
+     * 逐条清退：与开机迁移同一套墓碑口径（deleted=1 且 status=0、线路同一时间戳跟着软删、
+     * 观看痕迹一起清，见 HIST-2）。dedup_key 留在墓碑行上，采集端命中即永久拒收，所以退掉不会再被采回来。
+     *
+     * 一次只退用户按了确定的那一条。批量默认勾选不做——删除类操作的守卫要用户原话。
+     */
+    suspend fun purgeReviewed(videoId: Long): Result<Int> = ioResult("purgeReviewed") {
+        val now = System.currentTimeMillis()
+        var linesDropped = 0
+        db.withTransaction {
+            linesDropped = db.playLineDao().softDeleteAllForVideo(videoId, now)
+            db.videoDao().markTombstone(videoId, now)
+            db.progressDao().deleteProgressOfPurged()
+        }
+        Log.i(REVIEW_TAG, "复查清退 videoId=$videoId，线路 -$linesDropped")
+        linesDropped
+    }
+
+    /** 「本次复查已完成」：游标推到当前最新的入库时刻，下次进来看的都是这一轮之后再长出来的 */
+    suspend fun markReviewDone(): Result<Unit> = ioResult("markReviewDone") {
+        val mark = db.videoDao().maxActiveCreateTime()
+        reviewPrefs.edit().putLong(REVIEW_MARK_KEY, mark).apply()
+        Log.i(REVIEW_TAG, "复查游标推到 $mark")
+        Unit
+    }
+
+    private suspend fun ReviewRow.toReviewDto() = ReviewItemDto(
+        videoId = id,
+        title = title,
+        year = year.orEmpty(),
+        synopsis = synopsis.orEmpty(),
+        category = category.orEmpty(),
+        sourceName = sourceName.orEmpty(),
+        lineCount = lineCount,
+        episodeCount = episodeCount,
+        collectedAt = createTime,
+        doubanListed = DoubanDoulist.listed(context, title, year),
+        synopsisListed = SynopsisGate.listed(context, title)
+    )
 
     // ---- 播放请求（直连上游，无 token）----
     suspend fun requestPlay(videoId: Long, episodeIndex: Int, lineKey: String?): Result<PlayUrlInfo> =

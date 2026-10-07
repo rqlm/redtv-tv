@@ -84,3 +84,33 @@ data class WatchResumeDto(
     val positionSec: Int = 0,
     val lineKey: String? = null
 )
+
+/**
+ * 采后复查队列里的一条：上次复查之后自己长进片库的活条目，连同它的红线证据。
+ *
+ * 两条豆瓣证据分开摆，不合成"有证据/无证据"一句话：**在片单 ≠ 保留理由**，
+ * 最终判据是简介，所以人得自己看这两条各自成不成立。
+ */
+data class ReviewItemDto(
+    val videoId: Long = 0,
+    val title: String = "",
+    val year: String = "",
+    val synopsis: String = "",
+    val category: String = "",
+    val sourceName: String = "",
+    val lineCount: Int = 0,
+    val episodeCount: Int = 0,
+    val collectedAt: Long = 0,
+    val doubanListed: Boolean = false,
+    val synopsisListed: Boolean = false
+) {
+    /** 片单和简介总表都查不到这个名字：这一条最该盯，页面上标红 */
+    val needsAttention: Boolean get() = !doubanListed && !synopsisListed
+}
+
+/** 复查队列一页：sinceMs 是上次复查的游标，truncated 表示还有更早的新增没显示 */
+data class ReviewQueueDto(
+    val items: List<ReviewItemDto> = emptyList(),
+    val sinceMs: Long = 0,
+    val truncated: Boolean = false
+)

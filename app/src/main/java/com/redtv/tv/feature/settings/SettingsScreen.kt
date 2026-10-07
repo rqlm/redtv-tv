@@ -36,6 +36,7 @@ import kotlinx.coroutines.delay
 fun SettingsScreen(
     onVideoClick: (Long) -> Unit,
     onAddSource: () -> Unit,
+    onOpenReview: () -> Unit,
     viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory)
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -92,6 +93,8 @@ fun SettingsScreen(
             )
 
             FinishedSection(finished = state.finished, onVideoClick = onVideoClick)
+
+            ReviewSection(pending = state.reviewPending, onOpenReview = onOpenReview)
 
             StorageSection(
                 imageCacheBytes = state.storage.imageCacheBytes,
@@ -158,6 +161,21 @@ private fun FinishedSection(finished: List<ProgressItemDto>, onVideoClick: (Long
             modifier = Modifier.padding(top = 6.dp)
         )
     }
+}
+
+@Composable
+private fun ReviewSection(pending: Int, onOpenReview: () -> Unit) {
+    SettingHeader("采集复查")
+    SettingGroup {
+        SettingRow(
+            title = "采后复查",
+            value = if (pending > 0) "待查 $pending 部" else "无待查",
+            valueIsAccent = pending > 0,
+            showChevron = true,
+            onClick = onOpenReview
+        )
+    }
+    SettingHint("接口自己采回来的新片子进这里，逐条看过再决定留不留；退掉的片子不会再被采回来。")
 }
 
 @Composable
