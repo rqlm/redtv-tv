@@ -31,8 +31,10 @@ class RedLinePurgeMigrationTest {
         // v5 活条目全量简介审再加 19 部，v6 ②③桶人工确认再加 24 部，v7 采后复查补漏 1 部，
         // v8 设备自采九条逐条读简介再退 2 部，v9 源站赛事录像再退 3 条，v10 源站古装短剧再退 1 条，
         // v11 预置库存量按 v6 口径补退 1 部，v13 用户点名再退 1 部，
-        // v15 无源可播（百度 JPEG 幻灯片、跨站补线无解）再退 1 部
-        assertEquals(75, RedLinePurgeMigration.PURGES.size + RedLinePurgeMigration.RESTORES.size)
+        // v15 无源可播（百度 JPEG 幻灯片、跨站补线无解）再退 1 部，
+        // v16 用户逐条看过详情页判死的源站网文短剧再退 3 部，
+        // v17 用户原话"重复的删"再退 3 条（同一部剧被源站换了假年份又收一遍）
+        assertEquals(81, RedLinePurgeMigration.PURGES.size + RedLinePurgeMigration.RESTORES.size)
     }
 
     @Test
@@ -75,7 +77,7 @@ class RedLinePurgeMigrationTest {
             .filter { it.startsWith("^") && it.endsWith("$") }
             .map { it.removeSurrounding("^", "$") }
         val purged = RedLinePurgeMigration.PURGES.map { it.title }.toSet()
-        val orphans = anchored.filterNot { it in purged || it in PRE_MIGRATION_ANCHORS }
+        val orphans = anchored.filterNot { it in purged || it in PRE_MIGRATION_ANCHORS || it in TOMBSTONE_ANCHORS }
         assertTrue("锚定项没被清退表点名: $orphans", orphans.isEmpty())
     }
 
@@ -91,14 +93,40 @@ class RedLinePurgeMigrationTest {
         /* v10 源站古装短剧：同族标题换后缀就会重新上架，抄整名进黑名单拦不住下一部，
          * 拦后续靠 NEGATIVE_TITLE 的"和离"体裁词 + "大将(?!军)" */
         "携女和离，我转身嫁给大将军|2026",
+        /* v16 用户判死的三部网文短剧：抄整名进黑名单拦不住下一部同族（v10 已经吃过这个亏），
+         * 拦后续靠 NEGATIVE_TITLE 的体裁词——王妃 / 禁军统领 / 修仙。
+         * 另外两个更顺手的词被否掉了："闺秀"在豆瓣总表《边城》《天涯咫尺》的简介里在用，
+         * "禁军"在《川西大决战》简介里在用，黑名单连简介一起查，收了就连坐真红色剧 */
+        "摄政王的逗比特工王妃不好惹|2026",
+        "我从闺秀做到禁军统领|2026",
+        "物理超度修仙界|2026",
         /* v15 无源可播：退它不是因为内容越界，而是百度源只给 JPEG 幻灯片、五道闸门的跨站补线也找不到别家。
          * 剧名进黑名单会连坐片库里的活条目《中国远征军》(2011)；拦后续靠墓碑（同名同年命中即永久拒收），
          * 代价是将来真出现可播的 2005 版也进不来——用户裁决清退时已知并接受 */
-        "中国远征军|2005"
+        "中国远征军|2005",
+        /* v17 源站换个假年份把同一部剧又收一遍的三条。剧名一律不能进黑名单：
+         * 库里那条年份正确、带完整简介的活条目与它同名（《一触即发》2012/《绝路逢生》2015/《惊蛰》2017），
+         * 进了就把真条目一起挡在采集门外。拦后续靠墓碑同名同年；
+         * 假年再换一个还能再进来，那是三项两同在"一方简介为空"只剩一项相同时的口径洞，另案处理 */
+        "一触即发|2024",
+        "绝路逢生|2025",
+        "惊蛰|2024"
     )
 
     /** 清退表之前（H4/大清退时代）就写进黑名单的锚定项，那时还没有这张表可对照 */
     private val PRE_MIGRATION_ANCHORS = setOf(
         "桥"                            // 南斯拉夫电影《桥》，境外片
+    )
+
+    /**
+     * F3 防回采点名的四个锚：它们对应的墓碑是离线写进预置库的，不经这一轮迁移表，
+     * 所以不在 PURGES 里。"这几条真是库里的墓碑""这几条真被黑名单判死""短名不锚会连坐谁"
+     * 三条依据都由 RedLineWordCollateralTest 对着真实片库断言，不靠这里的手工名单背书。
+     */
+    private val TOMBSTONE_ANCHORS = setOf(
+        "四渡",                         // 不锚会杀掉《伟大的转折》简介里的"四渡赤水"
+        "熔城",
+        "醒来2026",
+        "辛亥革命"                       // 不锚会杀掉 5 条活条目简介（喋血边城/烈火永生/兄弟英雄…）
     )
 }

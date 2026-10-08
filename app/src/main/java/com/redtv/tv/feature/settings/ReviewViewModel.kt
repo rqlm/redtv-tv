@@ -43,8 +43,10 @@ class ReviewViewModel(private val repository: LocalRepository) : ViewModel() {
     fun load() {
         viewModelScope.launch {
             val queue = repository.getReviewQueue().getOrNull() ?: ReviewQueueDto()
+            // 要盯的置顶：一页只装得下最近这些，标红那条埋在中间就等于没标。稳定排序，组内仍按入库时间倒序
+            val items = queue.items.sortedByDescending { it.needsAttention }
             _uiState.update {
-                it.copy(isLoading = false, items = queue.items, truncated = queue.truncated, sinceMs = queue.sinceMs)
+                it.copy(isLoading = false, items = items, truncated = queue.truncated, sinceMs = queue.sinceMs)
             }
         }
     }

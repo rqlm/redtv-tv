@@ -41,6 +41,16 @@ data class VideoTitleRow(
     val title: String
 )
 
+/** 简介回填用的一行：是不是"空/占位简介"由 SynopsisGate 判，SQL 只做长度粗筛 */
+data class VideoSynopsisRow(
+    @ColumnInfo(name = "id")
+    val id: Long,
+    @ColumnInfo(name = "title")
+    val title: String,
+    @ColumnInfo(name = "description")
+    val description: String?
+)
+
 /** 采后复查队列的一行：来源站点名与线路数是 JOIN/子查询算出来的，不在 tb_video 里 */
 data class ReviewRow(
     @ColumnInfo(name = "video_id")
@@ -78,6 +88,26 @@ data class VideoTombstoneRow(
     val id: Long,
     @ColumnInfo(name = "update_time")
     val purgedAt: Long
+)
+
+/** 集数口径修复用：一个线路块的定位键（集名里出现过"数字-数字集"才值得捞出来看） */
+data class LineBlockKey(
+    @ColumnInfo(name = "video_id")
+    val videoId: Long,
+    @ColumnInfo(name = "source_site_id")
+    val sourceSiteId: Long,
+    @ColumnInfo(name = "line_name")
+    val lineName: String?
+)
+
+/** 线路块里的一个活行：改号只需要 id + 现在的序号 + 集名 */
+data class LineBlockRow(
+    @ColumnInfo(name = "id")
+    val id: Long,
+    @ColumnInfo(name = "episode_index")
+    val episodeIndex: Int,
+    @ColumnInfo(name = "episode_name")
+    val episodeName: String?
 )
 
 @Dao
@@ -160,6 +190,17 @@ interface VideoDao {
     suspend fun getActiveTitleRows(): List<VideoTitleRow>
 
     /**
+     * 简介回填候选：活条目里短到不可能是真简介的那些。
+     * 是不是"空/占位"交给 SynopsisGate.rejectsBlankSynopsis 判——SQL 里不抄第二遍占位文案规则。
+     */
+    @Query("SELECT id, title, description FROM tb_video WHERE deleted = 0 AND IFNULL(LENGTH(description), 0) <= :maxLen")
+    suspend fun getShortSynopsisRows(maxLen: Int): List<VideoSynopsisRow>
+
+    /** 比对旧值再写：并发采集若已补上简介就不覆盖。回填只动 description，不碰 update_time */
+    @Query("UPDATE tb_video SET description = :text WHERE id = :id AND deleted = 0 AND IFNULL(description, '') = :expect")
+    suspend fun backfillSynopsis(id: Long, text: String, expect: String): Int
+
+    /**
      * 单集形态清扫用：活线路最大集序号**恰好**为 1 才算单集——一行是 0 集的条目通常是被探活判死了线路的
      * 正常剧集，跟着清退就永久拒采了。年份按整数比，无年份落 0 一并清退（与采集端 rejectsSingleEpisode 同口径）。
      */
@@ -234,6 +275,27 @@ interface PlayLineDao {
     /** 形态判定用：该条目活线路的最大集序号（<=1 即电影形态） */
     @Query("SELECT IFNULL(MAX(episode_index), 0) FROM tb_play_line WHERE video_id = :videoId AND deleted = 0")
     suspend fun maxActiveEpisodeIndex(videoId: Long): Int
+
+    /**
+     * 集数口径修复用：LIKE 只能粗筛"集名里带 数字-数字集"的线路块，
+     * 是不是真打包（整块都是范围名、右端严格递增）交给 EpisodeNaming 判，SQL 里不抄第二遍规则。
+     * 十万行活线路里符合 LIKE 的一共没几条，DISTINCT 也只在候选里做。
+     */
+    @Query("""SELECT DISTINCT video_id, source_site_id, line_name FROM tb_play_line WHERE deleted = 0
+        AND (episode_name LIKE '%-%集%' OR episode_name LIKE '%~%集%' OR episode_name LIKE '%～%集%'
+            OR episode_name LIKE '%至%集%' OR episode_name LIKE '%到%集%')""")
+    suspend fun getRangeNamedBlocks(): List<LineBlockKey>
+
+    /** 同一个 LIKE 口径的逐行版：改号前用它确认这一块的每一行是不是范围名 */
+    @Query("""SELECT id, episode_index, episode_name FROM tb_play_line
+        WHERE deleted = 0 AND video_id = :videoId AND source_site_id = :siteId
+            AND IFNULL(line_name, '##NULL##') = IFNULL(:lineName, '##NULL##')
+        ORDER BY episode_index ASC""")
+    suspend fun getActiveBlockRows(videoId: Long, siteId: Long, lineName: String?): List<LineBlockRow>
+
+    /** 改号不动 update_time：线路身上的时间戳是清退/回滚认领批次的依据，碰不得 */
+    @Query("UPDATE tb_play_line SET episode_index = :episodeIndex WHERE id = :id AND episode_index <> :episodeIndex")
+    suspend fun renumberLine(id: Long, episodeIndex: Int): Int
 
     /** 测速选集用：没有续播点时测最早那一集 */
     @Query("SELECT IFNULL(MIN(episode_index), 0) FROM tb_play_line WHERE video_id = :videoId AND deleted = 0")

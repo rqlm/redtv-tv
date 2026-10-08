@@ -158,6 +158,9 @@ class CollectorService(private val context: Context) {
                     } else if (rejectsSingleEpisode(VideoNormalizer.cleanYear(item.year), episodeCount)) {
                         android.util.Log.i("CollectorService", "《${item.name}》(${item.year.ifBlank { "-" }}) 只有一集，不是电视剧，拒收")
                         rejected++
+                    } else if (SynopsisGate.rejectsBlankSynopsis(item.desc)) {
+                        android.util.Log.i("CollectorService", "《${item.name}》(${item.year.ifBlank { "-" }}) 简介为空，拒收")
+                        rejected++
                     } else if (SynopsisGate.rejects(context, item.name, item.desc)) {
                         android.util.Log.i("CollectorService", "《${item.name}》简介与片单同名条目零重合，判同名异物拒收")
                         rejected++
@@ -174,7 +177,7 @@ class CollectorService(private val context: Context) {
                                 dedupKey = dedupKey,
                                 remoteVodId = item.vodId,
                                 sourceSiteId = site.id,
-                                typeName = item.typeName,
+                                typeName = item.categoryName,
                                 redTheme = 1,
                                 status = 1
                             )
@@ -228,7 +231,10 @@ class CollectorService(private val context: Context) {
         if (lines.isEmpty()) return 0
 
         // 形态守卫：目标条目已是多集剧集时，单集（电影形态）线路不得混入——与合并迁移"电影线路不搬进剧集"同一口径
-        if (lines.maxOf { it.second.size } <= 1 && db.playLineDao().maxActiveEpisodeIndex(videoId) > 1) {
+        // 集数按 EpisodeNaming 的跨度口径读，火狐那种一行装 20 集的打包块不会被当成"只有一集"
+        if (lines.maxOf { EpisodeNaming.blockEpisodeCount(it.second.map { ep -> ep.name }) } <= 1 &&
+            db.playLineDao().maxActiveEpisodeIndex(videoId) > 1
+        ) {
             android.util.Log.d("CollectorService", "视频 $videoId 是剧集形态，拒收单集线路")
             return 0
         }
@@ -242,17 +248,19 @@ class CollectorService(private val context: Context) {
                 val existingIndexes = db.playLineDao()
                     .getExistingEpisodeIndexes(videoId, siteId, lineName.trim())
                     .toHashSet()
+                val names = lineEpisodes.map { it.name }
                 for ((index, ep) in lineEpisodes.withIndex()) {
                     if (ep.url.isBlank()) continue
-                    if (index + 1 in existingIndexes) continue
+                    val ordinal = EpisodeNaming.episodeIndexOf(names, index)
+                    if (ordinal in existingIndexes) continue
 
                     val inserted = db.playLineDao().insert(
                         PlayLineEntity(
                             videoId = videoId,
                             sourceSiteId = siteId,
                             lineName = lineName.trim(),
-                            episodeIndex = index + 1,
-                            episodeName = ep.name.ifBlank { "第${index + 1}集" },
+                            episodeIndex = ordinal,
+                            episodeName = ep.name.ifBlank { "第${ordinal}集" },
                             playUrl = ep.url,
                             weight = 0
                         )
@@ -265,9 +273,12 @@ class CollectorService(private val context: Context) {
         return count
     }
 
-    /** 形态判定用：该条目最长的一条线路有几集（<=1 即电影形态） */
+    /** 形态判定用：该条目最长的一条线路有几集（<=1 即电影形态）。
+     *  火狐系整块打包线按集名跨度读，"第1-20集…第61-80集完结"是 80 集不是 4 行 */
     internal fun maxEpisodeCount(item: CmsVideoItem): Int =
-        splitPlayUrlBlocks(item.playUrl).maxOfOrNull { parseEpisodes(it).size } ?: 0
+        splitPlayUrlBlocks(item.playUrl).maxOfOrNull {
+            EpisodeNaming.blockEpisodeCount(parseEpisodes(it).map { ep -> ep.name })
+        } ?: 0
 
     /** 单集数据 */
     private data class EpisodeEntry(val name: String, val url: String)

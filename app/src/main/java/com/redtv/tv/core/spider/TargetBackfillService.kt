@@ -196,6 +196,12 @@ class TargetBackfillService(private val context: Context) {
             Log.i(TAG, "《${item.name}》(${item.year.ifBlank { "-" }}) 只有一集，不是电视剧，跳过")
             return
         }
+        // 用户原话"简介为空直接不要"：占位文案什么都证明不了，也正好堵住"空简介绕过三项两同"的洞
+        if (SynopsisGate.rejectsBlankSynopsis(item.desc)) {
+            stats.synopsisRejected++
+            Log.i(TAG, "《${item.name}》(${item.year.ifBlank { "-" }}) 简介为空，拒收")
+            return
+        }
         // 按片名搜索最容易撞上同名异物（搜"灵与肉"带回 1992 台湾片），简介与片单零重合即拒收
         if (SynopsisGate.rejects(context, item.name, item.desc)) {
             stats.synopsisRejected++
@@ -213,7 +219,7 @@ class TargetBackfillService(private val context: Context) {
                 dedupKey = dedupKey,
                 remoteVodId = item.vodId,
                 sourceSiteId = site.id,
-                typeName = item.typeName,
+                typeName = item.categoryName,
                 redTheme = 1,
                 status = 1
             )

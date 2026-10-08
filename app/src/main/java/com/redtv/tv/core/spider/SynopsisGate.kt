@@ -32,6 +32,22 @@ object SynopsisGate {
         return rejects(normalize(title), descNorm, reference(context))
     }
 
+    /**
+     * 空简介/占位简介闸门：用户原话"简介为空直接不要"。
+     * 拦的是 `暂无简介`（火狐系列表接口的默认文案，实测库里 19 条活条目是它）和真正的空字段。
+     *
+     * 这条同时堵住了 v17 那三条假年重复行能进门的洞：三项两同要"标题同/年份同/简介同"里占两项，
+     * 而重复行带着不同年份 + 空简介，实际只剩标题一项相符，判重自然形同虚设。
+     * 和同名异物闸门一样**只作用在新建条目上**：命中库里已有条目时补线路不受影响。
+     */
+    fun rejectsBlankSynopsis(desc: String?): Boolean {
+        val norm = normalize(desc ?: "")
+        return norm.isEmpty() || BLANK_SYNOPSIS.matches(norm)
+    }
+
+    /** 占位文案归一后只剩这几个字，中间最多夹一个修饰词；一句话简介（如"弘扬正气歌颂保家卫国的情怀"）不在这里 */
+    private val BLANK_SYNOPSIS = Regex("(该片|这部剧|本剧|电视剧|影片)?(目前|暂时|暂)无(任何)?(剧情|简介|内容|资料|介绍|解说)?(简介)?")
+
     /** 采后复查页用：简介总表里有没有同名条目。只问有无，不做零重合判定，与闸门共用同一份懒加载索引 */
     fun listed(context: Context, title: String): Boolean =
         reference(context).containsKey(normalize(title))
@@ -49,6 +65,34 @@ object SynopsisGate {
     /** 只留汉字/字母/数字并小写：标点、空格、括号在两边写法不同，留着只会制造假不重合 */
     internal fun normalize(s: String): String =
         ZhConverterUtil.toSimple(s).filter { it.isLetterOrDigit() }.lowercase()
+
+    /**
+     * 简介回填用（用户裁夺"按总表回填这 20 条空简介"）：一次读表，只收 `titles` 点名的那些，
+     * 返回**归一剧名 -> 总表原文**。要原文而不是归一化文本——归一化会把标点全抹掉，
+     * 写进库里的简介是给老人看的。跑完即弃，不常驻内存。
+     */
+    fun rawSynopses(context: Context, titles: Collection<String>): Map<String, String> {
+        val wanted = titles.map { normalize(it) }.filter { it.isNotEmpty() }.toHashSet()
+        if (wanted.isEmpty()) return emptyMap()
+        val out = HashMap<String, String>()
+        runCatching {
+            context.assets.open(ASSET).bufferedReader().use { reader ->
+                reader.forEachLine { line -> collectRawSynopsis(line, wanted, out) }
+            }
+        }.onFailure { Log.e(TAG, "简介回填读取总表失败，本轮不回填: ${it.message}") }
+        Log.i(TAG, "简介回填候选 ${titles.size} 部，总表命中 ${out.size} 部")
+        return out
+    }
+
+    /** 同一剧名在总表里只可能有一条（预置表已按名去重），取第一条够，短于此长度的文案不配当简介 */
+    internal fun collectRawSynopsis(line: String, wanted: Set<String>, into: MutableMap<String, String>) {
+        val tab = line.indexOf('\t')
+        if (tab <= 0) return
+        val key = normalize(line.substring(0, tab))
+        if (key !in wanted || into.containsKey(key)) return
+        val text = line.substring(tab + 1).trim()
+        if (text.length >= MIN_TEXT_LEN) into[key] = text
+    }
 
     private fun reference(context: Context): Map<String, String> =
         refs ?: synchronized(this) {

@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.redtv.tv.core.data.ReviewItemDto
+import com.redtv.tv.ui.components.ScreenHeader
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -31,6 +32,7 @@ import java.util.Locale
  */
 @Composable
 fun ReviewScreen(
+    onBack: () -> Unit,
     viewModel: ReviewViewModel = viewModel(factory = ReviewViewModel.Factory)
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -49,11 +51,10 @@ fun ReviewScreen(
             .verticalScroll(rememberScrollState())
             .padding(bottom = 48.dp)
     ) {
-        Text(
-            text = "采后复查",
-            style = MaterialTheme.typography.displaySmall,
-            color = MaterialTheme.colorScheme.secondary,
-            modifier = Modifier.padding(start = 24.dp, top = 24.dp)
+        ScreenHeader(
+            title = "采后复查",
+            onBack = onBack,
+            modifier = Modifier.padding(bottom = 8.dp)
         )
 
         // 同设置页：composable lambda 里提前 return 会让 Compose 组结构对不上，loading 换内容时直接崩
@@ -119,7 +120,7 @@ private fun ReviewCard(item: ReviewItemDto, onPurge: () -> Unit) {
             Text(
                 text = evidenceText(item),
                 style = MaterialTheme.typography.bodyMedium,
-                // 两条豆瓣证据都没有的条目是本页唯一要盯的：给它红色，别让人自己数
+                // needsAttention 的条目（豆瓣两份证据都缺、或题名反常）是本页要盯的：给它红色，别让人自己数
                 color = if (item.needsAttention) {
                     MaterialTheme.colorScheme.primary
                 } else {
@@ -152,8 +153,10 @@ internal fun evidenceText(item: ReviewItemDto): String {
         item.synopsisListed -> "简介总表里有同名条目"
         else -> "无豆瓣证据：片单和简介总表都查不到这个名字"
     }
+    // 题名长度不是豆瓣证据，单独挂一句，免得被读成"第三条证据"；它只解释这一行为什么标红
+    val longTitle = if (item.titleTooLong) "；题名超过 12 字，不像剧名" else ""
     val category = if (item.category.isNotBlank()) " · 分类「${item.category}」" else ""
-    return "$douban$category"
+    return "$douban$longTitle$category"
 }
 
 /** 简介在库里存的是源站原文，可能带换行；页面上只给人看前 80 字，够判"是不是红色"了 */

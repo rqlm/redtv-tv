@@ -77,7 +77,11 @@ class CmsFetcher {
             CmsVideoItem(
                 vodId = j["vod_id"]?.jsonPrimitive?.content ?: "",
                 name = name,
+                // 源里没有 type_1 这个键（实测真实键是 type_name），所以这行恒空——分类维度今天并未参与判定。
+                // 把它填上等于换红线判据（"谍战/战争片"这类标签会开始决定归类），须先经用户裁夺；
+                // 现在只让真实分类名走下面的 categoryName 落库攒证据
                 typeName = j["type_1"]?.jsonPrimitive?.content ?: "",
+                categoryName = j["type_name"]?.jsonPrimitive?.content ?: "",
                 year = j["vod_year"]?.jsonPrimitive?.content ?: "",
                 area = j["vod_area"]?.jsonPrimitive?.content ?: "",
                 pic = j["vod_pic"]?.jsonPrimitive?.content ?: "",
@@ -138,6 +142,8 @@ data class CmsVideoItem(
     val vodId: String,
     val name: String,
     val typeName: String = "",
+    /** 源站给的一级分类名（真实键 type_name）。只落库留痕，不参与 classify 判定 */
+    val categoryName: String = "",
     val year: String = "",
     val area: String = "",
     val pic: String = "",

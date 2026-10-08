@@ -12,8 +12,8 @@ android {
         applicationId = "com.redtv.tv"
         minSdk = 21
         targetSdk = 34
-        versionCode = 65
-        versionName = "0.4.61-offline"
+        versionCode = 67
+        versionName = "0.4.63-offline"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -96,6 +96,8 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("io.mockk:mockk:1.13.13")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
+    // 词表连坐核查要直接读预置片库（RedLineWordCollateralTest），Room 在 JVM 侧没有可用驱动
+    testImplementation("org.xerial:sqlite-jdbc:3.41.2.2")
 
     // Instrumentation 测试（仅 androidTest APK，不影响发布包）：Room 真实 SQL
     androidTestImplementation("androidx.test.ext:junit:1.1.5")

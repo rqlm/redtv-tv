@@ -32,6 +32,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -174,6 +175,67 @@ fun SectionRow(
                 )
             }
         }
+    }
+}
+
+/**
+ * 二级页页头：最左边一颗看得见的「‹ 返回」，右边跟页面标题。
+ *
+ * 遥控器的 BACK 键一直能用，但老人不知道——屏上没有出口，走出去就只能靠猜。
+ * 播放器不加页头：它有自己的控制条和两段式返回。
+ */
+@Composable
+fun ScreenHeader(
+    title: String,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    titleStyle: TextStyle = MaterialTheme.typography.displaySmall
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = 24.dp, top = 24.dp, end = 24.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        BackButton(onBack = onBack)
+        Text(
+            text = title,
+            style = titleStyle,
+            color = MaterialTheme.colorScheme.secondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 20.dp)
+        )
+    }
+}
+
+/**
+ * 返回按钮本体。标题写在别处的页面（详情页的标题在海报旁边）单独摆一颗就够了。
+ *
+ * 不做放大动画：页头一放大就把标题行顶歪，这里的焦点语言用金色描边。
+ */
+@Composable
+fun BackButton(onBack: () -> Unit, modifier: Modifier = Modifier) {
+    var focused by remember { mutableStateOf(false) }
+    Surface(
+        modifier = modifier
+            .onFocusChanged { focused = it.hasFocus }
+            .clickable(onClick = onBack),
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = if (focused) {
+            BorderStroke(3.dp, MaterialTheme.colorScheme.secondary)
+        } else {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f))
+        }
+    ) {
+        Text(
+            text = "‹ 返回",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
+        )
     }
 }
 

@@ -12,6 +12,7 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -87,6 +88,25 @@ class CmsFetcherTest {
         stubResponse(feedJson)
         val resp = runBlocking { CmsFetcher().list("https://cms.local/api.php/provide/vod/") }
         assertEquals("短简介", resp.items[1].desc)
+    }
+
+    /**
+     * 真实源响应的形态（2026-10-08 抓 hhzyapi 实测）：分类名的键是 type_name，源里没有 type_1，
+     * 所以喂给 classify 的 typeName 恒空——分类维度今天不参与红线判定，这是现行口径的一部分。
+     * 这一条钉住"只落库、不喂判定"：categoryName 拿到真值，typeName 仍然为空。
+     */
+    @Test
+    fun `真实源形态-分类名只落库不喂判定`() {
+        stubResponse(
+            """{"list":[{"vod_id":"1","vod_name":"某部无关剧","type_id":"24","type_id_1":"17",
+              "type_name":"战争片"}]}""".trimIndent()
+        )
+        val item = runBlocking { CmsFetcher().list("https://cms.local/api") }.items[0]
+        assertEquals("战争片", item.categoryName)
+        assertEquals("", item.typeName)
+        assertNull(VideoNormalizer.classify(item.name, item.typeName, item.area, item.desc))
+        // 喂上分类名，"战争"两个字就能把一部零红色信号的剧判成抗战剧——这正是它必须留在判定外的原因
+        assertEquals("抗战", VideoNormalizer.classify(item.name, item.categoryName, item.area, item.desc))
     }
 
     @Test

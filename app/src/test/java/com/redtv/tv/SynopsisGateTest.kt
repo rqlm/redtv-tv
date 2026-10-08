@@ -3,9 +3,11 @@ package com.redtv.tv
 import com.redtv.tv.core.spider.SynopsisGate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.sql.DriverManager
 
 /**
  * 同名异物闸门：判据是 assets/douban_synopsis.tsv（豆瓣片单简介）。
@@ -87,6 +89,27 @@ class SynopsisGateTest {
         assertEquals("gba特工", norm("G.B.A 特工"))
     }
 
+    // ---- 空简介闸门（用户原话"简介为空直接不要"） ----
+
+    @Test
+    fun `空字段与源站占位文案一律拒收`() {
+        assertTrue(SynopsisGate.rejectsBlankSynopsis(null))
+        assertTrue(SynopsisGate.rejectsBlankSynopsis(""))
+        assertTrue(SynopsisGate.rejectsBlankSynopsis("   "))
+        // 预置库实测 19 条活条目带的就是这句火狐默认文案
+        assertTrue(SynopsisGate.rejectsBlankSynopsis("暂无简介"))
+        assertTrue(SynopsisGate.rejectsBlankSynopsis("该片暂无简介"))
+        assertTrue(SynopsisGate.rejectsBlankSynopsis("这部剧目前无任何剧情简介"))
+        assertTrue(SynopsisGate.rejectsBlankSynopsis("本剧暂无资料"))
+    }
+
+    @Test
+    fun `真给了内容的简介不归这道闸门管`() {
+        // 预置库里那条 13 字的短句简介是真文案，不是占位——它同时也是同名异物闸的"过短不作证据"区
+        assertFalse(SynopsisGate.rejectsBlankSynopsis("弘扬正气 歌颂保家卫国的情怀"))
+        assertFalse(SynopsisGate.rejectsBlankSynopsis("1945年，抗日战争接近尾声，三方角力日趋激烈"))
+    }
+
     @Test
     fun `预置参考表挡住真实同名异物`() {
         val shipped = shippedRefs()
@@ -129,5 +152,72 @@ class SynopsisGateTest {
         for ((title, desc) in 薄边正片) {
             assertFalse("预置表误拒《$title》", SynopsisGate.rejects(norm(title), norm(desc), shipped))
         }
+    }
+
+    /**
+     * 回填收集器：只认点名的剧名、原文原样收（不归一化——标点是要给老人看的）、
+     * 同一剧名取首条、脏行跳过、薄文案不收。
+     */
+    @Test
+    fun `回填只收点名的剧名并保留总表原文`() {
+        val wanted = setOf(norm("我的团长我的团"), norm("江姐"))
+        val first = "1942年，中国远征军入缅作战，一群乌合之众在野人山里熬过了整个雨季。"
+        val into = HashMap<String, String>()
+        SynopsisGate.collectRawSynopsis("我的团长我的团\t$first", wanted, into)
+        SynopsisGate.collectRawSynopsis("我的团长我的团\t后面这条再长也不该顶掉先收的那条简介", wanted, into)
+        SynopsisGate.collectRawSynopsis("江姐\t重庆解放前夕，地下党在渣滓洞里坚持斗争，刊物传到狱中。", wanted, into)
+        SynopsisGate.collectRawSynopsis("无人点名的条目\t这条根本没被点名，凭什么进回填表里来", wanted, into)
+        SynopsisGate.collectRawSynopsis("这一行压根就没有制表符所以必须跳过", wanted, into)
+        assertEquals(2, into.size)
+        assertEquals(first, into[norm("我的团长我的团")])
+    }
+
+    @Test
+    fun `总表里的薄文案不作回填材料`() {
+        val key = norm("江姐")
+        val into = HashMap<String, String>()
+        SynopsisGate.collectRawSynopsis("江姐\t暂无简介", setOf(key), into)
+        SynopsisGate.collectRawSynopsis("江姐\t\t", setOf(key), into)
+        assertTrue("占位或过短文案被当成简介回填了: $into", into.isEmpty())
+    }
+
+    /**
+     * 预置库空/占位简介的活条目：回填前先确认"总表有货"，回填后确认"库里已无空简介"。
+     * 直接只读打开 assets/redtv.db 会长出 -wal/-shm 被打进 APK，所以走副本。
+     */
+    @Test
+    fun `预置库空简介条目在总表全部有货且已回填`() {
+        val assets = listOf("src/main/assets", "app/src/main/assets")
+            .map { File(it) }
+            .firstOrNull { it.isDirectory }
+            ?: error("找不到 assets 目录，测试须从 app 模块根跑")
+        val refs = HashMap<String, String>()
+        File(assets, "douban_synopsis.tsv").readLines().filter { it.isNotBlank() }.forEach { line ->
+            val tab = line.indexOf('\t')
+            if (tab <= 0) return@forEach
+            val key = norm(line.substring(0, tab))
+            val text = line.substring(tab + 1).trim()
+            if (key.isNotEmpty() && text.length >= 20) refs.putIfAbsent(key, text)
+        }
+
+        val copy = File.createTempFile("redtv-backfill", ".db").apply { deleteOnExit() }
+        File(assets, "redtv.db").copyTo(copy, overwrite = true)
+        val blanks = ArrayList<Pair<String, String>>()
+        DriverManager.getConnection("jdbc:sqlite:" + copy.path.replace('\\', '/')).use { c ->
+            c.prepareStatement(
+                "SELECT title, description FROM tb_video WHERE deleted = 0 AND IFNULL(LENGTH(description), 0) <= 30"
+            ).use { ps ->
+                ps.executeQuery().let { rs ->
+                    while (rs.next()) {
+                        val desc = rs.getString(2) ?: ""
+                        if (SynopsisGate.rejectsBlankSynopsis(desc)) blanks.add(rs.getString(1) to desc)
+                    }
+                }
+            }
+        }
+        for ((title, desc) in blanks) {
+            assertNotNull("《$title》的简介(${desc})已非空简介口径，不该出现在候选里", refs[norm(title)])
+        }
+        assertEquals("预置库仍有条目简介为空或占位文案，v18 回填没落地", emptyList<String>(), blanks.map { it.first })
     }
 }

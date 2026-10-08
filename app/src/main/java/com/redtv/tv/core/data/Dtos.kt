@@ -1,5 +1,7 @@
 package com.redtv.tv.core.data
 
+import com.redtv.tv.core.spider.VideoNormalizer
+
 /**
  * UI 层通用的数据传输对象（Room ↔ UI 映射）
  */
@@ -104,8 +106,11 @@ data class ReviewItemDto(
     val doubanListed: Boolean = false,
     val synopsisListed: Boolean = false
 ) {
-    /** 片单和简介总表都查不到这个名字：这一条最该盯，页面上标红 */
-    val needsAttention: Boolean get() = !doubanListed && !synopsisListed
+    /** 页面上要标红的三种情形：豆瓣两份证据都查不到这个名字，或者题名长得反常 */
+    val needsAttention: Boolean get() = titleTooLong || (!doubanListed && !synopsisListed)
+
+    /** 题名长得不像剧名（归一后 ≥12 字）：第三条独立线索，只标红不拒收。由题名自己算出，不留给调用方忘了传 */
+    val titleTooLong: Boolean get() = VideoNormalizer.isLongTitle(title)
 }
 
 /** 复查队列一页：sinceMs 是上次复查的游标，truncated 表示还有更早的新增没显示 */

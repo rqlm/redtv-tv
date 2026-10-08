@@ -20,6 +20,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.redtv.tv.ui.components.BigButton
+import com.redtv.tv.ui.components.ScreenHeader
 import kotlinx.coroutines.delay
 
 /**
@@ -51,11 +52,11 @@ fun AddSourceScreen(
             .verticalScroll(rememberScrollState())
             .padding(bottom = 48.dp)
     ) {
-        Text(
-            text = "添加影视接口",
-            style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.secondary,
-            modifier = Modifier.padding(start = 24.dp, top = 24.dp)
+        ScreenHeader(
+            title = "添加影视接口",
+            onBack = onBack,
+            titleStyle = MaterialTheme.typography.headlineMedium,
+            modifier = Modifier.padding(bottom = 8.dp)
         )
         SettingHint(
             "填完按【保存接口】。新接口只保存，不会立刻采集，等下一轮播放稳定期的自动采集生效。",

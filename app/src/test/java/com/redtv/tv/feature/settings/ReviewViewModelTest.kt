@@ -57,6 +57,23 @@ class ReviewViewModelTest {
         coVerify(exactly = 1) { repo.getReviewQueue() }
     }
 
+    /**
+     * 要盯的置顶：豆瓣双证据齐全、但题名长得不像剧名的那一条，也要排到有豆瓣证据的那条前面。
+     * 排序只动人眼看的顺序，不动队列内容——一条都不会因此被漏看或多看。
+     */
+    @Test
+    fun `标红的条目排在前面`() = runTest(testDispatcher) {
+        val longTitle = ReviewItemDto(
+            videoId = 13, title = "携女和离我转身嫁给大将军", doubanListed = true, synopsisListed = true
+        )
+        stubQueue(listed, longTitle)
+
+        val vm = ReviewViewModel(repo)
+        advanceUntilIdle()
+
+        assertEquals(listOf(13L, 12L), vm.uiState.value.items.map { it.videoId })
+    }
+
     @Test
     fun `队列读失败不该把页面卡在加载态`() = runTest(testDispatcher) {
         coEvery { repo.getReviewQueue() } returns Result.failure(Exception("db locked"))

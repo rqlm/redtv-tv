@@ -135,6 +135,27 @@ class VideoNormalizerTest {
         assertNull(VideoNormalizer.classify("2026世界杯亚洲区预选赛 中国VS日本", "电影", ""))
     }
 
+    // ---- 预告物料：用户原话"影视名称带有 预告片 的全部过滤掉"，同样只认标题 ----
+
+    @Test
+    fun `classify 名称带预告片凭标题即拒`() {
+        assertNull(VideoNormalizer.classify("八面埋伏2026（预告片）", "电影", "大陆"))
+        assertNull(VideoNormalizer.classify("破晓预告片", "国产剧", "中国大陆"))
+        // 撞了红色剧名字的预告一样不收：名称里带"预告片"就不是剧
+        assertNull(VideoNormalizer.classify("我的团长我的团 预告片", "", "中国大陆", "1942 年滇西抗日"))
+    }
+
+    @Test
+    fun `classify 预告片一词不拦简介`() {
+        // 简介里提到"预告片"的红色剧不能跟着一起拒：这张表不下进简介判定。
+        // 用例沿用《小楼又东风》那条真简介，只在末尾追加一句带"预告片"的描述
+        assertEquals("谍战",
+            VideoNormalizer.classify("小楼又东风", "大陆剧", "中国大陆",
+                "上海名媛吕晗芝因父亲被汉奸杀害，家道中落，从此走上了抗战的道路。" +
+                    "高晨实际上是中共地下党的情报人员。剧组发布的预告片里也有这段戏。")
+        )
+    }
+
     @Test
     fun `classify 南昌裸词不再放行但南昌起义照旧`() {
         // 城市名单独不能证明是革命题材：源站的球队名里就带着它
@@ -352,5 +373,22 @@ class VideoNormalizerTest {
         // 收紧的只是"大将军"这个组合，真开国大将戏照收
         assertEquals("革命历史", VideoNormalizer.classify("粟裕大将", "", "", null))
         assertEquals("革命历史", VideoNormalizer.classify("大将许光达", "", "", null))
+    }
+
+    /** v16 用户逐条看过详情页判死的三部源站网文短剧：三部进门的路径不一样，一条一个坑 */
+    @Test
+    fun `源站网文短剧不借谍战或抗战词放行`() {
+        // ① 标题里"特工"直接命中谍战一级判定
+        assertNull(VideoNormalizer.classify("摄政王的逗比特工王妃不好惹", "谍战", "大陆", "这部红色经典值得一看。"))
+        // ② 片名一个关键词都没有，是源站把 type_name 标成"谍战"送进来的
+        assertNull(VideoNormalizer.classify("我从闺秀做到禁军统领", "谍战", "大陆", "这部红色经典值得一看。"))
+        // ③ 简介里的"地球远征军"撞上抗战兜底词——远征军本身不能收紧，只能靠"修仙"体裁词拦
+        assertNull(VideoNormalizer.classify("物理超度修仙界", "", "中国大陆",
+            "地球远征军先锋舰坠毁修仙星球，面临凌霄神宫的残酷压迫。指挥官用电磁脉冲破飞剑、重工机甲镇压地脉天灾。"))
+        // 体裁词只挡体裁：真抗战剧的简介里出现"远征军""大家闺秀"照收（豆瓣总表《边城》就是这么进的）
+        assertEquals("抗战", VideoNormalizer.classify("滇西1944", "", "大陆",
+            "中国远征军入缅作战，与日军在滇西反复拉锯。"))
+        assertEquals("抗战", VideoNormalizer.classify("边城", "", "大陆",
+            "腾冲沦陷后，出身名门的大家闺秀投身抗日，组织救护队抢救伤员。"))
     }
 }

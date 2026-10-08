@@ -33,6 +33,8 @@ fun AppNav() {
         }
         composable("settings") {
             SettingsScreen(
+                // 页头上那颗可见的「‹ 返回」：遥控器 BACK 一直能用，但老人看不见出口
+                onBack = { navController.popBackStack() },
                 onVideoClick = { id -> navController.navigate("detail/$id") },
                 onAddSource = { navController.navigate("settings/add-source") },
                 onOpenReview = { navController.navigate("settings/review") }
@@ -40,7 +42,7 @@ fun AppNav() {
         }
         composable("settings/review") {
             // 复查页自己一个 ViewModel：队列是快照，退回设置页只需要刷新"待查几部"那一个数
-            ReviewScreen()
+            ReviewScreen(onBack = { navController.popBackStack() })
         }
         composable("settings/add-source") { entry ->
             // 共用设置页那一份 ViewModel：填写页存进的状态（名称/地址/反馈）退回时还在，
@@ -62,6 +64,8 @@ fun AppNav() {
             val videoId = entry.arguments!!.getLong("videoId")
             DetailScreen(
                 videoId = videoId,
+                // 可见返回：这一页默认焦点在「开始播放」，按钮不抢焦点，只是给一个看得见的出口
+                onBack = { navController.popBackStack() },
                 onPlay = { ep, sec, lineKey ->
                     val query = lineKey?.let {
                         "?lineKey=" + URLEncoder.encode(it, "UTF-8")

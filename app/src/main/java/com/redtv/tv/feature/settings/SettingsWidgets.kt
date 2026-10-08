@@ -37,6 +37,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -153,6 +154,39 @@ fun SettingRow(
             )
         }
         if (showChevron) Chevron()
+    }
+}
+
+/**
+ * 纯展示行：接口名在上、长地址在下。
+ *
+ * 地址塞在同一行的右侧会把标题挤到只剩几个字，两栏版式下这一栏本来就不宽，
+ * 老人核对接口时读的是整串地址，不是"名称+省略号"。不可聚焦、无箭头。
+ */
+@Composable
+fun SettingTextRow(title: String, detail: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(
+                horizontal = RowHorizontalPadding.dp,
+                vertical = RowVerticalPadding.dp
+            )
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 1
+        )
+        Text(
+            text = detail,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 6.dp)
+        )
     }
 }
 

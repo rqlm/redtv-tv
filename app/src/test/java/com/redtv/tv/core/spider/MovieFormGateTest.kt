@@ -43,6 +43,22 @@ class MovieFormGateTest {
         assertEquals(0, service.maxEpisodeCount(item("")))
     }
 
+    @Test
+    fun `一行装二十集的打包线按集名跨度读`() {
+        // 预置库实测《我是传奇》hhm3u8 就这 4 行，旧口径算成 4 集（电影形态），
+        // 于是被单集闸门和"剧集形态拒收单集线路"两道守卫误判
+        val playUrl = "第21-40集${d}https://a/1.m3u8#第41-60集${d}https://a/2.m3u8" +
+            "#第61-80集${d}https://a/3.m3u8#第81-101集完结${d}https://a/4.m3u8"
+        assertEquals(101, service.maxEpisodeCount(item(playUrl)))
+    }
+
+    @Test
+    fun `打包线与逐集线混排时取最长那条的跨度`() {
+        val packed = "第1-20集${d}https://a/1.m3u8#第21-40集${d}https://a/2.m3u8"
+        val perEpisode = "第1集${d}https://b/1.m3u8#第2集${d}https://b/2.m3u8"
+        assertEquals(40, service.maxEpisodeCount(item(packed + d + d + d + perEpisode)))
+    }
+
     // ---- rejectsMovieForm ----
 
     @Test

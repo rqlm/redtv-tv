@@ -45,6 +45,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.redtv.tv.core.data.EpisodeDto
+import com.redtv.tv.ui.components.BackButton
 import com.redtv.tv.ui.components.BigButton
 import com.redtv.tv.ui.components.ErrorHint
 import com.redtv.tv.ui.components.GoneHint
@@ -57,6 +58,7 @@ private const val GONE_REDIRECT_MS = 1_500L
 fun DetailScreen(
     videoId: Long,
     onPlay: (episodeIndex: Int, resumeSec: Int, lineKey: String?) -> Unit,
+    onBack: () -> Unit,
     onGone: () -> Unit = {},
     viewModel: DetailViewModel = viewModel(key = "detail-$videoId", factory = DetailViewModel.factory(videoId))
 ) {
@@ -127,6 +129,9 @@ fun DetailScreen(
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 48.dp, vertical = 24.dp)
                 ) {
+                    // 返回放最上面单独一行：这一页的标题在海报右侧同行，塞不进那一行；
+                    // 也不给它抢焦点——下面的 playFocus 协程会把焦点要回「开始播放」
+                    BackButton(onBack = onBack, modifier = Modifier.padding(bottom = 16.dp))
                     Row {
                         AsyncImage(
                             model = detail.coverUrl,

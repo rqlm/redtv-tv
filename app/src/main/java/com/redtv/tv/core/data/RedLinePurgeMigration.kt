@@ -4,7 +4,9 @@ import android.content.Context
 import android.util.Log
 import androidx.room.withTransaction
 import com.redtv.tv.core.data.local.AppDatabase
+import com.redtv.tv.core.spider.EpisodeNaming
 import com.redtv.tv.core.spider.SINGLE_EPISODE_EXEMPT_YEAR
+import com.redtv.tv.core.spider.SynopsisGate
 import com.redtv.tv.core.spider.VideoNormalizer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -67,7 +69,39 @@ import kotlinx.coroutines.withContext
  * 剧名不进黑名单：同名 2011 版是片库里的活条目，连坐会把它也挡在采集门外；拦后续靠墓碑本身
  * （dedup_key=归一剧名|年份，同名同年命中即永久拒收），代价是将来真出现可播的 2005 版也进不来。
  *
- * 覆盖升级不重拷 asset 片库，所以同一份表也写进了 asset 库，老设备靠这里补——按标题+年份定位，不认 id。
+ * v16 是雷电设备本轮自采的三条，用户逐条看过详情页后原话判死："一看名称就知道不是我要的"、
+ * "再看介绍什么修仙星球、凌霄神宫一看就知道不是我要的"。三部都是 2026 年的源站网文短剧，
+ * 全部只在设备上（预置片库逐条 LIKE 查无，所以这一版不动 asset 库），拦后续靠
+ * VideoNormalizer.NEGATIVE_TITLE 的三个体裁词（王妃/禁军统领/修仙），连坐核查见那里。
+ * 三条进门的路径各不相同：《摄政王的逗比特工王妃不好惹》是标题里的"特工"直接命中谍战；
+ * 《我从闺秀做到禁军统领》只能出自简介兜底或当时更宽的词表——"来源分类名"这条路今天并不存在
+ * （源响应里没有 type_1 这个键，一级判定吃的是恒空的分类名，见 CmsFetcher 的注释），
+ * 而它现在被 NEGATIVE_TITLE 里的"禁军统领"挡在门外；
+ * 《物理超度修仙界》是简介里的"地球远征军"撞上抗战兜底词——这个词库内有 12 条真抗战剧正当在用，
+ * 收紧它等于把滇西/怒江/国际大营救一起挡在门外，所以只能从体裁词这一层拦。
+ *
+ * v17 是两件事，都是用户原话点名的。
+ * 一是"重复的删"：《一触即发》2024[199]、《绝路逢生》2025[401]、《惊蛰》2024[683] 不是另一部剧，
+ * 是同一部剧被源站换个假年份又收了一遍——库里已经有年份正确、带完整简介的那条（2012/2015/2017）。
+ * 它们绕过三项两同判重的原因很具体：标题同、年份不同、来件简介是"暂无简介"（归一后不足 20 字，
+ * 按口径不计入"相同"），三项只剩一项同。剧名不能进黑名单（会连坐那条正确年份的活条目），
+ * 拦后续靠墓碑；假年换一次就再收一条的窟窿是判重口径问题，另案处理。
+ * 二是"影视名称带有 预告片 的全部过滤掉，不要"：预置库按标题 LIKE 查，活条目 0 条、
+ * 墓碑 1 条（八面埋伏2026（预告片），v17 的黑名单段已按前缀锚钉住），所以这一版 asset 库只退上面那三条，
+ * 预告物料靠 VideoNormalizer.TRAILER_TITLE 这道只作用标题的新闸门挡后续、并在设备上扫存量。
+ *
+ * v18 两件事，都不是"退库"：
+ * 一是用户原话"简介为空直接不要"——闸门侧新增 SynopsisGate.rejectsBlankSynopsis 挡后续新建条目；
+ * 存量按用户裁夺**"按总表回填这 20 条空简介"**处理：预置库那 20 条（19 条"暂无简介" + 1 条空字段）
+ * 逐条查过，全部在豆瓣片单上有名、简介总表里有同名条目的完整简介（84~300 字）——它们是
+ * 《我的团长我的团》《江姐》《敌后武工队》这类真红色剧，空的那部分是源站没货不是片子有问题，
+ * 所以退回它们自己的简介而不是退库。回填只碰"空/占位"的行，已有简介一个字不动。
+ * 二是用户原话"一行20集导致集数口径失真 这个要想办法解决"——整块打包线（每行"第21-40集"那种）
+ * 改按范围右端编号，纯数据修复、无退库：预置库实测只有 5 部受影响，其中 3 部的徽章数被修正
+ * （我是传奇 4→101、仁者无敌 3→80、抉择 2→66），另 2 部本来就有逐集线路块托底，MAX 不变。
+ *
+ * 覆盖升级不重拷 asset 片库，所以上面两项修复也各写进了 asset 库一份；老设备靠这里的 sweep 补——
+ * 清退按标题+年份定位，改号和回填都按当前值比对再写，重跑幂等。
  */
 object RedLinePurgeMigration {
 
@@ -75,8 +109,8 @@ object RedLinePurgeMigration {
     private const val PREFS = "library_purge"
     private const val KEY_DONE = "purged_version"
 
-    /** 口径变了就 +1，让已经跑过的设备再来一轮（重跑幂等：退的已退、回的已回） */
-    private const val VERSION = 15
+    /** 口径变了就 +1，让已经跑过的设备再来一轮（重跑幂等：退的已退、回的已回、改过号的第二次不再改） */
+    private const val VERSION = 18
 
     internal data class Entry(val title: String, val year: String)
 
@@ -177,7 +211,21 @@ object RedLinePurgeMigration {
 
         /* v15：不是越界，是无源可播——百度源把它 128 集全压成 JPEG 幻灯片，跨站补线五道闸门跑完仍无解，
          * 用户裁决清退。剧名不进黑名单（同名 2011 版是活条目，连坐不得），拦后续靠墓碑 */
-        Entry("中国远征军", "2005")
+        Entry("中国远征军", "2005"),
+
+        /* v16：用户逐条看过详情页原话判死的三部源站网文短剧（都在设备上，预置片库没有这三行）。
+         * 拒采依据是体裁词，不进标题黑名单，理由同 v10：同族标题换一套说辞就会重新上架 */
+        Entry("摄政王的逗比特工王妃不好惹", "2026"),     // 标题"特工"命中谍战；古风言情短剧
+        Entry("我从闺秀做到禁军统领", "2026"),           // 由体裁词"禁军统领"拒采；网文升级流短剧
+        Entry("物理超度修仙界", "2026"),                // 简介"地球远征军"命中抗战兜底；星际机甲修仙短剧
+
+        /* v17：用户原话"重复的删"。三条都不是另一部剧，是同一部剧被源站换了假年份又收一遍，
+         * 库里已有年份正确、带完整简介的那条（2012/2015/2017），留的是那条、退的是这三条。
+         * 剧名一律不进黑名单——它会连坐同名那条正确的活条目；拦后续靠墓碑（同名同年命中即永久拒收），
+         * 源站再换一个假年还能再进来一次，那是三项两同判重在"一方简介为空"时的口径洞，另案 */
+        Entry("一触即发", "2024"),                   // 火狐"暂无简介"+打包线(第21-40/41-70集)，同部=2012 钟汉良谍战
+        Entry("绝路逢生", "2025"),                   // 同上，打包线到"第61-83集完结"，同部=2015 李京《绝路逃生》
+        Entry("惊蛰", "2024")                        // 打包线"第61-80集"，同部=2017 马鲁剑谍战
     )
 
     /** v1 误退、按总表简介证据捞回：敌人实体词与战争年代主线都在 */
@@ -201,15 +249,30 @@ object RedLinePurgeMigration {
         val orphanLinesTombstoned: Int = 0,
         /** 下面两项是 purged 的拆分，只为日志对得上账：清单之外的两轮按模式扫出来的存量 */
         val sportPurged: Int = 0,
+        val trailerPurged: Int = 0,
         val singleEpisodePurged: Int = 0,
+        /** 打包线路改号：一行装 20 集的那种块，episode_index 从行下标改成范围右端，单位是行 */
+        val packedLinesRenumbered: Int = 0,
+        /** 空简介按豆瓣总表回填的条数（用户裁夺，不退库） */
+        val synopsesBackfilled: Int = 0,
         val progressPruned: Int = 0,
     )
+
+    /** 空简介判定的 SQL 粗筛上限：真简介远长于此，短到这里才值得回 Kotlin 逐条判占位文案 */
+    private const val SHORT_SYNOPSIS_MAX_LEN = 30
 
     suspend fun runIfNeeded(context: Context) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (prefs.getInt(KEY_DONE, 0) >= VERSION) return
         val stats = runCatching {
-            withContext(Dispatchers.IO) { apply(AppDatabase.getDatabase(context)) }
+            withContext(Dispatchers.IO) {
+                val db = AppDatabase.getDatabase(context)
+                /* 简介回填的参考文本在事务外读：apply 里只有 db，拿不到 Context。
+                 * 读一次就够——候选行只有个位数，表却有一千多部，别在事务里逐条查 */
+                val candidates = db.videoDao().getShortSynopsisRows(SHORT_SYNOPSIS_MAX_LEN)
+                val refs = SynopsisGate.rawSynopses(context, candidates.map { it.title })
+                apply(db, refs)
+            }
         }.onFailure { Log.e(TAG, "红线清退迁移失败，下次开机重试: ${it.message}", it) }.getOrNull() ?: return
         prefs.edit().putInt(KEY_DONE, VERSION).apply()
         Log.i(
@@ -217,14 +280,19 @@ object RedLinePurgeMigration {
             "红线清退迁移完成(v$VERSION)：本轮回退 ${stats.restored} 部（线路 +${stats.linesRestored}），" +
                 "本轮清退 ${stats.purged} 部（线路 -${stats.linesDropped}）；" +
                 "墓碑口径归一 status ${stats.statusNormalized} 行、孤儿线路 ${stats.orphanLinesTombstoned} 条；" +
-                "清单之外按模式扫出 赛事 ${stats.sportPurged} 条、单集形态 ${stats.singleEpisodePurged} 部；" +
+                "清单之外按模式扫出 赛事 ${stats.sportPurged} 条、预告物料 ${stats.trailerPurged} 条、" +
+                "单集形态 ${stats.singleEpisodePurged} 部；" +
+                "打包线路集数改号 ${stats.packedLinesRenumbered} 行、空简介按总表回填 ${stats.synopsesBackfilled} 部；" +
                 "清退条目名下的观看痕迹删 ${stats.progressPruned} 条；" +
                 "表内共 ${PURGES.size} 退 / ${RESTORES.size} 回，已在库外的不重复计"
         )
     }
 
     /** 先回后退：回滚要按墓碑行身上的时间戳认领线路，晚一步会被本轮软删覆盖掉口径 */
-    internal suspend fun apply(db: AppDatabase): Stats {
+    internal suspend fun apply(
+        db: AppDatabase,
+        synopsisRefs: Map<String, String> = emptyMap()
+    ): Stats {
         var purged = 0
         var restored = 0
         var linesDropped = 0
@@ -232,7 +300,10 @@ object RedLinePurgeMigration {
         var statusNormalized = 0
         var orphanLines = 0
         var sportPurged = 0
+        var trailerPurged = 0
         var singleEpisodePurged = 0
+        var renumbered = 0
+        var backfilled = 0
         var progressPruned = 0
         db.withTransaction {
             val now = System.currentTimeMillis()
@@ -256,6 +327,36 @@ object RedLinePurgeMigration {
                 purged += db.videoDao().markTombstone(row.id, now)
                 sportPurged++
             }
+            /* 预告物料存量：用户原话"影视名称带有 预告片 的全部过滤掉"。预置库按标题 LIKE 查是 0 条，
+             * 但设备自采不受预置库约束，只能像赛事那样按词表扫标题；词表与闸门共用一份，不在 SQL 里抄第二遍 */
+            for (row in db.videoDao().getActiveTitleRows()) {
+                if (!VideoNormalizer.isTrailerTitle(row.title)) continue
+                linesDropped += db.playLineDao().softDeleteAllForVideo(row.id, now)
+                purged += db.videoDao().markTombstone(row.id, now)
+                trailerPurged++
+            }
+            /* 集数口径修复（用户原话"一行20集导致集数口径失真 这个要想办法解决"）：
+             * 火狐系那种整块打包线（每行写成"第21-40集"）过去按行下标编号，而片库里的"集数"
+             * 到处读的都是 MAX(episode_index)——徽章、末集判完、单集闸门、采后复查全跟着失真。
+             * 这里把整块都是范围名的线路改成按范围右端编号，一处改号，所有读数一起对齐。
+             * **必须排在单集形态清扫之前**：一块只有一行的打包线在旧口径下"只有一集"，
+             * 会被下面那条清扫当成单集退掉——那才是真的把 80 集的剧杀了。 */
+            for (block in db.playLineDao().getRangeNamedBlocks()) {
+                val rows = db.playLineDao().getActiveBlockRows(block.videoId, block.sourceSiteId, block.lineName)
+                val names = rows.map { it.episodeName }
+                if (!EpisodeNaming.isPackedBlock(names)) continue
+                rows.forEachIndexed { index, row ->
+                    renumbered += db.playLineDao().renumberLine(row.id, EpisodeNaming.episodeIndexOf(names, index))
+                }
+            }
+            /* 空简介回填（用户裁夺"按总表回填这 20 条空简介"）：源站没货不等于片子有问题，
+             * 豆瓣总表里有同名条目的就把原文简介补回来。判据用闸门那份，SQL 只做长度粗筛；
+             * 真给了一句话简介的行（哪怕短到 13 字）不在这一步动——那是源站能拿到的全部 */
+            for (row in db.videoDao().getShortSynopsisRows(SHORT_SYNOPSIS_MAX_LEN)) {
+                if (!SynopsisGate.rejectsBlankSynopsis(row.description)) continue
+                val text = synopsisRefs[SynopsisGate.normalize(row.title)] ?: continue
+                backfilled += db.videoDao().backfillSynopsis(row.id, text, row.description ?: "")
+            }
             /* 单集形态存量：用户口径"我要的是电视剧"。豁免线与采集闸门共用同一个常量，
              * 免得将来调这一年时只改了一处 */
             for (id in db.videoDao().getActiveSingleEpisodeIds(SINGLE_EPISODE_EXEMPT_YEAR)) {
@@ -270,7 +371,9 @@ object RedLinePurgeMigration {
              * 也收 v1~v13 遗留在设备上的幽灵进度行 */
             progressPruned = db.progressDao().deleteProgressOfPurged()
         }
-        return Stats(purged, restored, linesDropped, linesRestored, statusNormalized, orphanLines,
-            sportPurged, singleEpisodePurged, progressPruned)
+        return Stats(
+            purged, restored, linesDropped, linesRestored, statusNormalized, orphanLines,
+            sportPurged, trailerPurged, singleEpisodePurged, renumbered, backfilled, progressPruned
+        )
     }
 }

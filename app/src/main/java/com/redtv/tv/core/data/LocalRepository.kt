@@ -229,7 +229,7 @@ class LocalRepository(
     // ---- 采后复查（REVIEW-TOOL）----
 
     /**
-     * 上次复查的游标。从没复查过时用**首次安装时刻**：预置片库那 879 部的 create_time 是打包机上
+     * 上次复查的游标。从没复查过时用**首次安装时刻**：预置片库那 876 部的 create_time 是打包机上
      * 采集的时间，必然早于装机时刻，所以这条基线天然把自带片挡在门外，只露出设备自己采回来的。
      */
     suspend fun reviewSinceMs(): Long = withContext(Dispatchers.IO) {
