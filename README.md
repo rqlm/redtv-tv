@@ -1,0 +1,871 @@
+# 简单点 发布说明
+
+## v0.4.65-offline（2026-10-09，versionCode 69）
+
+release 包 8,059,175 字节（**+935 B**），md5 `8a40f03d0deea80d35a7f52a25c8485d`，归档 `redtv-tv/release/redtv-tv-v0.4.65-offline.apk`（debug 证书签）。预置片库 `redtv.db` **一个字节都没动**（`2e348057d11e722cfc0e71b60addb0ea`，活 876 / 墓碑 211，从 APK 里解出来实测与上一版逐字节相同）。改动 4 个源文件，+99/−14。
+
+### 这一版回答的是同一个问题的第四次反馈
+
+**"进app焦点的要在 历史记录的最近一个影视上 方便按确认就可以继续观看"** → 之后又追了一句 **"焦点问题还是没有改善"**。
+
+### 根因这次查到了，而且当场复现
+
+判据是**触摸模式**：雷电（Android 9 / API 28）**每次开机后第一次启动**，Compose 宿主 `isInTouchMode == true`，此时**整棵 Compose 焦点树不响应**——`viewFocused=true`、`winFocused=true`、`shown=true`、FocusOwner 已 enter、30 次 `requestFocus()` 全部返回 `req=ok`，但**没有任何一个节点报到 hasFocus**，真遥控器按键也一样点不亮。同一次开机里**第二次启动**（`touch=false`）就正常落地，ATV 模拟器（Android 14，从不进触摸模式）一直正常。**7/7 次观察全部符合这条规律**，v0.4.64 那三次"未落地"也全在这一类里。
+
+**为什么"前面改好了后面又不行"**：v0.4.64 的验收是在**没重启**的盒子上跑的，那一趟恰好 `touch=false`——它测的是能工作的那一半场景。开机首启这一半从来没被覆盖过，所以每次"重启后第一次打开"就必然复发。**不是代码回退，是验收场景不全。**
+
+**一句实话**：Compose 1.6.1 里**没有** `canFocusInTouchMode`（那是 1.7 才有的东西），`isInTouchMode` 在 `AndroidComposeView` 只用来选 `InputMode.Touch` / `InputMode.Keyboard`。所以"触摸模式让 Compose 焦点失效"是**实测相关性，不是查到的代码路径**。我不再拿它当"已修好的原理"，只当"什么时候该走兜底"的信号。
+
+### 改法：不再跟焦点系统较劲，改成保证用户看得见的那件事
+
+1. **抢焦失败就把最近一部画成焦点态**（`coldStartFocusMissed` → `VideoCard(forceFocused=true)`，金色 3.dp 边框 + 1.06 放大，与真焦点一模一样），老人一眼知道"按确定就是它"。
+2. **【确定】挂到 `MainActivity.dispatchKeyEvent`**，直接续播最近一部到库里存的进度。选这条入口是因为它在 DecorView 把按键派发给子树**之前**执行——焦点树整棵不响应时卡片收不到任何按键，只有这里一定工作。
+3. **两条机制都是自毁的**：任何一张卡一旦真的报到焦点，立刻清掉标记、撤掉兜底。所以能正常落地的机器**行为和画面逐字节不变**（UI 不变这条守住了）。
+4. 每次失败打一行 `attempt#N touch=… viewFocused=… winFocused=… req=… target=…`。以后 `adb -s <d> logcat -d | grep HomeFocus` 一行就能分清是触摸模式（`touch=true`）、卡片没组合（`req=IllegalStateException`）还是窗口焦点没给（`winFocused=false`）。
+
+**自愈性质**（这条让兜底不会长期接管）：用户按下【确定】这个动作本身就把系统切出了触摸模式，所以从播放器返回首页后，**正常**焦点机制又开始工作了——本轮实测返回首页 `focused="true"` 恰好 1 个节点、bounds 就是继续观看第一格 `[33,501][366,1080]`。
+
+### 验证（全部跑在**这一版打出来的包**上，不是未提交的构建）
+
+| 场景 | 版本 × 机型 | 轮次 | 结果 |
+|---|---|---|---|
+| **开机后首启**（`touch=true`，故障场景） | v0.4.65 × 雷电 Android 9 | 1/1 | 30 次全 `req=ok` 未落地 → 兜底挂上 → 按【确定】**真出《抗联敢死队之红雪》第3集 · 共31集 · 18:07/47:10**（18:07 就是库里存的续播点，不是从头播），logcat 见 `HlsAdSkimmer` + h264/aac 解码器起播；返回首页焦点正常落在那一格 |
+| **同次开机第二次启动**（`touch=false`） | v0.4.65 × 雷电 Android 9 | 1/1 | `成功（第 2 次）`，`focused=1` 落在第一格，**兜底未启动** |
+| **冷启动** | v0.4.65 × emulator-5554 ATV 14 | 1/1 | `成功（第 3 次）`，`focused=1`，全缓冲区里"改走【确定】兜底"计数 **0**（健康路径上兜底根本没挂过） |
+
+装机方式是两台都 `adb install -r` **覆盖升级**，片库/进度/接口全留（雷电继续观看仍是《抗联敢死队之红雪》第3集等 5 张卡）。取证存档：`.test/logs/v65-ld9-boot1-192_168_15_6_5555-113833/`（`logcat.txt` / `focus.txt` / `ui.xml` / `home.png` / `osd.png` / `home2.png`）与 `.test/logs/v65-atv5554-*/`。
+
+**验收口径的缺口，说在前面**：开机首启这一格在雷电上是**确定性失败**（`touch=true` 必现），所以上表 1/1 不是"碰巧没测到坏"，而是"坏场景只此一种、已按到"。但**"落地数"我只在真机上各跑了 1 轮**——按我自己记下的纪律，这不足以称"多轮稳定"。要加密度就在雷电上重复 `adb reboot` 若干轮，脚本 `/c/tmp/focus-round.sh` 现成（已补：WLAN adb 重启后自动重新 `adb connect`）。
+
+### 回归
+
+JVM 单测 **32 个 suite / 299 条全绿**（0 fail / 0 error / 0 skip，与上一版同数——本轮是行为兜底，没有新增纯逻辑分支可单测）；`lintRelease` **0 error / 20 warning**（基线未动）；`lintVitalRelease` 随 `assembleRelease` 通过。
+
+### 交付口径不变
+
+老盒子（Android 10 及以下）仍然**只能 `adb install -r` 覆盖升级、不许卸载**——卸载会清掉它自己长出来的片库。装完 v0.4.65 后开机首启**没有高亮**属于预期（那是兜底在工作的样子：第一张卡会被画成金框态，按【确定】就能接着看）；要确诊就 `grep HomeFocus`。
+
+## v0.4.64-offline（2026-10-08，versionCode 68）
+
+release 包 8,058,240 字节（**+1,884 B**），md5 `1f59f9ad93fb976f309611984ff4d039`，归档 `redtv-tv/release/redtv-tv-v0.4.64-offline.apk`（debug 证书签）。预置片库 `redtv.db` **一个字节都没动**（`2e348057d11e722cfc0e71b60addb0ea`，活 876 / 墓碑 211，与 HEAD 里那份逐字节相同）。
+
+用户原话（第三次提同一件事）：**"进app焦点的要在 历史记录的最近一个影视上 方便按确认就可以继续观看 / 这是第三次 我说这个问题 我不想再说第四次 / 为什么前面改好了 后面又不行了"**
+
+### 先回答"为什么前面改好了后面又不行"
+
+**代码没有回退。** `git log` 上这块焦点逻辑最后一次被改是 v0.4.56（提交 `7eb7d0b`，10-07 14:38），之后的 v0.4.57～v0.4.63 一个字节都没碰它。同一份逻辑在 10-07 17:23 的雷电上过了、18:55 起就再没过，10-08 19:48 又没过——**变的是那一次开机时盒子给不给人家窗口焦点，不是代码**。
+
+说穿了一句话：**v0.4.56 那次不是把问题修好了，是把"必不落地"改成了"看运气落地"**。它的做法是"闷头重试 10 次，每次 500ms"，总共 6.2 秒的预算；预算花完就认输，并且**只在失败时才承认**。老盒子首装后首启（19:48 那一轮）现场：`Displayed +1s55ms`、`Skipped 30 frames`（主线程被卡）、`ProfileInstaller: Installing profile for com.redtv.tv` 直到 **19:48:40.3** 才跑完——正是这 6 秒里系统不配把窗口焦点给新起的 Activity，10 次请求全部空转，最后 `未落地（10 次重试耗尽）`，首页 dump 里 **focused 节点＝0**（老人看到的就是一片没有高亮、按确定没反应）。
+
+**我把话挑明**：今天没能把那个失败复现出来。我用新加的探针在雷电（Android 9）与 redtv_atv（Android 14）上跑了 **15 轮冷启动，15/15 全在第 2～3 次落地**，连"熄屏起 App""装完立刻起""启动后 0.4 秒被设置页抢焦点"三种刁钻场景都压不出失败。所以我**不能断言** 19:48 那一次就是窗口焦点没给过来。
+
+### 改法：不再靠运气，改成等事件 + 只数真能落地的次数
+
+`feature/home/HomeScreen.kt` 一处文件，四条改动，UI 零变化：
+
+1. **窗口焦点单独等，不占重试预算**。`composeView.hasWindowFocus()` 为假时不再"算一次失败"，而是每 500ms 复查、上限 60 秒（`COLD_START_FOCUS_WAIT_MS`）——这段时间里发请求只会被 Compose 挂起、不落地， counted 了只会把预算白白烧光。
+2. **窗口焦点一到就重新起跑**。新加 `ViewTreeObserver.OnWindowFocusChangeListener`（API 18+，本项目 minSdk 21 安全）把焦点状态读进 Compose state，并作为 `LaunchedEffect` 的键——焦点事件本身就是重新抢焦的信号，不用再猜它什么时候来。
+3. **预算从 10 次加到 30 次**（≈18.6 秒），但**落地即 break**，正常路径下第 2 次就退出，多出来的预算只有真出问题时才用得上，不增加待机开销。
+4. **用户先动了遥控器就立刻收手**。若焦点落在了别的卡上（`lastFocusedKey != targetKey` 且非空），循环立刻结束并在日志里写明"焦点已被 xxx 拿走"，绝不把老人自己选中的焦点顶回去。
+
+### 留下的取证口（下次一句话就能定位）
+
+每次**失败**的尝试都会打一行：`attempt#N view=… viewFocused=… winFocused=… shown=… req=ok|异常名 target=resume-<id>`；结束时打 `冷启动聚焦续播卡 成功（第 N 次，等窗口焦点 Xms）` 或 `未落地（N 次；<原因>）`。**以后再出现"焦点不在历史上"，`adb logcat -d | grep HomeFocus` 一行就能分清是"卡片还没组合出来"（req=IllegalStateException）、"窗口焦点没给"（winFocused=false）还是"焦点被人抢走"（原因＝焦点已被 … 拿走）**，不用再像这次一样靠猜。
+
+### 验证（全部在装机后的正式包上跑）
+
+- **Android 9（雷电 192.168.15.6:5555，v0.4.64）**：3 轮冷启动 3/3 `成功（第 2 次）`，每轮 dump `focused="true"` 恰好 1 个节点、位置就是继续观看第一格 `[33,501][366,1080]`；**按【确定】真的续播**——OSD 出 `抗联敢死队之红雪 / 第2集 · 共31集 / 39:32 / 47:08`（39:32 正是库里存的续播点），logcat 见 h264+aac 解码器起播、FATAL=0；两次 BACK 回首页后焦点仍在那一格（恢复路径没被抢焦逻辑破坏）。
+- **窗口焦点被抢的定向验证**：进 App 后 0.4 秒拉起系统设置页夺走窗口焦点，新代码**既不报成功也不报失败**（正在等），把设置页 force-stop 还回焦点的瞬间日志打出 `成功（第 1 次）`、dump `focused=1`——旧代码在这种场景下只会在 6.2 秒内烧完 10 次然后认输。
+- **Android 14（emulator-5554，v0.4.64）**：3 轮 3/3 落地（第 2～3 次），`focused=1` 且落在第一格《兴国，兴国！》上，FATAL=0。
+- **回归**：JVM 单测 32 个 suite / **299 条全绿**（0 skip 0 fail）；`lintRelease` **0 error / 20 warning**（基线未动）；APK 内 `assets/redtv.db` md5 与 HEAD 逐字节相同（本轮没有任何片库改动）；`git status` 只有 `build.gradle.kts` + `HomeScreen.kt` 两处改动，无 assets `-wal/-shm` 残留。
+
+### 交付口径不变
+
+老盒子（Android 10 及以下）仍然**只能 `adb install -r` 覆盖升级、不许卸载**——卸载会清掉它自己长出来的片库。装完 v0.4.64 后如果首页仍然没有高亮，先看 `grep HomeFocus` 那一行再判断，不要直接改代码。
+
+## v0.4.63-offline（2026-10-08，versionCode 67）
+
+release 包 8,042,356 字节（**+64 B**），md5 `c0736239019fafd60d308f52d0c5e313`，归档 `redtv-tv/release/redtv-tv-v0.4.63-offline.apk`（debug 证书签）。预置片库 `redtv.db` **未动**（15,314,944 字节 / `79676848bd04f2e6b2df673467914518` / 活 879 / 墓碑 208）——本轮三部全是设备自采，逐条 LIKE 查预置库**一条都没有**，所以这一版没有 asset 侧改动，只走开机迁移这一路。
+
+用户原话（逐条看过详情页后）：**"第一个 摄政王的逗比特工王妃不好惹。 一看名称就知道不是我要的 / 第二个我从闺秀做到禁军统领。 一看名称就知道不是我要的 / 第三个 影视名称：物理超度修仙界 ，再看介绍什么修仙星球、凌霄神宫一看就知道不是我要的"**。
+
+### PURGE-16 三部清退
+
+- `RedLinePurgeMigration.VERSION` 15→16，`PURGES` 加三条（全部 `2026`）。开机迁移在雷电上实跑：**清退 3 部、线路 −22、回退 0、赛事 0、单集形态 0、痕迹删 0**，表内合计 70 退 / 8 回。
+- 复查页取证：升级前左列摘要「待查 3 部」，升级后「无待查」，进「采后复查」页正文是**"自上次复查以来没有新增条目。"**
+- 入库现场（升级前的复查页）：三条都是量子资源、2026、**共 1 集 · 2 条线路**、"无豆瓣证据：片单和简介总表都查不到这个名字"、"（源站没给简介）"，入库时间 10-08 08:19 / 08:20。详情页上它们已经进了首页轮播（截图里 banner 就是《我从闺秀做到禁军统领》）——这就是"发到老人手里的电视会自己长片"的实际样子。
+
+### 闸门加固：三个体裁词，两个候选词被否
+
+`VideoNormalizer.NEGATIVE_TITLE` 加 **王妃 / 禁军统领 / 修仙**。三条进门的路各不相同，一条一个坑：
+
+| 条目 | 它是怎么进来的 | 拦它的是哪个词 |
+|---|---|---|
+| 摄政王的逗比特工王妃不好惹 | 标题里的"特工"直接命中谍战一级判定 | 王妃 |
+| 我从闺秀做到禁军统领 | 片名一个关键词都没有，是源站把 `type_name` 标成"谍战"、一级判定吃分类名 | 禁军统领 |
+| 物理超度修仙界 | 简介里的"地球远征军"撞上抗战兜底词 | 修仙 |
+
+- **为什么不动"远征军"**：这个词在库内是 12 条真抗战剧的正当简介证据（滇西往事/滇西1944/海狼行动/怒江之战/国际大营救/远征远征/生死归途/畹町桥/战火中的花蕾/孤战迷城…），收紧它等于把这批片子一起挡在门外。所以只能从体裁词那一层拦。
+- **两个更顺手的词被核查否掉**：`闺秀` 在豆瓣简介总表里被《边城》（"出身名门的大家闺秀"投身抗日）和《天涯咫尺》正常在用；`禁军` 在《川西大决战》简介里在用。黑名单与体裁词**连简介一起查**，收进去就会连坐真红色剧，所以一个都没用。留下的三个词在 1087 行库（含墓碑）的标题+简介、豆瓣双片单 1503 行、简介总表 1140 行上**全部零命中**。
+- 三条片名**不进** `TITLE_BLACKLIST`，理由与 v10《携女和离》同批：抄整名拦不住下一部同族短剧，拦后续靠体裁词。`RedLinePurgeMigrationTest` 的"每条清退裁决都对得上拒采依据"要求逐条显式表态，三条已进豁免名单并写明依据。
+
+### 测试
+
+- **268 条 JVM 单测全绿**（0 失败，比上一版多一条：`源站网文短剧不借谍战或抗战词放行`，含"滇西1944/边城 简介里有远征军、有大家闺秀也照样收"的反向断言）。`assembleRelease` + `lintRelease` BUILD SUCCESSFUL，lint **0 error / 20 warning**（基线未动）。
+
+### 装机取证（两台 `adb install -r` 覆盖升级，versionCode=67）
+
+- **雷电 192.168.15.6:5555（Android 9 / API 28）**：v0.4.62 → v0.4.63，数据全留。迁移日志见上；设置页「关于」显示 `0.4.63-offline`，「片库数据 15.2 MB」「影视接口 5 个」不变。`FATAL EXCEPTION`/`syntax error`/`SQLiteLog` 计数 **0**。
+- **emulator-5554（Android 14 / API 34）**：v16 跑完是**全零 no-op**（清退 0、回退 0、痕迹 0），说明这三条确实只在雷电那台上。崩溃计数 **0**。
+- 日志与成对截图：`.test/logs/p16-before-192_168_15_6_5555-*.{png,xml}`（升级前：待查 3 部 + 复查页两条正文）、`p16-after-192_168_15_6_5555-*`（升级后：无待查 + "自上次复查以来没有新增条目"）、`p16-after-雷电-redlinepurge.log`、`p16-after-5554-redlinepurge.log`。
+
+### 一次误操作，记在这儿
+
+两栏设置页用方向键走位取证时，我在「存储空间」那一格多按了一次【确定】，**触发了「清理图片缓存」**（海报缓存 6.1 MB → 66 KB）。片库、观看进度、接口列表都没受影响（15.2 MB / 5 个 / 痕迹删 0），海报下次浏览会自己重载，所以没有损害。但这是我没被点名做的动作，写下来是因为它不该被"验证通过"四个字盖过去——根因是左列格子按【确定】＝"进到右栏第一格"，而存储空间那一组的右栏第一格就是那颗危险按钮；走位时多按一次就会命中。要收这个口，得单独裁一次口径（比如【确定】只落到本组标题、不落到按钮），本轮没动。
+
+### 提交
+
+**v0.4.62 与 v0.4.63 的 git 提交都还没落**——`git log`/`git status` 被环境按"并行会话期诊断动作"拦下，用户尚未放行。两版当前都只有归档包 + 本文件记录。
+
+
+## v0.4.62-offline（2026-10-08，versionCode 66）
+
+release 包 8,042,292 字节（**+6,382 B**），md5 `1294183f0d7225e290f12b96165ff30b`，归档 `redtv-tv/release/redtv-tv-v0.4.62-offline.apk`（debug 证书签）。预置片库 `redtv.db` **未动**（15,314,944 字节 / `79676848bd04f2e6b2df673467914518` / 活 879 / 墓碑 208）。
+
+用户原话：**"1.二级页面 要加返回按钮 2.设置页的UI太不合理也不好看"**。追问后选定口径：**返回按钮＝全部二级页顶部左侧**、**设置页＝方案 A 两栏布局**。
+
+### BACK-1 看得见的返回
+
+- `ui/components/Components.kt` 新增 `ScreenHeader(title, onBack)` + `BackButton(onBack)`：最左一颗「‹ 返回」，右边跟页面标题。四个二级页共用同一套焦点语言——金色 3.dp 描边，**不做放大动画**（页头一放大就把标题行顶歪，这一排的焦点只靠描边说话）。
+- 覆盖：设置、采后复查、添加影视接口走 `ScreenHeader`；详情页的标题在海报右侧那一行、塞不进去，所以在最上面单独摆一颗 `BackButton`。**播放器不加**——它有自己的控制条和两段式 BACK。
+- 遥控器 BACK 键的行为一个字没改。这一颗不是新通道，是"看得见的出口"：屏上没有出口时，走出去只能靠猜。
+- 详情页那颗绝不抢焦点：`playFocus` 协程仍把默认焦点要回「开始播放」（两台机取证见下）。
+
+### SET-4 设置页两栏
+
+- 左列固定 300.dp 摆五个分组名 + 摘要，右侧整幅显示选中分组的内容；`rememberSaveable` 记住当前分组，进进出出不跳回第一格。
+- 分组名、摘要文案、配色、卡片语言全部沿用 SET-3，**只地板式**。左列不选中也能看到摘要："待查 3 部"（红色高亮）、"图片缓存 6.1 MB"、"0.4.62-offline"。
+- 方向键：左列【上/下】换分组，【右】**或**【确定】进到这一组的内容里，内容区【左】回到本组那一格。
+- 反馈自动切栏：清理缓存、保存接口这类提示出现时，右栏自动切到它所属的分组，不用老人自己找。
+- 接口地址挪到名称下面第二行（新 `SettingTextRow`）：两栏版式右栏本就不宽，长地址挤在同一行右侧会把名称顶成只剩几个字，而核对接口时读的是整串地址。
+- 「清理图片缓存」单独一张卡：和"不可清理"挤在同一面板里，看着像清理会连片库一起清掉。
+
+### 真机踩到的两个焦点缺陷（都已改掉）
+
+1. **几何焦点搜索走"竖直对齐"的邻居**：从右栏按【左】，落点是与之同一水平高度的那一格——不是当前分组，是隔壁分组，右栏跟着被换掉；用户看到的是"我一按左整个页面变了"。修法：内容列 `onPreviewKeyEvent` 拦【左】，显式 `railFocusers.getValue(selected).requestFocus()`（每分组一个 FocusRequester）。
+2. **左列格子按【确定】原来什么都不做**：`.focusable()` 只给焦点不给动作。改成 `.clickable { focusManager.moveFocus(FocusDirection.Right) }`，确定和【右】走同一条路，不另立落点。
+
+### 软键盘吃掉方向键（不是 bug，取证记下）
+
+Android 14 模拟器上，输入框按【确定】调出软键盘后，【上/下】被 IME 窗口自己吃掉（截图里能看到键盘上某个键被高亮），App 的 `dpadEscape` 收不到事件，看着像"焦点卡在输入框里出不去"。按【返回】先收起键盘（页面不退出），之后【上】两下就到「‹ 返回」。雷电 Android 9 相反：【上】能直接离开输入框，键盘随之自己收起。**两台机都有出口，只是出口不一样**，所以这一屏没有改代码——真正的出口是这次新加的那颗看得见的「‹ 返回」。
+
+### 测试
+
+- 267 条 JVM 单测全绿（0 失败），`assembleRelease` + `lintRelease` BUILD SUCCESSFUL，lint 0 error / 20 warning（基线未动）。
+- 取证脚本 `.test/key_shot.sh`（逐步按键 + 成对截图 + uiautomator dump + 焦点节点 bounds 进日志）。日志：`v62-emulator-5554.log`（首轮）、`v62b-emulator-5554.log`（键盘取证轮）、`v62b-192_168_15_6_5555.log`（雷电），同名 `.png`/`.xml` 逐步骤存档，两台 logcat 全文存档 `v62b-*-logcat.txt`。`FATAL EXCEPTION` **0**、ANR **0**。
+
+### 装机取证（两台都是 `adb install -r` 覆盖升级，versionCode=66）
+
+**emulator-5554（Android 14 / API 34）**
+
+- 两栏设置正常渲染；左列摘要实时跟着动作变（清缓存后从 3.8 MB 变 20.3 KB，右栏同时切到"存储空间"并出提示）。
+- 【右】进内容区 bounds `[648,328][1872,471]`，【左】回同一格 bounds `[32,508][584,692]`（缺陷 1 修前的落点是隔壁分组，现已对齐）。
+- 采后复查页「‹ 返回」→ 回设置且**采集复查仍是选中项**；添加影视接口「‹ 返回」→ 回设置且回到影视接口分组。
+- 详情页：默认焦点仍在「开始播放」（bounds `[572,741][908,867]`，金框），【上】到「‹ 返回」`[96,48][281,152]`，【确定】回首页。
+
+**雷电 192.168.15.6:5555（Android 9 / API 28）**
+
+- 两栏版式、五个分组摘要（含红色"待查 3 部"）、已看完空态说明、关于页操作提示全部正常渲染，左列金框焦点态在这台老设备上照样出。
+- 【右】进内容区、【左】回本组格、复查页/添加页/详情页三颗「‹ 返回」逐颗按到并正确回退；详情页默认焦点同样落在「开始播放」。
+- 这台机本轮新长出 **3 部待查**（量子资源自采，2026 单集谍战，无豆瓣证据）——复查页按"标红＝证据缺失不是判死"的口径列着，留人裁决，本轮没有点过任何一颗清退按钮。
+
+## v0.4.61-offline（2026-10-07，versionCode 65）
+
+release 包 8,035,910 字节（**−590 B**），md5 `80c455ca74b31289189918e6adb26b15`，归档 `redtv-tv/release/redtv-tv-v0.4.61-offline.apk`（debug 证书签）。预置片库 `redtv.db` **未动**。
+
+用户原话：**"给本次复查已完成加二次确认"**。上一版装机取证时发现雷电设置页显示「无待查」而不是预期的「待查 1 部」，根因是这颗按钮被按过一次——它推的是复查游标，按下去这一轮的待查条目就不再列出，看着像"复查过了"，其实是"还没看就翻篇"，而《群星闪耀时》本身还活着（就在首页继续观看第 5 张）。这颗按钮和「清退这一部」同页、同样一键无确认，后果却完全不同。
+
+### 口径
+
+- **只有这颗按钮加确认**。「清退这一部」仍是一键无确认——那是用户在 #160 明确定的口径（"逐条一键清退"），没有点名就不动它。
+- **不做弹窗，做行内两段式**：第一次按只把那一行改成「再按一次：结束本轮复查」，并在按钮**下面**补一行说清后果；再按一次才真的写游标。全项目没有一处 Dialog，TV 上多一层弹窗就是多一个焦点面（老设备上焦点落不落脚本已经踩过），而"写在按钮下面"正好符合这个页面一贯的"反馈贴在触发它的那个动作下面"。
+- **确认窗口 30 秒自动收回**（`ReviewViewModel.MARK_DONE_CONFIRM_WINDOW_MS`）。不加这条的话，老人按了一次走开、回来随手一按就当成确认，等于把误按从"一次"推迟成"两次之间的任意时刻"。窗口过后那一行自己变回「本次复查已完成」，再按还是只出确认。
+- 待确认期间顺手清掉上一条反馈（`notice = null`），免得"已清退 X 部"和"要不要结束本轮"同屏抢注意力。
+
+### 测试
+
+267 条 JVM 单测全绿（新增 5 条：第一次按不写游标 / 第二次才写 / 按完收回 / 窗口过后自己收回 / 收回后再按仍只出确认）。`assembleRelease lintRelease` BUILD SUCCESSFUL，lint 0 error / 20 warning（基线未动）。
+
+**写测试踩到的坑（值得记下）**：`advanceUntilIdle()` 不只是把排队的任务跑完，它会把**虚拟时间一路推到所有延迟任务结束**——所以arm之后紧跟着一个 `advanceUntilIdle()`，30 秒的确认窗口被"立即等完了"，待确认态自己变回收回，三条断言同时挂。凡是断言"某个延迟窗口还没到期"的测试，arm 之后**不能** `advanceUntilIdle()`，要过期就显式 `advanceTimeBy(WINDOW + 1)`。
+
+### 装机取证（两台，日志在 `.test/logs/`）
+
+v0.4.61 已 `adb install -r` 覆盖升级到雷电 Android 9（`confirm61-ld9-20261007-191939.log`）与 emulator-5554（`confirm61-5554-20261007-192139.log`），`dumpsys package` 均 `versionCode=65`：
+
+- 两台开机链正常：`I/ServiceLocator: 片库合并 完成，耗时 3ms`（雷电）/ `97ms`（5554），`FATAL EXCEPTION` **0**、`SQLiteLog` **0**。
+- 复查页正常渲染（截图 `confirm61-ld9-*-reviewpage.png` / `confirm61-5554-*-reviewpage.png`）：标题、红线口径提示、"自上次复查以来没有新增条目。"。
+- **一个附带的好消息**：待查为空时那一颗按钮根本不渲染（它在 `items` 非空的分支里），所以"空队列页"天然没有可误按的东西。
+- ⚠️ **待确认那一屏这次没能在真机上跑到**：两台机的游标都已被上一版推过（都显示「无待查」），队列里没有条目，按钮不出现。要造出非空队列得改设备里的 `review_mark`，而 release 包非 debuggable、`run-as` 取不到数据目录（本次尝试被环境拦下，也没有绕它）。所以这两段式状态机的证据目前只有 267 条 JVM 单测那一份；真机复验要等到设备上真的长出新一轮自采条目。日志里 `复查游标推到` 出现 **0** 次，说明本轮取证没有再动过游标。
+
+### 首页侧的交叉核对
+
+雷电首页 dump 里只剩一张《征途》卡（上一版合并的可见结果），《征途2026》那张已经没了；《群星闪耀时》仍在——保留裁决与合并裁决都还在生效。
+
+## v0.4.60-offline（2026-10-07，versionCode 64）
+
+release 包 8,036,500 字节（**+6 B**），md5 `72b737d5f9e583ceb26467c59b4e7d8c`，归档 `redtv-tv/release/redtv-tv-v0.4.60-offline.apk`（debug 证书签）。预置片库 `redtv.db` **未动**（仍是 15,314,944 字节 / `79676848bd04f2e6b2df673467914518` / 活 879 / 墓碑 208 / 活线路 54587）。
+
+用户原话：**"合并两部征途"**——上一轮我报告雷电那台首页挂着《征途》和《征途2026》两张卡，是同一部剧。
+
+### 根因：规则早就有，跑不到才是问题
+
+`LibraryDedupMigration.ALIASES` 从 v0.4.24 起就点名了 `征途2026 → 征途`，合并语义（搬线、去重、留墓碑）也齐了。缺的只有一件事：**`merged_version` 守卫是"每口径只跑一次"**，而《征途2026》是设备在 2026-10-06 16:49 自采进来的——那台机的合并迁移早在采集之前就标记完成了，规则永远不会再跑第二轮。
+
+所以本轮**只抬 `VERSION` 2→3**，让所有设备重跑一轮，不新增任何合并口径。并成墓碑后 `dedup_key` 还在，采集端 `findByDedupKey` 命中即永久拒收，这一对不会再长回来。
+
+### 实测（verbatim）
+
+雷电 Android 9（`192.168.15.6:5555`，日志 `merge60-ld9-20261007-185519.log`）：
+
+```
+D/LibraryDedup: 《征途2026》(2026) 并入《征途》(2026)
+I/LibraryDedup: 片库合并完成：Stats(groups=1, movedLines=168, droppedLines=0, replicatedLines=70, tombstones=1)
+I/ServiceLocator: 片库合并 完成，耗时 2738ms
+```
+
+168 条线路整条搬进《征途》，按 `(源站, 线路名, 集序号, 存活态)` 去掉 70 条重复，落败方留墓碑。**不是二选一留一边**——两边线路取并集。
+
+emulator-5554（日志 `merge60-5554-20261007-190423.log`）：`Stats(groups=0, ...)` 全零，该机没有这行，正常 no-op；首页轮播/继续观看/焦点金框均无回归。两台 FATAL=0。**未跑 connectedAndroidTest**（护片库）。262 条 JVM 单测全绿，lint 0 error / 20 warning（基线未动）。
+
+### ⚠️ 取证带出的一个风险：「本次复查已完成」会被误按
+
+雷电设置页从「待查 2 部」变成**「无待查」**，而不是预期的 1 部。查清了：《群星闪耀时》**没有被删**——它就在首页「继续观看」第 5 张，而那条读路径要求 `status=1 AND deleted=0`。所以它是**被游标划走了**：`review_mark` 已被推过它的入库时刻，也就是「本次复查已完成」被按过一次（5554 那台有 verbatim：`09:19:18 I/Review: 复查游标推到 1791190622264`，是我上一轮取证时按的；雷电这台发生在日志窗口之外，拿不到 verbatim）。
+
+风险在于：**这一行按钮和「清退这一部」在同一页、同样一键无确认**，老人现场误按之后，待查条目会静默消失，看起来像"复查过了"，其实是"还没看就翻篇了"。本轮**没有改**（不在用户点名范围内），但这是个真口子。
+
+### 本轮内容裁决（用户原话）
+
+《群星闪耀时》(2024) 与《征途2026》(2026) 复查页标红，用户看过简介后裁决：**"这二个的介绍 一看就知道是 我需求的影视"** → **两部都保留**。标红的含义是"豆瓣片单与简介总表两份外部证据都查不到，请人看一眼"，**不等于判死**；片单里只有《铁血征途》2013，是另一部剧。
+
+## v0.4.59-offline（2026-10-07，versionCode 63）
+
+release 包 8,036,494 字节（**+8,308 B**），md5 `3d87ace3feb703fa22c29aa2be7721dc`，归档 `redtv-tv/release/redtv-tv-v0.4.59-offline.apk`（debug 证书签）。预置片库 `redtv.db` 本轮**未动**：15,314,944 字节 / md5 `79676848bd04f2e6b2df673467914518` / 活 879 / 墓碑 208 / 活线路 54587。
+
+用户原话（#160 REVIEW-TOOL，三项裁决的最后一项）：**"设置页加「采后复查」页，逐条一键清退"**。
+
+三个词各自都是硬约束：**设置页**（不另开入口）、**逐条**（不做批量勾选，一条一确认）、**一键清退**（点下去就退掉，不再二次弹窗绕人）。
+
+### 判据：查什么、怎么算有证据
+
+`ReviewScreen` 的队列 = **上次复查之后入库的活条目**，一条 SQL 拉平（`VideoDao.getReviewRows`）：片名/年份/分类/简介前 200 字/来源站/活线路数/最大集号，按 `create_time` 倒序，每页 100 条封顶（`truncated` 时页面提示还有更多）。
+
+- **游标**：prefs `review_mark`（`redtv` 文件）优先，没标记过则回落到 `getPackageInfo().firstInstallTime`。这条口径决定了首屏行为：**预置库活条目的 `create_time` 最大只到 2026-09-30**，所以任何 10 月全新装机天然"无待查"；老设备覆盖升级会把预置行也列进来，页面每行显示"入库 yyyy-MM-dd HH:mm"供目检，判错了点「本次复查已完成」就把游标推平。
+- **证据分列，不合并**：`DoubanDoulist.listed(title, year)`（两片单 CSV，归一剧名 + 年份）与 `SynopsisGate.listed(title)`（简介总表有无同名）各自成一条证据，页面按四档文案呈现。`needsAttention = !doubanListed && !synopsisListed` —— 只有**两边都查不到**才标红。合并成单一"有证据/无证据"会让片单命中但简介缺失的条目被误判为安全。
+- `DoubanDoulist` 是新建的懒加载索引（首次用到才读 CSV，`Map<归一剧名, Set<年份>>`），`parseRow` 从 `TargetBackfillService` 收敂过来共用，两份 CSV 各带一行表头，表头在 `load()` 里 `drop(1)` 挡掉——不在 `parseRow` 层挡，`merge` 分不出表头和数据行。
+
+### 清退三件套（与 `RedLinePurgeMigration.apply()` 同口径）
+
+`LocalRepository.purgeReviewed(videoId)`，整段包在 `db.withTransaction`：`playLineDao.softDeleteAllForVideo` → `videoDao.markTombstone`（`deleted=1, status=0`，**同一个 `now`**）→ `progressDao.deleteProgressOfPurged()`。`dedup_key` **留在墓碑行上**——这是采集端永久拒收同一部的依据，抹掉就等于给复采开门。
+
+UI 手动清退按设计**绕过 `SpiderWriteGate`**（那个闸门只管采集链路），不是漏网。
+
+### 取证：行级语义在库副本上离线验，行为在两台设备上看
+
+设备库取不出来（release 非 debuggable、`run-as` 不可用、`allowBackup="false"` 连 `adb backup` 都没门），所以拆成两条线：
+
+- **离线行级**（`.test/review_sql_probe.cjs` 跑 asset 库工作区副本，日志 `.test/logs/review-sql-probe-20261007-171513.log`）：清退《永不掉队》(id 1091) 前后 —— 视频行 `{deleted:0,status:1}` → `{deleted:1,status:0}`、`dedup_key="永不掉队|2026"` 原样保留、该条目残留活线路 20→**0**、全库活条目 879→**878**、活线路 54587→**54567**、墓碑带 `dedup_key` 208→209，守卫 `deleted=1 却 status=1` 的行 = **0**。
+- **Android 14（emulator-5554）** `.test/logs/rev59purge-5554-20261007-171543.log`：
+  `I/DoubanDoulist: 豆瓣片单索引就绪：1146 个片名` → `I/Review: 复查清退 videoId=1091，线路 -90` → `I/Review: 复查游标推到 1791190622264`。页面上那张卡片点完即消失，反馈文案「"永不掉队"已清退：90 条线路一起下架，采集端不会再采回它」，BACK 回设置页 ON_RESUME 自动刷新成「采后复查 … 无待查」。截图 `-0home` 到 `-9back-settings` 共 10 张成对留档。
+  ⚠️ **这台验证机为取证真清退了《永不掉队》(2026)**：设备库比 asset 少这一部（该机自采过它，名下 90 条线路，比离线副本里的 20 条多），后续在这台机上"首页仍 879"一类判据须按 **−1** 读。asset 交付库未受影响。
+- **Android 9（雷电 192.168.15.6:5555）** `.test/logs/rev59-ld9-20261007-172248.*`：设置页「采集复查 / 采后复查 … **待查 2 部**」，进页面两条真自采条目（《群星闪耀时》2024·34集·68线路·火狐·入库 2026-10-06 16:50；《征途2026》24集·168线路·百度·16:49），两条都判"无豆瓣证据"标红，`DoubanDoulist: 豆瓣片单索引就绪：1146 个片名` 同样就绪。**这台没点清退**——两部都是正当红色剧，且设备侧清退不可逆，取证到渲染 + 焦点落地即止。
+
+### 两个踩坑留档
+
+- **D-pad 焦点在 Android 9 上不能靠截图猜**：设置页返回后焦点无可见金框、滚动位置又不随焦点单调移动，连猜两次都错（第三次误开了「添加影视接口」，没填没存直接 BACK）。可靠做法是 `uiautomator dump` 读 `focused="true"` 那个节点，再和相邻 `text` + `bounds` 对齐——复查页那条就是靠 `bounds="[42,651][1878,766]"` 确认落在「清退这一部」上才敢收手。
+- **为取设备库临时给 release 加过 `isDebuggable = true`**：`run-as` 照样被拦，flag 白加。已还原，且还原后重打 `assembleRelease` 的产物 md5 **逐字节回到** `3d87ace3feb703fa22c29aa2be7721dc` —— 反证归档包从来不含该 flag。临时探针包 `.test/redtv-v0.4.59-probe.apk` 已删（它没装过任何设备）。交付包不得带 `debuggable`。
+
+回归：**262 个 JVM 单测全绿**（新增 `ReviewViewModelTest` 8 项 + `SettingsViewModelTest` 待查计数用例；修掉一处测试自身口径错误——把 CSV 表头当脏行喂 `merge`，实现层分不出，改测试不改实现），`lintRelease` 维持 0 error / 20 warning 基线，未跑 `connectedAndroidTest`（会卸载唯一片库）。
+
+## v0.4.58-offline（2026-10-07，versionCode 62）
+
+release 包 8,028,186 字节（**+5,462 B**），md5 `cf0aa8bf667d92be2e2ad0d280018130`，归档 `redtv-tv/release/redtv-tv-v0.4.58-offline.apk`（debug 证书签），commit `925f942`。预置片库 `redtv.db` 本轮**未动**：15,314,944 字节 / md5 `79676848bd04f2e6b2df673467914518` / 活 879 / 墓碑 208 / 活线路 54587。
+
+用户原话三条，全部按原样落地（#159 SPEED-1）：
+
+- **"进详情页时测这部剧的候选线路"**
+- **"手选过的那条永久优先"**
+- **"线路测速优选 和记住上次线路 并不冲突。因为 上次线路 一定是线路测速优选的线路"**
+
+第三条是本轮的判据来源：详情页那排线路的标题一直写着"自动选择最流畅的"，而实际只是高亮列表第 0 条——`getDetail` 按 weight 降序排，而 hhyun/feifan 这类历史上近乎 100% 死线的源恰恰常排在最前。所以这不是加新功能，是把一句空头承诺补成真的。
+
+### 判据
+
+`core/player/LineSpeedTester.kt`（新）—— 名次与权重是纯函数，真机取证只留给取字节那段：
+
+- 候选线路**并行**测，每条最多拉 `256KB` 或花完 `3s`（先到为准；慢本身就是要测的量，所以超时不重试、不判死）。主表 `#EXT-X-STREAM-INF` 会下钻到播放表再取首个非 `#` 行（复用 `HlsAdSkimmer.resolveChild`）。
+- 由快到慢写**绝对**权重：第一名 100，逐名 −10，活线地板 10；**一字节没拉到 = −50**（压到所有活线路之下，但不删线——瞬时抖动不该判死一条线路）。绝对值而非累加，否则 12 小时一轮的重测会把 weight 越推越高。
+- **同一部 12 小时内不重测**：`LocalRepository.shouldSpeedTest` 读 SharedPreferences（`line_speed_<id>`），磁盘判据放进协程，不卡在详情页渲染那一帧。
+- 总预算 `15s`（`withTimeoutOrNull`），超时整轮放弃、什么都不写。全程后台、**失败静默**——测速是锦上添花，绝不能把详情页变成错误页。
+- 写库走 `PlayLineDao.setWeight`，条件带 `deleted = 0`：墓碑行名下的线路不该被任何按 video 维度的批量写复活。NULL 线路名的匹配用 `IFNULL(col,'##NULL##')` 哨兵（Room 会截断 UPDATE 里的 `(col=:p OR (col IS NULL AND :p IS NULL))`）。
+- 选集口径：有续播点测那一集，没有则测最早一集（`minActiveEpisodeIndex`）。
+
+### 与"记住上次线路"的关系（两条不许碰的线）
+
+测速只改库里的 weight，**不动当前这一页的选中项**：
+
+- 用户在本页手选过（`lineTouchedByUser`）→ 永久优先，测速直接早退，连候选都不取。
+- 这部真播过（`tb_watch_progress.line_key` → `rememberedLineIndex`）→ 只写权重，不抢选中。用户裁定这两者不冲突：上次播的那条本来就来自测速优选的池子。
+- 两种情况都没有时，赢家才抢一次默认选中。**当前页 chips 不重排**（选中态是索引制，重排会让焦点错位），名次在下次进入详情页时生效。
+
+### 取证（两台设备，覆盖升级未卸载）
+
+`android.util.Log` 未被 R8 剥离（`proguard-rules.pro` 无 log 规则），release 包可直接 logcat 取证。每轮独立 log + 成对截图存 `.test/logs/`：
+
+- **Android 14（emulator-5554）** `.test/logs/spd3-5554-20261007-161931.log`：
+  `D/LineSpeed: 《征途》测速完成：5#lzm3u8=104KB/s, 3#ffm3u8=99KB/s, 1#dbm3u8=86KB/s, 2#hhm3u8=64KB/s, 4#dyttm3u8=59KB/s, 5#liangzi=5KB/s, 3#feifan=1KB/s, 4#dytt=0KB/s, 2#hhyun=0KB/s`
+  —— 两条 0 字节死线（dytt/hhyun）正是老逻辑里排在最前的那类。
+- **Android 9（雷电 192.168.15.6:5555）** `.test/logs/spd2-a9-20261007-162354.log`：
+  `D/LineSpeed: 《抗倭英雄戚继光》测速完成：3#ffm3u8=141KB/s, 5#lzm3u8=110KB/s, 4#dyttm3u8=109KB/s, 2#hhm3u8=55KB/s, 3#feifan=0KB/s, 2#hhyun=0KB/s, 4#dytt=0KB/s`，同轮另有一行 `W/LineSpeed: 测速读播放表异常: timeout`（按 0 字节计，整轮不失败）。
+- **写库真的落地**：两台都是"重进详情页后 chips 顺序 = 上一轮测速名次"，赢家占选中（`.test/logs/spd4-5554-20261007-162035-2reorder.png`、`spd2-a9-…-3reorder.png`）。设备库 release 包取不出来（非 debuggable、`run-as` 不可用），所以用"顺序变了"反证 `setWeight` 写进去了。
+- **12h 节流**：同一部第二次进入详情页，logcat 里 0 条 LineSpeed 行。
+- **采集未被触发**：日志只有 ART 的 `CollectorTypeCC GC` 假阳性，首页仍「全部影视 (879部)」。
+- 第一轮取证 0 条日志，两条根因留档防重踩：① 首页"继续观看"卡片 CENTER 是直接进播放器，压根到不了详情页；② 到的那条《功勋》在预置库里 hhyun 48 行全是 `deleted=1`，活线路只剩 1 条，`detail.lines.size < 2` 正常跳过。新增探针 `.test/speed_lines_check.cjs`（按片名查活线路分组数与首集候选权重）用来事前挑对目标。
+
+回归：**247 个 JVM 单测全绿**（新增 `LineSpeedTest` 8 项 + `DetailViewModelTest` 6 项测速路径用例；`DetailViewModel` 构造函数开出 `speedTester` 注入位，原有用例在 `setup()` 加 `shouldSpeedTest returns false` 默认桩，不进测速分支），`lintRelease` 维持 0 error / 20 warning 基线，未跑 `connectedAndroidTest`（会卸载唯一片库）。
+
+## v0.4.57-offline（2026-10-07，versionCode 61）
+
+release 包 8,022,724 字节（**−117 B**），md5 `75199da8757f3628b78bd0661abd8bf6`，归档 `redtv-tv/release/redtv-tv-v0.4.57-offline.apk`（debug 证书签）。预置片库 `redtv.db` 本轮**有改动**：15,314,944 字节，md5 `79676848bd04f2e6b2df673467914518`。
+
+用户原话：**"百度补线剩的 6 部清退"**，随后对三条待裁决项一并表态（另两条：线路测速选优、采后复查工具化，见 #159/#160，本版未动）。
+
+### 先证伪：6 部里只有 1 部还活着
+
+按"删除类操作的守卫要用户原话"的规矩，动手前先把这 6 部逐条查了预置库现状：**松花江上(1947)、兵临城下(1964)、狼烟(1990)、太行山上(2005)、江姐(2002) 五部早已在迁移 v13 的单集形态清扫里退成墓碑**（`deleted=1, status=0`），本轮无动作可做。唯一活口是 **《中国远征军》(2005)，id 592**。
+
+### 它不是越界，是无源可播
+
+实拉它的播放表：master 直接就是 `#EXT-X-TARGETDURATION:2` + 段名 `index0.jpeg` —— 百度源把 128 集全压成了每帧 2 秒的 JPEG 幻灯片，播放器拿到的是图片序列，不是视频。v0.4.47 的跨站补线跑完五道闸门（严格同名/黑名单/年份/简介 0.5/逐块探活）仍找不到别家，用户裁决清退。
+
+顺手做了全库复核：**"只剩百度单源"的活条目共 10 部**，除 592 外其余 9 部播放表都是真视频，本轮不动。
+
+### 双路落地（asset 库 + 开机迁移 v15）
+
+- `app/src/main/assets/redtv.db`：软删 id 592 与其名下 128 条线路，`deleted=1, status=0`，视频行与线路行同一个 `update_time=1791357950608`（HIST-2 口径：清退即清痕迹，本轮删观看痕迹 0 条——它没人看过）。
+- `RedLinePurgeMigration.kt`：`VERSION` 14 → 15，`PURGES` 追加 `Entry("中国远征军", "2005")`（现 67 退 / 8 回）。迁移按**标题+年份**定位，不认 id，老设备覆盖升级也能命中。
+- **剧名刻意不进黑名单**：同名 2011 版是片库里的活条目，进黑名单会连坐它、把它也挡在采集门外。拦后续靠墓碑本身（`dedup_key = 归一剧名|年份`，同名同年命中即永久拒收）。**代价已明示并被接受**：将来真出现可播的 2005 版也进不来。这条写进了迁移 KDoc 和测试豁免注释，防止后人误加。
+
+片库基线随之变化：总行 1087 不变，**活 880→879、墓碑 207→208、活线路 54715→54587（−128）**，`room_master_table.identity_hash` 仍为 `e148e706026c4735652fcd3f6b6aa356`。
+
+### 取证
+
+- **离线库一致性**（`.test/purge15_verify.cjs`，Electron-as-node 只读新进程）：墓碑与 128 条线路 `update_time` 同源；已退视频名下活线路 **0**、悬空线路 **0**；`deleted=1 且 status<>0` **0**；`pragma integrity_check = ok`；活 879 / 墓碑 208 / 活线路 54587。
+- **Android 14（emulator-5554）+ Android 9（雷电 192.168.15.6:5555）双机覆盖升级**（`adb install -r`，未卸载）：两台都打出
+  `红线清退迁移完成(v15)：本轮回退 0 部（线路 +0），本轮清退 1 部（线路 -128）；…清退条目名下的观看痕迹删 0 条；表内共 67 退 / 8 回`，
+  `FATAL EXCEPTION` / `SQLiteLog` / `syntax error` 计数均为 0，`HomeFocus 冷启动聚焦续播卡 成功` 照旧。
+- **屏幕硬证据**：首页网格标题行显示 **「全部影视 (879部)」**（`.test/logs/hcnt-hdr-154223.png`）。
+- 日志与截图按新纪律成对留存：`.test/logs/atvpurge15-20261007-153016.*`、`a9purge15-20261007-153119.*`、`homecnt-20261007-153909.*` 及 `hcnt-*` 系列。新增探针 `.test/purge_probe.sh <serial> <tag>`（force-stop → 独立 logcat → 启动 → 顶栏+网格双截图 → 计数异常行）、`.test/home_count_probe.sh <serial> <tag>`（冷启动 → 逐步下移焦点 → 网格截图）。
+
+回归：233 个 JVM 单测全绿（含改后的 `RedLinePurgeMigrationTest`：`PURGES+RESTORES = 75` 断言、`中国远征军|2005` 加入 NOT_BLACKLISTED），`lintRelease` 维持 0 error / 20 warning 基线，未跑 `connectedAndroidTest`（会卸载唯一片库）。
+
+## v0.4.56-offline（2026-10-07，versionCode 60）
+
+release 包 8,022,841 字节（**+345 B**），md5 `c70592b2af276d4a4fc682e32ae73e20`，归档 `redtv-tv/release/redtv-tv-v0.4.56-offline.apk`（debug 证书签）。预置片库**未动**：assets 里的 `redtv.db` 与 26 张封面与上一版逐字节相同，只改了首页冷启动焦点一段逻辑。
+
+用户原话：**"我之前说过 关闭应用后 再启动 焦点要在最近的历史记录上 方便继续观看"**（#55 UX4 的回归报告），以及同一条消息里的长期要求 **"测试时 要保留运行日志 方便改问题"**。
+
+### 根因：`requestFocus()` 不抛异常 ≠ 焦点落地
+
+老判据是"没抛异常就算成功"，而这个判据在 API 28 上是**假成功**：
+
+- 雷电（Android 9）冷启动时，窗口根 View 从来没被赋过 view 层焦点——`mCurrentFocus` 确实是 `com.redtv.tv/.MainActivity`，但 `Compose Focus: Owner FocusChanged(true)` 这一行**在启动后 36 秒才出现**，而且出现的那一刻正是我从 adb 注入方向键的那一刻。也就是说：窗口有焦点、树里没有一个 View 有焦点。
+- Compose 的 `FocusRequester.requestFocus()` 在这种状态下既不抛异常也不生效。于是老循环第一次（启动后 500ms）就"成功"收手，把 `resumeFocusDone` 置真、再不再试——焦点整个会话悬空，用户只能自己按键碰运气。
+- 同一台机器上注入 `DPAD_RIGHT ×3` 后金框正常落在轮播上，证明**焦点系统本身没坏**，坏的只是"没人给它起始焦点"这一步。Android 14 模拟器上窗口赋焦来得及时，所以同一段代码在那边一直是对的——这也是它当初只在一台设备上暴露的原因。
+
+### 修法：先把 view 层焦点要过来，再以"焦点事件真的落到那张卡"为判据
+
+`feature/home/HomeScreen.kt` 的冷启动分支改三处：
+
+1. `if (!composeView.isFocused) composeView.requestFocus()`——`LocalView.current` 就是 `AndroidComposeView`，view 层焦点可以直接要，不等系统来给。
+2. 成功判据从 `runCatching{...}.isSuccess` 换成 `viewModel.lastFocusedKey == targetKey`：目标卡的 `onFocusEvent` 真的亮过才算落地，请求发出后留 120ms 派发时间再验。
+3. 目标键每轮从 `viewModel.uiState.value` 现读而不是复用组合时捕获的 `state`——续播列表由常驻 Flow 实时刷新，循环跑好几秒期间"最近一条"完全可能换人，按着旧快照去比对会永远判不中。
+
+重试预算仍是 10 次 × 500ms。落地（或耗尽）打一行 `HomeFocus` 日志，改问题时一眼看得见焦点到底落没落。
+
+### 取证（两台设备，日志与截图成对存在 `.test/logs/`）
+
+- **修复前**：`a9probe-20261007-141943.*` —— 冷启动截图无金框，日志里 `Owner FocusChanged(true)` 迟到 36s；`a9-keyprobe-right-142116.png` —— 注入三次右键后焦点才出现在轮播上。
+- **修复后 · Android 9**：`a9v456-20261007-143444.*` —— 启动后 2.9s `冷启动聚焦续播卡 成功`，截图金框在《终极使命》"看到第4集"（最近一条历史）上；`a9return-20261007-143012-2entered.png` 按确定直接从第 4 集续播，`-3returned.png` 返回首页焦点回到同一张卡。
+- **修复后 · Android 14**：`atvv456-20261007-143534.*` —— 同样成功，金框在《兴国之...》"看到第29集"；`atvreturn-*` 返回首页焦点恢复正常。
+- 方向键导航未受影响：`a9v456-...-afterdown.png` 从续播卡按下一落到"最新入库"第一张。
+
+回归：233 个 JVM 单测全绿，`lintRelease` 维持 0 error / 20 warning 基线，未跑 `connectedAndroidTest`（会卸载唯一片库）。
+
+### 测试日志保留纪律（同轮新增）
+
+"测试时要保留运行日志"落成两个探针脚本，产物统一进 `.test/logs/`、命名 `tag-时间戳`、日志与截图成对：`.test/focus_probe.sh <serial> <tag>`（force-stop → 采 logcat → 启动 → 截图 → 注入方向键 → 再截图，并把 `dumpsys window` 的窗口焦点判据追加进同一份日志）、`.test/focus_return_probe.sh <serial> <tag>`（冷启动 → 确定进入 → 返回，三段截图验证焦点恢复）。
+
+## 归档：redtv-server 退役（2026-10-05）
+
+`redtv-server/`（Spring Boot 后端 + MySQL 部署栈）已移入 `archive/redtv-server/`，仓库内打标签 `archive/2026-10-05` 冻结。
+v0.4.0-offline 起采集与片库全部内嵌进 APK，客户端零 HTTP 后端依赖，`redtv-tv` 源码对它零引用。复活步骤见 `archive/README.md`。
+
+## v0.4.55-offline（2026-10-07，versionCode 59）
+
+release 包 8,022,496 字节（**+535,873 B，+7.2%**），md5 `5ea16603823a9209b62937010b023dab`，归档 `redtv-tv/release/redtv-tv-v0.4.55-offline.apk`（debug 证书签）。这一版**动了预置片库**：26 张 `cover_url` 换指向，其余逐表 md5 与上一版完全一致。
+
+用户原话：**"跑全量豆瓣兜底，修掉那 40 个暗封面"**。
+
+### 40 部里能救回 26 部，剩下 14 部是真没货
+
+亮度尺沿用 PowerShell System.Drawing 的 12×12 采样（`lum < 45` 判暗，最暗的《激战江南》17.1/255）。三条来路逐条量过：
+
+- **跨站回源换 `vod_pic`：收益 0。** 59 张候选封面全部下载量过，亮度与现用**一模一样**——CMS 站的海报本来就是抄豆瓣的，换站点只是换个 CDN 域名。
+- **豆瓣官方海报：3 张里只有 2 张能用。** 《告密者》的豆瓣条目 sid 3346527 是 Rachel Weisz 那部同名电影（THE WHISTLEBLOWER），海报拿错了片，直接否——**同名异物在海报这一层同样存在**，简介闸门挡住的内容不会自动被封面闸门挡住。
+- **豆瓣用户上传图册（`m.douban.com/rexxar` photos API）：唯一有货的来源，24 部靠它。**
+
+图册是网友上传的，放错片、带第三方站点水印、是开机仪式的现代装照、是烧了字幕的截图都有可能，而且 API 的 `type`/`subtype` 一律是 `photo/photo`、`upload_photo_types` 是空数组——**程序上分不出海报和剧照，只能拼版逐张目检**。据此否掉《传奇之王》《前夜》《飞虎神鹰》三部（只剩带水印的图或现代装照）。加上 13 部压根没有竖版候选，最终 **26 修 / 14 留原样**。公益片库的口径：**宁可留着暗封面，也不能上错海报**。
+
+选片规则：只收竖版（横版剧照塞进 0.68 宽高比的卡里会留大片白边，那是新的视觉回归），且 `lum ≥ 现用+10` 且 `lum ≥ 45`。全部重采样到 270×405 + JPEG q80，与库里其余 854 张同尺寸，卡片锐度和几何都不变；换完复测 26 张最低 52.3，无一低于阈值。
+
+### 托管走 assets，不走豆瓣外链（用户裁决）
+
+豆瓣图床 `img[0-9].doubanio.com` 无 `Referer: https://movie.douban.com/` 一律回 **418**。存外链要加拦截器，而反制一旦升级，老人设备上就是灰底。用户在三选项里点了 **"打进 APK assets（+515KB）"**，接受体积换自给自足。
+
+Coil 2.4.0 认 `file:///android_asset/...`（反编译 `coil-base-2.4.0.aar` 坐实：`coil.util.-Utils.isAssetUri` 判 `scheme == "file" && firstPathSegment == "android_asset"`，`FileUriMapper` 走它，`AssetUriFetcher` 存在），所以 UI 层一行没改。
+
+### 双路落库 + 开机第五阶段
+
+覆盖升级不会重拷 asset 片库，所以按老规矩走两条路：**asset 库直接改 26 行**（新装即得）+ **`CoverFixMigration` 开机补**（老设备）。迁移排在开机第五阶段（合并去重 → 红线清退 → 分类校正 → 封面替换），按**标题+年份**定位、不认 id，marker 版本 1，失败不写 marker 下次重试。
+
+新增 DAO `updateCoverByTitleYear` **刻意不碰 `update_time`**：首页排序认的是 `create_time`，而墓碑回滚是按 `video.update_time` 认领线路的，这里顺手蹭一下时间戳就会把那条口径搅浑。
+
+采集侧确认不会把修好的封面冲掉：`CollectorService` 和 `TargetBackfillService` 命中已存在条目时只补线路，`coverUrl` 只在 `insert` 新行时写。
+
+改完的 asset 库逐表 md5 复核：`tb_play_line`(101,880) / `tb_source_site` / `tb_target_list` / `tb_watch_progress`(0 行) 全 SAME，`room_master_table.identity_hash` 仍是 `e148e706026c4735652fcd3f6b6aa356`，`tb_video` 1,087 行——**去掉 `cover_url` 一列后与上一版逐字节相同**。打包前清掉了 assets 里遗留的 `redtv.db-wal/-shm` 侧文件。
+
+### 装机取证（emulator-5554，覆盖升级 `install -r`）
+
+首启日志：`CoverFix: 封面替换完成：26/26 张`，第五阶段耗时 94ms。二次冷启只剩 `封面替换 完成，耗时 1ms` 且不打业务日志——marker 短路生效。首页仍是 **全部影视 (880部)**，网格顺序没动（`create_time` 未变）。《螳螂》详情页海报与 `covers270/1094.jpg` 逐像素一致，证明 `file:///android_asset/` 这条路在真机运行时通了，不只是反编译推断。
+
+### 体积这一笔
+
++535,873 B 里 527,701 B 是 26 张图（APK 内未压缩存储，`unzip -l` 数过 26 个 `assets/covers/*.jpg`），其余是迁移类与 26 行字符串。这是**用户点名要的体验修复**，算优化指令的定向豁免，不记在体积倒退账上。
+
+### 测试与门禁
+
+JVM 单测 **233 个全绿**（新增 `CoverFixMigrationTest` 5 个：表内无重复键、文件名唯一且是 `<video id>.jpg` 形态、年份四位、**每张图真的在 assets 目录里且非空文件**、资源 URI 拼接形态）。lint 基线守住 **0 error / 20 warning**。
+
+## v0.4.54-offline（2026-10-07，versionCode 58）
+
+release 包 7,486,623 字节（−364 B），md5 `30b2c25176c06746ebb4ec6e667a0a1c`，归档 `redtv-tv/release/redtv-tv-v0.4.54-offline.apk`（debug 证书签）。预置片库一个字节没动。
+
+用户原话：**"上一集看完后 自动播放下一集 不要在当前集显示暂停"**。两项裁定：**最后一集放完 → 提示后自动退回详情页**；**中间集放完实际看到的是 → 换集了，但中间闪出「已暂停」**。
+
+### 根因：把 `isPlaying == false` 当成了"用户按了暂停"
+
+「已暂停」的显示条件原本写作 `else if (!playing)`。而 Media3 的 `isPlaying` 在**片尾、换集瞬间、缓冲前后同样是 false**——最后一集放完时 `onNextEpisode()` 静默不动作，画面停在末帧，`playing` 永远回不来 true，于是这行大字常驻不消；OSD 又只在 `playing` 时才 5 秒自动隐藏，暂停态的 OSD 是常驻的，更没机会自己消失。上面那行注释写着"只有用户主动暂停才提示"，代码其实没做到。
+
+修法是把这一格意图显式存下来：新增 `userPaused`，只在 `togglePlay()` 的 pause/play 两个分支里翻转，换集起播块复位；显示条件改成 `userPaused && !playing`。快进/缓冲/片尾一律不再冒充暂停。
+
+### 最后一集的收场
+
+`onNextEpisode()` 改为返回 `Boolean`（false = 已是末集或单集条目，调用方自己收场）。播放器回调变成 `if (STATE_ENDED && !viewModel.onNextEpisode()) seriesEnded = true`；`seriesEnded` 驱动一个 `LaunchedEffect`：亮出 OSD、打出「本剧已看完」、停 3 秒（`FINISH_REDIRECT_MS`）后 `onBack()`——不把人留在末帧黑屏上，也不让他以为片子卡住了。
+
+**一处与裁定字面的偏差，已当面确认保留**：`onBack()` 退的是**进入播放器前的那一屏**。从详情页进的话回详情页（裁定的本意）；但首页「继续观看」卡片是 `home → player/$videoId/$ep/$sec` 直跳，回栈里根本没有详情页，这条路退回的就是首页。要走"无论如何都回详情页"得反向插入新路由、把回栈改形，代价和风险都不划算——问过用户要不要死扣字面，答复**"不用了"**。所以**"从哪儿进的回哪儿"是已定案口径，后续别再"修"它**。
+
+两个配套细节：`onPreviewKeyEvent` 里任何 KeyDown 先把 `seriesEnded` 清零——片尾那几秒老人一按键就说明他要自己接管，别再把他送走；`DOWN` 键的提示从固定「下一集」改成 `flash(if (onNextEpisode()) "下一集" else "已经是最后一集")`，末集按到底要有回执，不然看着像遥控器坏了。
+
+### 装机取证（emulator-5554，《兴国，兴国！》29 集）
+
+大跨度快进会自己把线路打死（累计卡顿 25s 触发换线 → 后续线路容器格式不支持 → 全线路失败页），所以取证一律走"**先按暂停让看门狗停表，再 seek，再恢复**"。
+
+- `montage_c` 18 帧：第 3 集 45:42/45:42 末帧 OSD 亮着、**没有「已暂停」**，下一帧已是第 4 集 00:00/45:45（时长都变了，确实是换集），只有「加载中…」→ 正常播放。
+- `montage_e` 3 帧：用户主动暂停在末帧时「已暂停」**照旧显示**，且暂停态不会误触发收场。
+- `montage_f` 6 帧：末集恢复播放 →「本剧已看完」→ 数秒后自动回到上一页（#1/#2 提示，#3 起已是新页面），全程零按键。
+- `montage_j` 2 帧：提示期间按一次 DOWN → 提示消失、9 秒后仍在播放器，截胡生效。
+- 装回 release 正式包冷启：首页轮播 + 继续观看正常，进度痕迹在（兴国「看到第29集」）。
+
+`testDebugUnitTest` 228 条全绿（`切下一集携带新集号发牌` / `末集时下一集回调不动作` 两条补上返回值断言），`lintRelease` 0 error / 20 warning 基线未动。
+
+## v0.4.53-offline（2026-10-06，versionCode 57）
+
+release 包 7,486,987 字节（+3.8 KB），md5 `965d1207dd69bc973e5e7c02cc30b6a0`，提交 `3c9b8e2`，归档 `redtv-tv/release/redtv-tv-v0.4.53-offline.apk`（debug 证书签）。预置片库一个字节没动。
+
+用户原话：**"设置页 要按照一个UI风格设置"**，附一张微信 iOS 设置页截图。三项已裁定口径：**只借结构、配色保持深色** / **「已看完」保留海报网格** / **「影视接口」的两格输入框 + 添加按钮收成一进入行**（按确定进填写页）。
+
+### 借的是结构，不是配色
+
+分组标题悬在卡片外、卡片内一行一项、项间细分割线、右侧灰值 + 折叠箭头、危险动作单独一张卡居中红字——这套层级是微信真正值得学的地方，跟它的浅蓝底没关系。所以本项目原有的深红配色一个字没改（`RedPrimary #D84315` / `Bg #150E0C` / `Surface #2A1C17` / 金色焦点框），只是把设置页从"一堆裸 Text"改成卡片化。
+
+新增 `feature/settings/SettingsWidgets.kt` 作为这一语言的原语层，设置页和填写页共用：`SettingHeader`（板块标题）、`SettingGroup`（surface 圆角面板 + 可选聚焦金框）、`SettingRow`（标题 + 右侧值 + 可选箭头，`onClick=null` 即纯展示行）、`SettingActionRow`（整行居中红字）、`SettingDivider`（1dp，左侧内缩 20dp）、`SettingHint`、`NoticeLine`（反馈自动贴到所在板块下方）、`Modifier.dpadEscape()`。`SettingsScreen.kt` 从 285 行瘦到 95 行的净变化——所有板块只剩声明结构，不再各自手搓 padding。
+
+「添加影视接口」按口径收成入口行，新建 `AddSourceScreen.kt` + 路由 `settings/add-source`。两格输入框从设置页搬进这一页，保存成功才自己退场（`SettingsViewModel.addSource(onSaved)`，默认参数空函数，老单测无参调用不受影响）——留在原地只会让老人以为没保存上，再填一遍同样的地址。设置页与填写页**共用同一份 `SettingsViewModel`**（`viewModel(viewModelStoreOwner = navController.getBackStackEntry("settings"))`），否则保存后的反馈提示会随填写页的 VM 一起销毁，回到设置页什么都看不见。
+
+### 三个只有装机才暴露的坑
+
+**① `border(0.dp, color, shape)` 会画出一圈线。** 写法本来是 `border(width = if (focused) 3.dp else 0.dp, …)`，意图是"没聚焦就没边框"。Android 画笔的 0 宽度是**发丝线**（hairline，恒为 1 像素），于是每一个分组面板都描了一圈金边，全屏看着像在抢焦点。像素探针在面板边缘取到 `#B28811` 才确认。改成只在 focused 分支才 `.border(3.dp, …)`，不聚焦时压根不 apply。
+
+**② 卡片看着像"坑"，是因为页面没铺底色。** `android:Theme.Material.NoActionBar.Fullscreen` 的 windowBackground 是中性灰 `#303030`，**比本项目的 surface `#2A1C17` 还亮一档**——不显式铺背景，页面底就是亮的，分组面板反而凹下去。两个页面根 Column 都补 `.background(MaterialTheme.colorScheme.background)`。（首页历史上就是 `#303030`，本版没动，逐像素对比 v0.4.50/51/52 的首页截图一致。）
+
+**③ `getBackStackEntry` 直接写在 `composable {}` 里，lint 报 error。** `NavigatorComposeComposableScope` 会拦，必须包进 `remember(entry) {}`。另外 Modifier 工厂函数要写成 `Modifier` 扩展（`ModifierFactoryExtensionFunction`），而扩展体里必须 `return this.onFocusChanged()…` 而不是 `return Modifier.…`——后者会把调用方已经链好的 padding/尺寸整条丢掉。lint 从 21 warning 降到 20，0 error。
+
+还有一处不能不防的：首页共用的 `SectionRow` 内层 Row 硬编码了 `.padding(horizontal = 24.dp)`，所以「已看完」的海报网格**不能**套进 `SettingGroup`（面板自己也有 24dp 横向内缩），否则双重缩进 48dp。保持它裸挂在板块标题下、只加 6dp 顶距。
+
+### 质量闸门与装机取证
+
+`testReleaseUnitTest` 227 例全绿，`lintRelease` 0 error / 20 warning。`emulator-5554`（redtv_atv / Android 14）`install -r` 覆盖升级，未卸载：
+
+- 设置页：影视接口 6 行展示（名称 + 地址右侧灰值）、「添加影视接口 ›」入口行、已看完海报卡（《叶挺将军》）、存储空间两行、关于（应用名称 简单点 / 版本 0.4.53-offline）、说明块聚焦出 3dp 金框。
+- 填写页：进入**不弹**软键盘（`dumpsys input_method` → `mInputShown=false`）；空保存提示"接口名称不能为空"；填完保存**自动弹回设置页**，新行已在列表里，反馈"接口已添加，下一轮采集时自动生效"贴在板块下。
+- 清理图片缓存：动作行生效并出 STORAGE 反馈。
+- 回归：首页轮播 / 继续观看 / 设置按钮 / 「回到顶部」逻辑均无变化，回到首页截图逐像素与改版前一致。
+- **片库完好**：设置页「片库数据」实测 **15.1 MB**，与 v0.4.50/51 基线一致。
+
+**已知副作用（只影响验证机）**：`emulator-5554` 的源列表里永久多了一条验证用的 `localcheck → http://127.0.0.1:9/api.php/provide/vod/`。应用没有"删除接口"的 UI，release 包也取不出设备库（`run-as` 报 not debuggable），所以这条留着不删；打进 APK 的 asset 片库不受它影响，且该地址端口 9 必然即时连接失败，不会灌进任何内容。
+
+## v0.4.52-offline（2026-10-06，versionCode 56）
+
+release 包 7,483,163 字节，md5 `03252de5a068ed3d9fb6c982f7d7bcbb`，提交 `b081745`，归档 `redtv-tv/release/redtv-tv-v0.4.52-offline.apk`（debug 证书签）。预置片库仍未动。只补一句文案。
+
+v0.4.51 把"聚焦就自动弹软键盘"改成"按【确定】才弹"，键盘不再盖住下半屏了——但也**没人告诉用户键盘去哪儿了**。老人点进「接口名称」，敲两下没反应，只会以为这两格是坏的。所以在两个输入框上方补一行 `SectionHint`：
+
+> 想打字就按【确定】调出键盘，打完按【返回】收起；按【上/下】可以直接离开这一格。
+
+一句话把三个动作（调出 / 收起 / 走人）说全，样式沿用板块说明那档灰字，不新增视觉层级。
+
+装机取证（`redtv_atv` / Android 14，`install -r` 覆盖升级）：文案在 UI dump 里实读到位、单行不折行；下滚后「提示 → 接口名称 → 接口地址 → 添加接口 → 已看完」依次排开无遮挡；tap 输入框 `mInputShown=false`（v0.4.51 的按需弹未被这行文字破坏）。`testReleaseUnitTest` 227 例全绿，`lintRelease` 0 error / 21 warning。
+
+## v0.4.51-offline（2026-10-06，versionCode 55）
+
+release 包 7,483,175 字节，md5 `785edda5367829c2c708fcad14ea08c4`，提交 `78f8ee0`，归档 `redtv-tv/release/redtv-tv-v0.4.51-offline.apk`（debug 证书签）。预置片库一个字节没动（`assets/redtv.db` 与 v0.4.49/v0.4.50 相同）。这一版只有两个缺陷修复，都是装机取证时暴露出来的。
+
+### SQLI-1：老安卓盒子上"播得好好的，历史永远是空的"
+
+**根因**：`WatchProgressDao.reportMonotonic` 写的是 UPSERT——`INSERT ... ON CONFLICT(device_id, video_id) DO UPDATE`。UPSERT 语法要 **SQLite 3.24** 才有，而 Android 自带的是随系统版本走的：
+
+| Android | 内置 SQLite | UPSERT |
+|---|---|---|
+| 9 | 3.19 | ✗ |
+| 10 | 3.22 | ✗ |
+| 11+ | 3.28 | ✓ |
+
+`minSdk = 21`，所以 Android 5~10 这批机器上**每一次进度上报都抛** `SQLiteException: near "ON": syntax error`。这个异常被 `LocalRepository.ioResult("reportProgress")` 吞成一条日志，播放器不崩、画面正常、退出也正常——唯一的表现就是 `tb_watch_progress` 永远零行，首页「继续观看」空、设置页「已看完」空。全仓库只有这一处 `ON CONFLICT`，所以只有历史功能受影响。
+
+**修法**：拆成两条任何 SQLite 版本都认的通用语句，`@Transaction` 包住——
+
+```kotlin
+@Insert(onConflict = OnConflictStrategy.IGNORE)   // 没有行就落一条；已有行原样不动
+suspend fun insertIfAbsent(progress: WatchProgressEntity)
+
+@Query("UPDATE tb_watch_progress SET ... WHERE device_id = :deviceId AND video_id = :videoId AND update_time <= :updateTime")
+suspend fun bumpMonotonic(...)                     // 单调守卫照旧：旧上报盖不掉新记录
+```
+
+`WHERE update_time <= :updateTime` 这道守卫必须留着——它才是 FLOW-7 防"切集瞬间旧上报回退新进度"的那一层，拆语句不能把它拆丢。`updateTime` 仍然由调用方在上报那一刻取好传入。
+
+**语义等价性不是嘴上说的**：androidTest 不能跑（`connectedAndroidTest` 会卸载应用、清掉唯一片库），所以把 `assets/redtv.db` 拷到临时目录，用真实 schema 直跑这两条语句，四个时序分支逐个验：
+
+| 场景 | insert.changes | update.changes | 结果 |
+|---|---|---|---|
+| A 首次上报（表里没行） | 1 | 1 | 落了新记录 |
+| B 旧上报晚提交（`update_time` 更小） | 0 | **0** | 位置/时间未被回退 |
+| C 正常前进到第 2 集 | 0 | 1 | 前进生效 |
+| D 同一时刻并发（`update_time` 相等） | 0 | 1 | 等值可覆盖，与旧 UPSERT 的 `<=` 一致 |
+| E 并发上报同一视频 | — | — | 行数恒为 1，UNIQUE 索引真在生效 |
+
+### SET-2：设置页输入框不再一聚焦就弹软键盘
+
+光标落到「接口名称 / 接口地址」上，系统就自动弹软键盘，把下半屏的「添加接口 / 已看完 / 存储空间 / 关于」整片盖住——老人不知道自己是被挡住的，只会觉得页面按不动。改成**聚焦只 `hide()`，要输入得自己按【确定】才 `show()`**：
+
+```kotlin
+Modifier
+    .onFocusChanged { if (it.hasFocus) keyboard?.hide() }
+    .onPreviewKeyEvent { ... Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> keyboard?.show(); true }
+```
+
+原先的 UP/DOWN 交还 `focusManager`（防焦点陷阱）保持不变，只多接了 CENTER/ENTER 一条边。
+
+### 装机取证（两台机器，覆盖升级不重拷片库）
+
+- **雷电模拟器 = Android 9 / API 28**（正是触发 SQLI-1 的那一档）：装 v0.4.51 → 播《群星闪耀时》45 秒退出 → 首页出现「继续观看 / 看到第1集」；`logcat -d | grep -icE "syntax error|SQLiteLog"` = **0**（修复前每 15 秒刷一条）
+- **`redtv_atv` = Android 14 / API 34**：播《战雷神》60 秒退出 → 「继续观看」第一格即《战雷神 · 看到第1集》且焦点自动落在它上面，同样零 SQLite 报错。这一格是**新**记录，同一屏里《群星闪耀时》《追捕》《说书人》是**旧**记录、设置页「已看完」里《叶挺将军》还在——新旧同屏共存，证明 `install -r` 覆盖升级确实没有重拷 asset 片库
+- 播满 30 秒会顺带触发一轮自动采集，采后复查：设置页「片库数据」仍是 **15.1 MB**（与 v0.4.50 基线一字不差）→ 零新增零清退
+- SET-2：点输入框 `mInputShown=false`（不自动弹）→ 按 CENTER `mInputShown=true`（按需弹）→ BACK 收起 → 连按 3 次 DOWN 仍 `false`，且截图确认焦点确实走出了输入框、一路落到「已看完」那一格的金框上——"键盘不挡道"和"焦点链走得通"两件事同时成立
+- 全量 `testReleaseUnitTest` **227 例全绿**；`lintRelease` **0 error / 21 warning**（与 v0.4.50 基线相同，未清也未增）
+
+### 遗留
+
+那台报"还是没有观看历史记录"、片库 882 部的机器，其安卓版本尚未确认。若是 Android 10 及以下，本条即是根因，装 v0.4.51 即愈。
+
+## v0.4.50-offline（2026-10-06，versionCode 54）
+
+
+
+release 包 7,482,363 字节，md5 `a72b6f145eaa52edab78831a88d4dcbc`，提交 `b9a3e16`，归档 `redtv-tv/release/redtv-tv-v0.4.50-offline.apk`（debug 证书签）。预置片库一个字节没动（`assets/redtv.db` 与 v0.4.49 相同），这一版全是用户点名的界面新需求。
+
+### 新需求登记（用户原话 → 四项口径裁决 → 落地）
+
+| 用户原话 | 裁决 | 落地 |
+|---|---|---|
+| "历史记录 只保留最近的二十个影视" | **库里全留，首页只展示 20 条** | `WatchProgressRules.CONTINUE_WATCH_LIMIT = 20`，进度行一行不删，只是首页那一栏 `take(20)` |
+| "看到最后一集并最后一集观看超过85%，主页除了历史记录就不再展示" | 看完的从首页那一栏挪进设置页「已看完」 | `isFinished()` 判据 + `toContinueWatch()` 先 `filterNot { finished }` 再 `take(20)` |
+| "首页右上角加一个设置按钮…添加影视接口 / 已看完 / 存储空间查看和清理 / 关于" | 添加接口**只存不采**；清理**只清图片缓存** | 设置页四板块，见下 |
+| "下翻超过一页后要有一个一键回到主页第一页的按钮" | **悬浮按钮，超一屏才出现** | `showBackToTop = scrollValue > viewportSize` |
+
+扫描窗口开成 `CONTINUE_WATCH_SCAN = 60`：只取 20 条进度再挑掉看完的，那一栏会凑不满 20。
+
+`isFinished` 里 `durationSec > 0 && episodeCount > 0` 是必须的守卫——Media3 取不到时长时 `positionSec/durationSec` 是两个 0，直接比会把"根本没播起来"判成"看完了"，片会从首页凭空消失。
+
+### 设置页四板块
+
+- **影视接口**：列出已接入的 5 个源 + 两个输入框 + 「添加接口」。校验在纯函数 `SourceSiteRules.validate`（名称空 / 地址空 / 含空格 / 非 http(s):// / 不完整 / 大小写不敏感查重），`tb_source_site` 没有唯一索引，重复地址只能靠这里挡。**保存即止，不触发采集**，页面上那句说明写死了"下一轮采集时自动生效"
+- **已看完**：`getAllForDevice`（不带 LIMIT）扫全量进度再按 `finished` 过滤——进度行不删，看完的只是从首页挪到这里
+- **存储空间**：海报图片缓存 / 片库数据两项。清理走 `Coil.imageLoader().diskCache.clear()`（拿不到才退化成删目录），**数据库文件是片库本身，绝不混进"清理缓存"**
+- **关于**：应用定位一句话 + 遥控器操作说明 + 版本号（`PackageManager` 实读，不硬编码）
+
+### 这轮踩到的界面坑（都已修 + 设备取证）
+
+1. **`@Composable` lambda 里提前 `return@Column` 会崩整页**：Compose 编译器不补 `endGroup`，loading 换成完整内容时组结构对不上，直接 `IndexOutOfBoundsException: Index -1`（`Stack.pop` ← `ComposerImpl.exitGroup`）。改成 if/else 分支
+2. **单行 `TextField` 是焦点陷阱**：它把上下键当光标移动吃掉，遥控器按进去之后下面的板块全成死角。给两格挂 `onPreviewKeyEvent`，UP/DOWN 直接交还 `focusManager.moveFocus`。注意软键盘弹出时方向键归 IME 窗口，`onPreviewKeyEvent` 收不到，得先 BACK 收键盘
+3. **反馈文案要归位**：`SettingsNotice(text, section)` 带板块归属，谁按出来的话就贴在谁下面；统一沉到页尾等于让老人为了看一句结果再翻半页。按钮正好压在屏幕下沿时那一行会落在屏幕外，所以 `NoticeLine` 还要 `BringIntoViewRequester` 把自己滚进可视区（该 API 在 `androidx.compose.foundation.relocation`，`@ExperimentalFoundationApi`；这版 Compose BOM 没有 `rememberBringIntoViewRequester()`，用 `remember { BringIntoViewRequester() }`）
+4. **`onFocusChanged` 必须挂在 `focusable()` 之前**：挂在后面时焦点确实进得去（页面会滚、上一个按钮的框会消），但自己这一格永远画不出焦点框。改成前置 + 焦点框用 `Modifier.border` 自己画才可见
+5. **悬浮在内容之上的按钮，几何焦点搜索永远走不到**：只能显式接边——轮播按「上」进设置、设置按「左/下」回轮播（`HorizontalPager` 吞左右键，`up` 边要同时挂 pager 和页内容两层）、网格最右列按「右」进回顶。少一条边就是焦点黑洞
+6. **「关于」卡原本不可聚焦**：焦点到「清理图片缓存」就到底了，遥控器用户永远只能看见标题看不见内容。给它加 `focusable()` 落点
+
+### 测试与装机取证
+
+- 全量 `testReleaseUnitTest` 绿。新增纯函数测试：`WatchProgressRulesTest` 9 例（85% 边界、非最后一集、`durationSec=0`、`episodeCount=0`、集号从 0 起算），`SourceSiteRulesTest`，`ByteFormatTest`，`SettingsViewModelTest`（含"这句话必须归位到哪个板块"的断言）
+- 收工门禁 `lintRelease`：**0 error**，21 warning（12 个 `GradleDependency` 是钉版本的既定选择，3 个 `ModifierParameter` 为历史遗留的焦点接边参数命名，`BatteryLife`/`StaticFieldLeak`/`DataExtractionRules` 均为既有口径，非本轮引入）
+- 装机（`install -r` 覆盖升级，模拟器 `redtv_atv`）逐屏取证：设置入口金框 → 设置页 5 个接口 → 「添加接口」空值报"接口名称不能为空"并滚进可视区 → 「已看完」85% 说明 → 存储 3.8 MB / 15.1 MB → 清理后海报缓存 3.8 MB → **27.9 KB**、片库数据 **15.1 MB 未动** → 「关于」卡金框 + 版本 0.4.50-offline
+- 首页回顶：下翻 14 行后按钮出现在右下角、最右列按「右」拿到金框、按确定整页回到顶部（轮播 + 继续观看），焦点交回「继续观看」第一张卡
+- 回归：继续观看 5 张卡片与改动前完全一致（顺序、"看到第N集"都对得上），播放链与片库未受本轮改动影响
+
+## v0.4.49-offline（2026-10-06，versionCode 53）
+
+release 包 7,334,345 字节，md5 `137931e60b5a276c10fcbb984bc3303f`（debug 证书签）。片库一个字节没动，这一版只收一条用户裁决：**清退即清痕迹**（清退迁移 v13 → **v14**）。
+
+### 根因：历史记录不是丢了，是被清退静默藏了
+
+用户报"历史记录功能没有了，看的电视剧也没记住看到第几集第几分几秒、哪条线路"。排查链：
+
+- 写链是好的：设备实测播到 01:17 → 重启应用 → 详情页 01:08 续播、线路沿用，`reportMonotonic` 的单调守卫正常
+- 读链卡住了：`getBriefByIds` 带 `status = 1 AND deleted = 0`（`Daos.kt:81`），首页整栏「继续观看」又含标题一起被 `continueWatch.isNotEmpty()` 门控（`HomeScreen.kt:225`）——**片一旦被清退，它的历史卡片就消失；如果消失的正好是全部几条，整栏标题跟着一起没了**
+- v13 一轮退 56 部，命中率暴增，所以这版才第一次被撞见。进度行其实一直在库里，只是再也显示不出来、点不回去
+
+### 裁决：只清痕迹，不恢复片子
+
+被清退的片本来就不该再出现，所以不做 v14 回退、不动单集判据（改判据会让 2 集分幕的电影重新入库，与"不恢复片子"和"只要电视剧"两条口径都冲突）。改成让痕迹跟着片子走：
+
+- 新 DAO `deleteProgressOfPurged()`：`DELETE FROM tb_watch_progress WHERE video_id IN (SELECT id FROM tb_video WHERE deleted = 1 OR status = 0)`——**只认墓碑，活条目的进度一行不碰**
+- 迁移事务里放在全部清退之后跑一次，既收本轮新退的，也收 v1~v13 遗留在设备上的幽灵进度行；重跑幂等
+- 预置库的进度表本来就是 0 行，这一刀只落在已经看过片的设备上，所以 asset 库不改
+
+### 测试与不变量
+
+- 全量 `testDebugUnitTest` 绿（含 `RedLinePurgeMigrationTest` 7 例，清单规模守卫不变）
+- 删除作用域走**预置库副本 + node:sqlite 离线验真**（不跑 `connectedAndroidTest`——它会卸载应用、清掉唯一片库）：植入 5 条测试进度（3 条挂活条目、2 条挂 `deleted = 1` 墓碑），跑那条 SQL 后活条目 3 条全留、墓碑 2 条全删
+- 出包前清掉资产目录里查库留下的 `redtv.db-wal/-shm`；`integrity_check` ok、`tb_video` 1087 行、`tb_watch_progress` 0 行、APK 内 `assets/redtv.db` 与源库一致
+- 装机取证（`install -r` 覆盖升级，模拟器 `redtv_atv`）：开机日志 `红线清退迁移完成(v14)：… 清退条目名下的观看痕迹删 3 条`，其余计数全 0（片在 v13 已退完，这一轮只补痕迹）；重启一次不再重跑（marker 已置 14，幂等）
+- 回归：首页「继续观看」5 张卡片全部带"看到第N集"，焦点默认落在最近一条；按确定进播放器从 **07:19 / 45:14** 续播（集数、位置、线路都跟着），退出后栏位不空。删除范围经离线验真保证只落在墓碑上，这 5 条活条目进度一行未动
+
+## v0.4.48-offline（2026-10-06，versionCode 52）
+
+当前交付态，release 包 7,333,657 字节（debug 证书签，签名密钥须长留——换签名等于丢片库）。这一版收四条用户点名的整改 + 一条排查结论，预置片库 936 → **880 部活条目**（墓碑 151 → 207，总行 1087 不变），活线路 54715 条。
+
+### 修：看了不进"继续观看"
+
+老人反馈"看过的片子没实时到历史记录里"。三处叠出来的：
+
+- 进度上报原来是"起播后等满 15 秒才落第一条"——翻两分钟就退出的片根本留不下痕。改成起播 **5 秒**先落一条，之后每 15 秒跟一次（`FIRST_REPORT_MS` / `REPORT_INTERVAL_MS`）
+- 退出/切后台的落库守卫原来看瞬时状态（`isPlaying || READY`），弱线播着播着就进缓冲，**卡在缓冲里退出＝刚才那几分钟白看**。改成只看 `everReady`（这一集到底真播过没有），仍跳过 `STATE_ENDED`
+- 首页常驻进度流一次异常就把列表永久冻住（只记日志不重订阅），异常后再怎么看都不刷新。改成 `while (isActive)` 重订阅圈，歇 3 秒再接（`REPORT_RESUBSCRIBE_MS`），瞬时故障（库锁、迁移中）能自己恢复
+
+设备取证：装机后播《五星红旗迎风飘扬》约 17 秒退出，未重启应用，回首页"继续观看"第一格即该片并标"看到第1集"，详情页按钮同步变"继续播放 第1集"。
+
+### 修：球赛为什么能入库（清退迁移 v13）
+
+《贵州村超国际足球赛 南昌满天星足球队VS……》混进片库，根因是"革命历史"关键词表里一个裸词"南昌"——城市名就能把比赛录像送进革命历史，而它简介为空，让简介闸门、判重、形态闸门全哑。三刀：
+
+- 裸词"南昌"收紧成"南昌起义"。库内 8 条简介带"南昌"的（井冈山/叶挺将军/星火云雾街…）都不靠这个关键词进门，收紧后一部不少
+- 新增 `SPORT_TITLE` 赛事词表（vs/对阵/第N轮/联赛/杯赛/中超/村超/世界杯/集锦/全场回放…），**只作用在标题上，绝不参与简介判定**——库里 6 部真红色剧的简介踩中"对阵/对垒/全运/中超/电竞"，进简介链就会误杀。词表经 1087 行标题与 1503 行片单标题零命中验证
+- `NEGATIVE_TITLE` 里的赛事词挪走，职责并给 `SPORT_TITLE`
+- 迁移按同一份词表扫老设备存量（`isSportsTitle` 复用，不复写 SQL 词表，避免口径漂移）。设备实测：本轮模式扫出赛事 0 条（那 3 部此前已随 v11 清退）
+
+### 修：单集形态一律不算电视剧
+
+用户口径"我要的是电视剧，只有一集的肯定不是，全部去除，2026 年及以后除外"。按规则而不是名单清：
+
+- 新闸门 `rejectsSingleEpisode(year, episodeCount)`：只有一集且年份 < **2026** 才拒收。2026+ 豁免是因为新片源站常先放一集，那是没更完不是电影。采集（`CollectorService`）与片单回填（`TargetBackfillService`）两条写入口同时焊住，与迁移共用 `SINGLE_EPISODE_EXEMPT_YEAR` 常量
+- 迁移侧 SQL 用 `MAX(episode_index) = 1` 而不是 `<= 1`：`mx = 0` 通常是线路全被判死的正常剧集，清退会永久拒采
+- 内容安全论证：被清的 56 部里 20 部库里已有同名多集活条目（年份不同），其余是老电影，电视剧内容一部不丢。清完只剩 1 条单集活条目，正是 2026 豁免的《孤雁》
+- 与既有形态闸门的分工不变：`rejectsMovieForm` 只管"同名剧集已在库 + 来件是单集电影形态"的新条目，这道新闸门管存量与无同名剧集的来件
+
+### 修：《乱世三美人》(1988) 进永久黑名单
+
+用户点名。简介自陈"以三位风尘女子的爱情故事为主线"，抗日战争只是"地处大后方的山城"这层背景，与 v5 退掉的《烽火佳人》《黎明追剿》同型。全库 1087 行标题与简介除它自己外零命中，不需要锚。黑名单 + PURGES 清单 + 迁移三处同步。
+
+### 查：全黑海报——没有 bug 可修
+
+用户报"一些海报展示全黑"。逐张取证后结论是**源站海报本身就暗**，不是死链也不是加载失败：
+
+- 880 张活条目封面**串行**重探：HTTP 200 全通过，无空 URL、无小于 3KB、无解码失败（5 张 PowerShell 报"解不开"的是 WebP，Android 原生支持）
+- 昨天记下的"285 张死链"是并发探测被 fffgood 限流打出来的假阴性：前 190 张里 86 张昨天 000、今天全 200，零张仍失败。**这批图床对并发限流，复测必须串行**
+- 结构上"黑"不可能是加载失败：卡片图框底色是 `surfaceVariant`，`ContentScale.Fit` 失败会露灰（截图里《特战先锋》《沂蒙六姐妹》底部灰条就是它），要黑只会是图本身黑
+- 尺寸全在 270×300~410 竖版，无横图异常
+- 平均亮度 <45/255 的确实有 40 张，集中在谍战剧夜景海报（激战江南 17.1、天涯咫尺、传奇之王、暗算、悬崖、风声、叛逆者、旗袍…），且这 40 部在库里都没有同名其它条目，无封面可借。换豆瓣海报是唯一下手点，但这批剧的豆瓣官方海报同样偏暗，收益有限——未动，等用户点名具体片目再定点处理
+
+### 测试与不变量
+
+- 全量 `testDebugUnitTest` 绿：`VideoNormalizerTest` 45 例（新增赛事标题即拒、"南昌"收紧不误伤"南昌起义"、赛事词不拦简介、乱世三美人已进黑名单）、`MovieFormGateTest` 11 例（新增单集拒收/2026 豁免/多集零集不归此闸门管）、`RedLinePurgeMigrationTest` 7 例（清单规模 74）、`HomeViewModelTest` 补常驻流重订阅用例
+- 预置片库离线改写后复验：逐表 md5 仅 `tb_video`/`tb_play_line` 变化且行数一致，`integrity_check` ok，`room_master_table.identity_hash` 不变，`tb_watch_progress` 为空；出包前 checkpoint 掉 `-wal/-shm`，APK 内 `assets/redtv.db` 与源库 md5 逐字节一致
+- 装机走 `install -r` 覆盖升级（Room 只在库文件不存在时才拷 asset，覆盖升级不动设备片库，存量整改全靠开机迁移 v13）：设备侧实测清退 57 部 / 线路 -95 / 墓碑口径归一 0 行 / 孤儿线路 0 条，累计 66 退 8 回
+
+## v0.4.47-offline（2026-09-24 → 2026-10-05，versionCode 51）
+
+v0.4.x-offline 整段的合并发布说明——这条线一共打了 48 个版本，逐版改动见 `git log`。该段交付态 `v0.4.47-offline`，release 包 7,331,199 字节。
+
+### 架构：后端内嵌，单机交付（v0.4.0 核心）
+
+- Spring Boot + MySQL 整栈搬进 APK：Room 六张表（`tb_video`/`tb_play_line`/`tb_watch_progress`/`tb_source_site`/`tb_target_list` + `android_metadata`）逐列映射原 MySQL 表结构
+- CMS 采集引擎移植为 Kotlin Coroutines，定时采集与线路探活改由 WorkManager 驱动；播放地址经 App 内本地代理 + 签名 token，不再有 HTTP 后端
+- 预置片库随 APK 分发（v0.4.6 起），新装设备离线即 936 部，首启不再在线采集
+- 采集/回填的所有写库路径收进同一个全局写闸（`SpiderWriteGate`），并发写不再互相覆盖
+
+### 内容治理：红色底线
+
+- 双豆瓣片单驱动回填：`douban_doulist_2800791.csv`（1018）+ `douban_doulist_108592425.csv`（483），去重 **1146 部**目标片单；`douban_synopsis.tsv`（1140 条简介）是逐条裁决的证据基准
+- 交付片库 **936 部活条目 + 151 条墓碑**（抗战 514 / 革命历史 194 / 谍战 171 / 解放战争 44 / 抗美援朝 5 / 年代 5 / 军旅 3），活条目播放线路 91461 行（其中此刻可用 54809 行，其余是探活/换源治理中软删的历史行）
+- 清退一律留墓碑（`deleted=1`/`status=0`）而不是物理删除，配合 `VideoNormalizer.TITLE_BLACKLIST` 永久拒绝同名回流；卡片查询统一带 `status=1 AND deleted=0`
+- 墓碑口径归一（v0.4.42，清退迁移 v12）：预置库里漏了 1 行 `deleted=1` 却 `status=1`（离线改库只写了 `deleted`），另有 14 部墓碑名下挂着 26 条活线路（旧版回源重建没按 `video.deleted` 过滤）。两处都不影响出卡片，但按 `status=0` 数墓碑、按线路数算账会对不上；开机迁移补这一步，孤儿线路的 `update_time` 对齐所属墓碑，将来真回滚时仍按时间戳认领得回来
+- 入库闸门四道：标题黑名单 + 集数定形态（形态闸门：同名剧集已在库时拒收新采电影形态，存量不动）+ 简介比对（同名异物拒收）+ 三项两同判重（剧名/年份/简介任意两项相同即同一部）
+- 开机一次性迁移双路覆盖老设备：存量重复合并、红线清退（已推进到 v11）、分类校正。红线简介全审跑了五轮，累计 **60 退 / 8 回**
+- 分类器加固：敌人实体词定抗战、修掉源站"战争"标签抢判；存量分类校正 58 条
+- 应用更名「简单点」（v0.4.2），launcher 标题与首页标题统一走 `app_name` 资源
+
+### 片库数据修复：百度 JPEG 幻灯片条目跨站补线（v0.4.47）
+
+- 根因：55 部条目在库里只有百度单源，而百度把影片压成"每帧 2 秒的 JPEG 幻灯片 HLS"（master 段名 `index0.jpeg`、数千段），播放器拿到的是图片序列不是视频，整部播不出来。逐条分类后：44 部确实是幻灯片、11 部是真视频
+- 补线走离线脚本（不动采集器代码）：按片名到其余四站搜索（`ac=videolist` + `wd` 关键词）→ 剥掉尾随年份后要求严格同名，并黑名单掉"解说/动画版/花絮/预告/幕后"变体 → 年份校验 → 简介 2-gram 包含度 ≥0.5 闸门（防同名异物）→ 逐线路块、逐集实拉播放表探活 → 事务写入新线路 + 软删该条目名下的幻灯片旧线路
+- 结果：**38 部补到可用跨站线路**（第一轮 30 部 89 行 + 第二轮 8 部 36 行，共写 125 行、软删幻灯片旧线路 123 行）。出包前逐条复验：38/38 此刻实拉可播（量子 30 部、火狐 4 部、至臻非凡 2 部、天堂 2 部）
+- 不变量复查全过：`tb_video`/`tb_target_list`/`tb_source_site`/`tb_watch_progress` 逐行 md5 与补线前完全一致，`identity_hash` 不变，936 活条目 / 151 墓碑不变，零孤儿线路、零"活条目无可用线路"、同集无重复线路，观看进度仍为空；APK 内 `assets/redtv.db` 与源库逐字节一致，zip 内无 `-wal`/`-shm` 伴生文件
+- 6 部确认无解，保持原样未清退（清退需另行授权）：松花江上(1947) / 兵临城下(1964) / 狼烟(1990) / 中国远征军(2005) / 太行山上(2005) / 江姐(2002)——跨站检索要么无同名记录，要么年份/简介比对不过
+- 踩过的坑：火狐等站在等长的多线路块里，第一条常是裸播放页（返回 200 的 HTML 而非 m3u8），按块顺序取第一条会把好线误判成死线；必须逐块探活取活的那块。master 播放表也要跟到 variant 再确认段是 `.ts`
+
+### 播放稳定性
+
+- 自动换源（承 v0.2.0）：播放器报错或 15 秒看门狗超时即切下一条线路并续播到原位置
+- 卡顿二轮治理（v0.4.4）：加深缓冲 + 间歇性卡顿看门狗 + `PlayerStall` 埋点
+- 播放器自动跳过源站拼进 HLS 的中插广告——广告 TS 跨剧相同，URL 黑名单无效，只能按四道时长阈值判定
+- 修复"很多影视缺第 1 集"根因：多线路播放地址按 `$$$` 切块解析（此前被吞掉），并对片库线路做回源重建
+- 续播三要素（第几集 + 第几分 + 哪条线路）原样恢复；进度上报加单调守卫，防乱序覆盖导致续播回退
+- 播放重试沿用失败位置续播，不再从 00:00 重看
+- 左右键连按合并为一次跳转（v0.4.43）：按键先累加不落播放器，最后一次按键静默 0.3 秒才一次性跳到累计位置（长按 repeat 也并成一次）。落点记在首拍起点，累计期间播放器自己走掉的那几秒不算丢；气泡报累计跨度（文案口径见 v0.4.46），一快进一快退正好抵消时不落地。老人想跳到几分钟外不再被切成十几段 15 秒的重复缓冲。窗口从 0.5 秒收到 0.3 秒（v0.4.44）——电视端优先跟手
+- 操作提示气泡改为"看得清就收"（v0.4.43）：最短停 0.6 秒保证读得完，之后一恢复播放立刻消失，不再压在正常画面上；线路卡住迟迟不恢复时最多停 2.5 秒兜底
+- 杜绝"画面在播、上面盖一句所有线路都无法播放"（v0.4.45）：三条判死路径（报错 / 卡顿看门狗 / 15 秒起播超时）改走同一个出口，判死前先复核播放器此刻是否其实已经播上了——弱 CDN 上 15 秒才出首帧、缓冲 10 秒又自己缓过来是常态，误判会把能看的片源换掉，逐条烧完就出现上面那种叠加。复核仍在播的线不烧，卡顿看门狗清零继续盯
+- 放弃一条线路即停机（v0.4.45）：换线、全部判死、进错误页时 `player.stop()` 并把 `streamUrl` 摘掉，旧流不会再在后台自己缓过来继续播；错误页与下架页整页铺不透明底色，播放器定格帧不再透出（此前错误页只有居中文字、无遮罩，定格帧看着就像正常播放）
+- 换线日志补全（v0.4.45）：`PlayerStall` 每次烧线都记原因与续播点（`触发换线: [起播超时15s] 续播点148s`），报错带 `errorCodeName`；用户设备上没有日志的问题从此可复盘
+- 快进气泡改按"分 + 秒"报跨度（v0.4.46）：连按攒到一分钟后，"快进 300 秒"要老人心里做一次除法，改成"快进 5 分"；不足一分钟仍报秒，整分钟省掉"0 秒"尾巴
+- 连按期间进度条与左侧时间立刻指向落点（v0.4.46）：此前 seek 要等静默 0.3 秒才落地，期间进度条一直停在原处，边按边看会以为没反应。现在累计落点先顶上显示位置（`peekAt` 只看不落地，seek 仍按原时机发），落地后先由落点占位、等播放器 `currentPosition` 追上来再交还真实位置，避免进度条闪回原位。换集/换线时待落地预览一并作废
+- 下架条目不再撞死路（v0.4.41）：首页首帧等开机迁移链收尾再渲染（最多 8s 放行，放行后补拉一次）；真撞上时详情/播放器显示"《XX》已下架，正在返回首页"并退回首页，首页顶部浮层提示条说明去向、10s 自动消失
+
+### 网络与异常
+
+- 全局断网处理（v0.4.3）：`NetworkMonitor` + 错误分类 + 断网提示条 + 等待加载页补全
+- HTTP 收敛为单栈 + 错误类型化；出口加 `callTimeout` 封顶慢滴流
+- 开机两步各自兜底，任一步异常不再掀掉进程
+- 采集 Worker 退出前还原线程优先级，配置性失败也计入 6 小时节流
+- 播放表探测与网络回调注册失败不再静默，留痕可归因
+
+### 首页与交互
+
+- 首页改走瘦投影查询，`getHome`/`getCatalog` 合一；`loadHome` 并行化 + 去重复聚合 + 批量化
+- 继续观看常驻流移出主线程，取回触顶改为显式报警
+- 遥控器焦点：首页冷启动抢焦与焦点恢复互斥 + `focusMod` 稳定化；详情页默认焦点落到"开始播放"并可见；线路选择项补可见焦点态；缓冲期给加载画面
+- 详情页选集点"看至此集"那一格携带已存进度续播；`ON_RESUME` 补读续播点，返回时不再显示过期"开始播放"
+- 全新霓虹图标 + 桌面 banner
+
+### 体积与依赖
+
+- R8/minify 开启：整包 14.5 MB → 7.0 MB
+- 去掉三个空挂依赖（`ui-tooling-preview`/`ui-tooling`/`lifecycle-runtime-compose`），死代码全量扫描清理
+- 首页网格分页 + 热路径去调试日志
+
+### 测试与质量
+
+- JVM 单元测试 **189 用例**（22 个文件）覆盖采集清洗、调度、三 ViewModel、网络、错误分类、快进连按合并与落点预览、判死复核；`mockkConstructor` 桩化 OkHttp 补盲解析层
+- androidTest Room 真实 SQL 层 33 用例。注意：为保护设备唯一片库，常规不再跑 `connectedAndroidTest`（它会清空 `/data/data` 并卸载包），改用"预置库副本 + node:sqlite 离线验真 SQL"
+- lint 11 个 error 清零（`NewApi` + Media3 opt-in）
+- release 补签名配置——未签名 APK 安装器会报"安装包解析失败"
+
+### 已知限制
+
+- 线路权重仍依赖夜间探活 + 客户端报障，未做实时多线路并发测速
+- 部分剧目各条线路都被源站拼入广告，无干净线路可切；画面内嵌水印型广告治不了（详情见片库广告治理记录）
+- 单机版：播放地址经本机代理，局域网可用、公网不可用；片库增删要靠重装 APK，不是在线更新
+- v0.4.47 的补线只对**全新安装**生效：Room 只在库文件不存在时才拷贝 asset，已装机设备覆盖升级后仍是旧片库，那 38 部在老设备上依旧只有百度那条幻灯片线路
+- 红线审查必须在每轮采集/回填后逐条复查，闸门只焊新采、存量不自动动
+- debug 包冷启动首帧 18~57s（解释执行），release 无此现象
+
+## v0.3.0-poc（2026-09-21）
+
+客户端 `com.redtv.tv` versionCode 3 / versionName `0.3.0-poc`；后端沿用 `0.2.0-SNAPSHOT`（本轮仅新增接口）。
+
+### 首页改版
+
+- 首页只保留：推荐轮播、继续观看、最新入库，六大分类板块全部移出
+- 新增「全部影视」模块：整屏海报墙 + 分类筛选（抗战/谍战/解放战争/抗美援朝/革命历史/军旅），进入即见全库
+- 后端新增 `GET /api/v1/app/catalog`（60 秒缓存），首页聚合接口瘦身去掉 `byCategory`
+
+### App 图标与名称
+
+- 应用名简化为「红剧场」，首页标题同步
+- 全新红星幕布图标（五档密度 mipmap）+ Android TV 桌面 banner，启动器已实机验证
+
+### 内容扩充与治理（数据全部收敛服务端，客户端零直连第三方源）
+
+- 所有影视接口只注册进本机后端 `tb_source_site`（配置表），采集、清洗、红线过滤、线路探活全部在服务端完成；TV 客户端只访问自己的 REST API（`/api/v1/app/*`），代码中不存在任何第三方 CMS 地址
+- 探测用户提供的 4 个订阅配置：fty.json/newwex.json 全部为 jar 爬虫源无法采集，作废；注册实测可用的 百度资源/火狐资源/至臻非凡 三个 CMS 源
+- 分类器加宽后全量重采：扫描 100385 条候选，符合红色主题新增 559 条、合线 2817 条、补入播放线路 35243 条
+- 底线审查逐条过 559 新增：清退非红色 105 条（境外战争片/TVB与台剧/都市言情玄幻/艺人传记等）+ 异名与语言版本重复 39 条 + 补漏 1 条，对应标题约 115 部全部写入 `VideoNormalizer` 黑名单，夜间定时采集永久拒绝
+- 修正 17 条分类（年代/错分 → 六大红色分类）；`/api/v1/app/catalog` 上限 600 → 1500，"全部影视"页不再截断
+- 线路探活：4770 组中 4735 组可用，35 组失效已降权待夜间清退
+- 库内现有 **645 条纯红色**（抗战 348 / 革命历史 110 / 谍战 65 / 解放战争 56 / 抗美援朝 33 / 军旅 23 / 年代 10）
+
+## v0.2.0-poc（2026-09-21）
+
+客户端 `com.redtv.tv` versionCode 2 / versionName `0.2.0-poc`；后端 `redtv-server` `0.2.0-SNAPSHOT`。
+
+### 播放稳定性：自动换源（核心）
+
+- 播放器报错（如容器无法解析、连接失败）或起播 15 秒看门狗超时，自动切换到下一条可用线路并续播到原位置，不再黑屏卡死
+- 起播前探测 Content-Type 区分 HLS / MP4，喂给对应解析器（此前 m3u8 与直连 mp4 混用同一解析器是黑屏主因之一）
+- 切换时顶部提示"该线路无法播放，已自动切换到线路N"，3 秒后消失
+- 全部线路试完才报错，提示按【确定】重试全部线路
+- 新增后端接口 `POST /api/v1/app/line/fail`：客户端真实播放失败即整组线路降权（-25），夜间 04:30 探活任务负责修复或清退，形成"真实观感反馈"闭环
+
+### 记住上次播放线路
+
+- `tb_watch_progress` 新增 `line_key` 列，进度上报时带上当前线路（自动换源后记的是换成的那条）
+- 详情接口回传 `resumeLineKey`，详情页与播放器默认选中上次实际播放的线路，优先于权重排序
+- 现在的续播体验：第几集 + 第几分 + 哪条线路，全部原样恢复
+
+### 播放与界面（P1~P3）
+
+- 播放器：进度条、暂停/播放、±15 秒快退快进、遥控提示、控件自动隐藏、两段式 BACK
+- 详情页：选集网格 + 已看集进度可视化 + 焦点默认落在续播位置
+- 首页：大卡轮播 + 本地缓存秒开 + Leanback 桌面入口
+
+### 内容治理
+
+- 库内 **252 条纯红色**；本轮清退 5 条早期审查漏网内容（对应标题已补入 `VideoNormalizer` 黑名单，防止定时采集带回）
+- 单片线路的集数口径统一为 `episode_index=1`
+
+### 部署变更
+
+- `deploy/start-stack.bat` 改为通配匹配 `target/redtv-server-*-SNAPSHOT.jar`，升版本不再需要同步改脚本
+
+### 已知限制
+
+- 线路权重仍依赖夜间探活 + 客户端报障，未做实时多线路并发测速
+- 播放地址经本机反代，局域网带宽即观看带宽；无服务器部署，公网不可用
