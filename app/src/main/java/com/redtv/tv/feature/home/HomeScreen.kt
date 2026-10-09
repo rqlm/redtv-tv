@@ -104,6 +104,7 @@ fun HomeScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
     val lifecycleOwner = LocalLifecycleOwner.current
+    val allVideos = state.allVideos
 
     // 回前台静默拉取最新片库（继续观看由 ViewModel 常驻 Flow 实时刷新）；冷启动首帧由 loadHome 负责，跳过一次
     DisposableEffect(lifecycleOwner) {
@@ -144,16 +145,19 @@ fun HomeScreen(
     }
     // 网格已展开的条数：跨导航保留，否则从第 N 页的卡片返回后该卡片已被折叠、焦点无处可回
     var gridShown by rememberSaveable { mutableStateOf(GRID_PAGE_SIZE) }
+    val visibleGridVideos = remember(allVideos, gridShown) { allVideos.take(gridShown) }
     val homeScrollState = rememberScrollState()
     val homeScope = rememberCoroutineScope()
     // 懒加载：滚到距底部不足一屏时自动续批展开，替代"加载更多"按钮；
     // 延迟复查等 layout 稳定，防止 maxValue 未更新时连环触发把千部全部组合
     LaunchedEffect(homeScrollState.value) {
-        if (gridShown < state.allVideos.size &&
+        if (gridShown < allVideos.size &&
+            !homeScrollState.isScrollInProgress &&
             homeScrollState.maxValue - homeScrollState.value < 800
         ) {
             delay(300)
-            if (gridShown < state.allVideos.size &&
+            if (gridShown < allVideos.size &&
+                !homeScrollState.isScrollInProgress &&
                 homeScrollState.maxValue - homeScrollState.value < 800
             ) {
                 gridShown += GRID_PAGE_SIZE
@@ -217,7 +221,7 @@ fun HomeScreen(
             }
             Log.d(
                 TAG_FOCUS,
-                "冷启动聚焦续播卡 ${if (landed) "成功（第 $attempts 次，等窗口焦点 ${waits * FOCUS_RETRY_MS}ms）" else "未落地（$attempts 次；$stoppedBy），改走【确定】兜底"}"
+                "冷启动聚焦续播卡 ${if (landed) "成功（第 $attempts 次，等窗口焦点 ${waits * FOCUS_RETRY_MS}ms）" else "未落地（$attempts 次；$stoppedBy），改走【兜底】"}"
             )
             // 抢焦失败＝这台盒子的 Compose 焦点树这一轮整棵不响应：view 层焦点已在组合宿主上、
             // FocusOwner 也已 enter，30 次请求全部 req=ok 却没有任何节点报到 hasFocus。
@@ -231,7 +235,7 @@ fun HomeScreen(
 
     // 抢焦失败的兜底：把【确定】直接接成"续播最近一部"。挂在这里而不是卡片上的 clickable，是因为
     // 焦点树整棵不响应时卡片收不到任何按键，只有 Activity 的按键入口还一定工作
-    val resumeFirst = state.continueWatch.firstOrNull()
+    val resumeFirst = remember(state.continueWatch) { state.continueWatch.firstOrNull() }
     DisposableEffect(viewModel.coldStartFocusMissed, resumeFirst?.videoId) {
         val first = resumeFirst
         ColdStartResume.action =
@@ -373,7 +377,7 @@ fun HomeScreen(
 
                 // 全部影视：首页直接展示网格，滚近底部自动续批（懒加载）
                 AllVideosGrid(
-                    videos = state.allVideos,
+                    videos = visibleGridVideos,
                     shown = gridShown,
                     onVideoClick = { onVideoClick(it.id) },
                     focusMod = focusMod,
@@ -667,10 +671,10 @@ private fun AllVideosGrid(
             color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.padding(top = 20.dp, bottom = 8.dp)
         )
-        
+
         val columns = 4
         val rows = (visible.size + columns - 1) / columns
-        
+
         // 外层 modifier 已有 24dp 横向边距，这里不再叠加，避免左右留白翻倍
         Column(
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -704,7 +708,6 @@ private fun AllVideosGrid(
                 }
             }
         }
-
     }
 }
 
