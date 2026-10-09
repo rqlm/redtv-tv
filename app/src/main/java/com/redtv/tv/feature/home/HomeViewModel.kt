@@ -1,6 +1,9 @@
 package com.redtv.tv.feature.home
 
 import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
@@ -20,9 +23,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-class HomeViewModel(private val repository: LocalRepository) : ViewModel() {
-
-    // 冷启动自动聚焦"继续观看"只做一次；标记放 ViewModel 层，返回首页/热恢复不重触发，进程死亡自然重置
+class HomeViewModel(private val repository: LocalRepository) : ViewModel() {    // 冷启动自动聚焦"继续观看"只做一次；标记放 ViewModel 层，返回首页/热恢复不重触发，进程死亡自然重置
     var resumeFocusDone = false
 
     // 冷启动那次 ON_RESUME 由 loadHome 负责，只跳过一次静默刷新。
@@ -32,6 +33,11 @@ class HomeViewModel(private val repository: LocalRepository) : ViewModel() {
 
     // 首页内最后一次获得焦点的卡片键，返回首页时恢复到该卡片（随 ViewModel 跨导航存活）
     var lastFocusedKey: String? = null
+
+    // 冷启动抢焦失败：老盒子（API 28 实测）view 层焦点已在组合宿主上、Compose 焦点树却整棵不响应，
+    // 程序请求和真遥控器按键都点不亮任何卡片。此时改用界面兜底——按焦点态的画法把最近一部标出来，
+    // 并把【确定】接到 MainActivity 的按键入口，保证"开机→按确定→接着看"这条动作链必然通
+    var coldStartFocusMissed by mutableStateOf(false)
 
     private val _uiState: MutableStateFlow<HomeUiState> = MutableStateFlow(HomeUiState(isLoading = true))
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
@@ -189,4 +195,16 @@ class HomeViewModel(private val repository: LocalRepository) : ViewModel() {
             initializer { HomeViewModel(ServiceLocator.repository) }
         }
     }
+}
+
+/**
+ * 冷启动抢焦失败时的【确定】接管：首页把"续播最近一部"挂上来，MainActivity 收到确定键直接执行。
+ *
+ * 只在焦点树整棵不响应的那台老盒子（Android 9）上用得上——那时卡片上的 clickable 收不到任何按键，
+ * 而 Activity.dispatchKeyEvent 由 DecorView 在派发给子树之前调用，与焦点在谁身上无关。
+ * 焦点正常落地的设备永远不会有值，等于不存在。
+ */
+object ColdStartResume {
+    @Volatile
+    var action: (() -> Unit)? = null
 }

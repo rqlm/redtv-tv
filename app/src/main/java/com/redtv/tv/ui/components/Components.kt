@@ -41,19 +41,22 @@ import com.redtv.tv.core.data.VideoBriefDto
 import com.redtv.tv.core.util.ErrorClassifier
 import com.redtv.tv.ui.theme.RedDeep
 
-/** 海报卡片：遥控器聚焦时放大+金色描边，适老高对比 */
+/** 海报卡片：遥控器聚焦时放大+金色描边，适老高对比。
+ *  [forceFocused] 让卡片在焦点树没落上来时也按聚焦态画（首页冷启动抢焦失败的兜底，见 HomeScreen） */
 @Composable
 fun VideoCard(
     video: VideoBriefDto,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    badge: String? = null
+    badge: String? = null,
+    forceFocused: Boolean = false
 ) {
     var focused by remember { mutableStateOf(false) }
+    val highlighted = focused || forceFocused
     Column(
         modifier = modifier
             .onFocusChanged { focused = it.hasFocus }
-            .scale(if (focused) 1.06f else 1.0f)
+            .scale(if (highlighted) 1.06f else 1.0f)
             .clip(RoundedCornerShape(10.dp))
             .background(MaterialTheme.colorScheme.surface)
             .clickable(onClick = onClick)
@@ -74,7 +77,7 @@ fun VideoCard(
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize()
             )
-            if (focused) {
+            if (highlighted) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     shape = RoundedCornerShape(8.dp),

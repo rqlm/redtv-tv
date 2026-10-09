@@ -90,6 +90,9 @@ private const val COLD_START_FOCUS_WAIT_MS = 60_000L
 
 /** 发出焦点请求后给焦点事件留的派发时间，之后才判定是否真的落地 */
 private const val FOCUS_LAND_CHECK_MS = 120L
+
+/** 重试到第几次之后，一旦焦点出现在别的卡片上就认定是用户动了遥控器、从此不再抢 */
+private const val FOCUS_GIVE_UP_AFTER_USER_FOCUS = 12
 private const val TAG_FOCUS = "HomeFocus"
 
 @Composable
@@ -127,8 +130,8 @@ fun HomeScreen(
     // 用 remember 而非 rememberSaveable——返回首页时必须重新求值，否则会把冷启动那次的答案存回来
     val coldStartCandidate = remember { viewModel.lastFocusedKey == null }
     // 冷启动焦点要落到"继续观看"第一张卡上，就必须先把 view 层焦点拿到手：
-    // API 28 实测窗口根 View 在启动后几十秒内根本没被赋焦，此时 Compose 的 requestFocus
-    // 既不抛异常也不生效，"没抛异常＝成功"的老判据会把循环提前收手，焦点就此悬空
+    // Compose 的 requestFocus 不抛异常不代表焦点落地（老判据"没抛异常＝成功"会把循环提前收手，
+    // 焦点就此悬空），所以每一轮都以"那张卡真的报来了焦点事件"为准，并在请求前补一次宿主 requestFocus
     val composeView = LocalView.current
     // 窗口焦点是否在本应用手上。老盒子首装后首启，窗口焦点可能比首帧晚几十秒才给过来，
     // 期间任何 requestFocus 都不会落地；把它当作 effect 的键，焦点一到就重新起跑，不再靠盲重试碰运气
@@ -187,6 +190,7 @@ fun HomeScreen(
                     break
                 }
                 attempts += 1
+                // 先确保 view 层焦点在组合宿主上，否则 Compose 的焦点树还没激活，请求不会落地
                 if (!composeView.isFocused) composeView.requestFocus()
                 val req = runCatching { resumeFocusRequester.requestFocus() }
                 delay(FOCUS_LAND_CHECK_MS)
@@ -196,15 +200,16 @@ fun HomeScreen(
                     viewModel.resumeFocusDone = true
                     break
                 }
-                if (last != null) {
+                if (last != null && attempts > FOCUS_GIVE_UP_AFTER_USER_FOCUS) {
                     // 焦点已经落在别的卡上＝用户自己动了遥控器，继续抢会把他的焦点顶掉
                     stoppedBy = "焦点已被 $last 拿走"
                     break
                 }
                 Log.d(
                     TAG_FOCUS,
-                    "attempt#$attempts view=${composeView.javaClass.simpleName}" +
-                        " viewFocused=${composeView.isFocused} winFocused=${composeView.hasWindowFocus()}" +
+                    "attempt#$attempts touch=${composeView.isInTouchMode}" +
+                        " viewFocused=${composeView.isFocused}" +
+                        " winFocused=${composeView.hasWindowFocus()}" +
                         " shown=${composeView.isShown} req=${if (req.isSuccess) "ok" else req.exceptionOrNull()?.javaClass?.simpleName}" +
                         " target=$targetKey"
                 )
@@ -212,9 +217,30 @@ fun HomeScreen(
             }
             Log.d(
                 TAG_FOCUS,
-                "冷启动聚焦续播卡 ${if (landed) "成功（第 $attempts 次，等窗口焦点 ${waits * FOCUS_RETRY_MS}ms）" else "未落地（$attempts 次；$stoppedBy）"}"
+                "冷启动聚焦续播卡 ${if (landed) "成功（第 $attempts 次，等窗口焦点 ${waits * FOCUS_RETRY_MS}ms）" else "未落地（$attempts 次；$stoppedBy），改走【确定】兜底"}"
             )
+            // 抢焦失败＝这台盒子的 Compose 焦点树这一轮整棵不响应：view 层焦点已在组合宿主上、
+            // FocusOwner 也已 enter，30 次请求全部 req=ok 却没有任何节点报到 hasFocus。
+            // 实测判据是触摸模式：雷电(Android 9)开机首启那一次 touch=true，三次全败；
+            // 同一次开机里再启动（touch=false）以及 ATV 模拟器（始终 false）全部 1~4 次落地。
+            // 用户按下【确定】走下面这条兜底时，按键本身会把系统切出触摸模式，
+            // 所以从播放器返回首页后焦点就正常了——兜底只负责救开机那一下，不长期接管
+            if (!landed) viewModel.coldStartFocusMissed = true
         }
+    }
+
+    // 抢焦失败的兜底：把【确定】直接接成"续播最近一部"。挂在这里而不是卡片上的 clickable，是因为
+    // 焦点树整棵不响应时卡片收不到任何按键，只有 Activity 的按键入口还一定工作
+    val resumeFirst = state.continueWatch.firstOrNull()
+    DisposableEffect(viewModel.coldStartFocusMissed, resumeFirst?.videoId) {
+        val first = resumeFirst
+        ColdStartResume.action =
+            if (viewModel.coldStartFocusMissed && first != null) {
+                { onResumeWatch(first.videoId, first.episodeIndex, first.positionSec) }
+            } else {
+                null
+            }
+        onDispose { ColdStartResume.action = null }
     }
 
     // 返回首页（从详情/播放页 pop 回来重新组合）时，把焦点恢复到离开前最后聚焦的卡片
@@ -242,7 +268,15 @@ fun HomeScreen(
         { key ->
             Modifier
                 .onFocusEvent {
-                    if (it.hasFocus) viewModel.lastFocusedKey = key
+                    if (it.hasFocus) {
+                        viewModel.lastFocusedKey = key
+                        // 焦点真的活过来了（用户按遥控器也能走到卡片上）：兜底描边和【确定】接管即刻退出，
+                        // 免得两套机制并存，也让正常路径的界面回到原样
+                        if (viewModel.coldStartFocusMissed) {
+                            viewModel.coldStartFocusMissed = false
+                            ColdStartResume.action = null
+                        }
+                    }
                 }
                 .then(
                     if (viewModel.lastFocusedKey == key && viewModel.resumeFocusDone)
@@ -324,6 +358,8 @@ fun HomeScreen(
                         items = state.continueWatch,
                         onResume = onResumeWatch,
                         firstCardFocusRequester = resumeFocusRequester,
+                        // 抢焦失败时这张卡自己亮起焦点态描边：老人看得见"按确定就是它"
+                        firstCardForceHighlight = viewModel.coldStartFocusMissed,
                         focusMod = focusMod
                     )
                 }
@@ -569,6 +605,7 @@ private fun ContinueWatchRow(
     items: List<ProgressItemDto>,
     onResume: (videoId: Long, episodeIndex: Int, positionSec: Int) -> Unit,
     firstCardFocusRequester: FocusRequester? = null,
+    firstCardForceHighlight: Boolean = false,
     focusMod: (String) -> Modifier = { Modifier }
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -594,6 +631,7 @@ private fun ContinueWatchRow(
                     ),
                     badge = "看到第${item.episodeIndex}集",
                     onClick = { onResume(item.videoId, item.episodeIndex, item.positionSec) },
+                    forceFocused = index == 0 && firstCardForceHighlight,
                     modifier = Modifier
                         .width(180.dp)
                         .then(
