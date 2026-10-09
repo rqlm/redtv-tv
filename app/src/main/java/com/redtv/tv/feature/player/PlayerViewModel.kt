@@ -38,6 +38,9 @@ class PlayerViewModel(
 
     /** 本集内已确认不可播的线路，自动换源时跳过 */
     private val failedLines = mutableSetOf<String>()
+    /** 同一条线路在短时间内重复判死时，避免反复上报/反复触发同一条坏线的冷却抖动 */
+    private val lastLineFailAtMs = mutableMapOf<String, Long>()
+    private val lineFailReportCooldownMs = 30_000L
 
     /** 上报活在独立 IO scope 里（不随 viewModelScope 取消），退出/切后台的最后一报不丢；
      *  协程请求结束自然收尾，无长驻任务即无泄漏 */
@@ -75,6 +78,7 @@ class PlayerViewModel(
     /** 用户主动起播/切集/重试：失败线路记录清零，每条线路都再给一次机会 */
     fun play(episodeIndex: Int, resumeSec: Int = 0) {
         failedLines.clear()
+        lastLineFailAtMs.clear()
         playOnCurrentLine(episodeIndex, resumeSec)
     }
 
@@ -131,6 +135,7 @@ class PlayerViewModel(
             )
                 .onSuccess { playInfo ->
                     // 直连上游播放地址，无 token/stream 代理层
+                    lastLineFailAtMs.remove(playInfo.lineKey)
                     _uiState.update {
                         it.copy(streamUrl = playInfo.playUrl, isLoading = false, resumeSec = resumeSec)
                     }
@@ -150,7 +155,12 @@ class PlayerViewModel(
         val failed = s.lineKey
         if (failed != null) {
             failedLines += failed
-            reportScope.launch { repository.reportLineFail(s.videoId, failed) }
+            val now = System.currentTimeMillis()
+            val lastFailAt = lastLineFailAtMs[failed]
+            if (lastFailAt == null || now - lastFailAt >= lineFailReportCooldownMs) {
+                reportScope.launch { repository.reportLineFail(s.videoId, failed) }
+                lastLineFailAtMs[failed] = now
+            }
         }
         val candidates = s.lines.filter { it.lineKey !in failedLines }
         val next = candidates.firstOrNull { line ->
