@@ -149,6 +149,28 @@ interface VideoDao {
     @Query("SELECT * FROM tb_video WHERE dedup_key = :dedupKey LIMIT 1")
     suspend fun findByDedupKey(dedupKey: String): VideoEntity?
 
+    @Query(
+        """
+        SELECT * FROM tb_video
+        WHERE deleted = 0
+          AND (
+              dedup_key = :dedupKey
+              OR (
+                   title = :title
+                   AND IFNULL(year, '##NULL##') = IFNULL(:year, '##NULL##')
+                   AND IFNULL(description, '') = IFNULL(:description, '')
+              )
+          )
+        LIMIT 1
+        """
+    )
+    suspend fun findExistingByDedupOrTitle(
+        dedupKey: String,
+        title: String,
+        year: String?,
+        description: String?
+    ): VideoEntity?
+
     /** 形态闸门用：同归一剧名下是否已有"多集形态"的活条目（集数取活线路最大集序号） */
     @Query("""SELECT COUNT(*) FROM tb_video v
         WHERE v.deleted = 0 AND v.dedup_key LIKE :titlePrefix ESCAPE '\'
@@ -261,7 +283,7 @@ interface PlayLineDao {
 
     /** Room 会把 UPDATE 语句里的 (col=:p OR (col IS NULL AND :p IS NULL)) 保护子句静默截断成 col=:p，
      *  故 NULL 匹配必须走 IFNULL 哨兵值（SQLite 的 = 永远匹配不了 NULL） */
-    @Query("UPDATE tb_play_line SET weight = weight + :delta, update_time = :now WHERE video_id = :videoId AND source_site_id = :siteId AND IFNULL(line_name, '##NULL##') = IFNULL(:lineName, '##NULL##')")
+    @Query("UPDATE tb_play_line SET weight = weight + :delta, update_time = :now WHERE video_id = :videoId AND source_site_id = :siteId AND IFNULL(line_name, '##NULL##') = IFNULL(:lineName, '##NULL##') AND deleted = 0")
     suspend fun updateWeight(videoId: Long, siteId: Long, lineName: String?, delta: Int, now: Long = System.currentTimeMillis()): Int
 
     /** 测速写权用绝对值（见 LineSpeed.weights）：只碰活线路，墓碑行名下的线路不该被任何按 video 维度的批量写复活 */
