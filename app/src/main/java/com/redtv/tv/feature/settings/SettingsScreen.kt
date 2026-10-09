@@ -57,6 +57,7 @@ import com.redtv.tv.core.data.ProgressItemDto
 import com.redtv.tv.core.data.SourceSiteDto
 import com.redtv.tv.core.data.VideoBriefDto
 import com.redtv.tv.core.util.ByteFormat
+import com.redtv.tv.core.util.RedLogger
 import com.redtv.tv.ui.components.ScreenHeader
 import com.redtv.tv.ui.components.SectionRow
 import kotlinx.coroutines.delay
@@ -429,6 +430,27 @@ private fun AboutPanel() {
         SettingDivider()
         SettingRow(title = "版本", value = readVersionName())
     }
+
+    val recentLogs = RedLogger.snapshotText(12)
+    SettingGroup {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "诊断快照（最近 12 条）",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = recentLogs.ifBlank { "暂无诊断日志" },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 12
+            )
+        }
+    }
+
     // 遥控器用户只能靠焦点滚动：这块没有可点行，不给它焦点落点的话，
     // 右栏滚到说明文字那一段就再也动不了。
     SettingGroup(focusable = true) {
