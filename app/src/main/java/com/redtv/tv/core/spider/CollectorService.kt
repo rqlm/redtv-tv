@@ -55,7 +55,11 @@ class CollectorService(private val context: Context) {
         for (site in sites) {
             val retryState = retryStateBySite.getOrPut(site.id) { SiteRetryState() }
             if (retryState.nextRetryAtMs > now) {
-                RedLogger.i(TAG, "源站 ${site.name} 进入冷却，下一次重试在 ${retryState.nextRetryAtMs - now}ms 后")
+                val remainingMs = retryState.nextRetryAtMs - now
+                RedLogger.i(
+                    TAG,
+                    "源站 ${site.name} 进入冷却，类型=${retryState.lastFailureType ?: "unknown"}, 连续失败${retryState.consecutiveFailures}次，剩余${remainingMs}ms"
+                )
                 continue
             }
 
@@ -75,13 +79,13 @@ class CollectorService(private val context: Context) {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: SocketTimeoutException) {
-                retryState.recordFailure(now)
+                retryState.recordFailure(now, "timeout")
                 RedLogger.w(TAG, "${site.name} 采集超时，进入重试冷却: ${e.message}", e)
             } catch (e: IOException) {
-                retryState.recordFailure(now)
+                retryState.recordFailure(now, "io")
                 RedLogger.w(TAG, "${site.name} 采集网络异常，进入重试冷却: ${e.message}", e)
             } catch (e: Exception) {
-                retryState.recordFailure(now)
+                retryState.recordFailure(now, "exception")
                 RedLogger.e(TAG, "${site.name} 采集失败，进入重试冷却: ${e.message}", e)
             }
         }
@@ -299,10 +303,12 @@ class CollectorService(private val context: Context) {
 
     private data class SiteRetryState(
         var consecutiveFailures: Int = 0,
-        var nextRetryAtMs: Long = 0L
+        var nextRetryAtMs: Long = 0L,
+        var lastFailureType: String? = null
     ) {
-        fun recordFailure(now: Long) {
+        fun recordFailure(now: Long, failureType: String) {
             consecutiveFailures += 1
+            lastFailureType = failureType
             val backoffMs = minOf(30_000L * consecutiveFailures, 60 * 60 * 1000L)
             nextRetryAtMs = now + backoffMs
         }
@@ -310,6 +316,7 @@ class CollectorService(private val context: Context) {
         fun reset() {
             consecutiveFailures = 0
             nextRetryAtMs = 0L
+            lastFailureType = null
         }
     }
 
