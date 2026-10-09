@@ -163,8 +163,7 @@ class CollectorService(private val context: Context) {
 
                     val dedupKey = VideoNormalizer.dedupKey(item.name, item.year)
                     val episodeCount = maxEpisodeCount(item)
-                    val existing = db.videoDao().findByDedupKey(dedupKey)
-                        ?: db.videoDao().findDuplicate(item.name, VideoNormalizer.cleanYear(item.year), item.desc)
+                    val existing = findExistingVideo(dedupKey, item.name, item.year, item.desc)
 
                     if (existing != null) {
                         if (existing.deleted == 1) {
@@ -226,6 +225,16 @@ class CollectorService(private val context: Context) {
             newLines = newLines,
             rejected = rejected
         )
+    }
+
+    private suspend fun findExistingVideo(
+        dedupKey: String,
+        title: String,
+        year: String,
+        desc: String
+    ): com.redtv.tv.core.data.local.VideoEntity? {
+        return db.videoDao().findByDedupKey(dedupKey)
+            ?: db.videoDao().findDuplicate(title, VideoNormalizer.cleanYear(year), desc)
     }
 
     internal suspend fun insertPlayLines(videoId: Long, siteId: Long, item: CmsVideoItem): Int {
