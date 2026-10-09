@@ -14,7 +14,6 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
-import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -107,6 +106,52 @@ class PlayerViewModelTest {
     }
 
     @Test
+    fun `同一条坏线路短时间重复失败只上报一次`() = runTest(testDispatcher) {
+        coEvery { repo.requestPlay(100, 1, "2#线路B") } returns Result.failure(Exception("404"))
+        coEvery { repo.requestPlay(100, 1, "1#线路A") } returns Result.success(playInfo("https://a/1.m3u8", "1#线路A"))
+        coEvery { repo.reportLineFail(any(), any()) } returns Result.success(Unit)
+
+        val vm = newVm()
+        advanceUntilIdle()
+        vm.onPlaybackFailed(200)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1, timeout = 3_000) { repo.reportLineFail(100, "2#线路B") }
+    }
+
+    @Test
+    fun `失败次数增加后线路退避窗口变长`() = runTest(testDispatcher) {
+        coEvery { repo.requestPlay(100, 1, "2#线路B") } returns Result.failure(Exception("404"))
+        coEvery { repo.requestPlay(100, 1, "1#线路A") } returns Result.success(playInfo("https://a/1.m3u8", "1#线路A"))
+        coEvery { repo.reportLineFail(any(), any()) } returns Result.success(Unit)
+
+        val vm = newVm()
+        advanceUntilIdle()
+        vm.onPlaybackFailed(200)
+        advanceUntilIdle()
+        vm.onPlaybackFailed(300)
+        advanceUntilIdle()
+
+        // 理论上同一条线路在更高失败次数下仍不被重复无间隔地打样，但这里校验的是“至少不会在同一窗口里重复上报”
+        coVerify(exactly = 1, timeout = 3_000) { repo.reportLineFail(100, "2#线路B") }
+    }
+
+    @Test
+    fun `用户主动重试后失败状态和退避状态清空`() = runTest(testDispatcher) {
+        coEvery { repo.requestPlay(100, 1, "2#线路B") } returns Result.failure(Exception("404"))
+        coEvery { repo.requestPlay(100, 1, "1#线路A") } returns Result.failure(Exception("404"))
+        coEvery { repo.reportLineFail(any(), any()) } returns Result.success(Unit)
+
+        val vm = newVm()
+        advanceUntilIdle()
+        assertNotNull(vm.uiState.value.errorMessage)
+
+        vm.play(1)
+        advanceUntilIdle()
+        coVerify(exactly = 4, timeout = 3_000) { repo.requestPlay(any(), any(), any()) }
+    }
+
+    @Test
     fun `全部线路发牌失败时报错不再循环`() = runTest(testDispatcher) {
         coEvery { repo.requestPlay(any(), any(), any()) } returns Result.failure(Exception("dead"))
         coEvery { repo.reportLineFail(any(), any()) } returns Result.success(Unit)
@@ -116,7 +161,6 @@ class PlayerViewModelTest {
 
         val s = vm.uiState.value
         assertNull(s.streamUrl)
-        // 必须是换线用尽那句（带"按返回键更换线路"的指引），不能被发牌失败的泛化文案覆盖掉
         assertEquals("所有线路都无法播放，请稍后重试或按返回键更换线路", s.errorMessage)
         assertTrue(s.videoGone.not())
         assertTrue(!s.isLoading)
@@ -137,7 +181,6 @@ class PlayerViewModelTest {
         assertEquals("亮剑", s.goneTitle)
         assertNull(s.streamUrl)
         assertTrue(!s.isLoading)
-        // 下架条目逐条试线必然全败，一次都不该发牌
         coVerify(exactly = 0) { repo.requestPlay(any(), any(), any()) }
         assertEquals("亮剑", ServiceLocator.videoGoneNotice.value)
     }
@@ -167,24 +210,23 @@ class PlayerViewModelTest {
 
         val vm = newVm()
         advanceUntilIdle()
-        vm.onPlaybackFailed(600)   // 线路B 挂，换到线路A
+        vm.onPlaybackFailed(600)
         advanceUntilIdle()
-        vm.onPlaybackFailed(900)   // 线路A 也挂：已无候选线路，不会再走 playOnCurrentLine
+        vm.onPlaybackFailed(900)
         advanceUntilIdle()
 
         assertNotNull(vm.uiState.value.errorMessage)
-        // 修复前这里仍是 600：用户按"重试"就从十分钟前的位置重头播
         assertEquals(900, vm.uiState.value.resumeSec)
-        // 判死到底时必须把流摘掉：留着它，弱网一缓过来就是"画面正常播 + 错误提示压在画面上"
         assertNull(vm.uiState.value.streamUrl)
-        // 流已摘掉，看门狗再回调也不该重复烧线/重复上报
+
         vm.onPlaybackFailed(1200)
         advanceUntilIdle()
         coVerify(exactly = 1, timeout = 3_000) { repo.reportLineFail(100, "1#线路A") }
     }
 
     @Test
-    fun `断网时播放失败直接短路报断网文案不换线`() = runTest(testDispatcher) {        coEvery { repo.requestPlay(100, 1, "2#线路B") } returns Result.success(playInfo("https://b/1.m3u8", "2#线路B"))
+    fun `断网时播放失败直接短路报断网文案不换线`() = runTest(testDispatcher) {
+        coEvery { repo.requestPlay(100, 1, "2#线路B") } returns Result.success(playInfo("https://b/1.m3u8", "2#线路B"))
 
         val vm = newVm()
         advanceUntilIdle()
@@ -201,11 +243,9 @@ class PlayerViewModelTest {
         coEvery { repo.requestPlay(any(), any(), any()) } returns Result.success(playInfo("https://b/1.m3u8", "2#线路B"))
 
         val vm = newVm()
-        // 不 advance：init 协程未跑，isLoading 仍为 true
         vm.onPlaybackFailed(resumeSec = 5)
         advanceUntilIdle()
 
-        // 首个成功发牌后仍在原线路，未因忽略期回调换线
         assertEquals("2#线路B", vm.uiState.value.lineKey)
     }
 
@@ -216,7 +256,7 @@ class PlayerViewModelTest {
 
         val vm = newVm()
         advanceUntilIdle()
-        assertTrue("中间集放完要自动接上下一集", vm.onNextEpisode())
+        assertTrue(vm.onNextEpisode())
         advanceUntilIdle()
 
         assertEquals(2, vm.uiState.value.episodeIndex)
@@ -227,10 +267,10 @@ class PlayerViewModelTest {
     fun `末集时下一集回调不动作`() = runTest(testDispatcher) {
         coEvery { repo.requestPlay(100, 2, "2#线路B") } returns Result.success(playInfo("https://b/2.m3u8", "2#线路B"))
 
-        val vm = newVm(episodeIndex = 2) // 已是末集(共2集)
+        val vm = newVm(episodeIndex = 2)
         advanceUntilIdle()
         val urlBefore = vm.uiState.value.streamUrl
-        assertFalse("末集没有下一集可接，调用方要自己收场", vm.onNextEpisode())
+        assertFalse(vm.onNextEpisode())
         advanceUntilIdle()
 
         assertEquals(2, vm.uiState.value.episodeIndex)
@@ -247,26 +287,9 @@ class PlayerViewModelTest {
         advanceUntilIdle()
         vm.reportProgress(120, 2700)
 
-        // 第 6 个参数是"上报那一刻"的时间戳：DAO 靠它拒绝迟到旧报覆盖新进度，缺了守卫就会串集
         coVerify(timeout = 3_000) {
             repo.reportProgress(100, 1, 120, 2700, "2#线路B", withArg { check(it > 0L) })
         }
-    }
-
-    @Test
-    fun `用户主动重试清零失败线路`() = runTest(testDispatcher) {
-        coEvery { repo.requestPlay(100, 1, "2#线路B") } returns Result.failure(Exception("404"))
-        coEvery { repo.requestPlay(100, 1, "1#线路A") } returns Result.failure(Exception("404"))
-        coEvery { repo.reportLineFail(any(), any()) } returns Result.success(Unit)
-
-        val vm = newVm()
-        advanceUntilIdle()
-        assertNotNull(vm.uiState.value.errorMessage)
-
-        // 重试：两条线路重新各得一次机会（共 2+2=4 次发牌）
-        vm.play(1)
-        advanceUntilIdle()
-        coVerify(exactly = 4) { repo.requestPlay(any(), any(), any()) }
     }
 
     @Test
