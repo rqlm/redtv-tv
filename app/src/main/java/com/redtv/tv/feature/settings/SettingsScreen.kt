@@ -1,5 +1,8 @@
 package com.redtv.tv.feature.settings
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -57,6 +60,7 @@ import com.redtv.tv.core.data.ProgressItemDto
 import com.redtv.tv.core.data.SourceSiteDto
 import com.redtv.tv.core.data.VideoBriefDto
 import com.redtv.tv.core.util.ByteFormat
+import com.redtv.tv.core.util.PlayerDiagnostics
 import com.redtv.tv.core.util.RedLogger
 import com.redtv.tv.ui.components.ScreenHeader
 import com.redtv.tv.ui.components.SectionRow
@@ -425,13 +429,36 @@ private fun StoragePanel(
 @Composable
 private fun AboutPanel() {
     SettingHeader("关于")
+    val context = LocalContext.current
+    val versionName = readVersionName()
+    val recentLogs = RedLogger.snapshotText(12)
+    val stabilitySummary = PlayerDiagnostics.summarizeRecent(12)
+
     SettingGroup {
         SettingRow(title = "应用名称", value = stringResource(R.string.app_name))
         SettingDivider()
-        SettingRow(title = "版本", value = readVersionName())
+        SettingRow(title = "版本", value = versionName)
     }
 
-    val recentLogs = RedLogger.snapshotText(12)
+    SettingGroup {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "播放器稳定性摘要",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = stabilitySummary,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 8
+            )
+        }
+    }
+
     SettingGroup {
         Column(
             modifier = Modifier.padding(20.dp),
@@ -449,6 +476,22 @@ private fun AboutPanel() {
                 maxLines = 12
             )
         }
+    }
+
+    SettingGroup {
+        SettingActionRow(text = "复制诊断快照", onClick = {
+            val payload = buildString {
+                appendLine("版本: $versionName")
+                appendLine("播放器稳定性摘要:")
+                appendLine(stabilitySummary)
+                appendLine()
+                appendLine("诊断日志:")
+                append(recentLogs.ifBlank { "暂无诊断日志" })
+            }
+            val clipboard = context.getSystemService(ClipboardManager::class.java)
+            clipboard?.setPrimaryClip(ClipData.newPlainText("redtv_diagnostics", payload))
+            Toast.makeText(context, "诊断快照已复制", Toast.LENGTH_SHORT).show()
+        })
     }
 
     // 遥控器用户只能靠焦点滚动：这块没有可点行，不给它焦点落点的话，
