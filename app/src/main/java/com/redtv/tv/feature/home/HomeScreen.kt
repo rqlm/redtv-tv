@@ -1,6 +1,7 @@
 package com.redtv.tv.feature.home
 
 import android.util.Log
+import android.view.ViewTreeObserver
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -75,9 +76,17 @@ private const val GRID_PAGE_SIZE = 60
 /** 提示条自动消失时长：不该要求老人按遥控器去关掉一条横幅 */
 private const val NOTICE_AUTO_DISMISS_MS = 10_000L
 
-/** 冷启动抢焦最多重试几次、每次隔多久：慢设备上首帧组合比数据到达晚，一次不中就再来 */
-private const val COLD_START_FOCUS_ATTEMPTS = 10
+/** 冷启动抢焦最多重试几次、每次隔多久：慢设备上首帧组合比数据到达晚，一次不中就再来。
+ *  落地即 break、用户自己动了遥控器也 break，所以这个上限只有在真出问题时才会跑满 */
+private const val COLD_START_FOCUS_ATTEMPTS = 30
 private const val FOCUS_RETRY_MS = 500L
+
+/**
+ * 窗口焦点还没给到本应用时的等待上限。老盒子（Android 9）首装后首启，主线程被 profile 安装压住、
+ * 窗口焦点比首帧晚到几十秒；这段时间里 Compose 的 requestFocus 不会落地，不能算进重试预算，
+ * 否则预算会在焦点其实可用之前就先耗尽（v0.4.63 在雷电上实测就是这样悬空的）。
+ */
+private const val COLD_START_FOCUS_WAIT_MS = 60_000L
 
 /** 发出焦点请求后给焦点事件留的派发时间，之后才判定是否真的落地 */
 private const val FOCUS_LAND_CHECK_MS = 120L
@@ -121,6 +130,15 @@ fun HomeScreen(
     // API 28 实测窗口根 View 在启动后几十秒内根本没被赋焦，此时 Compose 的 requestFocus
     // 既不抛异常也不生效，"没抛异常＝成功"的老判据会把循环提前收手，焦点就此悬空
     val composeView = LocalView.current
+    // 窗口焦点是否在本应用手上。老盒子首装后首启，窗口焦点可能比首帧晚几十秒才给过来，
+    // 期间任何 requestFocus 都不会落地；把它当作 effect 的键，焦点一到就重新起跑，不再靠盲重试碰运气
+    var windowFocused by remember { mutableStateOf(composeView.hasWindowFocus()) }
+    DisposableEffect(composeView) {
+        val observer = composeView.viewTreeObserver
+        val listener = ViewTreeObserver.OnWindowFocusChangeListener { windowFocused = it }
+        if (observer.isAlive) observer.addOnWindowFocusChangeListener(listener)
+        onDispose { if (observer.isAlive) observer.removeOnWindowFocusChangeListener(listener) }
+    }
     // 网格已展开的条数：跨导航保留，否则从第 N 页的卡片返回后该卡片已被折叠、焦点无处可回
     var gridShown by rememberSaveable { mutableStateOf(GRID_PAGE_SIZE) }
     val homeScrollState = rememberScrollState()
@@ -139,26 +157,63 @@ fun HomeScreen(
             }
         }
     }
-    LaunchedEffect(state.continueWatch.size) {
+    LaunchedEffect(state.continueWatch.size, windowFocused) {
         if (coldStartCandidate && !viewModel.resumeFocusDone && state.continueWatch.isNotEmpty()) {
             // 进度数据可能早于首页内容组合到达（还在loading转圈），卡片没上树时 requestFocus 会抛异常，重试直到成功。
             // 成功与否只认"焦点事件真的落到了那张卡上"：requestFocus 不抛异常不代表焦点落地（见 composeView）
             var landed = false
-            for (i in 0 until COLD_START_FOCUS_ATTEMPTS) {
-                delay(FOCUS_RETRY_MS)
-                if (viewModel.resumeFocusDone) break
+            var attempts = 0
+            var waits = 0L
+            var stoppedBy = "重试次数用尽"
+            while (attempts < COLD_START_FOCUS_ATTEMPTS) {
+                if (!composeView.hasWindowFocus()) {
+                    // 窗口焦点不在本应用：此刻的请求只会被挂起、不落地，所以只等不计数，等满上限才认输
+                    if (waits * FOCUS_RETRY_MS >= COLD_START_FOCUS_WAIT_MS) {
+                        stoppedBy = "等窗口焦点超时 ${waits * FOCUS_RETRY_MS}ms"
+                        break
+                    }
+                    waits += 1
+                    delay(FOCUS_RETRY_MS)
+                    continue
+                }
+                if (viewModel.resumeFocusDone) {
+                    stoppedBy = "已由别的路径完成"
+                    break
+                }
                 val targetKey = viewModel.uiState.value.continueWatch.firstOrNull()
-                    ?.let { "resume-${it.videoId}" } ?: continue
+                    ?.let { "resume-${it.videoId}" }
+                if (targetKey == null) {
+                    stoppedBy = "继续观看变空"
+                    break
+                }
+                attempts += 1
                 if (!composeView.isFocused) composeView.requestFocus()
-                runCatching { resumeFocusRequester.requestFocus() }
+                val req = runCatching { resumeFocusRequester.requestFocus() }
                 delay(FOCUS_LAND_CHECK_MS)
-                if (viewModel.lastFocusedKey == targetKey) {
+                val last = viewModel.lastFocusedKey
+                if (last == targetKey) {
                     landed = true
                     viewModel.resumeFocusDone = true
                     break
                 }
+                if (last != null) {
+                    // 焦点已经落在别的卡上＝用户自己动了遥控器，继续抢会把他的焦点顶掉
+                    stoppedBy = "焦点已被 $last 拿走"
+                    break
+                }
+                Log.d(
+                    TAG_FOCUS,
+                    "attempt#$attempts view=${composeView.javaClass.simpleName}" +
+                        " viewFocused=${composeView.isFocused} winFocused=${composeView.hasWindowFocus()}" +
+                        " shown=${composeView.isShown} req=${if (req.isSuccess) "ok" else req.exceptionOrNull()?.javaClass?.simpleName}" +
+                        " target=$targetKey"
+                )
+                delay(FOCUS_RETRY_MS)
             }
-            Log.d(TAG_FOCUS, "冷启动聚焦续播卡 ${if (landed) "成功" else "未落地（$COLD_START_FOCUS_ATTEMPTS 次重试耗尽）"}")
+            Log.d(
+                TAG_FOCUS,
+                "冷启动聚焦续播卡 ${if (landed) "成功（第 $attempts 次，等窗口焦点 ${waits * FOCUS_RETRY_MS}ms）" else "未落地（$attempts 次；$stoppedBy）"}"
+            )
         }
     }
 
