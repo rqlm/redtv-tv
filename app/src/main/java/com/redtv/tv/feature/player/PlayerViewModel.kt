@@ -38,9 +38,14 @@ class PlayerViewModel(
 
     /** 本集内已确认不可播的线路，自动换源时跳过 */
     private val failedLines = mutableSetOf<String>()
-    /** 同一条线路在短时间内重复判死时，避免反复上报/反复触发同一条坏线的冷却抖动 */
+    /** 记录同一线路的失败次数 + 退避窗口；失败越多，下一次重试被推迟得越久 */
+    private val lineFailCounts = mutableMapOf<String, Int>()
+    private val lineFailCooldownUntilMs = mutableMapOf<String, Long>()
+    /** 同一条线路在短时间内重复判死时，避免重复上报降权 */
     private val lastLineFailAtMs = mutableMapOf<String, Long>()
     private val lineFailReportCooldownMs = 30_000L
+    private val lineFailBackoffBaseMs = 30_000L
+    private val lineFailBackoffMaxMs = 300_000L
 
     /** 上报活在独立 IO scope 里（不随 viewModelScope 取消），退出/切后台的最后一报不丢；
      *  协程请求结束自然收尾，无长驻任务即无泄漏 */
@@ -75,9 +80,11 @@ class PlayerViewModel(
         }
     }
 
-    /** 用户主动起播/切集/重试：失败线路记录清零，每条线路都再给一次机会 */
+    /** 用��主动起播/切集/重试：失败线路记录清零，每条线路都再给一次机会 */
     fun play(episodeIndex: Int, resumeSec: Int = 0) {
         failedLines.clear()
+        lineFailCounts.clear()
+        lineFailCooldownUntilMs.clear()
         lastLineFailAtMs.clear()
         playOnCurrentLine(episodeIndex, resumeSec)
     }
@@ -135,7 +142,9 @@ class PlayerViewModel(
             )
                 .onSuccess { playInfo ->
                     // 直连上游播放地址，无 token/stream 代理层
-                    lastLineFailAtMs.remove(playInfo.lineKey)
+                    failedLines.remove(playInfo.lineKey)
+                    lineFailCounts.remove(playInfo.lineKey)
+                    lineFailCooldownUntilMs.remove(playInfo.lineKey)
                     _uiState.update {
                         it.copy(streamUrl = playInfo.playUrl, isLoading = false, resumeSec = resumeSec)
                     }
@@ -153,16 +162,17 @@ class PlayerViewModel(
     private fun switchToNextLine(episodeIndex: Int, resumeSec: Int): Boolean {
         val s = _uiState.value
         val failed = s.lineKey
+        val now = System.currentTimeMillis()
+        pruneExpiredLineCooldown(now)
         if (failed != null) {
+            val failCount = (lineFailCounts[failed] ?: 0) + 1
+            lineFailCounts[failed] = failCount
+            val backoffMs = computeLineBackoffMs(failCount)
+            lineFailCooldownUntilMs[failed] = now + backoffMs
             failedLines += failed
-            val now = System.currentTimeMillis()
-            val lastFailAt = lastLineFailAtMs[failed]
-            if (lastFailAt == null || now - lastFailAt >= lineFailReportCooldownMs) {
-                reportScope.launch { repository.reportLineFail(s.videoId, failed) }
-                lastLineFailAtMs[failed] = now
-            }
+            reportLineFailIfNeeded(failed, now)
         }
-        val candidates = s.lines.filter { it.lineKey !in failedLines }
+        val candidates = s.lines.filter { !isLineInCooldown(it.lineKey, now) }
         val next = candidates.firstOrNull { line ->
             line.episodes.any { it.episodeIndex == episodeIndex }
         }
@@ -192,6 +202,32 @@ class PlayerViewModel(
         }
         playOnCurrentLine(episodeIndex, resumeSec)
         return true
+    }
+
+    private fun computeLineBackoffMs(failCount: Int): Long {
+        val exponential = lineFailBackoffBaseMs * (1L shl ((failCount - 1).coerceAtMost(4)))
+        return exponential.coerceAtMost(lineFailBackoffMaxMs)
+    }
+
+    private fun isLineInCooldown(lineKey: String, now: Long): Boolean {
+        val until = lineFailCooldownUntilMs[lineKey] ?: return false
+        return now < until
+    }
+
+    private fun pruneExpiredLineCooldown(now: Long) {
+        val expired = lineFailCooldownUntilMs.filterValues { it <= now }.keys
+        for (lineKey in expired) {
+            lineFailCooldownUntilMs.remove(lineKey)
+            failedLines.remove(lineKey)
+        }
+    }
+
+    private fun reportLineFailIfNeeded(lineKey: String, now: Long) {
+        val lastAt = lastLineFailAtMs[lineKey]
+        if (lastAt == null || now - lastAt >= lineFailReportCooldownMs) {
+            reportScope.launch { repository.reportLineFail(_uiState.value.videoId, lineKey) }
+            lastLineFailAtMs[lineKey] = now
+        }
     }
 
     companion object {
