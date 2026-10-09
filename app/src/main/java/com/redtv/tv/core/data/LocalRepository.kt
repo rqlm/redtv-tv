@@ -22,9 +22,6 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
-/** 全部影视一次取回的上限：与首页网格懒加载配合，DB 层不再分片。当前片库 936 部，触顶由 catalogBriefs 报警 */
-private const val CATALOG_LIMIT = 1500
-
 private const val TAG = "LocalRepository"
 
 /** 测速节流：同一部 12 小时内不重测（用户口径） */
@@ -103,8 +100,8 @@ class LocalRepository(
 
     /** 网格表头显示的就是这个列表的长度，一旦触顶表头会比真实片库少——静默吞片不可接受，触顶必须喊出来 */
     private suspend fun catalogBriefs(): List<VideoBriefDto> {
-        val rows = db.videoDao().getCatalogBrief(CATALOG_LIMIT)
-        if (rows.size >= CATALOG_LIMIT) Log.w(TAG, "全部影视取回已达上限 $CATALOG_LIMIT，首页网格被截断，需上调 CATALOG_LIMIT")
+        val rows = db.videoDao().getCatalogBrief(CatalogWindow.LIMIT)
+        if (CatalogWindow.isTruncated(rows.size)) Log.w(TAG, "全部影视取回已达上限 ${CatalogWindow.LIMIT}，首页网格被截断，需上调 CatalogWindow.LIMIT")
         return rows.map { it.toDto() }
     }
 

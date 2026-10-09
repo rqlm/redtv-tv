@@ -1,5 +1,95 @@
 # 简单点 发布说明
 
+## v0.4.66-offline（2026-10-09，versionCode 70）
+
+release 包 8,059,143 字节（相对上一版 **−32 B**），md5 `857cab67ab40c2afabd2d67ae8785525`，归档 `redtv-tv/release/redtv-tv-v0.4.66-offline.apk`。预置片库 `redtv.db` **一个字节都没动**（`2e348057d11e722cfc0e71b60addb0ea`，活 876 / 墓碑 211；从 APK 里解出来与 `app/src/main/assets/redtv.db` 逐字节相同）。改动面：3 个文件修改（+63/−13）+ 3 个新文件（`CatalogWindow.kt` 17 行、`CatalogWindowTest.kt` 35 行、`app/schemas/…/1.json`）。
+
+### 这一版只做三件事，全是外部审查的产物
+
+**① release 从 debug 证书换成正式密钥（2026-10-09 裁定）**
+
+- 签名配置从 `signingConfigs.getByName("debug")` 换成仓库外的 `~/.gradle/redtv-signing.properties`（`storeFile/storePassword/keyAlias/keyPassword` 四个键）。**口令和密钥库都不入库**， properties 文件由用户自持创建，口令没有经过我、也没出现在任何输出里。
+- 刻意**不用** `java.util.Properties` 读它：它对反斜杠有转义语义，会吃掉口令和 Windows 路径里的 `\`，改成按第一个 `=` 手工切分。
+- 配套一条 **fail-fast**：properties 缺失时 debug 构建和单测照常跑，但只要 `assembleRelease`/`bundleRelease` 进了任务图就当场抛错，**既不静默回落到 debug 证书，也不产出未签名包**（历史事故：未签名包装机报"安装包解析失败"）。这条守卫正反两面都实测过——先把它当不存在跑了一次，确实炸在预期位置；把文件放回后才出包。
+- 结果证书：`CN=redtv, OU=redtv, O=redtv, C=CN`，SHA-256 `a9ee7c6ddb4a0ecd508eca8ee69f7708d4d860124b6236e7719e8f0ab5e7c6c7`（旧 debug 证书 `CN=Android Debug` / `9b9c5c35…`）。keystore 在 `C:\Users\Administrator\tools\redtv-release.keystore`，alias `redtv`，RSA 2048，有效期到 2054-02-24。
+
+**这一条的真实代价，说得直白一点：已装机的盒子是 debug 签的，这个新密钥包装不上去——`adb install -r` 会报 `INSTALL_FAILED_UPDATE_INCOMPATIBLE`，唯一路子是先卸载再装，而卸载会清掉那台设备唯一的片库和全部观看进度。** 本版出炉时这个包**一台设备上都没装**，迁移路线（逐台备份→卸载→新签安装→还原，还是老盒子继续走 debug 线、新盒子用正式签）是待用户裁决项。**当晚用户裁定"先跑 A 试试看"，路线 A（逐机迁移）已在两台设备上端到端跑通（雷电 Android 9 + emulator-5554 Android 14），配方见下面「迁移路线 A 试跑」一节。5554 那一轮还挖出一条会静默毁掉「继续观看」的坑：换签名密钥会换掉 `ANDROID_ID`，进而换掉 `device_id`——必须补一步设备号改写，见下面「换密钥把 device_id 换了」。**
+
+**② Room：`exportSchema = true` 真正落盘 + 去掉 `fallbackToDestructiveMigration()`**
+
+- KSP 配了 `room.schemaLocation`，本次构建实产出 `app/schemas/com.redtv.tv.core.data.local.AppDatabase/1.json`，随源码入库。它是将来真写 Migration 时唯一能对账的新旧 schema 依据。
+- builder 上的 `fallbackToDestructiveMigration()` 已删除。**现在** schema 仍是 `version = 1`、零条 migration，删掉它不改变任何行为；但一旦将来 version 抬了而 migration 没写，行为从"静默清库重拷 asset"变成**当场崩在启动路径上**。对这个项目来说清库等于清掉老人那台电视上唯一的一份片库和进度，静默是不可接受的，所以宁可崩得响。
+
+**③ 首页取片上限从注释里的暗数变成有测试钉住的常量**
+
+- `CatalogWindow.LIMIT = 1500` + `isTruncated()`，`LocalRepository` 的触顶告警改走它。单独建对象是因为 `LocalRepository` 要 `Context`，JVM 单测碰不到，把"上限"和"触顶判据"这两件纯逻辑剥出来才可测。
+- 5 条新单测钉住 1500 这个数和触顶边界（1499 不算截断、1500 算）。现片库 876 部，留的是翻倍余量；真触顶时网格表头会比实际少片，**必须喊出来而不是静默吞片**。
+
+### 过程中踩到的两件实话
+
+**WAL 陷阱又割了一次，这次割在打包上。** 16:38 那一版 `assembleRelease` 出包后，`unzip -l` 里除了 `assets/redtv.db` 还多两个 `assets/redtv.db-wal` / `-shm`（32,768 B）——它们就躺在 `app/src/main/assets/` 里，被一起打进了 APK。根因还是那条老账：只要用连接打开过 `assets/redtv.db`，SQLite 就在 asset 目录长这两个文件。删掉后重打，包体从 8,059,612 B 回到 8,059,143 B。**判据是包内文件清单，不是包大小**：只比对 md5 的话这两版都"看起来正常"。v0.4.65 归档解出来确认只有 `redtv.db`，历史包没被污染。
+
+**从 APK 抽 `redtv.db` 验字节，`unzip -p` 在这台机器上会给出 0 字节**（exit=0、stderr 空，纯静默）。改用 `jar xf <apk> assets/redtv.db` 才拿到真的 15,339,520 B。这条以后每次验包都得走 `jar`，别再拿 `unzip -p` 的空文件当"库丢了"。
+
+### 验收口径
+
+- 304 条 JVM 单测全绿（上一版 299，+5 是 `CatalogWindowTest`）；`lintRelease` 保持 **0 error / 20 warning** 基线，warning 没去清。
+- 装机取证：**2 台**，均经路线 A 落机且片库/进度无损——雷电 Android 9（`192.168.15.6:5555`）与 `emulator-5554`（Android 14，当天用户裁定"同批迁过去"）。详见下面「迁移路线 A 试跑」。
+- 本版的改动随本文件一起提交（**未 push、未打 tag**）。提交前的 HEAD 是 `24c65c5`（把 RELEASES.md 挪进仓库的文档提交），其下就是 v0.4.65 的交付提交 `4a68865`。
+
+### 迁移路线 A 试跑（2026-10-09 晚，第一台：雷电 Android 9，用户原话"应该没发过，先跑 A 试试看"）
+
+这台当天 17:00 前已被整体清空（`pm path` 空、`/data/data/com.redtv.tv` 不存在），是零风险的验证场——16:13 从它导出的那份库（15,450,112 B / md5 `ad7d8b35…`）已是唯一副本，长期存在 `archive/library_backups_20261009/`。
+
+跑通的七步：
+
+1. 临时在 `build.gradle.kts` 给 release 加 `isDebuggable = true`、`versionName` 后缀 `-restore`，打出**回灌包**（10,951,545 B / `7d730701…`，同正式密钥）。**`versionCode` 必须与交付包相同（70）**，否则第 6 步 `install -r` 会被当成降级拒绝。
+2. `adb install --no-streaming -r` 装回灌包。**必须带 `--no-streaming`**：这台 WLAN 设备上流式安装挂死 10 分钟以上、包始终不进 `pm path`；push-install 路径 0.2 秒完成。装后 `flags=[ DEBUGGABLE HAS_CODE ALLOW_CLEAR_USER_DATA ]`。
+3. 首启让 `createFromAsset` 种出库文件（15,339,520 B），`am force-stop` 后 `adb push` 备份到 `/data/local/tmp`，再用 `run-as cp` 覆盖 `databases/redtv.db` 并删掉 `-wal`/`-shm`。**每条 `run-as` 只跑一个命令**——`run-as pkg sh -c 'cp a b && rm c'` 的引号会被 adb shell 吃掉并报 "cp: Need 2 arguments"；设备侧绝对路径要 `export MSYS_NO_PATHCONV=1`。
+4. 再启动取证：logcat `DataInitializer: 数据库已有数据，跳过初始化`、四条开机迁移全 no-op、无 `CollectorService`，首页「继续观看」整栏是恢复出来的历史。反向导出走 `adb exec-out run-as com.redtv.tv cat databases/redtv.db > 本地文件`（`run-as cp` 到 `/data/local/tmp` 是 Permission denied），**先 force-stop 才拿得到 WAL 尾帧**——再导出的 15,450,112 B 与备份 **md5 逐字节相同**，回灌通道闭环。
+5. 把 `build.gradle.kts` 从快照**逐字节还原**（md5 `2831232a…`，无 `isDebuggable` 残留）重新 `assembleRelease`，产物 md5 仍是 `857cab67…` ⇒ 反证归档交付包从不含该 flag。
+6. `adb install --no-streaming -r` 正式交付包覆盖回灌包（同密钥，无需卸载）。`dumpsys package` 的 `firstInstallTime` 仍是第 2 步那一刻（18:18）、只有 `lastUpdateTime` 变 18:23 ⇒ **覆盖升级、`/data` 未清**；`flags` 变 `[ HAS_CODE ALLOW_CLEAR_USER_DATA ]`、`run-as` 报 `package not debuggable`。
+7. 回灌包产物已从工作区删除，`release/` 归档目录里从未出现过它。
+
+第 6 步之后的取证（正式包非 debuggable，行级 SQL 通道永久关闭，只能看 UI 与日志）：logcat `数据初始化 28ms / 片库合并 6ms / 红线清退 1ms / 分类校正 0ms / 封面替换 1ms`、`跳过初始化`、无采集日志、按 pid 过滤 **FATAL 0**；首页 dump 里「继续观看」6 张卡（对应恢复出来的 7 行进度）、大卡轮播正常。日志 `ship2a_clean_192_168_15_6_5555_20261009_1824.log`，截图 `ship2a_clean_ld_20261009_1826_home.png`。
+
+冷启动焦点在这台仍是 `touch=true` 不落地（`HomeFocus: 未落地（0 次；等窗口焦点超时 60000ms），改走【确定】兜底`）——这是 v0.4.65 已结案的"开机首启触摸模式"现象，兜底按设计接管，不是这版的新回归。
+
+### 迁移路线 A 第二台：emulator-5554（Android 14，用户原话"1.同批迁过去"）
+
+这台和雷电不同：**它上面还有数据**，所以卸载之前必须先补一次现库导出再动手（雷电台是当天 17:00 前已整体清空的空盒，没有这一步）。全流程：
+
+1. **重新备份**：`am force-stop` 后导出，得到 15,347,712 B / md5 `e585751c…`，存 `archive/library_backups_20261009/redtv_bk2_5554_preA_20261009_1840.db`（与 16:13 那份逐字节相同 ⇒ 中间没有真实写入）。行级统计在这份上取：**活 875 / 墓碑 222 / 进度 12 行**。
+2. `adb uninstall` 后 `install --no-streaming` 回灌包（`7d730701…`，`versionCode=70`），首启种库。
+3. **第一轮取证发现了问题**：包起来了、`跳过初始化`、片库数量对，但首页**「继续观看」整栏空了**，而库里明明有 12 行进度。
+
+### 换密钥把 `device_id` 换了（这是路线 A 必须补的一步，不是可选项）
+
+根因不在恢复通道，在 `DeviceId.kt`：它取的是 `Settings.Secure.ANDROID_ID`，而 **Android 8+ 的 `ANDROID_ID` 作用域是（设备 × 用户 × 应用签名密钥）**——换签名密钥 ⇒ `ANDROID_ID` 变 ⇒ `device_id` 变。实测这台老号 `e05dc739b9414861`、新号 `4630592b5e99bfc2`。而 `tb_watch_progress` 是全库**唯一**带 `device_id` 的表，继续观看和"已看完"的每条查询都以它过滤（`Daos.kt` 里 `WHERE device_id = :deviceId`），所以旧行不是丢了，是被**按另一个设备号隔离**了。
+
+修法（在第 3 步和第 6 步之间插入，离线改备份、不改代码）：
+
+```sql
+-- 对导出的那份库执行，把历史行改写到新设备号上
+UPDATE tb_watch_progress SET device_id = '<新 ANDROID_ID>' WHERE device_id = '<老 ANDROID_ID>';
+```
+
+新设备号从回灌包那一轮读（`run-as cat shared_prefs/redtv.xml`），卸载会清 SharedPreferences，但首启重新算出来的仍是同一个值（确定性来自 `ANDROID_ID`）。改写后的 15,347,712 B / `b324d681…` 再按第 3 步的 `run-as cp` 通道写回设备。
+
+- 反证这台**不是**恢复通道坏了：改写设备号之前，进度行在库里数量对（12），只是 UI 不显示；改写后同一份包、同一次启动，「继续观看」立刻整栏回来。
+- **雷电那台没有踩到这个坑**：它的 `ANDROID_ID` 在换密钥后没变（Android 9 定制 ROM 的行为）。**不能据此假定真机盒子也不会变**——所以正式跑现场迁移时，这一步默认必做，判据是"装机后首页继续观看卡数 == 备份库里的进度行数"。
+- 附带一条 WAL 教训：5554 第一次导出的 md5 和 16:13 那份**不一致**（`a4649797…` vs `e585751c…`），根因是 524,288 B 的 `-wal` 没 checkpoint，`run-as cat` 只拿到了主文件。正确导出是 `adb exec-out "run-as com.redtv.tv tar c -C databases redtv.db redtv.db-wal"`，本地删 `-shm` 后 `PRAGMA wal_checkpoint(TRUNCATE)`。补做后与 16:13 那份逐字节相同。
+
+改写完设备号后的两轮取证：
+
+- **回灌包轮**（debuggable，行级 SQL 通道开着）：`mig5554_bridge_emulator-5554_20261009_1845.log` + `_1846_round2.log`，截图 `mig5554_bridge_home_20261009_1847.png`。
+- **正式交付包轮**（`install --no-streaming -r` 覆盖）：`dumpsys package` `versionCode=70` / `versionName=0.4.66-offline` / `flags=[ HAS_CODE ALLOW_CLEAR_USER_DATA ]`（无 DEBUGGABLE）、`run-as` 当场拒绝；`firstInstallTime` 仍是回灌包那一刻、只有 `lastUpdateTime` 往后走 ⇒ 覆盖升级、`/data` 未清。开机链 `数据初始化 87ms / 片库合并 14ms / 红线清退 22ms / 分类校正 27ms / 封面替换 22ms`、`跳过初始化`、无 `CollectorService`/`CmsFetcher` 日志、按 pid 过滤 **FATAL 0**。首页 dump（11,505 B）里「继续观看」可见 5 张（库里 12 行，一屏放得下的部分）：《兴国，兴国！》看到第 29 集、《叶挺将军》看到第 5 集、《战雷神》看到第 1 集、《群星闪耀时》、《五星红旗迎风飘扬》。冷启动焦点 `成功（第 2 次，等窗口焦点 0ms）` 落在续播卡上。日志 `mig5554_retid_emulator-5554_20261009_1850.log`、`mig5554_clean_emulator-5554_20261009_1851.log`，截图 `mig5554_retid_home_20261009_1851.png`、`mig5554_clean_home_20261009_1852.png`。
+
+**两条迁移路线现在都是"验过"的，但真机现场还没走过**：这两台一台是空盒装的、一台是模拟器，都不等于用户家那台电视上的盒子。真机第一次走的时候，上面那步 device_id 改写要在装机前就备好。
+
+回灌包产物（工作区那份 `app-debug.apk` 和 `redtv-restore-bridge-vc70-5554.apk`）已全部删除，`release/` 归档目录里从未出现过它。
+
+
 ## v0.4.65-offline（2026-10-09，versionCode 69）
 
 release 包 8,059,175 字节（**+935 B**），md5 `8a40f03d0deea80d35a7f52a25c8485d`，归档 `redtv-tv/release/redtv-tv-v0.4.65-offline.apk`（debug 证书签）。预置片库 `redtv.db` **一个字节都没动**（`2e348057d11e722cfc0e71b60addb0ea`，活 876 / 墓碑 211，从 APK 里解出来实测与上一版逐字节相同）。改动 4 个源文件，+99/−14。

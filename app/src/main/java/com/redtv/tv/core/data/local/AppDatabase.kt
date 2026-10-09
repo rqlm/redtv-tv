@@ -14,7 +14,7 @@ import androidx.room.RoomDatabase
         TargetVideoEntity::class
     ],
     version = 1,
-    exportSchema = false
+    exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun videoDao(): VideoDao
@@ -44,7 +44,8 @@ abstract class AppDatabase : RoomDatabase() {
                     DB_NAME
                 )
                     .createFromAsset(DB_NAME)
-                    .fallbackToDestructiveMigration()
+                    // 刻意不开 fallbackToDestructiveMigration：设备端那一份片库是唯一副本，
+                    // 真机无法回填。版本将来要升，就必须写 Migration；开了破坏性回退等于把"升级"变成"清库"。
                     .build()
                 INSTANCE = instance
                 instance

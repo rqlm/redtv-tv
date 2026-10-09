@@ -1,7 +1,49 @@
+import org.gradle.api.GradleException
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("com.google.devtools.ksp") version "1.9.22-1.0.17"
+}
+
+// exportSchema = true 要有落盘目录才出得来 JSON。app/schemas/ 随源码入库：
+// 它是将来写 Migration 时的对账依据（改一次表结构就得有一份新旧 schema 可比）。
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
+// release 用正式密钥签（2026-10-09 裁定）。密钥库和口令都不入库，口令由构建机自持，
+// 放在仓库外的 ~/.gradle/redtv-signing.properties（storeFile/storePassword/keyAlias/keyPassword）。
+// 刻意不用 java.util.Properties：它对反斜杠有转义语义，会吃掉口令里的 "\"。
+fun readSigningProps(path: File): Map<String, String> =
+    path.readLines(Charsets.UTF_8).mapNotNull { line ->
+        val sep = line.indexOf('=')
+        if (sep <= 0 || line.trim().startsWith("#")) null else line.substring(0, sep).trim() to line.substring(sep + 1)
+    }.toMap()
+
+val signingPropsFile = File(System.getProperty("user.home"), ".gradle/redtv-signing.properties")
+val signingProps: Map<String, String> = if (signingPropsFile.isFile) {
+    val props = readSigningProps(signingPropsFile)
+    val missing = listOf("storeFile", "storePassword", "keyAlias", "keyPassword").filter { props[it].isNullOrBlank() }
+    require(missing.isEmpty()) { "release 签名配置缺少字段 ${missing}（文件：$signingPropsFile）" }
+    props
+} else {
+    emptyMap()
+}
+// 缺文件时 debug 构建与测试照常跑，但 release 一旦入图就当场拦下：
+// 不回落到 debug 证书，也不产出未签名包（历史事故：未签名包装机报"安装包解析失败"）。
+if (signingProps.isEmpty()) {
+    gradle.taskGraph.whenReady {
+        val wantsRelease = allTasks.any {
+            (it.name.startsWith("assemble") || it.name.startsWith("bundle")) && it.name.endsWith("Release")
+        }
+        if (wantsRelease) {
+            throw GradleException(
+                "release 缺少正式签名配置：$signingPropsFile 不存在。" +
+                    "签名从 debug 换成正式密钥后，已装机不能覆盖升级，必须先备份片库——不允许静默回落掩盖这件事。"
+            )
+        }
+    }
 }
 
 android {
@@ -12,9 +54,20 @@ android {
         applicationId = "com.redtv.tv"
         minSdk = 21
         targetSdk = 34
-        versionCode = 69
-        versionName = "0.4.65-offline"
+        versionCode = 70
+        versionName = "0.4.66-offline"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    if (signingProps.isNotEmpty()) {
+        signingConfigs {
+            create("release") {
+                storeFile = file(signingProps.getValue("storeFile"))
+                storePassword = signingProps.getValue("storePassword")
+                keyAlias = signingProps.getValue("keyAlias")
+                keyPassword = signingProps.getValue("keyPassword")
+            }
+        }
     }
 
     buildTypes {
@@ -26,10 +79,9 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // 未签名的 release 包安装器会报"安装包解析失败"。
-            // 用本机 debug 证书：与已装机的 0.4.4 同一签名，覆盖升级即可，
-            // 不必卸载——卸载会清掉设备端唯一的片库。
-            signingConfig = signingConfigs.getByName("debug")
+            // 正式密钥签（见上方 signingProps）。缺失时上方 taskGraph 守卫会直接失败，
+            // 这里留 null 只是"没有 release 任务在跑"的常态（debug 构建 / 单元测试）。
+            signingConfig = if (signingProps.isNotEmpty()) signingConfigs.getByName("release") else null
         }
     }
 
