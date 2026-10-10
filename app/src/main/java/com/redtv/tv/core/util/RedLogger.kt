@@ -34,6 +34,36 @@ object RedLogger {
         record("E", tag, message, throwable)
     }
 
+    /** 结构化事件日志，便于快速 grep / 过滤：event=... | videoId=... */
+    fun event(
+        tag: String,
+        event: String,
+        videoId: Long? = null,
+        episodeIndex: Int? = null,
+        lineKey: String? = null,
+        reason: String? = null,
+        resumeSec: Int? = null,
+        online: Boolean? = null,
+        extra: Map<String, Any?> = emptyMap()
+    ) {
+        val parts = buildList {
+            add("event=$event")
+            if (videoId != null) add("videoId=$videoId")
+            if (episodeIndex != null) add("episodeIndex=$episodeIndex")
+            if (lineKey != null) add("lineKey=$lineKey")
+            if (reason != null) add("reason=$reason")
+            if (resumeSec != null) add("resumeSec=$resumeSec")
+            if (online != null) add("online=$online")
+            for ((key, value) in extra) {
+                add("$key=${value ?: "null"}")
+            }
+            add("ts=${System.currentTimeMillis()}")
+        }
+        val formatted = parts.joinToString(" | ")
+        i(tag, formatted)
+        record("I", tag, formatted, null)
+    }
+
     fun snapshot(limit: Int = 100): List<String> = synchronized(ringBuffer) {
         val size = minOf(limit, ringBuffer.size)
         ringBuffer.toList().takeLast(size)
