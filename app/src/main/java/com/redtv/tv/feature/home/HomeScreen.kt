@@ -162,6 +162,10 @@ fun HomeScreen(
     }
     LaunchedEffect(state.continueWatch.size, windowFocused) {
         if (coldStartCandidate && !viewModel.resumeFocusDone && state.continueWatch.isNotEmpty()) {
+            // 高亮先亮起来，抢焦循环在后台跑：触摸模式下这棵焦点树可以整棵不响应（实测 30 次全部
+            // req=ok 却零个节点报到 hasFocus），循环要跑满 ≈19 秒才认输。老人一进首页要看的就这一圈框，
+            // 不该为它等 19 秒；焦点真落上来时 onFocusEvent 会把它交棒给真焦点
+            viewModel.coldStartHighlight = true
             // 进度数据可能早于首页内容组合到达（还在loading转圈），卡片没上树时 requestFocus 会抛异常，重试直到成功。
             // 成功与否只认"焦点事件真的落到了那张卡上"：requestFocus 不抛异常不代表焦点落地（见 composeView）
             var landed = false
@@ -219,23 +223,26 @@ fun HomeScreen(
                 TAG_FOCUS,
                 "冷启动聚焦续播卡 ${if (landed) "成功（第 $attempts 次，等窗口焦点 ${waits * FOCUS_RETRY_MS}ms）" else "未落地（$attempts 次；$stoppedBy），改走【确定】兜底"}"
             )
-            // 抢焦失败＝这台盒子的 Compose 焦点树这一轮整棵不响应：view 层焦点已在组合宿主上、
-            // FocusOwner 也已 enter，30 次请求全部 req=ok 却没有任何节点报到 hasFocus。
-            // 实测判据是触摸模式：雷电(Android 9)开机首启那一次 touch=true，三次全败；
-            // 同一次开机里再启动（touch=false）以及 ATV 模拟器（始终 false）全部 1~4 次落地。
-            // 用户按下【确定】走下面这条兜底时，按键本身会把系统切出触摸模式，
-            // 所以从播放器返回首页后焦点就正常了——兜底只负责救开机那一下，不长期接管
-            if (!landed) viewModel.coldStartFocusMissed = true
+            // 抢焦失败＝这棵 Compose 焦点树这一轮整棵不响应：view 层焦点已在组合宿主上、FocusOwner 也已
+            // enter，30 次请求全部 req=ok 却没有任何节点报到 hasFocus。判据是触摸模式：touch=true 时全败，
+            // 而触摸模式是**整块屏幕的系统态**，一次 MotionEvent 就会把它打开并一直留到下一次按键——
+            // 所以老盒子开机首启（雷电实测）会中，测试机上被 `input tap` 碰过之后也会中（v0.4.67 在
+            // emulator-5554 实测：20 次 dump 全部 focused=0，注一次 DPAD 立刻 focused=1）。
+            // 高亮与【确定】接管都不依赖这个循环的胜负：前者在第一帧就画，后者跟着高亮一起挂上
+        } else if (!coldStartCandidate) {
+            // 从详情页/播放器回到首页：这次不抢焦，也不把冷启动那圈假框留在续播卡上——
+            // 焦点此时在用户走过的那张卡上，两圈框同时亮着等于没告诉他按确定会发生什么
+            viewModel.coldStartHighlight = false
         }
     }
 
-    // 抢焦失败的兜底：把【确定】直接接成"续播最近一部"。挂在这里而不是卡片上的 clickable，是因为
-    // 焦点树整棵不响应时卡片收不到任何按键，只有 Activity 的按键入口还一定工作
+    // 焦点落不上来的那一段：把【确定】直接接成"续播最近一部"。挂在这里而不是卡片上的 clickable，是因为
+    // 触摸模式下卡片收不到任何按键，只有 Activity 的按键入口还一定工作
     val resumeFirst = state.continueWatch.firstOrNull()
-    DisposableEffect(viewModel.coldStartFocusMissed, resumeFirst?.videoId) {
+    DisposableEffect(viewModel.coldStartHighlight, resumeFirst?.videoId) {
         val first = resumeFirst
         ColdStartResume.action =
-            if (viewModel.coldStartFocusMissed && first != null) {
+            if (viewModel.coldStartHighlight && first != null) {
                 { onResumeWatch(first.videoId, first.episodeIndex, first.positionSec) }
             } else {
                 null
@@ -270,10 +277,10 @@ fun HomeScreen(
                 .onFocusEvent {
                     if (it.hasFocus) {
                         viewModel.lastFocusedKey = key
-                        // 焦点真的活过来了（用户按遥控器也能走到卡片上）：兜底描边和【确定】接管即刻退出，
-                        // 免得两套机制并存，也让正常路径的界面回到原样
-                        if (viewModel.coldStartFocusMissed) {
-                            viewModel.coldStartFocusMissed = false
+                        // 焦点真的活过来了（老人自己按遥控器也能走到卡片上）：兜底描边和【确定】接管即刻交棒，
+                        // 免得两套机制并存出两圈框，也让正常路径的界面回到原样
+                        if (viewModel.coldStartHighlight) {
+                            viewModel.coldStartHighlight = false
                             ColdStartResume.action = null
                         }
                     }
@@ -358,8 +365,8 @@ fun HomeScreen(
                         items = state.continueWatch,
                         onResume = onResumeWatch,
                         firstCardFocusRequester = resumeFocusRequester,
-                        // 抢焦失败时这张卡自己亮起焦点态描边：老人看得见"按确定就是它"
-                        firstCardForceHighlight = viewModel.coldStartFocusMissed,
+                        // 焦点还没落上来的那一段，这张卡自己按聚焦态画：老人一进首页就看得见"按确定就是它"
+                        firstCardForceHighlight = viewModel.coldStartHighlight,
                         focusMod = focusMod
                     )
                 }

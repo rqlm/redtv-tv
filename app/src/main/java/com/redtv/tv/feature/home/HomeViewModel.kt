@@ -34,10 +34,12 @@ class HomeViewModel(private val repository: LocalRepository) : ViewModel() {    
     // 首页内最后一次获得焦点的卡片键，返回首页时恢复到该卡片（随 ViewModel 跨导航存活）
     var lastFocusedKey: String? = null
 
-    // 冷启动抢焦失败：老盒子（API 28 实测）view 层焦点已在组合宿主上、Compose 焦点树却整棵不响应，
-    // 程序请求和真遥控器按键都点不亮任何卡片。此时改用界面兜底——按焦点态的画法把最近一部标出来，
-    // 并把【确定】接到 MainActivity 的按键入口，保证"开机→按确定→接着看"这条动作链必然通
-    var coldStartFocusMissed by mutableStateOf(false)
+    // 冷启动那一下，"继续观看"第一格要先按聚焦态画出来，直到焦点真落上来才交棒（抢焦循环见 HomeScreen）。
+    // 为什么不等抢焦失败再画：触摸模式下 Compose 焦点树整棵不响应（Android 9 开机首启那一次、以及任何
+    // 一次 MotionEvent 之后的系统态），循环要跑满 30 次 ≈19 秒才认输——老人等的就是这一圈框，
+    // 让它从第一帧就在，比"迟到 19 秒的真焦点"有用。同时【确定】也接到 Activity 按键入口，
+    // 保证"开机→按确定→接着看"这条链在焦点落不上来的机器上必然通
+    var coldStartHighlight by mutableStateOf(false)
 
     private val _uiState: MutableStateFlow<HomeUiState> = MutableStateFlow(HomeUiState(isLoading = true))
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
