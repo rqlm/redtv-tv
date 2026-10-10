@@ -10,7 +10,15 @@ class SourceSiteRulesTest {
 
     @Test
     fun `合法的 maccms 接口地址通过校验`() {
-        assertNull(SourceSiteRules.validate("新源", "http://xxx.com/api.php/provide/vod/", empty))
+        assertNull(SourceSiteRules.validate("新源", "https://xxx.com/api.php/provide/vod/", empty))
+    }
+
+    @Test
+    fun `http 明文地址拒收：系统会拦，存下来也是个永远采不到的源`() {
+        assertEquals(
+            "接口地址要用 https:// 开头",
+            SourceSiteRules.validate("新源", "http://xxx.com/api.php/provide/vod/", empty)
+        )
     }
 
     @Test
@@ -38,26 +46,40 @@ class SourceSiteRulesTest {
     }
 
     @Test
-    fun `非 http 开头的地址拒收`() {
+    fun `非 https 开头的地址拒收`() {
         assertEquals(
-            "接口地址要以 http:// 或 https:// 开头",
+            "接口地址要用 https:// 开头",
             SourceSiteRules.validate("新源", "ftp://a.com/api", empty)
         )
         assertEquals(
-            "接口地址要以 http:// 或 https:// 开头",
+            "接口地址要用 https:// 开头",
             SourceSiteRules.validate("新源", "a.com/api.php", empty)
         )
     }
 
     @Test
-    fun `只有协议头没有主机名时拒收`() {
+    fun `只有协议头或没有域名点时拒收`() {
         assertEquals(
             "接口地址不完整，请检查后重试",
             SourceSiteRules.validate("新源", "https://", empty)
         )
+        // 只填了主机名一段（多半是粘贴被截断）
         assertEquals(
             "接口地址不完整，请检查后重试",
-            SourceSiteRules.validate("新源", "http://localhost", empty)
+            SourceSiteRules.validate("新源", "https://localhost", empty)
+        )
+    }
+
+    @Test
+    fun `自己看着像地址但 okhttp 解析不了的串拒收`() {
+        // 端口越界这类串前面几条规则都放得过，真发请求时才会当场抛异常——拦在存库前不用去日志里捞
+        assertEquals(
+            "接口地址格式不对，请检查后重试",
+            SourceSiteRules.validate("新源", "https://a.com:99999/api.php", empty)
+        )
+        assertEquals(
+            "接口地址格式不对，请检查后重试",
+            SourceSiteRules.validate("新源", "https://a.com:0/api.php", empty)
         )
     }
 
@@ -79,6 +101,27 @@ class SourceSiteRulesTest {
         assertEquals(
             "这个地址已经添加过了",
             SourceSiteRules.validate("新源", " https://a.com/api ", setOf("https://a.com/api"))
+        )
+    }
+
+    @Test
+    fun `出厂内置的五个源都要过采集守卫`() {
+        // 收口是为了拦新填的错地址，不是把自带源拦成"地址不合规"——这五行就是回归线
+        listOf(
+            "https://api.apibdzy.com/api.php/provide/vod/",
+            "https://hhzyapi.com/api.php/provide/vod/",
+            "https://cj.ffzyapi.com/api.php/provide/vod/",
+            "https://caiji.dyttzyapi.com/api.php/provide/vod/",
+            "https://cj.lziapi.com/api.php/provide/vod/"
+        ).forEach { assertNull("内置源被采集守卫拦下了: $it", SourceSiteRules.addressRejectReason(it)) }
+    }
+
+    @Test
+    fun `采集守卫也拒收库里遗留的 http 老地址`() {
+        // 老版本允许存 http，这些行今天发请求只会被系统拦死；采集侧要认出来而不是白跑一轮
+        assertEquals(
+            "接口地址要用 https:// 开头",
+            SourceSiteRules.addressRejectReason("http://legacy.example.com/api.php/provide/vod/")
         )
     }
 }

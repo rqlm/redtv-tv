@@ -1,5 +1,10 @@
 package com.redtv.tv.feature.settings
 
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -53,12 +58,16 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.redtv.tv.R
+import com.redtv.tv.core.data.LibraryBackup
+import com.redtv.tv.core.data.LibraryBackupGate
+import com.redtv.tv.core.data.LibraryBackupGate.RestoreVerdict
 import com.redtv.tv.core.data.ProgressItemDto
 import com.redtv.tv.core.data.SourceSiteDto
 import com.redtv.tv.core.data.VideoBriefDto
 import com.redtv.tv.core.util.ByteFormat
 import com.redtv.tv.ui.components.ScreenHeader
 import com.redtv.tv.ui.components.SectionRow
+import kotlin.system.exitProcess
 import kotlinx.coroutines.delay
 
 /**
@@ -72,10 +81,18 @@ import kotlinx.coroutines.delay
 private val RailShape = RoundedCornerShape(14.dp)
 private val RailWidth = 300.dp
 
-/** 左列的五个分组。名字与原来的小节标题一字不改，老人才认得出是同一页 */
+/** 左列的六个分组。原有五个的名字与顺序一字不改，新分组排在"存储空间"后面 */
 private enum class SettingTab {
-    SOURCE, FINISHED, REVIEW, STORAGE, ABOUT
+    SOURCE, FINISHED, REVIEW, STORAGE, BACKUP, ABOUT
 }
+
+/** 反馈归谁：谁按出来的话回谁那一组，不留"默认跳影视接口"的兜底分支 */
+private val SettingsNotice.Section.tab: SettingTab
+    get() = when (this) {
+        SettingsNotice.Section.SOURCE -> SettingTab.SOURCE
+        SettingsNotice.Section.STORAGE -> SettingTab.STORAGE
+        SettingsNotice.Section.BACKUP -> SettingTab.BACKUP
+    }
 
 @Composable
 fun SettingsScreen(
@@ -109,10 +126,19 @@ fun SettingsScreen(
     // 反馈写在它自己那一组里：清完缓存弹一句，人已经在存储空间了；
     // 存接口弹一句要跳回影视接口那一组才看得见，不切过去就等于反馈丢了
     LaunchedEffect(state.notice?.section) {
-        state.notice?.section?.let {
-            selected = if (it == SettingsNotice.Section.STORAGE) SettingTab.STORAGE else SettingTab.SOURCE
-        }
+        state.notice?.section?.let { selected = it.tab }
     }
+    // 扫备份要逐条开库数部数，放在 loadAll 里会拖慢整个设置页打开，焦点进这一组才扫
+    LaunchedEffect(selected) {
+        if (selected == SettingTab.BACKUP) viewModel.loadBackup()
+    }
+
+    // Android 6~8 上写外部存储要运行时授权；批下来顺手把刚才那次导出补上，
+    // 别让老人为了再按一次【现在导出】从头走一遍
+    val context = LocalContext.current
+    val storagePermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted -> viewModel.onStoragePermissionResult(granted) }
 
     // 右栏按【左】必须回到"自己这一组"那一格。几何焦点搜索会挑竖着对齐的邻居：
     // 采后复查那一行（y≈330）左边正对着「已看完」，按左就跳了组，右栏内容当场换掉，
@@ -177,6 +203,18 @@ fun SettingsScreen(
                         focusRequester = railFocusers.getValue(SettingTab.STORAGE)
                     )
                     SettingRailItem(
+                        title = "片库备份",
+                        summary = when {
+                            state.backup.recoveryNotice != null -> "片库重建待处置"
+                            state.backup.staged -> "待重启恢复"
+                            else -> "导出 / 恢复"
+                        },
+                        summaryIsAccent = state.backup.recoveryNotice != null || state.backup.staged,
+                        selected = selected == SettingTab.BACKUP,
+                        onFocus = { selected = SettingTab.BACKUP },
+                        focusRequester = railFocusers.getValue(SettingTab.BACKUP)
+                    )
+                    SettingRailItem(
                         title = "关于",
                         summary = readVersionName(),
                         selected = selected == SettingTab.ABOUT,
@@ -226,6 +264,21 @@ fun SettingsScreen(
                             onClearCache = viewModel::clearImageCache,
                             notice = state.notice?.text.takeIf {
                                 state.notice?.section == SettingsNotice.Section.STORAGE
+                            }
+                        )
+
+                        SettingTab.BACKUP -> BackupPanel(
+                            state = state.backup,
+                            onExport = viewModel::exportLibrary,
+                            onGrantStorage = {
+                                storagePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                            },
+                            onSelect = viewModel::selectBackup,
+                            onConfirmRestore = viewModel::requestRestore,
+                            onRestart = { restartApp(context) },
+                            onAcknowledgeRecovery = viewModel::acknowledgeRecovery,
+                            notice = state.notice?.text.takeIf {
+                                state.notice?.section == SettingsNotice.Section.BACKUP
                             }
                         )
 
@@ -419,6 +472,148 @@ private fun StoragePanel(
     }
     SettingHint("清理只删除已下载的海报图片，影视列表和观看进度都不受影响；下次浏览会重新加载海报。")
     NoticeLine(notice)
+}
+
+/**
+ * 片库备份（用户裁定的路线 D）：志愿者把片库连同观看进度拷到 U 盘，再在新盒子上恢复，
+ * 全程不需要电脑、不需要 adb、也不需要临时调试包。
+ *
+ * 恢复是覆盖性的，所以一次按键只做一件事：挑一份 → 按【恢复这一份】arm → 再按一次才排进队列，
+ * 真正换库发生在下一次启动（见 [com.redtv.tv.core.data.LibraryBackup.applyPendingRestore]）。
+ */
+@Composable
+private fun BackupPanel(
+    state: BackupUiState,
+    onExport: () -> Unit,
+    onGrantStorage: () -> Unit,
+    onSelect: (LibraryBackup.Entry) -> Unit,
+    onConfirmRestore: () -> Unit,
+    onRestart: () -> Unit,
+    onAcknowledgeRecovery: () -> Unit,
+    notice: String?
+) {
+    // 重建横幅的落点：这一组本来就是"片库出事之后要来处置"的地方，从备份恢复的入口也在这里。
+    // 放在最顶上是因为老人一进这页先看到的就是这一屏，不用为了那条横幅再翻下去找按钮。
+    state.recoveryNotice?.let { text ->
+        SettingHeader("片库重建")
+        SettingHint(text)
+        SettingGroup {
+            SettingActionRow(text = "我知道这件事了，恢复自动采集", onClick = onAcknowledgeRecovery)
+        }
+    }
+    // 反馈紧跟在按下的那颗按钮后面：这一组按完就整块消失，反馈要是沉到面板末尾，
+    // 老人按下"我知道了"之后看到的是同一屏少了一块，不知道是自己按对了还是没按上
+    NoticeLine(notice)
+
+    SettingHeader("片库备份")
+    SettingGroup {
+        SettingTextRow(
+            title = "导出到",
+            detail = state.exportVolume?.let { "${it.label}：${it.dir.path}" } ?: "正在找能写入的位置…"
+        )
+    }
+    SettingGroup {
+        SettingActionRow(text = if (state.busy) "正在写入…" else "现在导出", onClick = onExport)
+    }
+    if (state.permissionNeeded) {
+        SettingGroup {
+            SettingActionRow(text = "允许访问存储", onClick = onGrantStorage)
+        }
+    }
+    SettingHint(
+        "导出会把片库和观看进度一起写成 U 盘里的一个文件（redtv 文件夹，文件名带日期时间）。" +
+            "拿到另一台机器上，用下面的【从备份恢复】装上就行。"
+    )
+
+    SettingHeader("从备份恢复")
+    when {
+        state.scanning -> SettingHint("正在读备份列表…")
+        state.entries.isEmpty() -> SettingHint(
+            "这台机器上还没找到备份文件。文件名形如 redtv-20261009-1930.db，放在 U 盘的 redtv 文件夹里。"
+        )
+
+        else -> SettingGroup {
+            state.entries.forEachIndexed { index, entry ->
+                if (index > 0) SettingDivider()
+                BackupEntryRow(
+                    entry = entry,
+                    picked = entry == state.selected,
+                    onClick = if (entry.verdict == RestoreVerdict.OK) {
+                        { onSelect(entry) }
+                    } else {
+                        null
+                    }
+                )
+            }
+        }
+    }
+
+    val picked = state.selected
+    if (picked != null) {
+        SettingGroup {
+            SettingActionRow(
+                text = if (state.armed) "再按一次：换掉本机片库" else "恢复这一份",
+                onClick = onConfirmRestore
+            )
+        }
+        // 后果只在按下去之前说一次：arm 之后还要读一遍长句子，等于给不可逆的操作加一次误按机会
+        if (state.armed) {
+            SettingHint(
+                "换完重启后，这台机器的片库就是「${LibraryBackupGate.readableStamp(picked.stamp)}」那一份，" +
+                    "原来的片库会被覆盖掉。30 秒内不按第二下就自动作废。"
+            )
+        }
+    }
+
+    if (state.staged) {
+        SettingGroup {
+            SettingActionRow(text = "重启应用完成恢复", onClick = onRestart)
+        }
+        SettingHint(
+            "已经排好了。按【重启应用完成恢复】立刻换库；先不按也没关系，下次开机一样生效。"
+        )
+    }
+}
+
+/** 一份备份列成一行：看得见的信息要够志愿者挑出"哪一份才是我要装的" */
+@Composable
+private fun BackupEntryRow(
+    entry: LibraryBackup.Entry,
+    picked: Boolean,
+    onClick: (() -> Unit)?
+) {
+    SettingRow(
+        title = "${entry.volume.label} · ${LibraryBackupGate.readableStamp(entry.stamp)}",
+        value = if (onClick != null) {
+            (if (picked) "已选中 · " else "") + "${entry.liveCount} 部 · ${entry.progressCount} 条进度"
+        } else {
+            unusableLabel(entry.verdict)
+        },
+        valueIsAccent = picked,
+        showChevron = onClick != null,
+        onClick = onClick
+    )
+}
+
+private fun unusableLabel(verdict: RestoreVerdict): String = when (verdict) {
+    RestoreVerdict.NOT_SQLITE -> "不是备份文件"
+    RestoreVerdict.CORRUPT -> "文件已损坏"
+    RestoreVerdict.NOT_READABLE -> "读不到"
+    RestoreVerdict.NO_FILE -> "已经不在了"
+    RestoreVerdict.SCHEMA_MISMATCH -> "版本对不上"
+    RestoreVerdict.OK -> "可以恢复"
+}
+
+/**
+ * 换库发生在下一次进程启动（Room 开库之前），所以排好恢复后必须真重启一次：
+ * 只 finish() 会被任务栈接住，ServiceLocator.init 根本不重跑，恢复就永远排在队里。
+ */
+private fun restartApp(context: Context) {
+    context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        runCatching { context.startActivity(this) }
+    }
+    exitProcess(0)
 }
 
 @Composable

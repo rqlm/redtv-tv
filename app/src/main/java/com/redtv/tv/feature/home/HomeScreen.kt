@@ -388,14 +388,22 @@ fun HomeScreen(
 
         // 提示条浮在首页顶部而不是随列表滚走：退回首页时焦点会恢复到上次那张卡片并把页面滚下去，
         // 跟着滚走的提示条等于没提示，用户只会以为 App 莫名其妙回了首页
-        state.notice?.let { text ->
-            NoticeBanner(
-                text = text,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    // 右侧留出设置按钮的位子，两条都贴顶就会叠在一起
-                    .padding(start = 24.dp, end = 160.dp, top = 12.dp, bottom = 12.dp)
-            )
+        // 两条叠着一列：片库重建那条常驻、下架那条会被消费掉，谁在都不会让另一条挪位
+        Column(modifier = Modifier.align(Alignment.TopCenter)) {
+            state.libraryRecovery?.let { text ->
+                NoticeBanner(
+                    text = text,
+                    modifier = Modifier.padding(start = 24.dp, end = 160.dp, top = 12.dp, bottom = 0.dp)
+                )
+            }
+            state.notice?.let { text ->
+                NoticeBanner(
+                    text = text,
+                    modifier = Modifier
+                        // 右侧留出设置按钮的位子，两条都贴顶就会叠在一起
+                        .padding(start = 24.dp, end = 160.dp, top = 12.dp, bottom = 12.dp)
+                )
+            }
         }
 
         // 设置入口悬浮在右上角而不是跟在标题旁边：冷启动焦点落在"继续观看"会把标题滚出屏幕，

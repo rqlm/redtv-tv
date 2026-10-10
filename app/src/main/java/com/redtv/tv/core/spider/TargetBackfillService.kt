@@ -63,7 +63,16 @@ class TargetBackfillService(private val context: Context) {
             Log.e(TAG, "片单为空，回填中止")
             return BackfillBatchResult(done = true)
         }
-        val sites = db.sourceSiteDao().getAllActive()
+        val allSites = db.sourceSiteDao().getAllActive()
+        // 地址不合规的源（老版本存下来的 http 明文、或写坏的地址）不参与回填：
+        // 一条片目标要遍历所有源，留着它每条都白跑一次，还把它算进覆盖率分母
+        val sites = allSites.filter { site ->
+            val reason = com.redtv.tv.core.data.SourceSiteRules.addressRejectReason(site.apiUrl)
+            if (reason != null) {
+                Log.w(TAG, "${site.name} 地址不合规，回填跳过: $reason")
+                false
+            } else true
+        }
         if (sites.isEmpty()) {
             Log.e(TAG, "无可用采集源，回填中止")
             return BackfillBatchResult(done = true)

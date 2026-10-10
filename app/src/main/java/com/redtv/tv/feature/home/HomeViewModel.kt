@@ -74,6 +74,14 @@ class HomeViewModel(private val repository: LocalRepository) : ViewModel() {    
                 _uiState.update { it.copy(notice = text) }
             }
         }
+        // 片库重建横幅：常驻提示，不进上面那条一次性 notice——notice 会被 clearNotice 吃掉，
+        // 而"进度没保住、可以去设置里找回"这件事不能因为老人按了一下遥控器就消失。
+        // StateFlow collect 先到当前值（开机时挂横幅），处置完再推 null（当场收掉），不需要额外刷新时机
+        viewModelScope.launch {
+            ServiceLocator.libraryRecoveryNotice.collect { text ->
+                _uiState.update { it.copy(libraryRecovery = text) }
+            }
+        }
     }
 
     fun clearNotice() {
@@ -81,7 +89,7 @@ class HomeViewModel(private val repository: LocalRepository) : ViewModel() {    
         ServiceLocator.consumeVideoGoneNotice()
     }
 
-    /** 首启等待片库就绪：迁移链一完成立刻醒；断网时退回 5s 节拍重触发采集（首启断网失败原本无重试通道） */
+    /** 首启等待片库就绪：迁移链一完成立刻醒；断网时退回 5s 节拍重触发整条初始化链（首启断网失败原本无重试通道） */
     private fun checkInitialization() {
         viewModelScope.launch {
             if (!repository.isInitialized()) {
@@ -96,7 +104,7 @@ class HomeViewModel(private val repository: LocalRepository) : ViewModel() {    
                     } else {
                         delay(INIT_POLL_MS)
                     }
-                    if (NetworkMonitor.currentOnline()) ServiceLocator.retryCollect()
+                    if (NetworkMonitor.currentOnline()) ServiceLocator.retryInitialize()
                 }
                 if (!repository.isInitialized()) {
                     _uiState.update {

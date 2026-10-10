@@ -1,5 +1,60 @@
 # 简单点 发布说明
 
+## v0.4.67-offline（2026-10-10，versionCode 71）
+
+release 包 8,088,565 字节（相对上一版 **+29,422 B**），md5 `bb9ac2439727c3c3c01a104755084e5e`，归档 `redtv-tv/release/redtv-tv-v0.4.67-offline.apk`。预置片库 `redtv.db` **一个字节都没动**（`2e348057d11e722cfc0e71b60addb0ea`，活 876 / 墓碑 211），包内 `assets/` 只有 `redtv.db`，没有 `-wal`/`-shm`。改动面：25 个文件修改（+1,386/−156，含 RELEASES.md 与本节）+ 9 个新生产文件 + 6 个新测试文件 + 1 份文档 `docs/route-d-library-backup.md`。
+
+### 这一版的底稿是那张四条工作单（用户原话）
+
+> 1 先修采集结果判定：部分失败不能伪装成完全成功。
+> 2 再修接口校验和日志脱敏：避免错误地址、潜在不安全的请求以及敏感参数泄露。
+> 3 补齐分页与重试策略：不要静默漏掉超过 50 页的内容。
+> 4 完善初始化恢复机制：保证失败或中断后能安全重试。
+
+四条都改完、都在模拟器上跑过取证，另加第五条 **COL-10**（第 3 条的设备取证把它带出来的，见下）。
+
+**① 采集结果判定：`PARTIAL` 从此不是成功**
+
+`CollectOutcome.kt`（94 行，新建）把"五个源挂了三个算不算成功"从日志里的各说各话变成四档结论：`NO_SOURCE / ALL_FAILED / PARTIAL / ALL_OK`，逐源成绩是 `SiteOutcome`（含 `Unreachable`/`Interrupted`/`BadAddress` 三类失败 + `stoppedAtPage` + `pageCountUnknown`）。根因写在文件头上：过去逐源异常被吞掉、总数照加，上层看到 `error` 为空就按完全成功写补采闸门时间戳，**挂掉的源要等下一个 6 小时窗口才有机会重来**。`CollectWorker` 现在的映射是：`ALL_FAILED` → `retry()`（一个字节都没进库，重试才有意义）；`PARTIAL` → 报成功（已入库的部分是真的）但 `onCollectFinished(partial = true)`，闸门按"没采干净"落，缺的那截半小时后再追；`ALL_OK` 才写完整时间戳。`summary()` 全绿时**返回 null 不写日志**——每轮都刷一句"没问题"是给下次排查添噪声；且失败原因里可能夹着 URL，所以一行结论只有源名和原因，**地址一律不进日志**。
+
+**② 接口校验收口 + 日志脱敏**
+
+`SourceSiteRules.addressRejectReason()` 成为唯一的地址口径，**存进去之前和每轮发请求之前走同一份**：只收 `https://`（targetSdk 34 无 cleartext 白名单，http 存下来只会得到一个永远采不到的源；实测五个内置源与全部播放地址都是 https，收口零回归），再用 okhttp 的 `toHttpUrlOrNull()` 兜底（主机名带下划线、端口越界这类串自己看着像地址，真发请求会当场抛异常，拦在存库前比拦在日志里划算）。老地址（历史存进来的 http 或写坏的）现在采集侧直接报"地址不合规"，**不发一次注定失败的请求**。这一条按既定口径**没有加连通性探测**——校验层只判格式，"存下来不自动采集"的老裁决不动。
+
+`LogSafe.kt`（42 行，新建）负责进日志的地址：保留到协议+主机+第一段路径，查询串和片段一律丢弃。CMS 地址的查询串常带 token/签名/时间戳，播放地址本身是带鉴权参数的 m3u8——**整条打出去，抓一次 logcat 就等于拿到一份能直接用的播放凭证**。`CmsFetcher`、`CollectorService`、`TargetBackfillService`、`LineSpeedTester`、`HlsAdSkimmer` 的日志出口全部改走它。
+
+**③ 分页上限 50 → 200，且触顶必须点名**
+
+`PageWindow.kt`（31 行，新建）把 `MAX_PAGES = 200` 和 `hitCap(finishedPage, pageCount)` 钉进单测：原先 50 是硬编码在循环里的暗数，**触顶时不留痕**，大源的热门分类能排到几百页，50 页正好卡在内容中间，缺的那几百部片不会在任何地方留下痕迹，只会让人以为片库就这么大。`backoffMs(attempt)` = 500ms×attempt（单页最多 3 次，递增退避，不给正在抖动的源连环追打）——一次网络抖动过去会让整个分类剩下的页全丢掉。源没报总页数（`pagecount<=0`）时 `hitCap` 返回 false，那种情况由 `pageCountUnknown` 单独报，不把"不知道有多少页"混写成"被我们卡住了"。
+
+**④ 片库坏了不再静默重铺：残骸留证 + 可见横幅 + 从备份导入**
+
+按裁定 C2「复制残骸 + 重铺 + 可见横幅」落地。`LibraryIntegrity.kt`（182 行）开机时体检库文件，异常则**先字节复制一份留成 `redtv.db.corrupt-<时间>`**（残骸可查），删掉原库+`-wal`+`-shm`，让 Room 重铺预置片库使机器继续能看片；`LibraryRecovery.kt`（40 行）把这件事记进 `library_recovery` 偏好，`LibrarySelfCheck.kt`（126 行）产出横幅文案。首页 `HomeUiState.libraryRecovery` 是**常驻**横幅（不是一次性提示条），处置完才消失；设置页「片库重建」分组给"我知道这件事了，恢复自动采集"的出口，未处置期间 `CollectWorker` 收到 `ERR_RECOVERY_BLOCKED` 直接 `Result.failure()` 收工——**既不记时间戳（那等于对外宣称刚采过），也不 retry**（那会把注定被拒的工单按退避一遍遍重排），用户处置后下一次播放稳定期自然再排。`applyPendingRestore()` 成功路径末尾调 `LibraryRecovery.acknowledge()`：进度跟着备份一起回来了，这笔账就清了。
+
+顺带把**片库备份通道**（BK 系列）补完：`LibraryBackup.kt`（397 行）导出/扫描/暂存/开库前替换，`LibraryBackupGate.kt`（75 行）是纯判据；manifest 只加 `WRITE/READ_EXTERNAL_STORAGE` 且 `maxSdkVersion="28"`（Android 10+ 走卷的应用专属目录，不设权限也不申请 `MANAGE_EXTERNAL_STORAGE`）。双机实测记录在 `docs/route-d-library-backup.md`。
+
+**⑤ COL-10：一轮采集永远跑不完（取证时撞出来的）**
+
+`CoroutineWorker` 被系统硬限时 600 秒，而全量采集在旧结构下**没有收段概念**，于是这一轮要么被系统掐死、要么反复重排。裁定的 C1「分段续跑 + 游标」落成 `CollectRound.kt`（234 行）：`SEGMENT_BUDGET_MS = 5 分钟`（严格小于系统位，留一半给收尾的页重试/写库/落游标——贴着 600 秒设预算等于把收段时机交给系统）、`ROUND_EXPIRY_MS = 12 小时`（摊到这时间还没跑完就当上一代留下的旧账整轮重开：源内容在变、片库可能被动过，拿半轮旧结论给这轮定案比重来一次更糟）。段内只在页边界问一次预算；断点 `CollectCursor(siteId, typeId, page)` 里的 `page` 是"下一页要采的页"，续跑直接起步不用回头扫。预算用完 → 落盘游标 → `Result.retry()`（`LINEAR` 60 秒退避）→ 下一段从断点接上。**这里绝不写时间戳——半轮还没采完，按成功记就是撒谎。**
+
+### 过程中踩到的四件实话
+
+**探针自己把残骸删了。** `LibraryIntegrity` 第一版用 `SQLiteDatabase.openDatabase(..., OPEN_READONLY)` 去验坏库，**默认 error handler 会在恢复失败路径上删库**——取证第一轮（round1）实测"复制没发生"就是因为残骸在探针之前就消失了，15,835,136 字节的原始文件没了。修法是传 `NO_DELETION_HANDLER = DatabaseErrorHandler { /* 什么都不做 */ }`。这是 v0.4.66 那条"Room 不再静默清库"的同一把刀，这次割在我们的只读探针上。
+
+**设置页左列的徽章是快照，不会自己变。** round3 实测：横幅已经在库里记着了，左列卡片还写着上一轮的状态。原因是 `recoveryNotice` 只在页面事件里刷。改成 `SettingsViewModel` 的 `init` 里从 `ServiceLocator.libraryRecoveryNotice` 播种，徽章当场对上。
+
+**处置反馈不能沉到面板末尾。** 用户提的"挪到按钮正下方"已改：`NoticeLine(notice)` 紧跟在"我知道这件事了"那个 `SettingGroup` 后面。理由是这一组按完就整块消失——反馈要是落在面板末尾，老人按下之后看到的是同一屏少了一块，不知道自己按对了还是没按上。
+
+**收 teardown 时我自己毁了一次设备库。** 一条命令里把 `adb push /c/tmp/...`（POSIX 路径在 `MSYS2_ARG_CONV_EXCL="*"` 下 `cannot stat`，但 exit 0）和 `run-as sh -c 'rm -f databases/*; cp …'` 串在一起：push 没成，`rm` 照跑，设备片库和注入的残骸一起没了。已用 `before-inject.db` 回灌并 md5 对上（`3a801e8c5904561d6f8b98666872c8e4`），**教训是：可失败的 push 绝不和破坏性 rm 串在同一条命令**。已写进项目记忆。
+
+### 验收口径
+
+- **385 条 JVM 单测全绿**（上一版 304，+81：`CollectOutcomeTest` / `CollectRoundTest` / `PageWindowTest` / `LogSafeTest` / `LibrarySelfCheckTest` / `LibraryBackupGateTest` 六个新文件 + `SourceSiteRulesTest`/`SettingsViewModelTest`/`HomeViewModelTest` 补的用例）；`lintRelease` **0 error / 22 warning**，warning 没去清（既定基线）。
+- **装机取证：版本 0.4.66/0.4.67-offline × 机型 `emulator-5554`（redtv_atv / Android 14）× 5 轮 × 落地 4/5**。逐轮：round1 残骸没复制（根因＝探针删库，已修）→ round2a 健康开机不误报横幅 → round2b 残骸 15,835,136 B 逐字节相同、进度行数 8、Room 重铺 15,339,520 B、横幅 + 采集门禁 → round3 徽章过期（已修）→ round4 徽章 `片库重建待处置` → 面板按"我知道了" → `library_recovery.xml` 变 `<map/>`、首页横幅消失、`14:39:13 开始全量采集` → round5 干净包（非 debuggable）`片库体检[HEALTHY]`、8 行进度回来、无横幅。COL-10 另有一轮：段 1 在 300 秒收段 `断点记在 typeId=0 第 119 页` → RETRY → **60 秒后**段 2 日志 `接着上一段跑：已完 0 个源，断点在 百度资源 typeId=0 第 119 页`。
+- **一条要说明白的限制**：段间那 60 秒退避里如果 `am force-stop`，pending 的 retry 会被取消，实测 2.5 分钟内没有自动续跑；游标在磁盘上活下来了，重新装机 + 播放稳定 30 秒后又从第 119 页接上。**不是丢数据，但不等于"随时都能自动接上"。**
+- 取证用的 `isDebuggable` 桥接包已撤（`build.gradle.kts` 回到 HEAD 状态后只 bump 版本号），交付包非 debuggable；5554 已装回干净 release，`127.0.0.1:5555`（雷电）确认未装我们的包，`emulator-5556` 全程未碰。
+- 本版**已提交并打 tag `v0.4.67-offline`，未 push**。提交前的 HEAD 是 `d6a4751`（v0.4.66）。
+
 ## v0.4.66-offline（2026-10-09，versionCode 70）
 
 release 包 8,059,143 字节（相对上一版 **−32 B**），md5 `857cab67ab40c2afabd2d67ae8785525`，归档 `redtv-tv/release/redtv-tv-v0.4.66-offline.apk`。预置片库 `redtv.db` **一个字节都没动**（`2e348057d11e722cfc0e71b60addb0ea`，活 876 / 墓碑 211；从 APK 里解出来与 `app/src/main/assets/redtv.db` 逐字节相同）。改动面：3 个文件修改（+63/−13）+ 3 个新文件（`CatalogWindow.kt` 17 行、`CatalogWindowTest.kt` 35 行、`app/schemas/…/1.json`）。

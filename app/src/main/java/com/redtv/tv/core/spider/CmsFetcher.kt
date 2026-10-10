@@ -1,6 +1,7 @@
 package com.redtv.tv.core.spider
 
 import com.redtv.tv.core.util.HttpClient
+import com.redtv.tv.core.util.LogSafe
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
@@ -55,7 +56,7 @@ class CmsFetcher {
     private suspend fun fetchJson(url: String): CmsResponse {
         return HttpClient.cmsGet(url).use { response ->
             if (!response.isSuccessful) throw CmsHttpException(response.code, url)
-            val body = response.body?.string() ?: throw IOException("响应体为空: $url")
+            val body = response.body?.string() ?: throw IOException("响应体为空: ${LogSafe.url(url)}")
             parseResponse(body)
         }
     }
@@ -123,8 +124,11 @@ class CmsFetcher {
 /**
  * CMS 返回非 2xx。继承 IOException 才能被 ErrorClassifier 认成网络类异常——
  * 此前抛裸 Exception，403/404 一律落到"加载失败，请重试"的通用文案。
+ *
+ * message 不带地址：这个串会直接流进 UI 的错误文案（HomeViewModel/DetailViewModel 用 e.message）
+ * 和回填日志，而 CMS 地址的查询串里可能夹着 token/签名。要定位就取 [url]，按主机打。
  */
-class CmsHttpException(val code: Int, val url: String) : IOException("CMS 请求失败: $code $url")
+class CmsHttpException(val code: Int, val url: String) : IOException("CMS 请求失败: $code")
 
 data class CmsResponse(
     val raw: JsonObject,

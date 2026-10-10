@@ -62,7 +62,7 @@ class HomeViewModelTest {
         every { NetworkMonitor.isOnline } returns onlineFlow
         every { NetworkMonitor.currentOnline() } returns true
         mockkObject(ServiceLocator)
-        every { ServiceLocator.retryCollect() } just Runs
+        every { ServiceLocator.retryInitialize() } just Runs
         every { ServiceLocator.libraryReady } returns libraryReadyFlow
         every { ServiceLocator.videoGoneNotice } returns goneNoticeFlow
         every { ServiceLocator.consumeVideoGoneNotice() } answers { goneNoticeFlow.value = null }
@@ -117,7 +117,7 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun `首启片库为空时等待初始化 每轮在线重触发采集`() = runTest(testDispatcher) {
+    fun `首启片库为空时等待初始化 每轮在线重触发整条初始化链`() = runTest(testDispatcher) {
         var checks = 0
         coEvery { repo.isInitialized() } answers { checks++ >= 2 }
 
@@ -127,7 +127,7 @@ class HomeViewModelTest {
         // 第3次起 isInitialized 为真：初始化页退出并成功渲染
         assertFalse(vm.uiState.value.isInitializing)
         assertEquals(featured, vm.uiState.value.featured)
-        coVerify(atLeast = 1) { ServiceLocator.retryCollect() }
+        coVerify(atLeast = 1) { ServiceLocator.retryInitialize() }
     }
 
     @Test
@@ -140,7 +140,7 @@ class HomeViewModelTest {
         val s = vm.uiState.value
         assertFalse(s.isInitializing)
         assertEquals("数据初始化未完成，请检查网络后重试", s.errorMessage)
-        coVerify(exactly = 60) { ServiceLocator.retryCollect() }
+        coVerify(exactly = 60) { ServiceLocator.retryInitialize() }
         coVerify(exactly = 0) { repo.getHomeScreen() }
     }
 
@@ -153,8 +153,8 @@ class HomeViewModelTest {
         advanceUntilIdle()
 
         assertEquals(ErrorClassifier.OFFLINE_MSG, vm.uiState.value.errorMessage)
-        // 断网期间不重触发采集（避免必然失败的空转）
-        coVerify(exactly = 0) { ServiceLocator.retryCollect() }
+        // 断网期间不重触发初始化（避免必然失败的空转）
+        coVerify(exactly = 0) { ServiceLocator.retryInitialize() }
     }
 
     @Test

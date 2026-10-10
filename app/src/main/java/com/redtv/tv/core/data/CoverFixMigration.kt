@@ -84,6 +84,11 @@ object CoverFixMigration {
         Log.i(TAG, "封面替换完成：$updated/${FIXES.size} 张")
     }
 
+    /** 抹掉记号，让下一次开机在这份库上重跑一遍（从 U 盘恢复片库时用） */
+    fun resetMarker(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_DONE).apply()
+    }
+
     /** 返回实际改动的行数：库里没有的条目（老设备未采到）自然跳过 */
     suspend fun applyCovers(db: AppDatabase): Int {
         var updated = 0

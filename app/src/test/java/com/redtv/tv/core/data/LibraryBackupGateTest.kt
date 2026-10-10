@@ -1,0 +1,96 @@
+package com.redtv.tv.core.data
+
+import com.redtv.tv.core.data.LibraryBackupGate.RestoreVerdict
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class LibraryBackupGateTest {
+
+    @Test
+    fun `文件名与时刻往返`() {
+        assertEquals("redtv-20261009-1930.db", LibraryBackupGate.fileName("20261009-1930"))
+        assertEquals("20261009-1930", LibraryBackupGate.stampOf("redtv-20261009-1930.db"))
+    }
+
+    @Test
+    fun `别人家的库文件不进恢复列表`() {
+        // 预置库本身、TVBox 的 cache.db、改过后缀的、大写后缀的，都不该被当成一份可恢复的备份
+        assertNull(LibraryBackupGate.stampOf("redtv.db"))
+        assertNull(LibraryBackupGate.stampOf("cache.db"))
+        assertNull(LibraryBackupGate.stampOf("redtv-20261009-1930.db.bak"))
+        assertNull(LibraryBackupGate.stampOf("redtv-20261009-1930.DB"))
+        assertNull(LibraryBackupGate.stampOf("redtv-20261009.db"))
+        assertNull(LibraryBackupGate.stampOf("redtv-2026100-19300.db"))
+    }
+
+    @Test
+    fun `展示用时刻补分隔符`() {
+        assertEquals("2026-10-09 19:30", LibraryBackupGate.readableStamp("20261009-1930"))
+    }
+
+    @Test
+    fun `形状不对的时刻原样回显而不是切出错字`() {
+        assertEquals("20261009", LibraryBackupGate.readableStamp("20261009"))
+    }
+
+    @Test
+    fun `五道闸全过才放行`() {
+        assertEquals(
+            RestoreVerdict.OK,
+            LibraryBackupGate.restoreVerdict(
+                filePresent = true, canRead = true, sqliteHeaderOk = true,
+                integrityOk = true, schemaHashOk = true
+            )
+        )
+    }
+
+    @Test
+    fun `闸门按优先级短路`() {
+        // 后面的项全给 false：只要前一道闸已经拦住，判出的就该是前一道
+        assertEquals(
+            RestoreVerdict.NO_FILE,
+            LibraryBackupGate.restoreVerdict(false, false, false, false, false)
+        )
+        assertEquals(
+            RestoreVerdict.NOT_READABLE,
+            LibraryBackupGate.restoreVerdict(true, false, false, false, false)
+        )
+        assertEquals(
+            RestoreVerdict.NOT_SQLITE,
+            LibraryBackupGate.restoreVerdict(true, true, false, false, false)
+        )
+        assertEquals(
+            RestoreVerdict.CORRUPT,
+            LibraryBackupGate.restoreVerdict(true, true, true, false, false)
+        )
+        // schema 对不上时 Room 会崩在"覆盖之后"的开库那一刻，所以这一道必须在覆盖之前就把话说明白
+        assertEquals(
+            RestoreVerdict.SCHEMA_MISMATCH,
+            LibraryBackupGate.restoreVerdict(true, true, true, true, false)
+        )
+    }
+
+    @Test
+    fun `进度改写用 IS NOT 而不是尖括号不等`() {
+        // "device_id <> ?" 会把 device_id 为 NULL 的历史行判成 unknown 而漏掉，
+        // 那些行同样不会出现在本机的继续观看里
+        assertEquals(
+            "UPDATE tb_watch_progress SET device_id = ? WHERE device_id IS NOT ?",
+            LibraryBackupGate.RETAG_PROGRESS_SQL
+        )
+        assertEquals(
+            "SELECT COUNT(*) FROM tb_watch_progress WHERE device_id IS NOT ?",
+            LibraryBackupGate.RETAG_COUNT_SQL
+        )
+    }
+
+    @Test
+    fun `活片计数与墓碑口径一致`() {
+        // 项目口径：deleted=1 必带 status=0，两个条件都要写，只写一个会把墓碑数进活片
+        assertEquals(
+            "SELECT COUNT(*) FROM tb_video WHERE status = 1 AND deleted = 0",
+            LibraryBackupGate.LIVE_COUNT_SQL
+        )
+    }
+}

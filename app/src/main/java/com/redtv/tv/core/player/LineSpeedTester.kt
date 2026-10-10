@@ -3,6 +3,7 @@ package com.redtv.tv.core.player
 import android.util.Log
 import com.redtv.tv.core.data.LineCandidateDto
 import com.redtv.tv.core.util.HttpClient
+import com.redtv.tv.core.util.LogSafe
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -91,7 +92,7 @@ class LineSpeedTester {
         val deadlineNs = System.nanoTime() + LineSpeed.BUDGET_MS * 1_000_000L
         HttpClient.speedGet(url).use { response ->
             if (!response.isSuccessful) {
-                Log.w(LineSpeed.TAG, "测速响应 HTTP ${response.code}: $url")
+                Log.w(LineSpeed.TAG, "测速响应 HTTP ${response.code}: ${LogSafe.url(url)}")
                 return 0L
             }
             val body = response.body ?: return 0L
@@ -112,7 +113,7 @@ class LineSpeedTester {
     private fun readHead(url: String): String? = runCatching {
         HttpClient.speedGet(url).use { response ->
             if (!response.isSuccessful) {
-                Log.w(LineSpeed.TAG, "测速读播放表 HTTP ${response.code}: $url")
+                Log.w(LineSpeed.TAG, "测速读播放表 HTTP ${response.code}: ${LogSafe.url(url)}")
                 return@runCatching null
             }
             val body = response.body ?: return@runCatching null

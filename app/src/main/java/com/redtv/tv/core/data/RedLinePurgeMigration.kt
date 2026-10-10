@@ -288,6 +288,16 @@ object RedLinePurgeMigration {
         )
     }
 
+    /**
+     * 抹掉记号，让下一次开机在这份库上重跑一遍（从 U 盘恢复片库时用）。
+     *
+     * 这条是五条开机迁移里唯一会改片库规模的：外来那份库可能是老版本打的包，
+     * 没跑过 v$VERSION 的清退，换完不重跑就等于把越界片子直接摆上首页。
+     */
+    fun resetMarker(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_DONE).apply()
+    }
+
     /** 先回后退：回滚要按墓碑行身上的时间戳认领线路，晚一步会被本轮软删覆盖掉口径 */
     internal suspend fun apply(
         db: AppDatabase,

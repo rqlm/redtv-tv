@@ -1,0 +1,94 @@
+package com.redtv.tv.core.spider
+
+/**
+ * 一轮采集的结果判定。剥成不依赖 Android 的纯对象，是因为"五个源挂了三个算不算成功"
+ * 这件事过去只在日志里各说各话：逐源异常被吞掉、总数照加、上层看到 error 为空就按完全成功记时间戳，
+ * 于是挂掉的源要等下一个补采窗口才有机会重来。判断必须能钉在单测里。
+ */
+
+/** 一个源这轮的成绩。counters 与 CollectResult 同口径，只是限定到单个源 */
+data class SiteOutcome(
+    val name: String,
+    val scanned: Int = 0,
+    val newVideos: Int = 0,
+    val duplicates: Int = 0,
+    val newLines: Int = 0,
+    val rejected: Int = 0,
+    val failures: List<SiteFailure> = emptyList(),
+    /** 这一轮没跑到页数上限就停了吗：null 表示采完了，非 null 表示"还剩内容没拿" */
+    val stoppedAtPage: Int? = null,
+    /** 源没给出总页数（pagecount<=0）：只能按"第一页拿到几算几"处理，这轮谈不上采完 */
+    val pageCountUnknown: Boolean = false,
+    /** 分段续跑要靠它认"这个源已经算过账了"，不能只认源名——源名可以重复、也可以被人改 */
+    val siteId: Long = 0L
+) {
+    val failed: Boolean get() = failures.isNotEmpty()
+
+    /** 整源没跑通：分类表拉不到，或地址根本不合规——一个字节都没进过库 */
+    val dead: Boolean
+        get() = failures.any { it is SiteFailure.Unreachable || it is SiteFailure.BadAddress }
+}
+
+sealed interface SiteFailure {
+    /** 连分类表都没拿到：这个源这轮一片都没采到 */
+    data class Unreachable(val reason: String) : SiteFailure
+
+    /** 某个分类采到第 page 页断了：其他分类照跑，但这块内容缺了一截 */
+    data class Interrupted(val typeId: Int, val page: Int, val reason: String) : SiteFailure
+
+    /** 地址过不了校验：不发请求，也不许把它算成"采过了" */
+    data class BadAddress(val reason: String) : SiteFailure
+}
+
+enum class CollectVerdict {
+    /** 一个启用的源都没配 */
+    NO_SOURCE,
+
+    /** 所有源都没跑通：不是"采完了没新东西"，是"没采动" */
+    ALL_FAILED,
+
+    /** 有源成了、有源挂了——绝不能按完全成功写补采闸门 */
+    PARTIAL,
+
+    ALL_OK
+}
+
+object CollectOutcome {
+
+    fun verdict(sites: List<SiteOutcome>): CollectVerdict = when {
+        sites.isEmpty() -> CollectVerdict.NO_SOURCE
+        sites.all { it.dead } -> CollectVerdict.ALL_FAILED
+        sites.any { it.failed } -> CollectVerdict.PARTIAL
+        else -> CollectVerdict.ALL_OK
+    }
+
+    /** 没跑到头就停下的源：内容还有一截没拿，必须点名，不能算这轮采干净了 */
+    fun truncated(sites: List<SiteOutcome>): List<SiteOutcome> =
+        sites.filter { it.stoppedAtPage != null || it.pageCountUnknown }
+
+    /**
+     * 一行结论。全绿返回 null——每轮采集都往日志里刷一句"没问题"是给下一轮排查添噪声。
+     * 地址一律不出现（失败原因里可能夹着 URL），只留源名和原因。
+     */
+    fun summary(sites: List<SiteOutcome>): String? {
+        val bad = sites.filter { it.failed }
+        val cut = truncated(sites)
+        if (bad.isEmpty() && cut.isEmpty()) return null
+        val parts = buildList {
+            if (bad.isNotEmpty()) add("失败源：${bad.joinToString("、") { site -> site.name + "（" + site.failures.joinToString("；") { f -> describe(f) } + "）" }}")
+            if (cut.isNotEmpty()) add("未采完：${cut.joinToString("、") { site -> site.name + "（" + reason(site) + "）" }}")
+        }
+        return parts.joinToString(" | ")
+    }
+
+    private fun reason(site: SiteOutcome): String = when {
+        site.pageCountUnknown -> "源未给出总页数，只跑了第一页"
+        else -> "第 ${site.stoppedAtPage} 页触顶，仍有后续页"
+    }
+
+    private fun describe(failure: SiteFailure): String = when (failure) {
+        is SiteFailure.Unreachable -> "分类表拉不到：${failure.reason}"
+        is SiteFailure.Interrupted -> "第 ${failure.page} 页中断：${failure.reason}"
+        is SiteFailure.BadAddress -> "地址不合规：${failure.reason}"
+    }
+}

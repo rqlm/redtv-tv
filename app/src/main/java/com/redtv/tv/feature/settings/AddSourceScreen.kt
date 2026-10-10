@@ -75,7 +75,7 @@ fun AddSourceScreen(
         TextField(
             value = state.sourceUrl,
             onValueChange = viewModel::onSourceUrlChange,
-            label = { Text("接口地址（http:// 开头）") },
+            label = { Text("接口地址（https:// 开头）") },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 12.dp)

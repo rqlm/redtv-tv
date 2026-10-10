@@ -2,6 +2,7 @@ package com.redtv.tv.core.player
 
 import android.util.Log
 import com.redtv.tv.core.util.HttpClient
+import com.redtv.tv.core.util.LogSafe
 import java.io.ByteArrayOutputStream
 
 /**
@@ -111,7 +112,7 @@ object HlsAdSkimmer {
     private fun readPlaylist(url: String): String? = runCatching {
         HttpClient.probeGet(url).use { response ->
             if (!response.isSuccessful) {
-                Log.w(TAG, "播放表响应 HTTP ${response.code}，本轮不跳广告: $url")
+                Log.w(TAG, "播放表响应 HTTP ${response.code}，本轮不跳广告: ${LogSafe.url(url)}")
                 return@runCatching null
             }
             val body = response.body ?: return@runCatching null

@@ -2,6 +2,7 @@ package com.redtv.tv.core.spider
 
 import android.content.Context
 import androidx.room.withTransaction
+import com.redtv.tv.core.data.LibraryRecovery
 import com.redtv.tv.core.data.local.AppDatabase
 import com.redtv.tv.core.data.local.PlayLineEntity
 import com.redtv.tv.core.data.local.SourceSiteEntity
@@ -18,7 +19,10 @@ class CollectorService(private val context: Context) {
     private val fetcher = CmsFetcher()
 
     /**
-     * 全量采集所有启用的 CMS 源；进程级互斥，重复触发直接返回，防止首启重试与定时任务并发双写
+     * 采一轮（可能只采得动其中一段）。进程级互斥，重复触发直接返回，防止首启重试与定时任务并发双写。
+     *
+     * 返回结果里 [CollectResult.pausedCursor] 非空就说明这轮还没跑完：断点已落盘、下一段已排上，
+     * 调用方既不能按"跑完了"记时间戳，也不该自己再排一张工单。
      */
     suspend fun collectAll(): CollectResult = withContext(Dispatchers.IO) {
         if (!SpiderWriteGate.tryEnter()) {
@@ -26,6 +30,12 @@ class CollectorService(private val context: Context) {
             return@withContext CollectResult(error = ERR_IN_PROGRESS)
         }
         try {
+            // 片库刚被重建、用户还没处置：这时候往里写新片，等于把"要不要找回旧进度"这个选择替用户做掉。
+            // 拦在这里而不是只拦排工单，是因为首启那条路（DataInitializer）根本不经过排程器
+            if (LibraryRecovery.collectionBlocked(context)) {
+                android.util.Log.w("CollectorService", "片库待用户处置，本次采集不启动")
+                return@withContext CollectResult(error = ERR_RECOVERY_BLOCKED, verdict = CollectVerdict.NO_SOURCE)
+            }
             collectAllOnce()
         } finally {
             SpiderWriteGate.leave()
@@ -37,58 +47,173 @@ class CollectorService(private val context: Context) {
         val sites = db.sourceSiteDao().getAllActive()
         if (sites.isEmpty()) {
             android.util.Log.w("CollectorService", "无可用采集源")
-            return CollectResult(error = "无可用采集源")
+            // 一个源都没有，上一段的断点也就没有归属，留着只会让下一轮去接一段不存在的工作
+            CollectScheduler.clearRound(context)
+            return CollectResult(error = "无可用采集源", verdict = CollectVerdict.NO_SOURCE)
         }
         android.util.Log.i("CollectorService", "发现 ${sites.size} 个活跃源: ${sites.joinToString(", ") { it.name }}")
 
-        var totalScanned = 0
-        var totalNew = 0
-        var totalDup = 0
-        var totalLines = 0
-        var totalRejected = 0
-
-        for (site in sites) {
-            try {
-                android.util.Log.i("CollectorService", "正在采集: ${site.name} (${site.apiUrl})")
-                val result = collectFromSite(site)
-                android.util.Log.i("CollectorService", "${site.name} 完成: 扫描${result.scanned}, 新增${result.newVideos}, 重复${result.duplicates}, 线路${result.newLines}, 拒绝${result.rejected}")
-                totalScanned += result.scanned
-                totalNew += result.newVideos
-                totalDup += result.duplicates
-                totalLines += result.newLines
-                totalRejected += result.rejected
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e // 让路等待中被 WorkManager 取消：整轮中止，剩余源下轮再采（已入库部分保留）
-            } catch (e: Exception) {
-                android.util.Log.e("CollectorService", "${site.name} 采集失败: ${e.message}", e)
-            }
+        val now = System.currentTimeMillis()
+        val stored = CollectScheduler.loadRound(context)
+        val resumable = stored != null && !CollectRound.roundExpired(stored.startedAt, now)
+        if (stored != null && !resumable) {
+            android.util.Log.i(
+                "CollectorService",
+                "上一段的断点已经摊了 ${(now - stored.startedAt) / 3_600_000L} 小时，内容早变了，整轮重开"
+            )
+        }
+        val round = if (resumable) stored!! else RoundState(now, emptyList(), null)
+        if (resumable) {
+            android.util.Log.i(
+                "CollectorService",
+                "接着上一段跑：已完 ${round.done.size} 个源" + (round.pending?.let { "，断点在 ${it.outcome.name} typeId=${it.cursor.typeId} 第 ${it.cursor.page} 页" } ?: "")
+            )
         }
 
-        android.util.Log.i("CollectorService", "全量采集完成: 总计扫描${totalScanned}, 新增${totalNew}, 重复${totalDup}, 线路${totalLines}, 拒绝${totalRejected}")
+        var done = round.done
+        var pending = round.pending
+        // 断点那个源被停用/删掉了：前半段是真采到的，按已结项落账，它也不会再出现在下面的循环里
+        val leftover = pending
+        if (leftover != null && sites.none { it.id == leftover.siteId }) {
+            android.util.Log.i("CollectorService", "断点源（${leftover.outcome.name}）已不在启用列表，前半段按已采结项")
+            done += leftover.outcome
+            pending = null
+        }
+        val bankedSiteIds = done.map { it.siteId }.toSet()
+
+        // 段内计时从"这一段"开跑算起，不是从整轮算起：整轮跨段，每段各有一份预算
+        val segmentStartedAt = android.os.SystemClock.elapsedRealtime()
+        val outOfBudget = { CollectRound.outOfBudget(android.os.SystemClock.elapsedRealtime() - segmentStartedAt) }
+
+        for (site in sites) {
+            // 上一段已经算过账的源不再重采：重采写不坏库（按条幂等），但这一轮就永远跑不到下一个源
+            if (site.id in bankedSiteIds) continue
+
+            // 存进去的地址在采集时再认一次：库里可能留着收口规则之前的老地址，
+            // 发一次注定失败的请求不如直接报"地址不合规"，让这一源在结论里显形
+            val badAddress = com.redtv.tv.core.data.SourceSiteRules.addressRejectReason(site.apiUrl)
+            if (badAddress != null) {
+                android.util.Log.w("CollectorService", "${site.name} 地址不合规，本轮跳过: $badAddress")
+                pending = null
+                done += SiteOutcome(siteId = site.id, name = site.name, failures = listOf(SiteFailure.BadAddress(badAddress)))
+                continue
+            }
+
+            val resumed = pending?.takeIf { it.siteId == site.id }
+            val run = try {
+                collectFromSite(site, resumed?.cursor, outOfBudget)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e // 让路等待中被取消：断点已在上一段落盘，这一段的账不结，下一段从原断点重来
+            } catch (e: Exception) {
+                android.util.Log.e("CollectorService", "${site.name} 采集异常中断", e)
+                SiteRun(SiteOutcome(siteId = site.id, name = site.name, failures = listOf(SiteFailure.Unreachable(failureReason(e)))), null)
+            }
+            // 前半段的账带过来相加，否则跨段的源总账会少报（没续跑时前半段是空的，相加不影响）
+            val outcome = (resumed?.outcome ?: SiteOutcome(siteId = site.id, name = site.name)).merge(run.outcome)
+
+            val cursor = run.pausedCursor
+            if (cursor != null) {
+                pending = PendingSite(site.id, cursor, outcome)
+                CollectScheduler.saveRound(context, RoundState(round.startedAt, done, pending))
+                // 段是主动收的，不是跑完了：结论行和时间戳都不落，剩下的交给下一段
+                android.util.Log.i(
+                    "CollectorService",
+                    "${site.name} 用完本段预算（跑了 ${(android.os.SystemClock.elapsedRealtime() - segmentStartedAt) / 1000} 秒），" +
+                        "断点记在 typeId=${cursor.typeId} 第 ${cursor.page} 页，剩下的由下一段续"
+                )
+                CollectScheduler.scheduleNextSegment(context)
+                return CollectResult(
+                    scanned = done.sumOf { it.scanned } + outcome.scanned,
+                    newVideos = done.sumOf { it.newVideos } + outcome.newVideos,
+                    duplicates = done.sumOf { it.duplicates } + outcome.duplicates,
+                    newLines = done.sumOf { it.newLines } + outcome.newLines,
+                    rejected = done.sumOf { it.rejected } + outcome.rejected,
+                    verdict = CollectOutcome.verdict(done + listOf(outcome)),
+                    siteOutcomes = done + listOf(outcome),
+                    pausedCursor = cursor
+                )
+            }
+
+            pending = null
+            done += outcome
+            android.util.Log.i(
+                "CollectorService",
+                "${site.name} 完成: 扫描${outcome.scanned}, 新增${outcome.newVideos}, " +
+                    "重复${outcome.duplicates}, 线路${outcome.newLines}, 拒绝${outcome.rejected}"
+            )
+        }
+
+        // 整轮跑到头了才结这笔账：断点再留着只会让下一轮接一段不存在的工作
+        CollectScheduler.clearRound(context)
+
+        // 结论行只在有问题时出现：全绿的轮次没必要每轮刷一句"没问题"
+        CollectOutcome.summary(done)?.let { android.util.Log.w("CollectorService", "本轮采集结果 → $it") }
+        val verdict = CollectOutcome.verdict(done)
+        android.util.Log.i(
+            "CollectorService",
+            "全量采集完成[$verdict]: 总计扫描${done.sumOf { it.scanned }}, " +
+                "新增${done.sumOf { it.newVideos }}, 重复${done.sumOf { it.duplicates }}, " +
+                "线路${done.sumOf { it.newLines }}, 拒绝${done.sumOf { it.rejected }}"
+        )
 
         return CollectResult(
-            scanned = totalScanned,
-            newVideos = totalNew,
-            duplicates = totalDup,
-            newLines = totalLines,
-            rejected = totalRejected
+            scanned = done.sumOf { it.scanned },
+            newVideos = done.sumOf { it.newVideos },
+            duplicates = done.sumOf { it.duplicates },
+            newLines = done.sumOf { it.newLines },
+            rejected = done.sumOf { it.rejected },
+            verdict = verdict,
+            siteOutcomes = done
         )
     }
 
     companion object {
         const val ERR_IN_PROGRESS = "采集进行中"
+        const val ERR_RECOVERY_BLOCKED = "片库待处置，暂停采集"
+
+        /**
+         * 失败原因要能被日志和结果安全携带：异常 message 常常整段是 URL（含 token/签名），
+         * 所以 HTTP 类只留状态码，其余走截断。
+         */
+        internal fun failureReason(e: Throwable): String = when (e) {
+            is CmsHttpException -> "HTTP ${e.code}"
+            else -> com.redtv.tv.core.util.LogSafe.message(e.message)
+        }
     }
 
-    private suspend fun collectFromSite(site: SourceSiteEntity): CollectResult {
+    /** 一个源在本段里的产出：这段的账目 + 因预算用完而留下的断点（null 表示这个源采到头了） */
+    private data class SiteRun(val outcome: SiteOutcome, val pausedCursor: CollectCursor?)
+
+    /**
+     * 采一个源，从 [startCursor] 指的那一页接上（null 表示从头采），预算用完就带着断点回来。
+     *
+     * [outOfBudget] 只在页边界问一次：一页最多几秒，问得再稀也不会越过预算；
+     * 反过来，贴着系统那道 600 秒才收手就等于把收尾时机交给系统的强杀。
+     */
+    private suspend fun collectFromSite(
+        site: SourceSiteEntity,
+        startCursor: CollectCursor?,
+        outOfBudget: () -> Boolean
+    ): SiteRun {
+        val failures = mutableListOf<SiteFailure>()
         var scanned = 0
         var newVideos = 0
         var duplicates = 0
         var newLines = 0
         var rejected = 0
+        var stoppedAtPage: Int? = null
+        var pageCountUnknown = false
+        var pausedCursor: CollectCursor? = null
 
         // 先获取分类表，确定红色分类的 typeId
         android.util.Log.d("CollectorService", "获取 ${site.name} 分类列表...")
-        val types = fetcher.categories(site.apiUrl)
+        // 分类表是这个源的入口：拉不到就一片都采不到，必须记成"整源失败"而不是悄悄返回零
+        val types = try {
+            retryFetch("${site.name} 分类表") { fetcher.categories(site.apiUrl) }
+        } catch (e: Exception) {
+            android.util.Log.e("CollectorService", "${site.name} 分类表拉不到: ${failureReason(e)}")
+            return SiteRun(SiteOutcome(siteId = site.id, name = site.name, failures = listOf(SiteFailure.Unreachable(failureReason(e)))), null)
+        }
         android.util.Log.d("CollectorService", "${site.name} 返回 ${types.size} 个分类")
 
         val redTypeIds = types.filter { type ->
@@ -99,29 +224,45 @@ class CollectorService(private val context: Context) {
         // 如果没有明确的红色分类，则遍历所有页
         val typeIdsToFetch = if (redTypeIds.isNotEmpty()) redTypeIds else listOf(0)
 
-        for (typeId in typeIdsToFetch) {
-            var page = 1
+        // 续跑：断点所在分类之前的分类已经算过账，从它起步。断点分类不在这一轮的分类表里
+        // （源改了分类）就整个源从第 1 页重来——宁可重采一遍，也不能把没采的分类当成采过了
+        var resumeIndex = typeIdsToFetch.indexOf(startCursor?.typeId ?: -1)
+        if (startCursor != null && resumeIndex < 0) {
+            android.util.Log.i("CollectorService", "${site.name} 断点分类 typeId=${startCursor.typeId} 已不在分类表里，本源从第 1 页重采")
+            resumeIndex = -1
+        }
+
+        segmentStop@ for ((typeIndex, typeId) in typeIdsToFetch.withIndex()) {
+            if (typeIndex < resumeIndex) continue
+            var page = if (typeIndex == resumeIndex) startCursor?.page ?: 1 else 1
             var hasMore = true
             var pageCount = 0
 
             while (hasMore) {
-                // 用户正在看片时让路：按键后 5 秒内、或正在缓冲都不推进
-                PlaybackGate.awaitQuiet()
                 val response = try {
-                    fetcher.list(site.apiUrl, typeId, page)
+                    retryFetch("${site.name} typeId=$typeId page=$page") { fetcher.list(site.apiUrl, typeId, page) }
                 } catch (e: Exception) {
-                    android.util.Log.e("CollectorService", "${site.name} typeId=$typeId page=$page 请求失败: ${e.message}")
+                    android.util.Log.e("CollectorService", "${site.name} typeId=$typeId page=$page 请求失败: ${failureReason(e)}")
+                    // 一页拿不到就放弃这个分类剩下的所有页：这一截内容是缺的，得跟着结果报出去
+                    failures += SiteFailure.Interrupted(typeId, page, failureReason(e))
                     break
                 }
 
-                if (pageCount == 0) pageCount = response.pageCount
+                if (pageCount == 0) {
+                    pageCount = response.pageCount
+                    // 源没报总页数：只能按"第一页拿到几算几"，这一轮的完整性要单独打个折
+                    if (pageCount <= 0) pageCountUnknown = true
+                }
                 scanned += response.items.size
                 hasMore = page < response.pageCount
 
                 for (item in response.items) {
-                    // 采样日志：每源前3个视频打印 playUrl 状态
+                    // 采样日志：每源前3个视频打印 playUrl 状态。地址只留主机，播放地址带鉴权参数
                     if (scanned <= 3) {
-                        android.util.Log.d("CollectorService", "样本视频: ${item.name} | playFrom=${item.playFrom.take(50)} | playUrl=${item.playUrl.take(80)}")
+                        android.util.Log.d(
+                            "CollectorService",
+                            "样本视频: ${item.name} | playFrom=${item.playFrom.take(50)} | playUrl=${com.redtv.tv.core.util.LogSafe.url(item.playUrl)}"
+                        )
                     }
 
                     val category = VideoNormalizer.classify(
@@ -194,17 +335,65 @@ class CollectorService(private val context: Context) {
                 page++
                 // 分页限流：看片期间每页都歇 1.5s 给播放让路，空闲时维持每 10 页 500ms
                 if (PlaybackGate.watching) delay(1_500) else if (page % 10 == 0) delay(500)
-                if (page > 50) break // 防止无限循环
+                if (page > PageWindow.MAX_PAGES) {
+                    // 触顶不能悄悄走：还有后续页没拿就是缺了一截，得跟着结果报出去
+                    if (stoppedAtPage == null && PageWindow.hitCap(page - 1, pageCount)) {
+                        android.util.Log.w(
+                            "CollectorService",
+                            "${site.name} typeId=$typeId 第 ${PageWindow.MAX_PAGES} 页触顶，源报共 $pageCount 页，剩下的本轮没采"
+                        )
+                        stoppedAtPage = page - 1
+                    }
+                    break
+                }
+                // 预算只在这一处问：还有下一页要跑却已经到线，就带着断点收段，剩下的留给下一段
+                if (hasMore && outOfBudget()) {
+                    pausedCursor = CollectCursor(site.id, typeId, page)
+                    break@segmentStop
+                }
             }
         }
 
-        return CollectResult(
-            scanned = scanned,
-            newVideos = newVideos,
-            duplicates = duplicates,
-            newLines = newLines,
-            rejected = rejected
+        return SiteRun(
+            SiteOutcome(
+                siteId = site.id,
+                name = site.name,
+                scanned = scanned,
+                newVideos = newVideos,
+                duplicates = duplicates,
+                newLines = newLines,
+                rejected = rejected,
+                failures = failures,
+                stoppedAtPage = stoppedAtPage,
+                pageCountUnknown = pageCountUnknown
+            ),
+            pausedCursor
         )
+    }
+
+    /**
+     * 一次 CMS 读请求的有界重试。重试前都要再过一次看片闸：用户正在看片时，
+     * 退避的这几秒同样要给播放让路，不能让重试插队。
+     *
+     * 只对读操作使用——采集路径上的写都是按条幂等 upsert，重试整页不会重复入库。
+     */
+    private suspend fun <T> retryFetch(what: String, read: suspend () -> T): T {
+        var lastError: Exception? = null
+        for (attempt in 1..PageWindow.ATTEMPTS) {
+            if (attempt > 1) {
+                android.util.Log.w("CollectorService", "$what 第 $attempt 次尝试（共 ${PageWindow.ATTEMPTS} 次）")
+                delay(PageWindow.backoffMs(attempt - 1))
+            }
+            PlaybackGate.awaitQuiet()
+            try {
+                return read()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e // 让路等待中被取消不是"这次尝试失败"，整轮照旧中止
+            } catch (e: Exception) {
+                lastError = e
+            }
+        }
+        throw lastError!!
     }
 
     internal suspend fun insertPlayLines(videoId: Long, siteId: Long, item: CmsVideoItem): Int {
@@ -342,5 +531,13 @@ data class CollectResult(
     val duplicates: Int = 0,
     val newLines: Int = 0,
     val rejected: Int = 0,
-    val error: String? = null
+    val error: String? = null,
+    /**
+     * 逐源判定的结论：error 只装"没源/被互斥挡住"这类配置问题，源挂没挂看这里。
+     * [pausedCursor] 非空时它只是"截至这一段"的临时账，这轮还没定案。
+     */
+    val verdict: CollectVerdict = CollectVerdict.ALL_OK,
+    val siteOutcomes: List<SiteOutcome> = emptyList(),
+    /** 本段用完预算停下的位置：非 null 表示这轮没跑完，剩下的由下一段接着采 */
+    val pausedCursor: CollectCursor? = null
 )

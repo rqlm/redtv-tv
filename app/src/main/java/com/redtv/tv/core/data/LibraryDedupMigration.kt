@@ -57,6 +57,16 @@ object LibraryDedupMigration {
         Log.i(TAG, "片库合并完成：$stats")
     }
 
+    /**
+     * 抹掉"跑过了"的记号，下次开机这条重跑一遍。
+     *
+     * marker 存在 SharedPreferences 里、不跟库文件走：从 U 盘换进一份外来片库时，本机这份
+     * "已经跑过 v$VERSION"的记号还留着，新库里的老问题就会原样留着没人管。
+     */
+    fun resetMarker(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_DONE).apply()
+    }
+
     suspend fun merge(db: AppDatabase): Stats {
         val acc = Accumulator()
         db.withTransaction {

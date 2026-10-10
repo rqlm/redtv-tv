@@ -1,0 +1,397 @@
+package com.redtv.tv.core.data
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.database.sqlite.SQLiteDatabase
+import android.os.Build
+import android.os.Environment
+import android.util.Log
+import androidx.core.content.ContextCompat
+import androidx.sqlite.db.SupportSQLiteDatabase
+import com.redtv.tv.DeviceId
+import com.redtv.tv.core.data.LibraryBackupGate.RestoreVerdict
+import com.redtv.tv.core.data.local.AppDatabase
+import java.io.File
+import java.io.IOException
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/**
+ * 片库备份/恢复（用户裁定的路线 D）：志愿者在设置页里把片库连同观看进度拷到 U 盘，
+ * 再在新盒子上从 U 盘恢复——不需要笔记本、不需要 adb、也不需要临时 debuggable 包。
+ *
+ * 恢复分两段：先把候选库复制进自己的 filesDir 校验并改写设备号（暂存），
+ * 真正覆盖发生在下一次启动、Room 还没开库之前（见 [applyPendingRestore]）。
+ * 不在运行时直接覆盖正在打开的库——采集 worker 随时可能持有连接，那等于当场把片库搅坏。
+ */
+class LibraryBackup(private val context: Context) {
+
+    /**
+     * 备份落点。
+     *
+     * portable=false 表示这个位置在应用目录里：卸载（部分机型还包括"清除数据"）会跟着一起删掉，
+     * 只能当同机应急，不能当迁移介质。分区存储（Android 10+）之后 U 盘上只剩这一处写得进去，
+     * 所以它排在卷根后面但不省略。
+     */
+    data class Volume(val dir: File, val label: String, val portable: Boolean)
+
+    data class Entry(
+        val file: File,
+        val stamp: String,
+        val volume: Volume,
+        val liveCount: Int,
+        val progressCount: Int,
+        val verdict: RestoreVerdict
+    )
+
+    data class Scan(val exportVolume: Volume?, val entries: List<Entry>)
+
+    sealed interface Export {
+        data class Saved(
+            val volume: Volume,
+            val stamp: String,
+            val liveCount: Int,
+            val progressCount: Int
+        ) : Export
+
+        data class Failed(val reason: Failure) : Export
+        object NeedsPermission : Export
+    }
+
+    enum class Failure { NO_TARGET, LIBRARY_NOT_READY, IO_ERROR }
+
+    sealed interface Restore {
+        data class Staged(val liveCount: Int, val progressCount: Int, val retagged: Int) : Restore
+        data class Blocked(val verdict: RestoreVerdict) : Restore
+    }
+
+    // ---- 导出 ----
+
+    suspend fun export(): Export = withContext(Dispatchers.IO) {
+        if (needsRuntimePermission() && !hasStoragePermission()) return@withContext Export.NeedsPermission
+        val dbFile = context.getDatabasePath(AppDatabase.DB_NAME)
+        if (!dbFile.exists() || dbFile.length() <= 0L) {
+            return@withContext Export.Failed(Failure.LIBRARY_NOT_READY)
+        }
+        val target = candidateVolumes().firstOrNull { probeWritable(it.dir) }
+            ?: return@withContext Export.Failed(Failure.NO_TARGET)
+        val stamp = STAMP.format(Date())
+        val outcome = runCatching {
+            val db = AppDatabase.getDatabase(context).openHelper.writableDatabase
+            db.checkpoint()
+            val dest = File(target.dir, LibraryBackupGate.fileName(stamp))
+            // 先写 .part 再改名：拷到一半断电/U 盘被拔，留下的是一份残缺文件却顶着一个合法文件名，
+            // 下次会被当成可用的备份恢复
+            val part = File(target.dir, "${dest.name}.part")
+            dbFile.copyTo(part, overwrite = true)
+            if (dest.exists()) dest.delete()
+            if (!part.renameTo(dest)) throw IOException("备份改名失败")
+            db.scalar(LibraryBackupGate.LIVE_COUNT_SQL) to
+                db.scalar(LibraryBackupGate.PROGRESS_COUNT_SQL)
+        }
+        outcome.fold(
+            onSuccess = { (live, progress) -> Export.Saved(target, stamp, live, progress) },
+            onFailure = {
+                Log.e(TAG, "导出片库失败", it)
+                Export.Failed(Failure.IO_ERROR)
+            }
+        )
+    }
+
+    // ---- 列表 ----
+
+    suspend fun scan(): Scan = withContext(Dispatchers.IO) {
+        val volumes = candidateVolumes()
+        val entries = volumes
+            .flatMap { volume -> listBackups(volume.dir).map { it to volume } }
+            .distinctBy { (file, _) -> file.absolutePath }
+            // 文件名带定宽时刻，字典序就是时间序，倒着排最新在上
+            .sortedByDescending { (file, _) -> file.name }
+            .take(LibraryBackupGate.MAX_LISTED)
+            .map { (file, volume) -> inspect(file, volume) }
+        Scan(volumes.firstOrNull { probeWritable(it.dir) }, entries)
+    }
+
+    private fun listBackups(dir: File): List<File> =
+        runCatching { dir.listFiles()?.filter { LibraryBackupGate.stampOf(it.name) != null } ?: emptyList() }
+            .onFailure { Log.w(TAG, "读备份目录失败：${dir.path}", it) }
+            .getOrDefault(emptyList())
+
+    /** 列每一条都要开一次库数活部数，所以只读打开、只跑两条 COUNT，不做 integrity_check（那是恢复时才做的） */
+    private fun inspect(file: File, volume: Volume): Entry {
+        val stamp = LibraryBackupGate.stampOf(file.name)
+            ?: return Entry(file, "", volume, 0, 0, RestoreVerdict.NO_FILE)
+        if (!file.exists()) return Entry(file, stamp, volume, 0, 0, RestoreVerdict.NO_FILE)
+        if (!file.canRead()) return Entry(file, stamp, volume, 0, 0, RestoreVerdict.NOT_READABLE)
+        if (!hasSqliteHeader(file)) return Entry(file, stamp, volume, 0, 0, RestoreVerdict.NOT_SQLITE)
+        return runCatching {
+            openReadonly(file).use { db ->
+                Entry(
+                    file, stamp, volume,
+                    db.scalar(LibraryBackupGate.LIVE_COUNT_SQL),
+                    db.scalar(LibraryBackupGate.PROGRESS_COUNT_SQL),
+                    RestoreVerdict.OK
+                )
+            }
+        }.getOrElse {
+            Log.w(TAG, "备份打不开：${file.path}", it)
+            Entry(file, stamp, volume, 0, 0, RestoreVerdict.CORRUPT)
+        }
+    }
+
+    // ---- 恢复：暂存 ----
+
+    /**
+     * 校验 + 改写设备号 + 记下待恢复，但**不碰本机正在用的库**。
+     * 改写这一步是路线 A 踩出来的：换签名密钥（或换一台机器）后 ANDROID_ID 会变，
+     * 旧设备号下的进度行会被"继续观看"的过滤条件整栏隔离掉。
+     */
+    suspend fun stageRestore(entry: Entry): Restore = withContext(Dispatchers.IO) {
+        // 先把上一次的待恢复撤掉：这次失败就不该留一个下次开机悄悄生效的悬案
+        prefs().edit().remove(KEY_PENDING).apply()
+        val staged = File(context.filesDir, STAGING_NAME)
+        staged.delete()
+        val copied = runCatching { entry.file.copyTo(staged, overwrite = true) }
+            .onFailure { Log.e(TAG, "备份拷不进暂存：${entry.file.path}", it) }
+        if (copied.isFailure) {
+            return@withContext Restore.Blocked(RestoreVerdict.NOT_READABLE)
+        }
+        when (val gate = validateAndRetag(staged, DeviceId.get(context))) {
+            is Gate.Refuse -> {
+                staged.delete()
+                Restore.Blocked(gate.verdict)
+            }
+
+            is Gate.Pass -> {
+                // 这里必须是 commit 不是 apply：界面紧接着就给老人"按【重启应用完成恢复】"的按钮，
+                // 一旦按下去进程就 exitProcess(0) 了，异步写的标记可能永远落不了盘，恢复就凭空消失
+                prefs().edit().putString(KEY_PENDING, staged.absolutePath).commit()
+                Restore.Staged(entry.liveCount, entry.progressCount, gate.retagged)
+            }
+        }
+    }
+
+    private sealed interface Gate {
+        data class Pass(val retagged: Int) : Gate
+        data class Refuse(val verdict: RestoreVerdict) : Gate
+    }
+
+    private fun validateAndRetag(file: File, localDeviceId: String): Gate {
+        val expected = currentIdentityHash()
+        return runCatching {
+            openReadwrite(file).use { db ->
+                val integrity = db.scalarText("PRAGMA integrity_check")
+                val hash = db.scalarText(LibraryBackupGate.IDENTITY_HASH_SQL)
+                val verdict = LibraryBackupGate.restoreVerdict(
+                    filePresent = file.exists(),
+                    canRead = file.canRead(),
+                    sqliteHeaderOk = true,
+                    integrityOk = integrity == "ok",
+                    // 指纹对不上时 Room 会崩在"覆盖之后"的开库那一刻，所以必须在覆盖之前拒掉
+                    schemaHashOk = expected != null && hash == expected
+                )
+                if (verdict != RestoreVerdict.OK) return@use Gate.Refuse(verdict)
+                val retagged = db.scalar(LibraryBackupGate.RETAG_COUNT_SQL, localDeviceId)
+                db.updateRetag(localDeviceId)
+                db.checkpoint()
+                Gate.Pass(retagged)
+            }
+        }.getOrElse {
+            Log.e(TAG, "校验备份失败", it)
+            Gate.Refuse(RestoreVerdict.CORRUPT)
+        }
+    }
+
+    /**
+     * 本机 Room 的 schema 指纹。设备库能正常打开就说明它和当前编译出的 schema 一致
+     * （不一致时 Room 自己在开库时就会抛），所以拿它当"该恢复成什么样"的基准，不再抄第二份常量。
+     */
+    private fun currentIdentityHash(): String? = runCatching {
+        AppDatabase.getDatabase(context).openHelper.readableDatabase
+            .scalarText(LibraryBackupGate.IDENTITY_HASH_SQL)
+    }.getOrNull()
+
+    /** 有没有已经排好、等重启生效的恢复：设置页据此决定要不要显示"重启完成恢复"那一行 */
+    fun hasPendingRestore(): Boolean = prefs().getString(KEY_PENDING, null) != null
+
+    // ---- 恢复：开库前替换 ----
+
+    /**
+     * 必须在 Room 第一次开库之前同步调用（[com.redtv.tv.ServiceLocator.init] 的第一件事）。
+     * 先拷到 .restoring 再改名盖过去，中途任何一步失败，本机原库都还是完整的那一份，
+     * 待恢复标记也还在——下次开机自己重试。
+     */
+    fun applyPendingRestore(): Boolean {
+        val path = prefs().getString(KEY_PENDING, null) ?: return false
+        val staged = File(path)
+        if (!staged.exists() || staged.length() <= 0L) {
+            Log.e(TAG, "待恢复的暂存文件不见了，放弃本次恢复")
+            prefs().edit().remove(KEY_PENDING).apply()
+            return false
+        }
+        val target = context.getDatabasePath(AppDatabase.DB_NAME)
+        val startAt = System.currentTimeMillis()
+        return runCatching {
+            target.parentFile?.mkdirs()
+            val preparing = File("${target.path}.restoring")
+            staged.copyTo(preparing, overwrite = true)
+            if (target.exists() && !target.delete()) throw IOException("旧库文件删不掉")
+            if (!preparing.renameTo(target)) throw IOException("换库文件失败")
+            // 旧的 WAL/SHM 一定要删：留着它们，SQLite 会把上一份库的尾帧接到这份新库上
+            File("${target.path}-wal").delete()
+            File("${target.path}-shm").delete()
+            staged.delete()
+            prefs().edit().remove(KEY_PENDING).apply()
+            // 换完库把四条开机迁移的 marker 抹掉，让它们在这份恢复来的库上补跑一遍——
+            // 与路线 A"卸载重装"后的语义一致（卸载本来就会清掉 marker）
+            resetMigrationMarkers()
+            // 进度跟着备份一起回来了，"片库坏过一场"这笔账就清了：横幅收掉、采集解禁。
+            // 放在这里而不是设置页的按键上——恢复真正生效是在下一次开库前，那一刻才算处置完
+            LibraryRecovery.acknowledge(context)
+            Log.i(
+                TAG,
+                "片库恢复完成（耗时 ${System.currentTimeMillis() - startAt}ms）：" +
+                    "${target.name} ${target.length()} B，四条开机迁移待重跑"
+            )
+            true
+        }.getOrElse {
+            Log.e(TAG, "片库恢复失败，保留标记等下次开机重试", it)
+            runCatching { File("${target.path}.restoring").delete() }
+            false
+        }
+    }
+
+    private fun resetMigrationMarkers() {
+        LibraryDedupMigration.resetMarker(context)
+        RedLinePurgeMigration.resetMarker(context)
+        CategoryFixMigration.resetMarker(context)
+        CoverFixMigration.resetMarker(context)
+    }
+
+    // ---- 落点与权限 ----
+
+    /**
+     * 候选落点按"能不能当迁移介质"排：U 盘卷根 → U 盘应用目录 → 本机存储根 → 本机应用目录。
+     *
+     * 卷根只有 legacy 外部存储（Android 9 及以下）写得进去，好处是文件管理器看得见、卸载也不跟着删；
+     * Android 10+ 在 U 盘上只剩应用目录这一处能写（不需要任何权限），路径藏在
+     * Android/data/包名/files/redtv 下面——志愿者不用看得见，两台盒子跑的是同一个包，
+     * 同一个 U 盘插过去就是这个路径，导出→拔盘→插新盒→恢复照样走得通。
+     */
+    private fun candidateVolumes(): List<Volume> {
+        val out = ArrayList<Volume>()
+        // getExternalFilesDirs 的 0 号是主外部存储，1 号往后才是可插拔卷（U 盘、移动硬盘）
+        val removable = runCatching { context.getExternalFilesDirs(null).filterNotNull().drop(1) }
+            .getOrDefault(emptyList())
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
+            removable.mapNotNull { volumeRootOf(it) }.forEach {
+                out += Volume(File(it, LibraryBackupGate.DIR_NAME), "U 盘", portable = true)
+            }
+        }
+        removable.forEach {
+            out += Volume(File(it, LibraryBackupGate.DIR_NAME), "U 盘（应用目录）", portable = false)
+        }
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
+            @Suppress("DEPRECATION")
+            runCatching { Environment.getExternalStorageDirectory()?.absolutePath }
+                .getOrNull()?.takeIf { it.isNotEmpty() }
+                ?.let { out += Volume(File(it, LibraryBackupGate.DIR_NAME), "本机存储", portable = true) }
+        }
+        runCatching { context.getExternalFilesDir(LibraryBackupGate.DIR_NAME) }
+            .getOrNull()
+            ?.let { out += Volume(it, "本机（应用目录）", portable = false) }
+        return out.distinctBy { it.dir.absolutePath }
+    }
+
+    /** .../Android/data/包名/files 退到卷根（/storage/xxxx-xxxx）；认不出这个形状就返回 null */
+    private fun volumeRootOf(appDir: File): String? =
+        appDir.absolutePath.substringBeforeLast("/Android/data/", "").takeIf { it.isNotEmpty() }
+
+    /** mkdirs 成功不代表写得进去（只读挂载、权限没给），所以要真落一个探针文件 */
+    private fun probeWritable(dir: File): Boolean = runCatching {
+        if (!dir.exists() && !dir.mkdirs()) return@runCatching false
+        val probe = File(dir, ".probe")
+        probe.writeText("1")
+        probe.delete()
+        true
+    }.getOrDefault(false)
+
+    /** API 23~28 才有"运行时申请存储权限"这回事：更早装机即给，更晚这条权限已经不给外部目录了 */
+    fun needsRuntimePermission(): Boolean = Build.VERSION.SDK_INT in 23..28
+
+    fun hasStoragePermission(): Boolean =
+        ContextCompat.checkSelfPermission(
+            context, Manifest.permission.WRITE_EXTERNAL_STORAGE
+        ) == PackageManager.PERMISSION_GRANTED
+
+    private fun prefs() = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    // ---- SQLite 小工具 ----
+    // 外来文件用平台 SQLiteDatabase 直开：androidx 的 FrameworkSQLiteDatabase.wrap 是内部 API，
+    // 而走 SupportSQLiteOpenHelper 会把 user_version 改写成回调里那个版本号，Room 之后开库就判成版本漂移。
+
+    private fun openReadonly(file: File): SQLiteDatabase = SQLiteDatabase.openDatabase(
+        file.path, null,
+        SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS
+    )
+
+    private fun openReadwrite(file: File): SQLiteDatabase = SQLiteDatabase.openDatabase(
+        file.path, null,
+        SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.NO_LOCALIZED_COLLATORS
+    )
+
+    /** 把 WAL 尾帧压回主库文件再拷走；只拷主文件会拿到一份缺最近写入的库 */
+    private fun SupportSQLiteDatabase.checkpoint() {
+        runCatching { query("PRAGMA wal_checkpoint(TRUNCATE)").use { } }
+            .onFailure { Log.w(TAG, "wal_checkpoint 没走成（并发占用），继续按主文件导出", it) }
+    }
+
+    private fun SupportSQLiteDatabase.scalar(sql: String, vararg args: String): Int =
+        query(sql, if (args.isEmpty()) emptyArray() else args).use {
+            if (it.moveToFirst()) it.getInt(0) else 0
+        }
+
+    private fun SupportSQLiteDatabase.scalarText(sql: String): String? =
+        query(sql).use { if (it.moveToFirst()) it.getString(0) else null }
+
+    private fun SQLiteDatabase.scalar(sql: String, vararg args: String): Int =
+        rawQuery(sql, if (args.isEmpty()) null else args).use {
+            if (it.moveToFirst()) it.getInt(0) else 0
+        }
+
+    private fun SQLiteDatabase.scalarText(sql: String): String? =
+        rawQuery(sql, null).use { if (it.moveToFirst()) it.getString(0) else null }
+
+    private fun SQLiteDatabase.updateRetag(localDeviceId: String) {
+        execSQL(LibraryBackupGate.RETAG_PROGRESS_SQL, arrayOf(localDeviceId, localDeviceId))
+    }
+
+    private fun SQLiteDatabase.checkpoint() {
+        runCatching { rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { } }
+            .onFailure { Log.w(TAG, "暂存库 wal_checkpoint 没走成，继续", it) }
+    }
+
+    /** 不靠"打开会抛异常"来判类型：前 16 字节就是 SQLite 的魔数 */
+    private fun hasSqliteHeader(file: File): Boolean = runCatching {
+        file.inputStream().use { input ->
+            val head = ByteArray(SQLITE_MAGIC.size)
+            if (input.read(head) != SQLITE_MAGIC.size) return@runCatching false
+            head.contentEquals(SQLITE_MAGIC)
+        }
+    }.getOrDefault(false)
+
+    companion object {
+        private const val TAG = "LibraryBackup"
+        private const val PREFS = "redtv"
+
+        /** 与 DeviceId 同一个 prefs 文件：恢复待办和设备号摆在一起，翻一处就看得全 */
+        private const val KEY_PENDING = "pending_restore"
+        private const val STAGING_NAME = "redtv-restore-staging.db"
+        private val STAMP = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US)
+        private val SQLITE_MAGIC = "SQLite format 3".toByteArray() + 0.toByte()
+    }
+}

@@ -1,0 +1,75 @@
+package com.redtv.tv.core.data
+
+/**
+ * 片库备份/恢复里不依赖 Android 的判断：哪些文件名算我们的备份、一份库能不能拿来覆盖本机、
+ * 进度行要不要改设备号。单独建对象与 [[CatalogWindow]] 同一个理由——真读写要 Context 和库文件，
+ * JVM 单测碰不到，而这几条恰恰是"按错一下就再也回不来"的判断，必须钉住。
+ */
+object LibraryBackupGate {
+
+    /** 外部存储上放备份的目录名（U 盘根下看得见的那个） */
+    const val DIR_NAME = "redtv"
+
+    /** 一次列出的备份上限：每条都要开库数活部数，列太长既慢也没人往下翻 */
+    const val MAX_LISTED = 12
+
+    private val FILE_NAME = Regex("""redtv-(\d{8}-\d{4})\.db""")
+
+    fun fileName(stamp: String): String = "redtv-$stamp.db"
+
+    /** 文件名里的时刻。别人的 .db（TVBox 的、文件管理器顺手拷的）不该出现在恢复列表里，返回 null */
+    fun stampOf(name: String): String? = FILE_NAME.matchEntire(name)?.groupValues?.get(1)
+
+    /** 20261009-1930 → 2026-10-09 19:30；形状不对就原样回显，别让老人看到半截日期 */
+    fun readableStamp(stamp: String): String {
+        if (stamp.length != 13) return stamp
+        val y = stamp.substring(0, 4)
+        val m = stamp.substring(4, 6)
+        val d = stamp.substring(6, 8)
+        val hh = stamp.substring(9, 11)
+        val mm = stamp.substring(11)
+        return "$y-$m-$d $hh:$mm"
+    }
+
+    /**
+     * 恢复前的五道闸，顺序即优先级：前面任一道不过就不必再看后面。
+     * schemaHashOk 专治"拿别的版本/别的 App 的库来覆盖"——identity_hash 对不上时 Room 会当场崩在启动路径，
+     * 而那已经是覆盖之后了；必须在覆盖之前拒掉，因为覆盖是不可逆的。
+     */
+    fun restoreVerdict(
+        filePresent: Boolean,
+        canRead: Boolean,
+        sqliteHeaderOk: Boolean,
+        integrityOk: Boolean,
+        schemaHashOk: Boolean
+    ): RestoreVerdict = when {
+        !filePresent -> RestoreVerdict.NO_FILE
+        !canRead -> RestoreVerdict.NOT_READABLE
+        !sqliteHeaderOk -> RestoreVerdict.NOT_SQLITE
+        !integrityOk -> RestoreVerdict.CORRUPT
+        !schemaHashOk -> RestoreVerdict.SCHEMA_MISMATCH
+        else -> RestoreVerdict.OK
+    }
+
+    enum class RestoreVerdict { OK, NO_FILE, NOT_READABLE, NOT_SQLITE, CORRUPT, SCHEMA_MISMATCH }
+
+    /**
+     * 进度行的设备号改写。换到另一台机器恢复时，旧机器那套 device_id 会把"继续观看"和"已看完"
+     * 整栏隔离掉（tb_watch_progress 是全库唯一带 device_id 的表，读路径一律按它过滤）。
+     * 用 IS NOT 而不是 <>：后者遇到 device_id 为 NULL 的历史行会判成 unknown 而漏掉。
+     */
+    const val RETAG_PROGRESS_SQL =
+        "UPDATE tb_watch_progress SET device_id = ? WHERE device_id IS NOT ?"
+
+    /** 同一条判据的计数版：先数出要改几行，好在恢复完成后把数字摆给用户看 */
+    const val RETAG_COUNT_SQL =
+        "SELECT COUNT(*) FROM tb_watch_progress WHERE device_id IS NOT ?"
+
+    /** 活片部数：与首页取片同一口径（清退过的墓碑和下架的都不算） */
+    const val LIVE_COUNT_SQL = "SELECT COUNT(*) FROM tb_video WHERE status = 1 AND deleted = 0"
+
+    const val PROGRESS_COUNT_SQL = "SELECT COUNT(*) FROM tb_watch_progress"
+
+    /** 本机 Room 的 schema 指纹存在这张表里，恢复的库必须是同一份 schema 才敢换上去 */
+    const val IDENTITY_HASH_SQL = "SELECT identity_hash FROM room_master_table LIMIT 1"
+}
