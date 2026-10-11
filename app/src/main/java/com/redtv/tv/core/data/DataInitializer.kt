@@ -11,7 +11,13 @@ import kotlinx.coroutines.withContext
  */
 object DataInitializer {
 
-    private val DEFAULT_SOURCES = listOf(
+    /**
+     * 内置源名册。2026-10-11 按 cms-direct.json（19 站逐站实测）与本机同日串行复测后定为 19 站：
+     * 5 站与在册源同后端不重复接入——量子(lzizy1)≈cj.lziapi、非凡(api.ffzyapi)≈cj.ffzyapi 复测同族页
+     * pagecount/total/首条标题全同，火狐/电影天堂/百度地址原样一致；其余 14 站新增。
+     * 搜索可用性（其中 6 站 wd= 不可用）不参与收不收的判定：不以"不支持搜索"失败接口。
+     */
+    internal val DEFAULT_SOURCES = listOf(
         SourceSiteEntity(
             name = "百度资源",
             apiUrl = "https://api.apibdzy.com/api.php/provide/vod/",
@@ -42,14 +48,42 @@ object DataInitializer {
             apiUrl = "https://cj.lziapi.com/api.php/provide/vod/",
             type = 0,
             status = 1
-        )
+        ),
+        // 2026-10-11 cms-direct.json 接入的 14 站（全 https、ac=list 与族分类 videolist 逐一复测过）
+        SourceSiteEntity(name = "暴风资源", apiUrl = "https://bfzyapi.com/api.php/provide/vod/", type = 0, status = 1),
+        SourceSiteEntity(name = "茅台资源", apiUrl = "https://caiji.maotaizy.cc/api.php/provide/vod/", type = 0, status = 1),
+        SourceSiteEntity(name = "索尼资源", apiUrl = "https://suoniapi.com/api.php/provide/vod/", type = 0, status = 1),
+        SourceSiteEntity(name = "最大资源", apiUrl = "https://api.zuidapi.com/api.php/provide/vod/", type = 0, status = 1),
+        SourceSiteEntity(name = "闪电资源", apiUrl = "https://sdzyapi.com/api.php/provide/vod/", type = 0, status = 1),
+        SourceSiteEntity(name = "无尽资源", apiUrl = "https://api.wujinapi.me/api.php/provide/vod/", type = 0, status = 1),
+        SourceSiteEntity(name = "金鹰资源", apiUrl = "https://jinyingzy.com/api.php/provide/vod/", type = 0, status = 1),
+        SourceSiteEntity(name = "光速资源", apiUrl = "https://api.guangsuapi.com/api.php/provide/vod/", type = 0, status = 1),
+        SourceSiteEntity(name = "红牛资源", apiUrl = "https://hongniuzy2.com/api.php/provide/vod/", type = 0, status = 1),
+        SourceSiteEntity(name = "虎牙资源", apiUrl = "https://www.huyaapi.com/api.php/provide/vod/from/hym3u8", type = 0, status = 1),
+        SourceSiteEntity(name = "极速资源", apiUrl = "https://jszyapi.com/api.php/provide/vod/", type = 0, status = 1),
+        SourceSiteEntity(name = "樱花资源", apiUrl = "https://m3u8.apiyhzy.com/api.php/provide/vod/", type = 0, status = 1),
+        SourceSiteEntity(name = "魔都资源", apiUrl = "https://www.mdzyapi.com/api.php/provide/vod/", type = 0, status = 1),
+        SourceSiteEntity(name = "天涯资源", apiUrl = "https://tyyszy.com/api.php/provide/vod/", type = 0, status = 1)
     )
 
     /**
-     * 初始化默认数据：没有源就补种源，片库是空的就补采。
+     * 按地址判缺：返回名册里全表还没有的源。地址比对 trim+小写，与 SourceSiteRules 的查重口径一致。
+     * 注意入参要传全表地址（含停用行），不是活跃源——理由见 SourceSiteDao.getAllApiUrls。
+     */
+    internal fun missingSources(existingUrls: Collection<String>): List<SourceSiteEntity> {
+        val have = existingUrls.mapTo(HashSet()) { it.trim().lowercase() }
+        return DEFAULT_SOURCES.filter { it.apiUrl.trim().lowercase() !in have }
+    }
+
+    /**
+     * 初始化默认数据：名册里没有的源按地址补种，片库是空的就补采。
      *
-     * 两条判据分开是因为"源在、库里没片"是真实会出现的残局（首启断网采失败、
-     * 片库被清退空、恢复进来的库没有条目）。老代码只在"没有源"时采集，
+     * 补种按"全表已有地址"判缺、每次启动都跑：名册以后加新源，老设备升上来自动拿到；
+     * 已有的（含被用户停用的）一个不碰。不设"已补种"标记——片库恢复是整文件替换，
+     * 任何标记都无从和替换后的库内容核对。
+     *
+     * 补采与补种分开是因为"源在、库里没片"是真实会出现的残局（首启断网采失败、
+     * 片库被清退空、恢复进来的库没有条目）。老代码只在"没有源"时补种，
      * 于是首页催重试用一条纯采集也救不回来——补种和补采必须各自能被这一函数重新触发。
      */
     suspend fun initialize(context: Context) = withContext(Dispatchers.IO) {
@@ -58,9 +92,10 @@ object DataInitializer {
         val existingSources = db.sourceSiteDao().getAllActive()
         android.util.Log.d("DataInitializer", "现有活跃源数量: ${existingSources.size}")
 
-        if (existingSources.isEmpty()) {
-            android.util.Log.i("DataInitializer", "插入默认 CMS 源")
-            db.sourceSiteDao().insertAll(DEFAULT_SOURCES)
+        val seeded = missingSources(db.sourceSiteDao().getAllApiUrls())
+        if (seeded.isNotEmpty()) {
+            android.util.Log.i("DataInitializer", "补种内置源 ${seeded.size} 个: ${seeded.joinToString("、") { it.name }}")
+            db.sourceSiteDao().insertAll(seeded)
         }
 
         val videoCount = db.videoDao().countActive()

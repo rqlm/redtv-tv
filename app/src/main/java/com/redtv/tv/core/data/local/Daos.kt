@@ -445,6 +445,13 @@ interface SourceSiteDao {
     @Query("SELECT COUNT(*) FROM tb_source_site WHERE api_url = :apiUrl")
     suspend fun countByUrl(apiUrl: String): Int
 
+    /**
+     * 补种判缺用：全表地址，不按 status 过滤——用户停用过的源行还在（status=0），
+     * 按活跃源判缺会把它当"没有"再补一行，等于把用户停用的源复活。大小写/空白归一在调用方做。
+     */
+    @Query("SELECT api_url FROM tb_source_site")
+    suspend fun getAllApiUrls(): List<String>
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertAll(sites: List<SourceSiteEntity>): List<Long>
 

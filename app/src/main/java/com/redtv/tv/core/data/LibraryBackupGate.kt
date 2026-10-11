@@ -72,4 +72,12 @@ object LibraryBackupGate {
 
     /** 本机 Room 的 schema 指纹存在这张表里，恢复的库必须是同一份 schema 才敢换上去 */
     const val IDENTITY_HASH_SQL = "SELECT identity_hash FROM room_master_table LIMIT 1"
+
+    /**
+     * wal_checkpoint 结果行 (busy, log, checkpointed) 的判读：只有 busy=0 且帧全部并入
+     * 主文件，拷出来的库才敢当备份交出去。忙或有帧没并回时它不抛错、只在结果行里说实话——
+     * 不读这一行的导出会静默缺最近的写入（2026-10-11 现场：迁移后的回退与补种全丢）。
+     */
+    fun checkpointComplete(busy: Int, log: Int, checkpointed: Int): Boolean =
+        busy == 0 && log == checkpointed
 }

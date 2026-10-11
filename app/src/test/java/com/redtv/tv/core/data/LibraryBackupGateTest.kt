@@ -2,7 +2,9 @@ package com.redtv.tv.core.data
 
 import com.redtv.tv.core.data.LibraryBackupGate.RestoreVerdict
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LibraryBackupGateTest {
@@ -92,5 +94,17 @@ class LibraryBackupGateTest {
             "SELECT COUNT(*) FROM tb_video WHERE status = 1 AND deleted = 0",
             LibraryBackupGate.LIVE_COUNT_SQL
         )
+    }
+
+    @Test
+    fun `导出前水线并入校验：忙或有帧没并回主库都不算成`() {
+        // wal_checkpoint 的结果行 (busy, log, checkpointed)。2026-10-11 现场：
+        // 迁移后的 3 部回退与 14 个补种源全不在导出里——就在库里；不校验这一行的备份
+        // 会静默缺最近的写入，而接收备份的那台机器没人能看出它少了什么
+        assertTrue(LibraryBackupGate.checkpointComplete(busy = 0, log = 0, checkpointed = 0))
+        assertTrue(LibraryBackupGate.checkpointComplete(busy = 0, log = 42, checkpointed = 42))
+        assertFalse(LibraryBackupGate.checkpointComplete(busy = 1, log = 42, checkpointed = 0))
+        assertFalse(LibraryBackupGate.checkpointComplete(busy = 0, log = 42, checkpointed = 21))
+        assertFalse(LibraryBackupGate.checkpointComplete(busy = 1, log = 0, checkpointed = 0))
     }
 }

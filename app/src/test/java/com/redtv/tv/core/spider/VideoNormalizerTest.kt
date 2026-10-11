@@ -294,13 +294,22 @@ class VideoNormalizerTest {
         assertFalse(VideoNormalizer.isBlacklisted("女人花的季节"))
     }
 
-    /** 家族史同族条目（闯关东前传/中篇）由母名盖住，不必逐条点名 */
+    /**
+     * v5 用裸母名盖住整族，2026-10-11 用户逐个放行被连坐的 5 部（全在豆瓣片单里）。
+     * 母名改成锚定整名后只剩本体被拒；"侦探成旭"整词出表——这两个名字不是别人的同族，
+     * 是自己被退过又放回来的，留着裸词只会连带判死它俩自己
+     */
     @Test
-    fun `家族史同族条目一并拒收`() {
+    fun `家族史续作放行，只有本体仍被拒收`() {
         assertTrue(VideoNormalizer.isBlacklisted("闯关东"))
-        assertTrue(VideoNormalizer.isBlacklisted("闯关东前传"))
         assertTrue(VideoNormalizer.isBlacklisted("大染坊"))
         assertTrue(VideoNormalizer.isBlacklisted("东北往事之江湖儿女"))
+        for (release in listOf(
+            "闯关东2", "闯关东前传", "大染坊续",
+            "侦探成旭之千年迷局", "侦探成旭之龙城岁月"
+        )) {
+            assertFalse("《$release》仍被判死", VideoNormalizer.isBlacklisted(release))
+        }
     }
 
     /** v6 人工裁决退的当代军旅与近代题材；《雪豹》本尊要留，只点翻拍名 */

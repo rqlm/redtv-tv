@@ -292,9 +292,12 @@ class TargetBackfillService(private val context: Context) {
         /** 最近一次回填批次的运行号，用于让被取代的旧批次闭嘴（见 runBatch） */
         private val activeRun = AtomicLong(0)
 
-        /** 用户裁决"先做主体、冲突条后议"而暂缓的 8 条（与 TITLE_BLACKLIST 冲突） */
+        /**
+         * 用户裁决"先做主体、冲突条后议"而暂缓的 7 条（与 TITLE_BLACKLIST 冲突）。
+         * 《闯关东2》2026-10-11 随"连坐 5 部放行"出表：母名已收成 ^闯关东$，它不再撞黑名单
+         */
         private val DEFERRED = setOf(
-            "昙花梦", "闯关东2", "大内群英", "霍东阁", "恶灵之门",
+            "昙花梦", "大内群英", "霍东阁", "恶灵之门",
             "精武英雄陈真", "精武陈真", "陈真后传"
         )
 

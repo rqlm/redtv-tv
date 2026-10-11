@@ -11,6 +11,7 @@ import com.redtv.tv.core.data.LibraryIntegrity
 import com.redtv.tv.core.data.LibraryRecovery
 import com.redtv.tv.core.data.LocalRepository
 import com.redtv.tv.core.data.RedLinePurgeMigration
+import com.redtv.tv.core.spider.CollectScheduler
 import com.redtv.tv.core.util.NetworkMonitor
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
@@ -99,8 +100,8 @@ object ServiceLocator {
     private val stagesRunning = AtomicBoolean(false)
 
     /**
-     * 开机五阶段：顺序有业务含义（先合并去重，再清退，然后校正分类，最后换封面），但各阶段独立兜底——
-     * 首启采集失败不该连累迁移；迁移失败自己不写 marker，下次开机自动重试。
+     * 开机六阶段：顺序有业务含义（先换采集调度规格，再初始化，然后合并去重、清退、校正分类，最后换封面），
+     * 但各阶段独立兜底——首启采集失败不该连累迁移；迁移失败自己不写 marker，下次开机自动重试。
      *
      * 重入靠 [stagesRunning] 挡掉：首页每 5s 催一次重试，若每次都排一条链，
      * 五条采集会在同一份库上互相踩（采集内部互斥只会让它们快速返回，但白排一轮队）。
@@ -112,6 +113,9 @@ object ServiceLocator {
         }
         appScope.launch {
             try {
+                // 排在最前：老工单（线性退避那个规格）要在别的阶段可能碰调度器之前就换掉，
+                // 带半轮断点的立刻续跑；排在数据初始化之前也保证首启补种的这次排单不会被老工单的 KEEP 吃掉
+                runStage("采集调度迁移") { CollectScheduler.migrateBackoffIfNeeded(appContext) }
                 runStage("数据初始化") { DataInitializer.initialize(appContext) }
                 runStage("片库合并") { LibraryDedupMigration.runIfNeeded(appContext) }
                 runStage("红线清退") { RedLinePurgeMigration.runIfNeeded(appContext) }
@@ -137,7 +141,7 @@ object ServiceLocator {
     /**
      * 初始化失败/中断后的重试入口：整条链重跑一遍。
      * 不只是重采——"源一条都没种上"时单纯采集是空转，
-     * 而 [DataInitializer] 会在这个条件下补种默认源再采；四条迁移靠自己的 marker 判要不要再动。
+     * 而 [DataInitializer] 会在这个条件下补种默认源再采；各迁移靠自己的 marker 判要不要再动。
      * 链还在跑时本次触发直接丢弃，所以首页 5s 一次的催不会堆成并发的五条采集。
      */
     fun retryInitialize() = runAllStages()

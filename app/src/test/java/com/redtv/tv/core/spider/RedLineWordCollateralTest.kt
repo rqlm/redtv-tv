@@ -113,9 +113,10 @@ class RedLineWordCollateralTest {
     fun `三份证据源都读得到，规模对得上`() {
         val rows = library()
         assertEquals("预置片库总行", 1087, rows.size)
-        // v17 三条假年重复行退成墓碑（用户原话"重复的删"），活 879→876、墓碑 208→211
-        assertEquals("预置片库活条目", 876, rows.count { it.active })
-        assertEquals("预置片库墓碑", 211, rows.count { !it.active })
+        // v17 三条假年重复行退成墓碑（用户原话"重复的删"）：活 879→876、墓碑 208→211；
+        // v19 用户放行连坐的 3 部墓碑：《侦探成旭》两部 +《闯关东前传》回活，还原成 879/208
+        assertEquals("预置片库活条目", 879, rows.count { it.active })
+        assertEquals("预置片库墓碑", 208, rows.count { !it.active })
         assertEquals("豆瓣双片单片名行", 1501, doulistTitles().size)
         assertEquals("简介总表行", 1140, synopsisRows().size)
     }
@@ -185,8 +186,6 @@ class RedLineWordCollateralTest {
                 "一代枭雄|标题0|简介1|桥隆飙",
                 "至死不渝|标题0|简介1|江阴要塞",
                 "蛙女|标题0|简介1|终结杉计划",
-                "大染坊|标题1|简介0|大染坊续",
-                "闯关东|标题0|简介1|夺宝",
                 "生死连|标题0|简介1|战天狼",
                 "士兵突击|标题0|简介1|反抗之真心英雄"
             ),
@@ -210,11 +209,12 @@ class RedLineWordCollateralTest {
      * "血战到底"当年标题侧零命中就这么收了，《川军团血战到底》却在片单里等着被它挡掉。
      *
      * 这里换成拿豆瓣片单核：一个词若命中某条片单题名、却 MatchEntire 不上这条题名本身，
-     * 就是借别的片名的名字判死了它。允许的同族连坐只有点名的续作/前传（一个词有意盖住同族几部），
-     * 名单外多出一条就是有人加了没锚的词。
+     * 就是借别的片名的名字判死了它。**期望值是空集**：v5 时代还允许"母名盖住同族续作"，
+     * 2026-10-11 用户逐个放行那 5 部之后，这条捷径也不再允许——词表里任何一词都只能杀它点名的整名，
+     * 多出一条就是有人又加了没锚的词。
      */
     @Test
-    fun `黑名单词只杀它点名的那片_同族续作除外`() {
+    fun `黑名单词只杀它点名的那片`() {
         val words = alternatives(VideoNormalizer.TITLE_BLACKLIST.pattern, "TITLE_BLACKLIST")
         val collaterals = doulistTitles().distinct()
             .filter { VideoNormalizer.isBlacklisted(it) }
@@ -223,10 +223,7 @@ class RedLineWordCollateralTest {
                 val matched = words.filter { Regex(it).containsMatchIn(norm) }
                 matched.none { Regex(it).matchEntire(norm) != null }
             }
-        assertEquals(
-            listOf("侦探成旭之千年迷局", "侦探成旭之龙城岁月", "大染坊续", "闯关东2", "闯关东前传"),
-            collaterals.sorted()
-        )
+        assertEquals(emptyList<String>(), collaterals.sorted())
     }
 
     /**

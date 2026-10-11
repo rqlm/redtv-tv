@@ -25,6 +25,24 @@ class RedLinePurgeMigrationTest {
         assertTrue(purged.intersect(restored).isEmpty())
     }
 
+    /**
+     * 2026-10-11 用户逐个放行被裸母名连坐的 5 部里的 3 部墓碑：它们从清退表挪进回活表，
+     * 老设备与预置库里的行要一起回活。另 2 部（大染坊续已活、闯关东2 从未入库）不在表内，
+     * 放行的效果是黑名单不再挡它们，由采集/回填自己决定进不进得来。
+     */
+    @Test
+    fun `放行的三部从清退表挪进回活表`() {
+        val released = listOf(
+            "侦探成旭之千年迷局|2008", "侦探成旭之龙城岁月|2008", "闯关东前传|2013"
+        )
+        val purged = RedLinePurgeMigration.PURGES.map(::key).toSet()
+        val restored = RedLinePurgeMigration.RESTORES.map(::key).toSet()
+        for (entry in released) {
+            assertTrue("$entry 仍挂在清退表上", entry !in purged)
+            assertTrue("$entry 没进回活表", entry in restored)
+        }
+    }
+
     @Test
     fun `每轮裁决的条目都要落在其中一张表里`() {
         // v1 判退 16 部（v2 退回 8 部、维持 8 部），v3 越界审查加 3 部，v4 边缘条目简介全审再加 3 部，

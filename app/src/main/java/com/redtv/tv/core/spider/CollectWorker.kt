@@ -42,15 +42,17 @@ class CollectWorker(
                     android.util.Log.i("CollectWorker", "片库待用户处置，本次工单直接收工")
                     Result.failure()
                 }
-                // 这一段只是用完预算，不是失败：断点已经落盘，下一段也排上了。返回 retry 让同一张
-                // 工单歇口气再从断点接着跑；这里绝不能写时间戳——半轮还没采完，按成功记就是撒谎
+                // 这一段只是用完预算，不是失败：断点已经落盘，下一段由 continuePausedRound 排上
+                // （替换工单 + 固定间隔，间隔不随段数增长）。这里绝不能写时间戳——半轮还没采完，
+                // 按成功记就是撒谎；返回 success 也不是"整轮采完了"，只是"这一段到此为止、接力棒已交出"
                 result.pausedCursor != null -> {
                     val cursor = result.pausedCursor
                     android.util.Log.i(
                         "CollectWorker",
                         "本段采集用完预算，稍后从 typeId=${cursor.typeId} 第 ${cursor.page} 页接着跑"
                     )
-                    Result.retry()
+                    CollectScheduler.continuePausedRound(applicationContext)
+                    Result.success(result.outputData())
                 }
                 // 配置性错误（无可用采集源）不是重试能救的：也要落时间戳，否则每次播放稳定 30s 都会重排一张工单去撞
                 result.error != null -> {

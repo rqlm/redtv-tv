@@ -82,7 +82,18 @@ class LibraryBackup(private val context: Context) {
         val stamp = STAMP.format(Date())
         val outcome = runCatching {
             val db = AppDatabase.getDatabase(context).openHelper.writableDatabase
-            db.checkpoint()
+            // 反复试到水位线全部并回主文件为止：库被读事务占着时 checkpoint 返回 busy=1 而不是抛错，
+            // 先前的版本不读结果行，拷出来的备份就静默缺最近的写入（U 盘交到下一台机器时没人看得出）。
+            // 试不成宁可整单失败——一份缺帧的"备份"比没有备份更危险
+            var merged = false
+            for (attempt in 1..CHECKPOINT_ATTEMPTS) {
+                if (db.checkpointVerified()) {
+                    merged = true
+                    break
+                }
+                if (attempt < CHECKPOINT_ATTEMPTS) Thread.sleep(CHECKPOINT_RETRY_DELAY_MS)
+            }
+            if (!merged) throw IOException("WAL 未并回主文件，放弃本次导出")
             val dest = File(target.dir, LibraryBackupGate.fileName(stamp))
             // 先写 .part 再改名：拷到一半断电/U 盘被拔，留下的是一份残缺文件却顶着一个合法文件名，
             // 下次会被当成可用的备份恢复
@@ -197,7 +208,10 @@ class LibraryBackup(private val context: Context) {
                 if (verdict != RestoreVerdict.OK) return@use Gate.Refuse(verdict)
                 val retagged = db.scalar(LibraryBackupGate.RETAG_COUNT_SQL, localDeviceId)
                 db.updateRetag(localDeviceId)
-                db.checkpoint()
+                // 并回结果当面核对；万一没并成，连接关闭时 SQLite 自己还会兜底压一次，记一笔继续
+                if (!db.checkpointVerified()) {
+                    Log.w(TAG, "暂存库水位线没并回主文件，关闭连接时由 SQLite 兜底")
+                }
                 Gate.Pass(retagged)
             }
         }.getOrElse {
@@ -344,11 +358,17 @@ class LibraryBackup(private val context: Context) {
         SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.NO_LOCALIZED_COLLATORS
     )
 
-    /** 把 WAL 尾帧压回主库文件再拷走；只拷主文件会拿到一份缺最近写入的库 */
-    private fun SupportSQLiteDatabase.checkpoint() {
-        runCatching { query("PRAGMA wal_checkpoint(TRUNCATE)").use { } }
-            .onFailure { Log.w(TAG, "wal_checkpoint 没走成（并发占用），继续按主文件导出", it) }
-    }
+    /**
+     * 把 WAL 尾帧压回主库文件再拷走；只拷主文件会拿到一份缺最近写入的库。
+     * 结果行 (busy, log, checkpointed) 必须过 [LibraryBackupGate.checkpointComplete]：
+     * 库被读事务占着时它不抛错、返回 busy=1，静默拷走就是丢帧现场
+     */
+    private fun SupportSQLiteDatabase.checkpointVerified(): Boolean = runCatching {
+        query("PRAGMA wal_checkpoint(TRUNCATE)").use { c ->
+            c.moveToFirst() &&
+                LibraryBackupGate.checkpointComplete(c.getInt(0), c.getInt(1), c.getInt(2))
+        }
+    }.getOrDefault(false)
 
     private fun SupportSQLiteDatabase.scalar(sql: String, vararg args: String): Int =
         query(sql, if (args.isEmpty()) emptyArray() else args).use {
@@ -370,10 +390,13 @@ class LibraryBackup(private val context: Context) {
         execSQL(LibraryBackupGate.RETAG_PROGRESS_SQL, arrayOf(localDeviceId, localDeviceId))
     }
 
-    private fun SQLiteDatabase.checkpoint() {
-        runCatching { rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { } }
-            .onFailure { Log.w(TAG, "暂存库 wal_checkpoint 没走成，继续", it) }
-    }
+    /** 同一条水位线校验，走平台 SQLiteDatabase（暂存库那条路） */
+    private fun SQLiteDatabase.checkpointVerified(): Boolean = runCatching {
+        rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { c ->
+            c.moveToFirst() &&
+                LibraryBackupGate.checkpointComplete(c.getInt(0), c.getInt(1), c.getInt(2))
+        }
+    }.getOrDefault(false)
 
     /** 不靠"打开会抛异常"来判类型：前 16 字节就是 SQLite 的魔数 */
     private fun hasSqliteHeader(file: File): Boolean = runCatching {
@@ -391,6 +414,11 @@ class LibraryBackup(private val context: Context) {
         /** 与 DeviceId 同一个 prefs 文件：恢复待办和设备号摆在一起，翻一处就看得全 */
         private const val KEY_PENDING = "pending_restore"
         private const val STAGING_NAME = "redtv-restore-staging.db"
+
+        /** checkpoint 是"等读事务让路"的事：被占着就歇一下再试，试满还不行宁可整单失败 */
+        private const val CHECKPOINT_ATTEMPTS = 3
+        private const val CHECKPOINT_RETRY_DELAY_MS = 250L
+
         private val STAMP = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US)
         private val SQLITE_MAGIC = "SQLite format 3".toByteArray() + 0.toByte()
     }
