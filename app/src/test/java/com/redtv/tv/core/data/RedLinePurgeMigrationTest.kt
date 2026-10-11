@@ -77,7 +77,9 @@ class RedLinePurgeMigrationTest {
             .filter { it.startsWith("^") && it.endsWith("$") }
             .map { it.removeSurrounding("^", "$") }
         val purged = RedLinePurgeMigration.PURGES.map { it.title }.toSet()
-        val orphans = anchored.filterNot { it in purged || it in PRE_MIGRATION_ANCHORS || it in TOMBSTONE_ANCHORS }
+        val orphans = anchored.filterNot {
+            it in purged || it in PRE_MIGRATION_ANCHORS || it in TOMBSTONE_ANCHORS || it in NARROWING_ANCHORS
+        }
         assertTrue("锚定项没被清退表点名: $orphans", orphans.isEmpty())
     }
 
@@ -128,5 +130,15 @@ class RedLinePurgeMigrationTest {
         "熔城",
         "醒来2026",
         "辛亥革命"                       // 不锚会杀掉 5 条活条目简介（喋血边城/烈火永生/兄弟英雄…）
+    )
+
+    /**
+     * 第三类锚：它不对应任何一部被清退或点名的片，锚纯粹是为了把历史遗留的**裸词**收敉回整名。
+     * "血战到底"当年只核过库内标题（零命中就收了），而片单里《川军团血战到底》正是被它挡掉的那部——
+     * 采集目标不在审计语料里，这类连坐当时看不见。今天片单和预置库都没有一部题名就叫《血战到底》的片，
+     * 裸词只剩代价。收敉后的连坐实况由 RedLineWordCollateralTest 的"片单标题"维度钉，不靠这条名单背书。
+     */
+    private val NARROWING_ANCHORS = setOf(
+        "血战到底"
     )
 }

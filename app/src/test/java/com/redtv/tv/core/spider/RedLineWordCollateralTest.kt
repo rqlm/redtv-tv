@@ -177,7 +177,6 @@ class RedLineWordCollateralTest {
         assertEquals(
             listOf(
                 "斯大林格勒|标题0|简介1|宜昌保卫战",
-                "血战到底|标题0|简介2|遍地英雄,河山",
                 "木兰|标题0|简介2|岛城风云,憨媳从军",
                 "鬼子来了|标题0|简介1|心如铁",
                 "解放[2-5]|标题0|简介1|七十七封阵亡通知书",
@@ -192,6 +191,41 @@ class RedLineWordCollateralTest {
                 "士兵突击|标题0|简介1|反抗之真心英雄"
             ),
             audit("TITLE_BLACKLIST", VideoNormalizer.TITLE_BLACKLIST, rows, descChecksIntro = true)
+        )
+    }
+
+    /**
+     * 《川军团血战到底》：豆瓣双片单都在列（2011、8.3 分、七七事变国共共同抗战），19 站全量重扫
+     * 有 14 家源供得上、年份对得齐，却一行都采不进来——黑名单里那个没锚的"血战到底"把它连坐了。
+     * 而片单和预置库里都没有一部题名就叫《血战到底》的片，这个裸词今天只有代价、没有收益。
+     */
+    @Test
+    fun `片单内的川军团血战到底不被血战到底裸词判死`() {
+        assertFalse(VideoNormalizer.isBlacklisted("川军团血战到底"))
+    }
+
+    /**
+     * 连坐真正的判据不是"这词在库里杀了几条"，而是**"它杀的是不是它自己点名的那部"**。
+     * 上面的标题核查有个结构性盲区：审计语料是**已入库**的 1087 行，而采集目标恰恰还没入库——
+     * "血战到底"当年标题侧零命中就这么收了，《川军团血战到底》却在片单里等着被它挡掉。
+     *
+     * 这里换成拿豆瓣片单核：一个词若命中某条片单题名、却 MatchEntire 不上这条题名本身，
+     * 就是借别的片名的名字判死了它。允许的同族连坐只有点名的续作/前传（一个词有意盖住同族几部），
+     * 名单外多出一条就是有人加了没锚的词。
+     */
+    @Test
+    fun `黑名单词只杀它点名的那片_同族续作除外`() {
+        val words = alternatives(VideoNormalizer.TITLE_BLACKLIST.pattern, "TITLE_BLACKLIST")
+        val collaterals = doulistTitles().distinct()
+            .filter { VideoNormalizer.isBlacklisted(it) }
+            .filter { title ->
+                val norm = VideoNormalizer.normTitle(title)
+                val matched = words.filter { Regex(it).containsMatchIn(norm) }
+                matched.none { Regex(it).matchEntire(norm) != null }
+            }
+        assertEquals(
+            listOf("侦探成旭之千年迷局", "侦探成旭之龙城岁月", "大染坊续", "闯关东2", "闯关东前传"),
+            collaterals.sorted()
         )
     }
 
