@@ -17,8 +17,14 @@ data class SiteOutcome(
     val failures: List<SiteFailure> = emptyList(),
     /** 这一轮没跑到页数上限就停了吗：null 表示采完了，非 null 表示"还剩内容没拿" */
     val stoppedAtPage: Int? = null,
-    /** 源没给出总页数（pagecount<=0）：只能按"第一页拿到几算几"处理，这轮谈不上采完 */
+    /** 源没给出总页数（pagecount<0）：这一轮的完整性要单独打个折 */
     val pageCountUnknown: Boolean = false,
+    /**
+     * 源不给条目时间（vod_time）：水位线没法判停，这个源的分类每轮都得按深度重铺。
+     * 与 pageCountUnknown 是两件不同的事，不能共用一条上报通道——一个是"不知道有多少页"，
+     * 一个是"知道有多少页但没法只采新的"。
+     */
+    val noItemTime: Boolean = false,
     /** 分段续跑要靠它认"这个源已经算过账了"，不能只认源名——源名可以重复、也可以被人改 */
     val siteId: Long = 0L
 ) {
@@ -62,9 +68,9 @@ object CollectOutcome {
         else -> CollectVerdict.ALL_OK
     }
 
-    /** 没跑到头就停下的源：内容还有一截没拿，必须点名，不能算这轮采干净了 */
+    /** 没跑到头 / 跑法打了折的源：内容还有一截没拿或下轮还得重铺，必须点名，不能算这轮采干净了 */
     fun truncated(sites: List<SiteOutcome>): List<SiteOutcome> =
-        sites.filter { it.stoppedAtPage != null || it.pageCountUnknown }
+        sites.filter { it.stoppedAtPage != null || it.pageCountUnknown || it.noItemTime }
 
     /**
      * 一行结论。全绿返回 null——每轮采集都往日志里刷一句"没问题"是给下一轮排查添噪声。
@@ -76,15 +82,17 @@ object CollectOutcome {
         if (bad.isEmpty() && cut.isEmpty()) return null
         val parts = buildList {
             if (bad.isNotEmpty()) add("失败源：${bad.joinToString("、") { site -> site.name + "（" + site.failures.joinToString("；") { f -> describe(f) } + "）" }}")
-            if (cut.isNotEmpty()) add("未采完：${cut.joinToString("、") { site -> site.name + "（" + reason(site) + "）" }}")
+            if (cut.isNotEmpty()) add("未采完：${cut.joinToString("、") { site -> site.name + "（" + reasons(site) + "）" }}")
         }
         return parts.joinToString(" | ")
     }
 
-    private fun reason(site: SiteOutcome): String = when {
-        site.pageCountUnknown -> "源未给出总页数，只跑了第一页"
-        else -> "第 ${site.stoppedAtPage} 页触顶，仍有后续页"
-    }
+    /** 一个源能同时占好几种不完整：逐条列出来，只报第一条会把"没给时间"这种根因盖掉 */
+    private fun reasons(site: SiteOutcome): String = buildList {
+        if (site.noItemTime) add("源不给条目时间，水位线判不了新内容")
+        if (site.pageCountUnknown) add("源未给出总页数")
+        site.stoppedAtPage?.let { add("第 $it 页收闸，仍有后续页") }
+    }.joinToString("；")
 
     private fun describe(failure: SiteFailure): String = when (failure) {
         is SiteFailure.Unreachable -> "分类表拉不到：${failure.reason}"

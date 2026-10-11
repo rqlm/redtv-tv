@@ -7,10 +7,13 @@ package com.redtv.tv.core.spider
 internal object PageWindow {
 
     /**
-     * 单个分类最多跑这么多页。原先是硬编码在循环里的 50，且触顶时不留痕：
-     * 大源的一个热门分类能排到几百页，50 页正好卡在内容中间。
+     * 硬保险：只用来治接口乱报深度（实测 19 站最大自报 2,089 页），不是给正常分类用的窗口。
+     * 分类的真实深度按接口自报的 pagecount 走，用户裁定①「采集窗口按接口的最大来」。
      */
-    const val MAX_PAGES = 200
+    const val HARD_PAGE_CAP = 5000
+
+    /** 全站最新混排（t=0）沿用既有窗口，本次不跟着族放开 */
+    const val SITE_FEED_PAGES = 200
 
     /** 单页请求次数（含首次）：一次网络抖动就让整个分类剩下的页全丢掉，代价是缺一大截内容 */
     const val ATTEMPTS = 3
@@ -21,11 +24,32 @@ internal object PageWindow {
     fun backoffMs(attempt: Int): Long = RETRY_BACKOFF_MS * attempt
 
     /**
-     * 是不是被上限截断了。[finishedPage] 是刚采完的那一页，[pageCount] 是源报的总页数。
+     * 这个分类这一轮最多跑几页。返回 0 表示一页都不该要。
      *
-     * 源没给总页数（<=0）时返回 false：那种情况由 pageCountUnknown 单独报，
-     * 别把"不知道有多少页"混写成"被我们卡住了"。
+     * [pageCount] 的三种口径不能混：
+     * - 0 = 接口明说这个分类是空的。实测 19 站的「战争片」全是 0 页，父类「电视剧/连续剧」14/19 站也是 0。
+     *   把 0 当"未知"按硬保险去铺，等于对一堆空分类连打几千次注定为空的请求。
+     * - 负数 = 接口压根没报总页数，可能有内容只是没说，只能按各自上限铺。
+     * - 正数 = 接口自报的深度，族分类照它走（封顶硬保险），全站混排照 200 走。
      */
-    fun hitCap(finishedPage: Int, pageCount: Int): Boolean =
-        pageCount > 0 && finishedPage >= MAX_PAGES && finishedPage < pageCount
+    fun pageLimit(typeId: Int, pageCount: Int): Int = when {
+        pageCount == 0 -> 0
+        CategoryScope.isSiteFeed(typeId) ->
+            if (pageCount < 0) SITE_FEED_PAGES else minOf(SITE_FEED_PAGES, pageCount)
+        pageCount < 0 -> HARD_PAGE_CAP
+        else -> minOf(HARD_PAGE_CAP, pageCount)
+    }
+
+    /**
+     * 是不是被我们自己的闸收住了。[finishedPage] 是刚采完的那一页。
+     *
+     * 接口报了深度时要求"还没到接口说的最后一页"才算截断：族分类的深度就是接口说的数，
+     * 跑到第 pagecount 页是采完了，不是被卡住；乱报的大数也不能反过来把采完的说成没采完——
+     * 那时只有真跑到硬保险那一站才算。
+     */
+    fun hitCap(typeId: Int, finishedPage: Int, pageCount: Int): Boolean {
+        val limit = pageLimit(typeId, pageCount)
+        if (limit == 0 || finishedPage < limit) return false
+        return pageCount < 0 || finishedPage < pageCount
+    }
 }

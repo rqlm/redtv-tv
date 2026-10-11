@@ -21,18 +21,8 @@ internal object CollectRound {
     /** 系统强杀单个 job 的位置（600 秒）。预算必须严格小于它，这是这条设计的唯一硬约束 */
     const val SYSTEM_JOB_LIMIT_MS = 600_000L
 
-    /**
-     * 一轮最多摊多久。摊到这个时间还没跑完，就当它是上一代留下的旧账整轮重开：
-     * 源内容在变、片库可能被动过，拿半轮旧结论给这轮定案比重来一次更糟。
-     */
-    const val ROUND_EXPIRY_MS = 12 * 60 * 60 * 1000L
-
     /** 段内是否该收工：只在页边界问，一次一问 */
     fun outOfBudget(elapsedMs: Long): Boolean = elapsedMs >= SEGMENT_BUDGET_MS
-
-    /** 0/负数是"没有这轮"的意思，一律按过期处理，别让一条空记录挡住整轮重开 */
-    fun roundExpired(roundStartedAt: Long, nowMs: Long): Boolean =
-        roundStartedAt <= 0L || nowMs - roundStartedAt >= ROUND_EXPIRY_MS
 }
 
 /**
@@ -86,9 +76,9 @@ internal object RoundStateCodec {
     private const val NONE = "-"
     private const val PENDING = "p"
 
-    /** 定长字段数：跑完的源 11 格，半成品多带 typeId/page 两格 */
-    private const val SITE_FIELDS = 11
-    private const val PENDING_FIELDS = 13
+    /** 定长字段数：跑完的源 12 格，半成品多带 typeId/page 两格 */
+    private const val SITE_FIELDS = 12
+    private const val PENDING_FIELDS = 14
 
     fun encode(state: RoundState): String = buildString {
         append(HEADER).append(SEP).append(state.startedAt)
@@ -102,6 +92,7 @@ internal object RoundStateCodec {
             .append(SEP).append(site.duplicates).append(SEP).append(site.newLines)
             .append(SEP).append(site.rejected).append(SEP).append(site.stoppedAtPage ?: NONE)
             .append(SEP).append(if (site.pageCountUnknown) 1 else 0)
+            .append(SEP).append(if (site.noItemTime) 1 else 0)
         if (cursor == null) {
             append(SEP).append(NONE)
         } else {
@@ -160,7 +151,7 @@ internal object RoundStateCodec {
     private data class Decoded(val outcome: SiteOutcome, val cursor: CollectCursor?, val failures: List<SiteFailure>)
 
     private fun decodeSite(parts: List<String>): Decoded? {
-        val pending = parts.size == PENDING_FIELDS && parts[10] == PENDING
+        val pending = parts.size == PENDING_FIELDS && parts[11] == PENDING
         if (parts.size != if (pending) PENDING_FIELDS else SITE_FIELDS) return null
         val siteId = parts[1].toLongOrNull() ?: return null
         val scanned = parts[3].toIntOrNull() ?: return null
@@ -171,7 +162,8 @@ internal object RoundStateCodec {
         // "-" 走到 toIntOrNull 得 null：没触顶就是 null，语义正好对上
         val stoppedAtPage = parts[8].toIntOrNull()
         if (parts[9] != "0" && parts[9] != "1") return null
-        if (!pending && parts[10] != NONE) return null
+        if (parts[10] != "0" && parts[10] != "1") return null
+        if (!pending && parts[11] != NONE) return null
         val outcome = SiteOutcome(
             siteId = siteId,
             name = parts[2],
@@ -181,11 +173,12 @@ internal object RoundStateCodec {
             newLines = newLines,
             rejected = rejected,
             stoppedAtPage = stoppedAtPage,
-            pageCountUnknown = parts[9] == "1"
+            pageCountUnknown = parts[9] == "1",
+            noItemTime = parts[10] == "1"
         )
         if (!pending) return Decoded(outcome, null, emptyList())
-        val typeId = parts[11].toIntOrNull() ?: return null
-        val page = parts[12].toIntOrNull() ?: return null
+        val typeId = parts[12].toIntOrNull() ?: return null
+        val page = parts[13].toIntOrNull() ?: return null
         return Decoded(outcome, CollectCursor(siteId, typeId, page), emptyList())
     }
 
@@ -230,5 +223,6 @@ internal fun SiteOutcome.merge(other: SiteOutcome): SiteOutcome = copy(
     // 触顶只认第一次：前半段真撞过上限就是缺了一截，后半段正常收尾不能把它抹掉。
     // 收段本身不写 stoppedAtPage（断点还在后面），所以前半段的 null 不会挡掉后半段的触顶。
     stoppedAtPage = stoppedAtPage ?: other.stoppedAtPage,
-    pageCountUnknown = pageCountUnknown || other.pageCountUnknown
+    pageCountUnknown = pageCountUnknown || other.pageCountUnknown,
+    noItemTime = noItemTime || other.noItemTime
 )

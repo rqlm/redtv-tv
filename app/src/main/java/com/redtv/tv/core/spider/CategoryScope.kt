@@ -31,7 +31,7 @@ internal object CategoryScope {
      * 本轮要遍历的 typeId：族分类（按编号稳定排序）+ 恒在末尾的全站混排。
      *
      * 为什么按 typeId 排序而不是沿用分类表顺序：源站新增分类会插到前面，顺序一抖，
-     * 断点续跑和公平轮转的起点就跟着抖，同一个类会被反复从头铺。
+     * 断点续跑的 resumeIndex 就跟着抖，同一个类会被反复从头铺。
      */
     fun candidateTypes(types: List<CmsType>): List<Int> = types
         .filter { isChineseDramaCategory(it.name) }
@@ -41,6 +41,6 @@ internal object CategoryScope {
         .plus(SITE_FEED_TYPE_ID)
         .distinct()
 
-    /** 这个候选是全站混排还是真正的分类：深度口径不同（见 PageWindow.pageCapFor） */
+    /** 这个候选是全站混排还是真正的分类：深度口径不同（见 PageWindow.pageLimit） */
     fun isSiteFeed(typeId: Int): Boolean = typeId == SITE_FEED_TYPE_ID
 }

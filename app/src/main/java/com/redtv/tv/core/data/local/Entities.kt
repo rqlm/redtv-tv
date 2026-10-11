@@ -223,6 +223,6 @@ data class SourceCursorEntity(
     /** 1=整类已按接口自报深度铺到底，0=深度还没铺完，下一段接着铺 */
     @ColumnInfo(name = "deep_done") val deepDone: Int,
 
-    /** 上一次碰这一类的时刻，公平轮转按它挑"最久没采的分类"起步 */
+    /** 上一次铺这一类的时刻，只供排查「这一类多久没动过」，不参与采集排序 */
     @ColumnInfo(name = "update_time") val updateTime: Long = System.currentTimeMillis()
 )

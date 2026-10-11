@@ -53,17 +53,11 @@ class CollectorService(private val context: Context) {
         }
         android.util.Log.i("CollectorService", "发现 ${sites.size} 个活跃源: ${sites.joinToString(", ") { it.name }}")
 
-        val now = System.currentTimeMillis()
         val stored = CollectScheduler.loadRound(context)
-        val resumable = stored != null && !CollectRound.roundExpired(stored.startedAt, now)
-        if (stored != null && !resumable) {
-            android.util.Log.i(
-                "CollectorService",
-                "上一段的断点已经摊了 ${(now - stored.startedAt) / 3_600_000L} 小时，内容早变了，整轮重开"
-            )
-        }
-        val round = if (resumable) stored!! else RoundState(now, emptyList(), null)
-        if (resumable) {
+        // 断点只认"有没有这一轮"，不认它摊了多久（用户裁定①取消 12 小时整轮过期）：
+        // 深采一轮本来就要跨很多段，过期重开等于把铺到底的那几千页白跑
+        val round = if (stored != null) stored else RoundState(System.currentTimeMillis(), emptyList(), null)
+        if (stored != null) {
             android.util.Log.i(
                 "CollectorService",
                 "接着上一段跑：已完 ${round.done.size} 个源" + (round.pending?.let { "，断点在 ${it.outcome.name} typeId=${it.cursor.typeId} 第 ${it.cursor.page} 页" } ?: "")
@@ -203,6 +197,7 @@ class CollectorService(private val context: Context) {
         var rejected = 0
         var stoppedAtPage: Int? = null
         var pageCountUnknown = false
+        var noItemTime = false
         var pausedCursor: CollectCursor? = null
 
         // 先获取分类表，确定红色分类的 typeId
@@ -232,13 +227,30 @@ class CollectorService(private val context: Context) {
             resumeIndex = -1
         }
 
+        // 水位线按 (源 × 分类) 存，一次读进内存：分类候选只有几个，逐条查不如一次拿全
+        val cursors = db.sourceCursorDao().getAll().filter { it.siteId == site.id }.associateBy { it.typeId }
+
         segmentStop@ for ((typeIndex, typeId) in typeIdsToFetch.withIndex()) {
             if (typeIndex < resumeIndex) continue
-            var page = if (typeIndex == resumeIndex) startCursor?.page ?: 1 else 1
-            var hasMore = true
-            var pageCount = 0
+            // 全站混排没有分类名（用空名自洽），真分类取分类表里的名字
+            val categoryName = if (CategoryScope.isSiteFeed(typeId)) "" else types.firstOrNull { it.id == typeId }?.name.orEmpty()
+            val stored = cursors[typeId]?.toWatermark()
+            // 分类被源站改名挂到别的内容上了：旧水位线代表的是另一批片子，作废重铺
+            val prev = stored?.takeUnless { Watermark.isStale(it, categoryName) }
+            if (prev == null && stored != null) {
+                android.util.Log.i("CollectorService", "${site.name} typeId=$typeId 分类名已变（${stored.categoryName} → $categoryName），水位线作废重铺")
+            }
+            // 铺过底的老分类只做增量：翻到见过的那条时间就收。没铺过底的整类铺到接口深度
+            val needDeepPass = prev == null || !prev.deepDone
+            var watermark = prev ?: Watermark(site.id, typeId, categoryName, 0L, deepDone = false)
+            var depthLimit = -1
+            // 接口自报的总页数，只从第一页取一次：-1 是没报，0 是这个分类本来就是空的
+            var pageCount = -1
+            // 这一趟有没有把这个分类该铺的底层铺完：只有铺完了才允许下一轮走增量
+            var bottomLaid = false
 
-            while (hasMore) {
+            var page = if (typeIndex == resumeIndex) startCursor?.page ?: 1 else 1
+            while (true) {
                 val response = try {
                     retryFetch("${site.name} typeId=$typeId page=$page") { fetcher.list(site.apiUrl, typeId, page) }
                 } catch (e: Exception) {
@@ -248,13 +260,26 @@ class CollectorService(private val context: Context) {
                     break
                 }
 
-                if (pageCount == 0) {
+                // 深度只在第一页定一次：pagecount 是接口自报的，族分类照它铺（封顶硬保险），
+                // 全站混排维持 200 页。自报 0 页的分类不再要第二页
+                if (depthLimit < 0) {
+                    depthLimit = PageWindow.pageLimit(typeId, response.pageCount)
                     pageCount = response.pageCount
-                    // 源没报总页数：只能按"第一页拿到几算几"，这一轮的完整性要单独打个折
-                    if (pageCount <= 0) pageCountUnknown = true
+                    if (response.pageCount < 0) pageCountUnknown = true
+                    if (needDeepPass) {
+                        android.util.Log.i(
+                            "CollectorService",
+                            "${site.name} typeId=$typeId「$categoryName」铺底层：本轮最多 $depthLimit 页（源报共 $pageCount 页）"
+                        )
+                    }
+                }
+
+                if (response.items.isEmpty()) {
+                    // 空页即到头：接口报的深度可能虚高（实测有站自报 2089 页、300 页后就是空的）
+                    bottomLaid = true
+                    break
                 }
                 scanned += response.items.size
-                hasMore = page < response.pageCount
 
                 for (item in response.items) {
                     // 采样日志：每源前3个视频打印 playUrl 状态。地址只留主机，播放地址带鉴权参数
@@ -332,25 +357,49 @@ class CollectorService(private val context: Context) {
                     }
                 }
 
+                val decision = Watermark.decide(response.items.map { it.updatedAt }, watermark.newestSeenMs)
+                if (decision.timeUnknown) noItemTime = true
+                // 本页处理完才抬高水位线：这一页的新条目已经进过库（按条幂等），抬到本页最新时间
+                watermark = Watermark.advance(decision, watermark)
+
                 page++
                 // 分页限流：看片期间每页都歇 1.5s 给播放让路，空闲时维持每 10 页 500ms
                 if (PlaybackGate.watching) delay(1_500) else if (page % 10 == 0) delay(500)
-                if (page > PageWindow.MAX_PAGES) {
-                    // 触顶不能悄悄走：还有后续页没拿就是缺了一截，得跟着结果报出去
-                    if (stoppedAtPage == null && PageWindow.hitCap(page - 1, pageCount)) {
+
+                if (page > depthLimit) {
+                    bottomLaid = true
+                    // 收闸不能悄悄走：还有后续页没拿就是缺了一截，得跟着结果报出去
+                    if (stoppedAtPage == null && PageWindow.hitCap(typeId, page - 1, pageCount)) {
                         android.util.Log.w(
                             "CollectorService",
-                            "${site.name} typeId=$typeId 第 ${PageWindow.MAX_PAGES} 页触顶，源报共 $pageCount 页，剩下的本轮没采"
+                            "${site.name} typeId=$typeId 第 ${page - 1} 页收闸（本轮上限 $depthLimit 页，源报共 $pageCount 页），剩下的没采"
                         )
                         stoppedAtPage = page - 1
                     }
                     break
                 }
+                if (!needDeepPass && decision.stop) {
+                    // 增量档：翻到水位线以下说明这一类没有新内容了，再往下全是老账
+                    bottomLaid = true
+                    break
+                }
                 // 预算只在这一处问：还有下一页要跑却已经到线，就带着断点收段，剩下的留给下一段
-                if (hasMore && outOfBudget()) {
+                if (outOfBudget()) {
+                    // 收段这一档的水位线不落库：这一截还没定局，落早了下一段会把没采过的页当成采过
                     pausedCursor = CollectCursor(site.id, typeId, page)
                     break@segmentStop
                 }
+            }
+
+            if (bottomLaid) {
+                // deepDone 强制置真：走到这里就是"这一类本轮铺到了本轮打算铺的最深处"，
+                // 下一轮只做增量。中途收段/请求失败都不会到这里
+                db.sourceCursorDao().upsert(watermark.copy(deepDone = true).toCursorEntity())
+                val shown = if (watermark.newestSeenMs > 0L)
+                    java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.ROOT)
+                        .format(java.util.Date(watermark.newestSeenMs))
+                else "无（源不给条目时间）"
+                android.util.Log.i("CollectorService", "${site.name} typeId=$typeId「$categoryName」铺到底，转增量档；水位线 $shown")
             }
         }
 
@@ -365,7 +414,8 @@ class CollectorService(private val context: Context) {
                 rejected = rejected,
                 failures = failures,
                 stoppedAtPage = stoppedAtPage,
-                pageCountUnknown = pageCountUnknown
+                pageCountUnknown = pageCountUnknown,
+                noItemTime = noItemTime
             ),
             pausedCursor
         )

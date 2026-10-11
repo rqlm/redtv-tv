@@ -97,7 +97,9 @@ class CmsFetcher {
 
         return CmsResponse(
             raw = root,
-            pageCount = root["pagecount"]?.jsonPrimitive?.content?.toIntOrNull() ?: 0,
+            // 缺字段/脏串给 -1（"不知道有多少页"），自报 0 留 0（"这个分类是空的"）：
+            // 采集深度按接口自报走，这两个数走的是完全不同的分支
+            pageCount = root["pagecount"]?.jsonPrimitive?.content?.toIntOrNull() ?: -1,
             total = root["total"]?.jsonPrimitive?.content?.toIntOrNull() ?: 0,
             items = items
         )
@@ -152,7 +154,8 @@ class CmsHttpException(val code: Int, val url: String) : IOException("CMS 请求
 
 data class CmsResponse(
     val raw: JsonObject,
-    val pageCount: Int = 0,
+    /** 接口自报的总页数：0 = 这个分类是空的，-1 = 没报/读不懂（未知），正数 = 真实深度 */
+    val pageCount: Int = -1,
     val total: Int = 0,
     val items: List<CmsVideoItem> = emptyList()
 )

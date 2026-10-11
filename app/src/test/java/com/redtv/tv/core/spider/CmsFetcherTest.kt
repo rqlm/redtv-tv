@@ -240,4 +240,19 @@ class CmsFetcherTest {
         }
         assertTrue(r.isFailure)
     }
+
+    @Test
+    fun `自报零页与没报页数不能混成同一个数`() {
+        // 采集深度按接口自报走：pagecount=0 是"这个分类确实是空的"（实测 19 站的战争片全是 0），
+        // 字段缺失是"不知道有多少页"。两者都落成 0，"不知道"就会被当成"没有"，整站一页都不采
+        stubResponse("""{"code":1,"page":1,"pagecount":0,"total":0,"list":[]}""")
+        assertEquals(0, runBlocking { CmsFetcher().list("https://cms.local/api") }.pageCount)
+
+        stubResponse("""{"code":1,"page":1,"total":55,"list":[]}""")
+        assertEquals(-1, runBlocking { CmsFetcher().list("https://cms.local/api") }.pageCount)
+
+        // 脏串（空串/非数字）等同于没报：猜一个深度不如说"不知道"
+        stubResponse("""{"code":1,"pagecount":"","list":[]}""")
+        assertEquals(-1, runBlocking { CmsFetcher().list("https://cms.local/api") }.pageCount)
+    }
 }

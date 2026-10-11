@@ -10,6 +10,8 @@ import org.junit.Test
  * 分段游标的判断与编解码。钉住的是"一轮采集能不能活过系统那道 600 秒"这件事：
  * 真机实测（雷电 Android 9）一轮 6 源在 200 页上限下要 20 多分钟，被 JobScheduler 每 10 分钟强杀一次，
  * 退避后整轮从第 1 页重来，后面的源永远轮不到。分段是唯一的出路，而分段的账本就在这个对象里。
+ *
+ * 轮次本身不再有过期时间（用户裁定①）：深采一轮要跨很多段，过期重开等于把铺到底的那几千页白跑。
  */
 class CollectRoundTest {
 
@@ -25,16 +27,6 @@ class CollectRoundTest {
         assertFalse(CollectRound.outOfBudget(299_999L))
         assertTrue(CollectRound.outOfBudget(300_000L))
         assertTrue(CollectRound.outOfBudget(301_000L))
-    }
-
-    @Test
-    fun `摊到十二小时还没跑完的轮次按旧账整轮重开`() {
-        val start = 1_700_000_000_000L
-        assertFalse(CollectRound.roundExpired(start, start + 11 * 60 * 60 * 1000L))
-        assertTrue(CollectRound.roundExpired(start, start + CollectRound.ROUND_EXPIRY_MS))
-        // 0 和负数都是"没有这一轮"，别让一条空记录挡住重开
-        assertTrue(CollectRound.roundExpired(0L, start))
-        assertTrue(CollectRound.roundExpired(-1L, start))
     }
 
     @Test
@@ -85,7 +77,7 @@ class CollectRoundTest {
     @Test
     fun `一轮里出现两个半成品就是账本写花了`() {
         val one = RoundStateCodec.encode(RoundState(1L, emptyList(), PendingSite(2, CollectCursor(2, 1, 5), SiteOutcome(siteId = 2, name = "b"))))
-        val doubled = one + "\ns\t3\tc\t0\t0\t0\t0\t0\t-\t0\tp\t1\t9"
+        val doubled = one + "\ns\t3\tc\t0\t0\t0\t0\t0\t-\t0\t0\tp\t1\t9"
         assertNull(RoundStateCodec.decode(doubled))
     }
 
@@ -111,6 +103,19 @@ class CollectRoundTest {
         val back = RoundStateCodec.decode(RoundStateCodec.encode(capped))?.done?.first()
         assertEquals(200, back?.stoppedAtPage)
         assertTrue(back?.pageCountUnknown == true)
+    }
+
+    @Test
+    fun `源不给条目时间这条要跟着账本走`() {
+        // 深采/增量都靠 vod_time，源不给时间等于水位线失效——这一格丢了，下一段就会把重铺当成首次铺底
+        val state = RoundState(
+            1L,
+            listOf(SiteOutcome(siteId = 1, name = "a", noItemTime = true)),
+            PendingSite(2, CollectCursor(2, 3, 60), SiteOutcome(siteId = 2, name = "b", noItemTime = true))
+        )
+        val back = RoundStateCodec.decode(RoundStateCodec.encode(state))
+        assertTrue(back?.done?.first()?.noItemTime == true)
+        assertTrue(back?.pending?.outcome?.noItemTime == true)
     }
 
     @Test
