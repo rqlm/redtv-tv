@@ -361,6 +361,14 @@ class CollectorService(private val context: Context) {
                 if (decision.timeUnknown) noItemTime = true
                 // 本页处理完才抬高水位线：这一页的新条目已经进过库（按条幂等），抬到本页最新时间
                 watermark = Watermark.advance(decision, watermark)
+                // 抬不起来（源不给条目时间）就判不了新内容：这类不按接口深度铺，回落到头部窗口
+                if (watermark.newestSeenMs == 0L && depthLimit > PageWindow.SITE_FEED_PAGES) {
+                    depthLimit = PageWindow.headWindow(typeId, pageCount)
+                    android.util.Log.i(
+                        "CollectorService",
+                        "${site.name} typeId=$typeId「$categoryName」条目不带时间，水位线判不了新内容：窗口收回到 $depthLimit 页，不按源报的深度铺"
+                    )
+                }
 
                 page++
                 // 分页限流：看片期间每页都歇 1.5s 给播放让路，空闲时维持每 10 页 500ms
@@ -399,7 +407,9 @@ class CollectorService(private val context: Context) {
                     java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.ROOT)
                         .format(java.util.Date(watermark.newestSeenMs))
                 else "无（源不给条目时间）"
-                android.util.Log.i("CollectorService", "${site.name} typeId=$typeId「$categoryName」铺到底，转增量档；水位线 $shown")
+                // 日志措辞按这一趟干了什么分开：增量轮每轮都到这里，写"铺到底"会让人以为底层还在重铺
+                val stage = if (needDeepPass) "铺到底，转增量档" else "增量到头"
+                android.util.Log.i("CollectorService", "${site.name} typeId=$typeId「$categoryName」$stage；水位线 $shown")
             }
         }
 

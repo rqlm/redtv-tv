@@ -41,6 +41,14 @@ internal object PageWindow {
     }
 
     /**
+     * 没有时间基准（水位线抬不起来）时这一类最多跑几页。
+     *
+     * 源不给 `vod_time` 就判不了"什么是新的"，增量档永远收不了手——这时照 [pageLimit] 的接口深度铺，
+     * 等于每轮把几千页重翻一遍。回落到全站混排那 200 页的头部窗口：比接口深度少，但和今天一样不白跑。
+     */
+    fun headWindow(typeId: Int, pageCount: Int): Int = minOf(pageLimit(typeId, pageCount), SITE_FEED_PAGES)
+
+    /**
      * 是不是被我们自己的闸收住了。[finishedPage] 是刚采完的那一页。
      *
      * 接口报了深度时要求"还没到接口说的最后一页"才算截断：族分类的深度就是接口说的数，

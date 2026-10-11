@@ -20,9 +20,10 @@ data class SiteOutcome(
     /** 源没给出总页数（pagecount<0）：这一轮的完整性要单独打个折 */
     val pageCountUnknown: Boolean = false,
     /**
-     * 源不给条目时间（vod_time）：水位线没法判停，这个源的分类每轮都得按深度重铺。
+     * 源不给条目时间（vod_time）：水位线判不了"什么是新的"，增量档收不了手。
+     * 这类不按接口自报深度铺（见 PageWindow.headWindow），每轮只重铺头部窗口，深的那一截就是没拿。
      * 与 pageCountUnknown 是两件不同的事，不能共用一条上报通道——一个是"不知道有多少页"，
-     * 一个是"知道有多少页但没法只采新的"。
+     * 一个是"知道有多少页但只能重铺头部"。
      */
     val noItemTime: Boolean = false,
     /** 分段续跑要靠它认"这个源已经算过账了"，不能只认源名——源名可以重复、也可以被人改 */
@@ -89,7 +90,7 @@ object CollectOutcome {
 
     /** 一个源能同时占好几种不完整：逐条列出来，只报第一条会把"没给时间"这种根因盖掉 */
     private fun reasons(site: SiteOutcome): String = buildList {
-        if (site.noItemTime) add("源不给条目时间，水位线判不了新内容")
+        if (site.noItemTime) add("源不给条目时间，水位线判不了新内容（只重铺头部窗口）")
         if (site.pageCountUnknown) add("源未给出总页数")
         site.stoppedAtPage?.let { add("第 $it 页收闸，仍有后续页") }
     }.joinToString("；")

@@ -74,6 +74,20 @@ class PageWindowTest {
     }
 
     @Test
+    fun `没有时间基准的族分类退回头部窗口不按pagecount铺`() {
+        // 水位线抬不起来（源不给 vod_time）就判不了"什么是新的"，增量档永远收不了手：
+        // 这时照接口深度铺等于每轮把几千页重翻一遍。回落到今天那 200 页头部窗口
+        assertEquals(200, PageWindow.headWindow(typeId = 13, pageCount = 2089))
+        assertEquals(200, PageWindow.headWindow(typeId = 13, pageCount = -1))
+        assertEquals(200, PageWindow.headWindow(typeId = 13, pageCount = 1_000_000))
+        // 本来就不深的分类不受影响
+        assertEquals(120, PageWindow.headWindow(typeId = 13, pageCount = 120))
+        assertEquals(0, PageWindow.headWindow(typeId = 13, pageCount = 0))
+        // 全站混排本来就在 200 页这一档，套上去不多不少
+        assertEquals(200, PageWindow.headWindow(typeId = CategoryScope.SITE_FEED_TYPE_ID, pageCount = 2089))
+    }
+
+    @Test
     fun `重试次数封顶三次，退避逐次加大`() {
         // 一次抖动就让整个分类剩下的页全丢掉，代价是缺一大截内容；但也不能无限追打正在抖动的源
         assertEquals(3, PageWindow.ATTEMPTS)

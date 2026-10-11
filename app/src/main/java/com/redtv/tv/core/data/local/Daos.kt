@@ -453,7 +453,7 @@ interface SourceSiteDao {
 }
 
 /**
- * 采集水位线的读写。整表就几十行（站×分类），一次读进内存足够本轮排优先级，不必逐条查。
+ * 采集水位线的读写。整表就几十行（站×分类），一个源进循环时一次读进内存，不必逐条查。
  */
 @Dao
 interface SourceCursorDao {
@@ -470,10 +470,6 @@ interface SourceCursorDao {
      */
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(cursor: SourceCursorEntity)
-
-    /** 源被停用/删除时把它欠的水位线一起清掉，别留无主的行 */
-    @Query("DELETE FROM tb_source_cursor WHERE site_id = :siteId")
-    suspend fun forgetSite(siteId: Long)
 }
 
 @Dao
