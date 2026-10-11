@@ -37,6 +37,7 @@
 | Task 4 schema v2 + 迁移 | `f4859e9` | `SchemaMigration1To2Test` 2/2（emulator-5554 单类 connected） |
 | Task 5 采集循环接水位线 | `85f3f8a` | `testDebugUnitTest` 全绿（含 `CollectWatermarkTest`、`PageWindowTest` 10 例） |
 | Task 6 主/备两段排序 | `62221c3` | `PlayLineOrderTest` 5/5 + `LocalDataDbTest` 23/23（红→绿走满） |
+| 收工双轴审查修尾 | `2a3d3a9` | 无 `vod_time` 的源不再按接口深度重铺（回落 200 页头部窗口，`PageWindow.headWindow`）；删掉没接线的 `SourceCursorDao.forgetSite`；`testDebugUnitTest` 全绿 |
 | Task 7 门禁 + 装机取证 | — | 门禁已过（0 error / 22 warning，release APK 出包）；**设备侧步骤待用户放行** |
 
 
@@ -55,6 +56,7 @@
 7. **Task 5 Step 3 的签名以落地版为准**：`pageLimit(typeId, pageCount)` 多带 `typeId`（全站混排要单独保 200 页，族按 pagecount），`hitCap(typeId, finishedPage, pageCount)` 同理；`pageCount == 0`（这一类是空的）与 `< 0`（接口压根没报）必须分开，见 `CmsFetcher` 里 `?: -1`。落库口径：`pagecount=0` 的分类仍然只能拿到第 1 页（深度只有从第一页响应才知道），第 2 页起被 `pageLimit` 挡掉。
 8. **"源不给条目时间"另开一条上报通道**：原文写的是复用 `pageCountUnknown`（`decision.timeUnknown ⇒ pageCountUnknown = true`），落地时把 `SiteOutcome.noItemTime` 拆成独立字段——两件事的处置不同（一个要说"深度不知道、跑多少算多少"，一个要说"判停失效、每轮都得从头翻头部"），混成一条会把结论写歪。`RoundStateCodec` 因此加一列（`SITE_FIELDS = 12` / `PENDING_FIELDS = 14`）。
 9. **收段暂停时刻意不写水位线**：原文 Step 4 的代码是每页都 `upsert`。落地版只在"这一类确实铺到底"（跑满深度 / 撞到空页 / 增量判停）时写行并置 `deep_done = 1`；预算用尽那段只留断点游标，水位线不动——写半截的水位线会让下一段以为头部已覆盖，宁可重跑也不能漏采。
+10. **审查补上的第四条退路**（`2a3d3a9`）：源不给 `vod_time` 时 `newestSeenMs` 永远是 0，判停 `decision.stop` 永不成立，`deep_done=1` 之后每轮仍会按接口自报深度重铺（最多 5,000 页）。这类回落到 `PageWindow.headWindow` = 200 页头部窗口，并在第一次收回窗口时打一条日志；代价（深的那一截没拿）由既有的 `noItemTime` 上报通道报出，不悄悄走。
 
 
 
