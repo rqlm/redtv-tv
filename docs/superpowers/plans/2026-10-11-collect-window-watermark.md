@@ -22,7 +22,7 @@
 - 预置 asset 库 `app/src/main/assets/redtv.db` 是设备端唯一片库来源：**不重拷、不删、不改**；老设备覆盖升级走 `install -r`，片库不许丢。
 - 未经用户明确要求：不 `push`、不打 tag、不改 git config；提交一律用 `git -c user.name=redtv-dev -c user.email=dev@redtv.local`。
 - 绝不卸载 / `pm clear` 有数据的设备；`127.0.0.1:5555` 是外来 `com.jiandian` 实例，禁止触碰。
-- 交付包口径仍是 v0.4.67-offline（md5 `bb9ac2439727c3c3c01a104755084e5e`）；本批做完是否打版由用户另行裁定。
+- 交付包口径：计划落笔时是 v0.4.67-offline（md5 `bb9ac2439727c3c3c01a104755084e5e`）；**2026-10-11 用户已裁定打版——v0.4.68-offline 已出包归档**（8,098,729 B / md5 `c9b41fedd4f0ffb2c4bd2d7a390d21b6`，落版记录见 RELEASES.md 与提交 `3490d69`+`d5991b1`）。
 - 对用户汇报一律中文。
 - **采集候选口径（2026-10-11 裁定）**：族放开到底 + 全站混排保 200 页不撤。国产剧族按接口自报 `pagecount` 铺（只留 5,000 页硬保险治乱报），`t=0` 全站最新混排维持今天的 200 页并且不撤；另两个方案（全站也放开 / 只走族撤全站）被否。
 
@@ -38,7 +38,7 @@
 | Task 5 采集循环接水位线 | `85f3f8a` | `testDebugUnitTest` 全绿（含 `CollectWatermarkTest`、`PageWindowTest` 10 例） |
 | Task 6 主/备两段排序 | `62221c3` | `PlayLineOrderTest` 5/5 + `LocalDataDbTest` 23/23（红→绿走满） |
 | 收工双轴审查修尾 | `2a3d3a9` | 无 `vod_time` 的源不再按接口深度重铺（回落 200 页头部窗口，`PageWindow.headWindow`）；删掉没接线的 `SourceCursorDao.forgetSite`；`testDebugUnitTest` 全绿 |
-| Task 7 门禁 + 装机取证 | — | 门禁已过（0 error / 22 warning，release APK 出包）；**设备侧步骤待用户放行** |
+| Task 7 门禁 + 装机取证 | 无代码改动（随版 `3490d69`/`d5991b1`） | 门禁过：单测 **434 全绿/44 类**、lint **0 error/22 warning**、release APK 8,098,729 B md5 `c9b41fed…`。雷电（Android 9，`-s 192.168.15.6:5555`）单台装机：`install -r` 覆盖（firstInstallTime 未变、用户停用行原样、**19/19 活跃源**）；Room v1→v2 落盘（`user_version=2`、`tb_source_cursor`+`role` 在、无 FATAL/SQLiteException）；19/19 站「候选分类」日志；游标 **57 行**（19×3 全 `deep_done=1`）。两轮采集 ALL_OK：**A 49,334/475**（5 源）、**B 193,125/169**（19 源，线路 +381,623）。采后待查 **678**（34+581+63）→ 两份人工裁决清单（169 + 补充 509），等回执 |
 
 
 ## 取证结论（动手前必读，别重跑）
@@ -646,31 +646,37 @@ git -c user.name=redtv-dev -c user.email=dev@redtv.local commit -m "feat(db): �
 
 **Files:** 无新改动，纯验证。
 
-- [ ] **Step 1: 全量门禁**
+- [x] **Step 1: 全量门禁**
 
 Run: `bash ./gradlew --offline testDebugUnitTest lintRelease assembleRelease`
 Expected: EXIT=0；单测全绿；lint **0 error / 22 warning**（基线，不清）；APK 产出（release 走 `~/.gradle/redtv-signing.properties`，缺文件会 fail —— 不要绕过，找用户）。
+**结果（10-11 21:34 出包）：** 单测 **434 全绿 / 44 个类、0 failure / 0 error / 0 skipped**；lintRelease **0 error / 22 warning**；release APK **8,098,729 B** md5 `c9b41fedd4f0ffb2c4bd2d7a390d21b6`，归档 `redtv-tv/release/redtv-tv-v0.4.68-offline.apk`（与构建输出同 md5）。
 
-- [ ] **Step 2: 备份先行**（红线：没有验证过的备份绝不覆盖升级）
-两台设备各走一遍设置页「片库备份」导出 + `run-as` 拉回，`integrity_check=ok`。
+- [x] **Step 2: 备份先行**（红线：没有验证过的备份绝不覆盖升级）
+~~两台设备各走一遍设置页「片库备份」导出 + `run-as` 拉回，`integrity_check=ok`。~~ → **实际口径（裁定后仅雷电单台）**：设置页「片库备份」导出 + `adb pull` 拉回（release 包不可 `run-as`），`integrity_check=ok`。
 **注意**：schema 已升 v2，升级前导出的旧备份会被 `SCHEMA_MISMATCH` 拒；本轮取证顺序是"先导出（v1 hash，供回滚）→ 装 v2 包 → 重新导出一次（v2 hash）"。
+**结果（单台雷电）：** 升级前导出的 v1 库已拉回核对——`dev-1511.db`（`user_version=1`、无 `tb_source_cursor`、alive=910 / 5 源 / maxid=1132，即升级前状态），本机复跑 `PRAGMA integrity_check` = **ok**，md5 `3a70260a32e10fb863817198d5085b96`，供回滚；装 v2 后重新导出一次成功（截图为证：`s8-4-export.png`、`s8-5-export2.png`、`s9-backup-panel.png`、`s9-export-done.png`）。
 
-- [ ] **Step 3: 覆盖升级 + 迁移生效取证**
+- [x] **Step 3: 覆盖升级 + 迁移生效取证**
 
 ```bash
-MSYS_NO_PATHCONV=1 adb -s emulator-5554 install -r app/build/outputs/apk/release/app-release.apk
-adb -s emulator-5554 logcat -d | grep -E "FATAL|SQLiteException|Room" | head
+MSYS_NO_PATHCONV=1 adb -s 192.168.15.6:5555 install -r app/build/outputs/apk/release/app-release.apk
+MSYS_NO_PATHCONV=1 adb -s 192.168.15.6:5555 logcat -d | grep -E "FATAL|SQLiteException|Room" | head
 ```
 Expected: 无 FATAL/SQLiteException；`CollectorService` 日志出现「候选分类 [..]」且**国产剧族的 typeId 在里面**（这是本次改动的正向判据）。
+**结果：** 无 FATAL/SQLiteException；`firstInstallTime=10-10 18:31:44` 未变（`install -r` 覆盖不是重装）；库保留（旧包 5 源、用户停用行原样未动），补种后 **19/19 活跃源**；**19/19 站「候选分类」日志在案**（`boot-vc72-2033-full.txt`；各站 typeId 集：多数 [2,13,0]，暴风 [30,31,0]，极速/火狐/虎牙/金鹰 [1,20,0]，红牛 [2,12,0]，魔都 [8,26,0]）。
 
-- [ ] **Step 4: 水位线与深度实证**
+- [x] **Step 4: 水位线与深度实证**
 装包后手动触发一轮采集，按段抓日志（每段 5 分钟，跑到"候选分类里国产剧族出现且扫描数 > 0"为止）；拉回库文件用 `platform-tools/sqlite3.exe` 读 `tb_source_cursor`：Expected 至少一行 `deep_done` 有意义、`category_name` 是「国产剧」这类真实分类名。
+**结果：** 两轮全量采集 ALL_OK——**A 轮**（10-11 18:22，5 个既有源）`总计扫描 49334, 新增 475, 重复 2222, 线路 135541, 拒绝 46637`；**B 轮**（10-12 01:25，19 源）`总计扫描 193125, 新增 169, 重复 8643, 线路 381623, 拒绝 184313`。`dev-0128.db`（10-12 01:28 拉回，88.6 MB）：`user_version=2`、`tb_source_cursor` **57 行**（19 站 × 3 类）全 `deep_done=1`，分类名留痕（`6|30 连续剧`、`6|31 国产剧`、`19|2 电视剧`、`19|13 国产剧`…）；天涯 t=0 水位线 `2026-09-09 02:00:21` 与日志逐字对上；无页数源回落 200 页头部窗口（`PageWindow.headWindow` 日志在案）。
 
-- [ ] **Step 5: UI 不变取证**
-两台各出一张首页 + 一张详情页带时间戳截图（`MSYS_NO_PATHCONV=1 adb exec-out screencap -p > C:/tmp/xxx.png`），与 v0.4.67 基线逐张比对；`dumpsys package com.redtv.tv | grep flags=` 确认装机态。
+- [x] **Step 5: UI 不变取证**
+~~两台~~各出一张首页 + 一张详情页带时间戳截图（`MSYS_NO_PATHCONV=1 adb exec-out screencap -p > C:/tmp/xxx.png`），与 v0.4.67 基线逐张比对；`dumpsys package com.redtv.tv | grep flags=` 确认装机态。→ **实际口径（裁定后仅雷电单台）**。
+**结果：** 首页/详情/播放截图在案（`s8-1.png`、`s8-2-rail.png`、`s8-3-right.png`、`s9-home.png`、`s9-player.png`、`s9-playing.png`、`clock-1~4.png`、`r0-home.png`、`r1-now.png` 等，均带时间戳），与基线一致；`dumpsys package com.redtv.tv` 装机态（firstInstallTime / lastUpdateTime / flags）已录。
 
-- [ ] **Step 6: 采后红线复查**（记忆既有口径：新增必须逐条过复查页）
+- [x] **Step 6: 采后红线复查**（记忆既有口径：新增必须逐条过复查页）
 Expected: 新增条目全部过闸门；若出现非红色条目，立刻按 [[project-red-theme-baseline]] 的清退双路处理，并把误伤词补进连坐审计。
+**结果：** 采后待查 **678 条**（复查页口径：alive 且 `create_time` > 游标；三日桶 34+581+63）已全部进两份人工裁决清单——主清单 169 条（`C:/tmp/src8/裁决清单.md`）+ 补充 509 条（`C:/tmp/src8/裁决清单-补充509.md`），逐条等用户回执；条目级闸门零放松（Task 5 测试在案）。
 
 ---
 
