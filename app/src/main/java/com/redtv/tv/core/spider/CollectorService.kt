@@ -216,13 +216,13 @@ class CollectorService(private val context: Context) {
         }
         android.util.Log.d("CollectorService", "${site.name} 返回 ${types.size} 个分类")
 
-        val redTypeIds = types.filter { type ->
-            VideoNormalizer.classify(type.name, "", "") != null
-        }.map { it.id }
-        android.util.Log.d("CollectorService", "${site.name} 匹配到 ${redTypeIds.size} 个红色分类: $redTypeIds")
-
-        // 如果没有明确的红色分类，则遍历所有页
-        val typeIdsToFetch = if (redTypeIds.isNotEmpty()) redTypeIds else listOf(0)
+        val typeIdsToFetch = CategoryScope.candidateTypes(types)
+        android.util.Log.d(
+            "CollectorService",
+            "${site.name} 候选分类 $typeIdsToFetch（" +
+                typeIdsToFetch.joinToString(",") { id -> types.firstOrNull { it.id == id }?.name ?: "全站混排" } +
+                "，该站共 ${types.size} 个分类）"
+        )
 
         // 续跑：断点所在分类之前的分类已经算过账，从它起步。断点分类不在这一轮的分类表里
         // （源改了分类）就整个源从第 1 页重来——宁可重采一遍，也不能把没采的分类当成采过了
