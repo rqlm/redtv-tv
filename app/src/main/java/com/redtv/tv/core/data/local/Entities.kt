@@ -169,6 +169,13 @@ data class SourceSiteEntity(
     @ColumnInfo(name = "status")
     val status: Int = 1, // 1启用 0禁用
 
+    /**
+     * 0=主源或独立源，1=备用源。备用源的线路只在这部片没有非备用线路时才顶上
+     * （取片线路的两段排序在 PlayLineDao，见 DEEP-1/主备裁定）。
+     */
+    @ColumnInfo(name = "role", defaultValue = "0")
+    val role: Int = 0,
+
     @ColumnInfo(name = "create_time")
     val createTime: Long = System.currentTimeMillis()
 )
@@ -192,4 +199,30 @@ data class TargetVideoEntity(
 
     @ColumnInfo(name = "create_time")
     val createTime: Long = System.currentTimeMillis()
+)
+
+/**
+ * 采集水位线：一个「站×分类」一行，记住这一类已经铺到哪里（见 core.spider.Watermark）。
+ *
+ * 记的是时间不是页号：实测 15 站的列表严格按 `vod_time` 倒序，源站插一条新片就把整列往下推，
+ * "第 37 页采过了"第二天指向的是另一批内容，头部新片会永久漏采。
+ */
+@Entity(tableName = "tb_source_cursor", primaryKeys = ["site_id", "type_id"])
+data class SourceCursorEntity(
+    @ColumnInfo(name = "site_id") val siteId: Long,
+
+    /** 源站分类编号；全站最新混排是 0（见 CategoryScope.SITE_FEED_TYPE_ID） */
+    @ColumnInfo(name = "type_id") val typeId: Int,
+
+    /** 源站分类名。typeId 只是编号，可能被改挂到别的分类上；名字不同就重铺 */
+    @ColumnInfo(name = "category_name") val categoryName: String,
+
+    /** 已覆盖到的最新一条的源站时间（epoch millis） */
+    @ColumnInfo(name = "newest_ms") val newestMs: Long,
+
+    /** 1=整类已按接口自报深度铺到底，0=深度还没铺完，下一段接着铺 */
+    @ColumnInfo(name = "deep_done") val deepDone: Int,
+
+    /** 上一次碰这一类的时刻，公平轮转按它挑"最久没采的分类"起步 */
+    @ColumnInfo(name = "update_time") val updateTime: Long = System.currentTimeMillis()
 )

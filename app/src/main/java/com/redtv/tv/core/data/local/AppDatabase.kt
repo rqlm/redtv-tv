@@ -11,9 +11,10 @@ import androidx.room.RoomDatabase
         PlayLineEntity::class,
         WatchProgressEntity::class,
         SourceSiteEntity::class,
-        TargetVideoEntity::class
+        TargetVideoEntity::class,
+        SourceCursorEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -22,6 +23,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun progressDao(): WatchProgressDao
     abstract fun sourceSiteDao(): SourceSiteDao
     abstract fun targetDao(): TargetDao
+    abstract fun sourceCursorDao(): SourceCursorDao
 
     companion object {
         /**
@@ -46,6 +48,7 @@ abstract class AppDatabase : RoomDatabase() {
                     .createFromAsset(DB_NAME)
                     // 刻意不开 fallbackToDestructiveMigration：设备端那一份片库是唯一副本，
                     // 真机无法回填。版本将来要升，就必须写 Migration；开了破坏性回退等于把"升级"变成"清库"。
+                    .addMigrations(AppMigrations.V1_TO_V2)
                     .build()
                 INSTANCE = instance
                 instance
