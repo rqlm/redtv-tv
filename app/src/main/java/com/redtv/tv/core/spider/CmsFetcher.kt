@@ -9,6 +9,8 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.IOException
 import java.net.URLEncoder
+import java.text.SimpleDateFormat
+import java.util.Locale
 
 /**
  * CMS 采集源客户端（TVBox type 0/1）
@@ -88,7 +90,8 @@ class CmsFetcher {
                 pic = j["vod_pic"]?.jsonPrimitive?.content ?: "",
                 playFrom = j["vod_play_from"]?.jsonPrimitive?.content ?: "",
                 playUrl = j["vod_play_url"]?.jsonPrimitive?.content ?: "",
-                desc = desc
+                desc = desc,
+                updatedAt = parseCmsTime(j["vod_time"]?.jsonPrimitive?.content)
             )
         } ?: emptyList()
 
@@ -101,6 +104,23 @@ class CmsFetcher {
     }
 
     companion object {
+        /**
+         * 源站条目时间 `vod_time`（形如 `2026-10-11 08:00:00`）→ epoch millis。
+         *
+         * 读不懂一律给 0（未知），绝不猜：这个值是采集水位线的输入，猜错一次就会把一批还没采过的
+         * 新片当成"已经采过"永久漏掉。非宽松模式，所以 `2026-13-45` 这种脏串是拒掉而不是滚成别的日期。
+         */
+        internal fun parseCmsTime(raw: String?): Long {
+            val text = raw?.trim().orEmpty()
+            if (text.isEmpty()) return 0L
+            return runCatching {
+                SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT)
+                    .apply { isLenient = false }
+                    .parse(text)?.time
+            }.getOrNull() ?: 0L
+        }
+
+
         /** &amp; 必须排在最后，否则 "&amp;quot;" 会被二次解成引号 */
         private val NAMED_ENTITIES = listOf(
             "&quot;" to "\"", "&apos;" to "'", "&lt;" to "<", "&gt;" to ">",
@@ -153,5 +173,7 @@ data class CmsVideoItem(
     val pic: String = "",
     val playFrom: String = "",
     val playUrl: String = "",
-    val desc: String? = null
+    val desc: String? = null,
+    /** 源站的 vod_time（epoch millis）；源没给或读不懂为 0。采集窗口按时间水位线记账要靠它 */
+    val updatedAt: Long = 0L
 )

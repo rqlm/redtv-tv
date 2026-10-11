@@ -174,6 +174,50 @@ class CmsFetcherTest {
         assertTrue(runBlocking { CmsFetcher().categories("https://cms.local/api") }.isEmpty())
     }
 
+    /**
+     * 采集窗口改成按时间水位线记账（2026-10-11 裁定），水位线的输入就是条目上的 vod_time。
+     * 只断言"同一串每次都解成同一个数"和新串比旧串大，不钉绝对毫秒——设备时区不该改变判停的方向。
+     */
+    @Test
+    fun `vod_time 解析-同串同值且更晚的串给出更大的数`() {
+        val old = CmsFetcher.parseCmsTime("2025-12-06 12:26:40")
+        val newer = CmsFetcher.parseCmsTime("2026-10-11 08:00:00")
+        assertTrue("old=$old 应大于 0", old > 0L)
+        assertEquals(old, CmsFetcher.parseCmsTime("2025-12-06 12:26:40"))
+        assertTrue("newer=$newer 应大于 old=$old", newer > old)
+    }
+
+    @Test
+    fun `vod_time 读不懂一律当未知绝不猜`() {
+        assertEquals(0L, CmsFetcher.parseCmsTime(null))
+        assertEquals(0L, CmsFetcher.parseCmsTime(""))
+        assertEquals(0L, CmsFetcher.parseCmsTime("   "))
+        assertEquals(0L, CmsFetcher.parseCmsTime("2025-12-06")) // 缺时分秒：精度不够不能拿来判停
+        assertEquals(0L, CmsFetcher.parseCmsTime("1765000000")) // 纯数字串：不猜它是秒还是页号
+        assertEquals(0L, CmsFetcher.parseCmsTime("2026-13-45 99:00:00")) // 非法字段，非宽松模式必须拒
+        assertEquals(0L, CmsFetcher.parseCmsTime("not a time"))
+    }
+
+    @Test
+    fun `条目带上源站时间`() {
+        stubResponse(
+            """{"pagecount":3,"total":20,"list":[{"vod_id":"7","vod_name":"亮剑",
+              "vod_time":"2026-10-11 08:00:00"}]}""".trimIndent()
+        )
+        val item = runBlocking { CmsFetcher().list("https://cms.local/api") }.items[0]
+        assertTrue("实际: ${item.updatedAt}", item.updatedAt > 0L)
+        assertEquals(CmsFetcher.parseCmsTime("2026-10-11 08:00:00"), item.updatedAt)
+    }
+
+    @Test
+    fun `源不给 vod_time 时条目时间为零且不影响其他字段`() {
+        stubResponse("""{"list":[{"vod_id":"7","vod_name":"亮剑","vod_year":"2005"}]}""")
+        val item = runBlocking { CmsFetcher().list("https://cms.local/api") }.items[0]
+        assertEquals(0L, item.updatedAt)
+        assertEquals("亮剑", item.name)
+        assertEquals("2005", item.year)
+    }
+
     @Test
     fun `非2xx响应抛携带状态码的异常`() {
         stubResponse("{}", code = 403)
