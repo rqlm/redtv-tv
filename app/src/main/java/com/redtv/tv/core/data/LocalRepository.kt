@@ -141,11 +141,12 @@ class LocalRepository(
     suspend fun getDetail(videoId: Long): Result<VideoDetailDto> = ioResult("getDetail") {
         val video = db.videoDao().getById(videoId) ?: throw VideoGoneException(videoId)
 
+        val backupSiteIds = db.sourceSiteDao().getBackupIds().toSet()
         val lines = db.playLineDao().getByVideoId(videoId)
             .groupBy { LineKey.format(it.sourceSiteId, it.lineName) }
             .map { (groupKey, episodes) ->
                 val first = episodes.first()
-                LineDto(
+                (first.sourceSiteId in backupSiteIds) to LineDto(
                     lineKey = groupKey,
                     // 显示名才需要兜底，key 里不掺（见 LineKey）
                     lineName = first.lineName ?: "line${first.sourceSiteId}",
@@ -158,7 +159,10 @@ class LocalRepository(
                     }
                 )
             }
-            .sortedByDescending { it.weight }
+            // 备用源整段排在主源后面（用户裁定③）：播放器在没有记住线路时取第一条当默认线路，
+            // 这一段序就是"备用只在紧急情况下顶上"的落点
+            .sortedWith(compareBy({ it.first }, { -it.second.weight }))
+            .map { it.second }
 
         val progress = db.progressDao().getProgress(deviceId, videoId)
 

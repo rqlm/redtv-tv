@@ -253,7 +253,17 @@ interface PlayLineDao {
     @Query("SELECT * FROM tb_play_line WHERE video_id = :videoId AND episode_index = :episodeIndex AND deleted = 0")
     suspend fun getByEpisode(videoId: Long, episodeIndex: Int): List<PlayLineEntity>
 
-    @Query("SELECT * FROM tb_play_line WHERE video_id = :videoId AND episode_index = :episodeIndex AND deleted = 0 ORDER BY weight DESC")
+    /**
+     * 自动选线的候选（不指定线路时的那一条）。两段排序 = 用户裁定③「备用源只在紧急情况顶上」：
+     * 主源段整段排在备用段前面，段内才比权重——备用源的线路权重刷到 999 也抢不过主源的一分。
+     * LEFT JOIN + IFNULL：线路对不上源行（源被删/历史脏行）时按主源对待，不能被误降级到最后。
+     */
+    @Query("""
+        SELECT l.* FROM tb_play_line l
+        LEFT JOIN tb_source_site s ON s.id = l.source_site_id
+        WHERE l.video_id = :videoId AND l.episode_index = :episodeIndex AND l.deleted = 0
+        ORDER BY CASE WHEN IFNULL(s.role, 0) = 1 THEN 1 ELSE 0 END ASC, l.weight DESC
+    """)
     suspend fun getCandidates(videoId: Long, episodeIndex: Int): List<PlayLineEntity>
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
@@ -426,6 +436,10 @@ interface WatchProgressDao {
 interface SourceSiteDao {
     @Query("SELECT * FROM tb_source_site WHERE status = 1 ORDER BY id")
     suspend fun getAllActive(): List<SourceSiteEntity>
+
+    /** 备用源名单：详情页排线路时要按「非备用在前」分两段，源表就十几行，一次读进内存够了 */
+    @Query("SELECT id FROM tb_source_site WHERE role = 1")
+    suspend fun getBackupIds(): List<Long>
 
     /** 设置页查重：tb_source_site 没有唯一索引，重复地址只能靠这里挡 */
     @Query("SELECT COUNT(*) FROM tb_source_site WHERE api_url = :apiUrl")
