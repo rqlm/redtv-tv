@@ -184,7 +184,9 @@ class TargetBackfillService(private val context: Context) {
             ?: fallbackCategory(t.doubanType)
         val dedupKey = VideoNormalizer.dedupKey(item.name, item.year)
         val existing = db.videoDao().findByDedupKey(dedupKey)
-            ?: db.videoDao().findDuplicate(item.name, VideoNormalizer.cleanYear(item.year), item.desc)
+            ?: db.videoDao().findDuplicate(
+                item.name, VideoNormalizer.cleanYear(item.year), item.area, category, item.desc
+            )
         if (existing != null) {
             // 墓碑行（deleted=1）= 人工清退过的剧，即使在片单里也不再复活
             if (existing.deleted == 1) {

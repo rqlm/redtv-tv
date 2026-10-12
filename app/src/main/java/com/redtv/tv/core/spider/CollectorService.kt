@@ -305,7 +305,9 @@ class CollectorService(private val context: Context) {
                     val dedupKey = VideoNormalizer.dedupKey(item.name, item.year)
                     val episodeCount = maxEpisodeCount(item)
                     val existing = db.videoDao().findByDedupKey(dedupKey)
-                        ?: db.videoDao().findDuplicate(item.name, VideoNormalizer.cleanYear(item.year), item.desc)
+                        ?: db.videoDao().findDuplicate(
+                            item.name, VideoNormalizer.cleanYear(item.year), item.area, category, item.desc
+                        )
 
                     if (existing != null) {
                         // 人工清退过的剧留了墓碑行：命中即永久拒绝，不再补线路、不再复活

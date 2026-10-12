@@ -156,9 +156,9 @@ interface VideoDao {
             WHERE l.video_id = v.id AND l.deleted = 0), 0) > 1""")
     suspend fun countActiveSeriesWithTitle(titlePrefix: String): Int
 
-    /** 三项两同查重的候选池：归一剧名相同（dedup_key 前缀）或简介逐字相同；含 deleted=1 的墓碑行，命中即永久拒绝 */
-    @Query("SELECT * FROM tb_video WHERE dedup_key LIKE :titlePrefix ESCAPE '\\' OR (description IS NOT NULL AND description = :desc) LIMIT 20")
-    suspend fun findDedupCandidates(titlePrefix: String, desc: String): List<VideoEntity>
+    /** 三项两同查重的候选池：剥名模糊前缀命中 dedup_key，或简介逐字相同；含 deleted=1 的墓碑行，命中即永久拒绝 */
+    @Query("SELECT * FROM tb_video WHERE dedup_key LIKE :loosePrefix ESCAPE '\\' OR (description IS NOT NULL AND description = :desc) LIMIT 20")
+    suspend fun findDedupCandidates(loosePrefix: String, desc: String): List<VideoEntity>
 
     @Query("SELECT dedup_key FROM tb_video WHERE deleted = 0")
     suspend fun getAllDedupKeys(): List<String>

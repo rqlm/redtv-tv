@@ -137,15 +137,31 @@ class LocalDataDbTest {
         val v = db.videoDao().insert(
             VideoEntity(title = "血色迷雾", year = "2008", description = desc, dedupKey = "血色迷雾|2008")
         )
-        assertEquals(v, db.videoDao().findDuplicate("血色迷雾", "2009", desc)?.id)
+        assertEquals(v, db.videoDao().findDuplicate("血色迷雾", "2009", null, null, desc)?.id)
         // 只有简介一项相同，剧名与年份都不同：不判重
-        assertEquals(null, db.videoDao().findDuplicate("平原游击队", "1955", desc))
+        assertEquals(null, db.videoDao().findDuplicate("平原游击队", "1955", null, null, desc))
         // 墓碑行也要被查重命中：调用方据此永久拒绝，避免清退过的剧换个年份重新入库
         val tomb = db.videoDao().insert(
             VideoEntity(title = "刀客家族的女人", year = "2013", description = desc,
                 dedupKey = "刀客家族的女人|2013", deleted = 1)
         )
-        assertEquals(tomb, db.videoDao().findDuplicate("刀客家族的女人", "2014", desc)?.id)
+        assertEquals(tomb, db.videoDao().findDuplicate("刀客家族的女人", "2014", null, null, desc)?.id)
+    }
+
+    @Test
+    fun 剥名变体查重_带年份后缀题名命中已有行_年份守卫挡住连坐() = runTest {
+        val v1 = db.videoDao().insert(
+            VideoEntity(title = "战火连天", year = "2014", dedupKey = "战火连天|2014")
+        )
+        // 源站题名带尾部年份的变体：剥名后的模糊前缀捞到候选，年份佐证判同（DEDUP-FIX 第一条盲区）
+        assertEquals(v1, db.videoDao().findDuplicate("战火连天2014", "2014", "中国大陆", "抗战", null)?.id)
+        val v2 = db.videoDao().insert(
+            VideoEntity(title = "潜伏", year = "2008", dedupKey = "潜伏|2008")
+        )
+        // 剥名后同名但两边年份都非空且不同：守卫必须压住，不得连坐
+        assertEquals(null, db.videoDao().findDuplicate("潜伏2009", "2009", "中国大陆", "谍战", null))
+        // 真空守卫：证明上面那次 miss 不是"候选根本没捞到"造成的
+        assertTrue(db.videoDao().findDedupCandidates("潜伏%|%", "").any { it.id == v2 })
     }
 
     // ---- PlayLineDao ----

@@ -4,14 +4,22 @@ import com.redtv.tv.core.data.local.VideoDao
 import com.redtv.tv.core.data.local.VideoEntity
 
 /**
- * 三项两同查重：SQL 只捞"归一剧名相同"或"简介逐字相同"的候选，
- * 是否算同一部交给 [VideoNormalizer.isSameVideo] 复核，避免把 LIKE 当判定。
+ * 三项两同查重（放宽版）：SQL 只捞候选（剥名模糊前缀或简介逐字相同），
+ * 是否算同一部交给 [VideoNormalizer.isSameVideoLoose] 复核，避免把 LIKE 当判定。
+ * 模糊前缀把"题名带后缀变体"（网络版/年份/空格）也捞进来——这正是旧版漏网的 7 条。
  */
-suspend fun VideoDao.findDuplicate(title: String, year: String?, desc: String?): VideoEntity? {
+suspend fun VideoDao.findDuplicate(
+    title: String, year: String?, area: String?, category: String?, desc: String?
+): VideoEntity? {
     val norm = VideoNormalizer.normTitle(title)
     if (norm.isEmpty() && desc.isNullOrBlank()) return null
-    return findDedupCandidates(likePrefix(norm), desc.orEmpty()).firstOrNull {
-        VideoNormalizer.isSameVideo(title, year, desc, it.title, it.year, it.description)
+    val loose = VideoNormalizer.looseTitle(title, year)
+    val titlePrefix = if (loose.isNotEmpty()) looseLikePrefix(loose) else likePrefix(norm)
+    return findDedupCandidates(titlePrefix, desc.orEmpty()).firstOrNull {
+        VideoNormalizer.isSameVideoLoose(
+            title, year, area, category, desc,
+            it.title, it.year, it.area, it.category, it.description
+        )
     }
 }
 
@@ -47,4 +55,13 @@ private fun likePrefix(norm: String): String = buildString {
         append(ch)
     }
     append("|%")
+}
+
+/** 剥名模糊前缀（LIKE 转义），形如 `剧名%|%`：% 吞掉库内行的题目后缀再接分隔符，精确名也命中；判定仍由 isSameVideoLoose 复核 */
+private fun looseLikePrefix(loose: String): String = buildString {
+    for (ch in loose) {
+        if (ch == '%' || ch == '_' || ch == '\\') append('\\')
+        append(ch)
+    }
+    append("%|%")
 }

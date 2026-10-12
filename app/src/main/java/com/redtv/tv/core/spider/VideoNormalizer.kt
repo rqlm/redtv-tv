@@ -213,6 +213,67 @@ object VideoNormalizer {
         return same >= 2
     }
 
+    /** 尾部年份后缀：只在与字段年份一致时才可能是"题名带年"而不是正名内嵌年份（兵变1929） */
+    private val LOOSE_YEAR_SUFFIX = Regex("(19|20)\\d{2}$")
+
+    /** 版本词后缀：与正名区分的是发行版本（网络版/未删减版），不是另一部剧 */
+    private val LOOSE_VERSION_SUFFIX = Regex("(网络版|高清版|未删减版)$")
+
+    /**
+     * 剥后缀的归一剧名（判重放宽版的模糊比对面）：
+     * 先剥与字段年份一致的尾部年份（长度守卫防"1984"剥成空），再剥版本词。
+     * dedup_key 指纹仍用 [normTitle]，本函数只服务 [isSameVideoLoose] 与候选捞取。
+     */
+    fun looseTitle(title: String, year: String?): String {
+        var s = normTitle(title)
+        val y = cleanYear(year ?: "")
+        if (y != null && s.length > 4) {
+            val m = LOOSE_YEAR_SUFFIX.find(s)
+            if (m != null && m.value == y) s = s.removeSuffix(m.value)
+        }
+        return LOOSE_VERSION_SUFFIX.replace(s, "")
+    }
+
+    /**
+     * 判重放宽版（DEDUP-FIX）：在 [isSameVideo] 三项之外补两个受守卫的桶——
+     * - 剥后缀题名相同：只在「年份也同」或「任一年份缺失」时计数
+     *   （守卫：年份都非空且不同的版本对，不许被剥名连坐，如 铁道游击队 2005 vs 1985）；
+     * - 地区+分类相同：只在任一年份缺失时计数（魔都类接口不带年份）。
+     * 任两项成立即同一部，旧桶行为原样保留。
+     */
+    fun isSameVideoLoose(
+        titleA: String, yearA: String?, areaA: String?, categoryA: String?, descA: String?,
+        titleB: String, yearB: String?, areaB: String?, categoryB: String?, descB: String?
+    ): Boolean {
+        var same = 0
+        val na = normTitle(titleA)
+        if (na.isNotEmpty() && na == normTitle(titleB)) same++
+        val ya = cleanYear(yearA ?: "")
+        val yb = cleanYear(yearB ?: "")
+        val yearSame = ya != null && ya == yb
+        if (yearSame) same++
+        val da = normDesc(descA)
+        if (da != null && da == normDesc(descB)) same++
+        val eitherYearMissing = ya == null || yb == null
+        val la = looseTitle(titleA, yearA)
+        if (la.isNotEmpty() && la == looseTitle(titleB, yearB) && (yearSame || eitherYearMissing)) same++
+        if (eitherYearMissing && areaCompatible(areaA, areaB) && categoryEqual(categoryA, categoryB)) same++
+        return same >= 2
+    }
+
+    /** 地区兼容：非空且任一包含另一个（"大陆" vs "中国大陆"） */
+    private fun areaCompatible(a: String?, b: String?): Boolean {
+        val x = (a ?: "").trim()
+        val y = (b ?: "").trim()
+        return x.isNotEmpty() && y.isNotEmpty() && (x.contains(y) || y.contains(x))
+    }
+
+    /** 分类相等：非空且完全一致 */
+    private fun categoryEqual(a: String?, b: String?): Boolean {
+        val x = (a ?: "").trim()
+        return x.isNotEmpty() && x == (b ?: "").trim()
+    }
+
     /**
      * 依据剧名+来源分类判定红色主题类别，非红色返回 null
      */
