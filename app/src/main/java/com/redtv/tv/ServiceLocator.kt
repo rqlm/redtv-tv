@@ -11,6 +11,7 @@ import com.redtv.tv.core.data.LibraryIntegrity
 import com.redtv.tv.core.data.LibraryRecovery
 import com.redtv.tv.core.data.LocalRepository
 import com.redtv.tv.core.data.RedLinePurgeMigration
+import com.redtv.tv.core.data.SiteRoleMigration
 import com.redtv.tv.core.spider.CollectScheduler
 import com.redtv.tv.core.util.NetworkMonitor
 import java.util.concurrent.atomic.AtomicBoolean
@@ -44,7 +45,7 @@ object ServiceLocator {
     lateinit var backup: LibraryBackup
         private set
 
-    // 开机四阶段跑完即置真。首启等待靠它立刻醒，不必等满一个轮询间隔；
+    // 开机七阶段跑完即置真。首启等待靠它立刻醒，不必等满一个轮询间隔；
     // 只表达"迁移链跑完了"，不表达片库已就绪——首启断网时跑完也是空的
     private val _libraryReady = MutableStateFlow(false)
     val libraryReady: StateFlow<Boolean> = _libraryReady.asStateFlow()
@@ -100,7 +101,7 @@ object ServiceLocator {
     private val stagesRunning = AtomicBoolean(false)
 
     /**
-     * 开机六阶段：顺序有业务含义（先换采集调度规格，再初始化，然后合并去重、清退、校正分类，最后换封面），
+     * 开机七阶段：顺序有业务含义（先换采集调度规格，再初始化，然后标站点角色、合并去重、清退、校正分类，最后换封面），
      * 但各阶段独立兜底——首启采集失败不该连累迁移；迁移失败自己不写 marker，下次开机自动重试。
      *
      * 重入靠 [stagesRunning] 挡掉：首页每 5s 催一次重试，若每次都排一条链，
@@ -117,6 +118,8 @@ object ServiceLocator {
                 // 带半轮断点的立刻续跑；排在数据初始化之前也保证首启补种的这次排单不会被老工单的 KEEP 吃掉
                 runStage("采集调度迁移") { CollectScheduler.migrateBackoffIfNeeded(appContext) }
                 runStage("数据初始化") { DataInitializer.initialize(appContext) }
+                // 排在初始化之后：补种行已带名册 role，这里把库里全部存量行（含 asset 带来的旧行）统一标定
+                runStage("站点角色") { SiteRoleMigration.runIfNeeded(appContext) }
                 runStage("片库合并") { LibraryDedupMigration.runIfNeeded(appContext) }
                 runStage("红线清退") { RedLinePurgeMigration.runIfNeeded(appContext) }
                 runStage("分类校正") { CategoryFixMigration.runIfNeeded(appContext) }

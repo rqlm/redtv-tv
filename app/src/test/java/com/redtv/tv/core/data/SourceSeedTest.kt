@@ -65,7 +65,18 @@ class SourceSeedTest {
         val missing = DataInitializer.missingSources(legacy)
         assertEquals(14, missing.size)
         assertEquals(added.toSet(), missing.map { it.apiUrl }.toSet())
-        assertTrue("补进来的源一律启用、独立角色", missing.all { it.status == 1 && it.role == 0 })
+        assertTrue("补进来的源一律启用", missing.all { it.status == 1 })
+        assertEquals("补种角色随名册走：14 条里 3 主 11 备", 3, missing.count { it.role == 0 })
+        assertEquals(11, missing.count { it.role == 1 })
+    }
+
+    @Test
+    fun `名册主备：极速暴风樱花做主，其余 16 站做备`() {
+        val main = DataInitializer.DEFAULT_SOURCES.filter { it.role == 0 }
+        val backup = DataInitializer.DEFAULT_SOURCES.filter { it.role == 1 }
+        assertEquals(3, main.size)
+        assertEquals(16, backup.size)
+        assertEquals(setOf("极速资源", "暴风资源", "樱花资源"), main.map { it.name }.toSet())
     }
 
     @Test

@@ -452,6 +452,14 @@ interface SourceSiteDao {
     @Query("SELECT api_url FROM tb_source_site")
     suspend fun getAllApiUrls(): List<String>
 
+    /** 站点角色标定用：全表行（含停用行）。标定只改 role 不动 status */
+    @Query("SELECT * FROM tb_source_site")
+    suspend fun getAll(): List<SourceSiteEntity>
+
+    /** 站点角色标定用：把指定行标为备用源，返回更新行数 */
+    @Query("UPDATE tb_source_site SET role = 1 WHERE id IN (:ids)")
+    suspend fun markAsBackup(ids: List<Long>): Int
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertAll(sites: List<SourceSiteEntity>): List<Long>
 

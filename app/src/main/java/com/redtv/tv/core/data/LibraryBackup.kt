@@ -260,7 +260,7 @@ class LibraryBackup(private val context: Context) {
             File("${target.path}-shm").delete()
             staged.delete()
             prefs().edit().remove(KEY_PENDING).apply()
-            // 换完库把四条开机迁移的 marker 抹掉，让它们在这份恢复来的库上补跑一遍——
+            // 换完库把五条开机迁移的 marker 抹掉，让它们在这份恢复来的库上补跑一遍——
             // 与路线 A"卸载重装"后的语义一致（卸载本来就会清掉 marker）
             resetMigrationMarkers()
             // 进度跟着备份一起回来了，"片库坏过一场"这笔账就清了：横幅收掉、采集解禁。
@@ -269,7 +269,7 @@ class LibraryBackup(private val context: Context) {
             Log.i(
                 TAG,
                 "片库恢复完成（耗时 ${System.currentTimeMillis() - startAt}ms）：" +
-                    "${target.name} ${target.length()} B，四条开机迁移待重跑"
+                    "${target.name} ${target.length()} B，五条开机迁移待重跑"
             )
             true
         }.getOrElse {
@@ -284,6 +284,7 @@ class LibraryBackup(private val context: Context) {
         RedLinePurgeMigration.resetMarker(context)
         CategoryFixMigration.resetMarker(context)
         CoverFixMigration.resetMarker(context)
+        SiteRoleMigration.resetMarker(context)
     }
 
     // ---- 落点与权限 ----

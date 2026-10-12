@@ -16,54 +16,62 @@ object DataInitializer {
      * 5 站与在册源同后端不重复接入——量子(lzizy1)≈cj.lziapi、非凡(api.ffzyapi)≈cj.ffzyapi 复测同族页
      * pagecount/total/首条标题全同，火狐/电影天堂/百度地址原样一致；其余 14 站新增。
      * 搜索可用性（其中 6 站 wd= 不可用）不参与收不收的判定：不以"不支持搜索"失败接口。
+     *
+     * 主/备按 SRC-6（SRC-5 四维重排裁定）：主源=极速/暴风/樱花（各守一个内容圈），
+     * 其余 16 站 role=1 备用——线路只在主源无覆盖时才顶上。老设备存量行由 SiteRoleMigration 补标。
      */
     internal val DEFAULT_SOURCES = listOf(
         SourceSiteEntity(
             name = "百度资源",
             apiUrl = "https://api.apibdzy.com/api.php/provide/vod/",
             type = 0,
-            status = 1
+            status = 1,
+            role = 1
         ),
         SourceSiteEntity(
             name = "火狐资源",
             apiUrl = "https://hhzyapi.com/api.php/provide/vod/",
             type = 0,
-            status = 1
+            status = 1,
+            role = 1
         ),
         SourceSiteEntity(
             name = "至臻非凡",
             apiUrl = "https://cj.ffzyapi.com/api.php/provide/vod/",
             type = 0,
-            status = 1
+            status = 1,
+            role = 1
         ),
         // 2026-09-23 覆盖率评估接入：片单未命中 241 部中两源合计可回 101 部（https 实测可用）
         SourceSiteEntity(
             name = "天堂资源",
             apiUrl = "https://caiji.dyttzyapi.com/api.php/provide/vod/",
             type = 0,
-            status = 1
+            status = 1,
+            role = 1
         ),
         SourceSiteEntity(
             name = "量子资源",
             apiUrl = "https://cj.lziapi.com/api.php/provide/vod/",
             type = 0,
-            status = 1
+            status = 1,
+            role = 1
         ),
         // 2026-10-11 cms-direct.json 接入的 14 站（全 https、ac=list 与族分类 videolist 逐一复测过）
         SourceSiteEntity(name = "暴风资源", apiUrl = "https://bfzyapi.com/api.php/provide/vod/", type = 0, status = 1),
-        SourceSiteEntity(name = "茅台资源", apiUrl = "https://caiji.maotaizy.cc/api.php/provide/vod/", type = 0, status = 1),
-        SourceSiteEntity(name = "索尼资源", apiUrl = "https://suoniapi.com/api.php/provide/vod/", type = 0, status = 1),
-        SourceSiteEntity(name = "最大资源", apiUrl = "https://api.zuidapi.com/api.php/provide/vod/", type = 0, status = 1),
-        SourceSiteEntity(name = "闪电资源", apiUrl = "https://sdzyapi.com/api.php/provide/vod/", type = 0, status = 1),
-        SourceSiteEntity(name = "无尽资源", apiUrl = "https://api.wujinapi.me/api.php/provide/vod/", type = 0, status = 1),
-        SourceSiteEntity(name = "金鹰资源", apiUrl = "https://jinyingzy.com/api.php/provide/vod/", type = 0, status = 1),
-        SourceSiteEntity(name = "光速资源", apiUrl = "https://api.guangsuapi.com/api.php/provide/vod/", type = 0, status = 1),
-        SourceSiteEntity(name = "红牛资源", apiUrl = "https://hongniuzy2.com/api.php/provide/vod/", type = 0, status = 1),
-        SourceSiteEntity(name = "虎牙资源", apiUrl = "https://www.huyaapi.com/api.php/provide/vod/from/hym3u8", type = 0, status = 1),
+        SourceSiteEntity(name = "茅台资源", apiUrl = "https://caiji.maotaizy.cc/api.php/provide/vod/", type = 0, status = 1, role = 1),
+        SourceSiteEntity(name = "索尼资源", apiUrl = "https://suoniapi.com/api.php/provide/vod/", type = 0, status = 1, role = 1),
+        SourceSiteEntity(name = "最大资源", apiUrl = "https://api.zuidapi.com/api.php/provide/vod/", type = 0, status = 1, role = 1),
+        SourceSiteEntity(name = "闪电资源", apiUrl = "https://sdzyapi.com/api.php/provide/vod/", type = 0, status = 1, role = 1),
+        SourceSiteEntity(name = "无尽资源", apiUrl = "https://api.wujinapi.me/api.php/provide/vod/", type = 0, status = 1, role = 1),
+        SourceSiteEntity(name = "金鹰资源", apiUrl = "https://jinyingzy.com/api.php/provide/vod/", type = 0, status = 1, role = 1),
+        SourceSiteEntity(name = "光速资源", apiUrl = "https://api.guangsuapi.com/api.php/provide/vod/", type = 0, status = 1, role = 1),
+        SourceSiteEntity(name = "红牛资源", apiUrl = "https://hongniuzy2.com/api.php/provide/vod/", type = 0, status = 1, role = 1),
+        SourceSiteEntity(name = "虎牙资源", apiUrl = "https://www.huyaapi.com/api.php/provide/vod/from/hym3u8", type = 0, status = 1, role = 1),
         SourceSiteEntity(name = "极速资源", apiUrl = "https://jszyapi.com/api.php/provide/vod/", type = 0, status = 1),
         SourceSiteEntity(name = "樱花资源", apiUrl = "https://m3u8.apiyhzy.com/api.php/provide/vod/", type = 0, status = 1),
-        SourceSiteEntity(name = "魔都资源", apiUrl = "https://www.mdzyapi.com/api.php/provide/vod/", type = 0, status = 1),
-        SourceSiteEntity(name = "天涯资源", apiUrl = "https://tyyszy.com/api.php/provide/vod/", type = 0, status = 1)
+        SourceSiteEntity(name = "魔都资源", apiUrl = "https://www.mdzyapi.com/api.php/provide/vod/", type = 0, status = 1, role = 1),
+        SourceSiteEntity(name = "天涯资源", apiUrl = "https://tyyszy.com/api.php/provide/vod/", type = 0, status = 1, role = 1)
     )
 
     /**
