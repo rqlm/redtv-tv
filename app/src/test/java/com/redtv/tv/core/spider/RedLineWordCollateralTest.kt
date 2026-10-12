@@ -112,11 +112,13 @@ class RedLineWordCollateralTest {
     @Test
     fun `三份证据源都读得到，规模对得上`() {
         val rows = library()
-        assertEquals("预置片库总行", 1087, rows.size)
+        assertEquals("预置片库总行", 1345, rows.size)
         // v17 三条假年重复行退成墓碑（用户原话"重复的删"）：活 879→876、墓碑 208→211；
-        // v19 用户放行连坐的 3 部墓碑：《侦探成旭》两部 +《闯关东前传》回活，还原成 879/208
+        // v19 用户放行连坐的 3 部墓碑：《侦探成旭》两部 +《闯关东前传》回活，还原成 879/208；
+        // v20 258 条裁决（111 清退 + 147 并入落败方）全是设备自采、预置库本无行，
+        // 按双路口径补写 258 条合成墓碑：总行 1087→1345、墓碑 208→466，活条目 879 不动
         assertEquals("预置片库活条目", 879, rows.count { it.active })
-        assertEquals("预置片库墓碑", 208, rows.count { !it.active })
+        assertEquals("预置片库墓碑", 466, rows.count { !it.active })
         assertEquals("豆瓣双片单片名行", 1501, doulistTitles().size)
         assertEquals("简介总表行", 1140, synopsisRows().size)
     }
@@ -205,7 +207,7 @@ class RedLineWordCollateralTest {
 
     /**
      * 连坐真正的判据不是"这词在库里杀了几条"，而是**"它杀的是不是它自己点名的那部"**。
-     * 上面的标题核查有个结构性盲区：审计语料是**已入库**的 1087 行，而采集目标恰恰还没入库——
+     * 上面的标题核查有个结构性盲区：审计语料是**已入库**的 1345 行，而采集目标恰恰还没入库——
      * "血战到底"当年标题侧零命中就这么收了，《川军团血战到底》却在片单里等着被它挡掉。
      *
      * 这里换成拿豆瓣片单核：一个词若命中某条片单题名、却 MatchEntire 不上这条题名本身，
@@ -296,7 +298,7 @@ class RedLineWordCollateralTest {
     }
 
     companion object {
-        /** JUnit 每个用例新建实例，而 1087 行 × 194 词的扫描不该重复付；整类共用一次读库 */
+        /** JUnit 每个用例新建实例，而 1345 行 × 194 词的扫描不该重复付；整类共用一次读库 */
         private var cached: List<Row>? = null
     }
 }

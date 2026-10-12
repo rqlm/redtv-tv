@@ -138,14 +138,87 @@ class LibraryDedupMigrationTest {
         )
     }
 
+    /**
+     * 同名多代的行（《苦菜花》2004/2019/2026 在库里都叫"苦菜花"）只靠剧名分不开：
+     * 两侧年份必须各带、且不同，否则单条点名会把新一代误认成老一辈，方向并反或并错人。
+     * 老条目 Alias("征途2026", "征途") 两边剧名本来就不同，不受这条约束。
+     */
     @Test
-    fun `点名表两边剧名不能相同`() {
+    fun `两边剧名相同时年份必须分得开`() {
         for (alias in LibraryDedupMigration.ALIASES) {
+            if (VideoNormalizer.normTitle(alias.loserTitle) != VideoNormalizer.normTitle(alias.keeperTitle)) continue
             assertTrue(
-                "点名表两边同名等于把行并进自己: $alias",
-                VideoNormalizer.normTitle(alias.loserTitle) !=
-                    VideoNormalizer.normTitle(alias.keeperTitle)
+                "同名两侧必须各带年份且不同: $alias",
+                alias.loserYear != null && alias.keeperYear != null && alias.loserYear != alias.keeperYear
             )
         }
+    }
+
+    /* ---------- 年份三态（v20：同名多代与空年） ---------- */
+
+    @Test
+    fun `同名多代按年份各领各的`() {
+        val rows = listOf(
+            row(1590, "苦菜花", "2004"), row(1616, "苦菜花", "2019"), row(1691, "苦菜花", "2026")
+        )
+        val stats = mapOf(
+            1590L to stat(1590, 40, 20), 1616L to stat(1616, 117, 39), 1691L to stat(1691, 117, 39)
+        )
+        val pair = LibraryDedupMigration.resolveAlias(
+            rows, emptySet(),
+            LibraryDedupMigration.Alias("苦菜花", "苦菜花", "2019", "2004"), stats
+        )
+        assertEquals(1616L, pair?.second?.id)
+        assertEquals(1590L, pair?.first?.id)
+    }
+
+    @Test
+    fun `领走过一代之后下一代数还在原地`() {
+        val rows = listOf(
+            row(1590, "苦菜花", "2004"), row(1616, "苦菜花", "2019"), row(1691, "苦菜花", "2026")
+        )
+        val stats = mapOf(
+            1590L to stat(1590, 40, 20), 1616L to stat(1616, 117, 39), 1691L to stat(1691, 117, 39)
+        )
+        val pair = LibraryDedupMigration.resolveAlias(
+            rows, setOf(1616L),
+            LibraryDedupMigration.Alias("苦菜花", "苦菜花", "2026", "2004"), stats
+        )
+        assertEquals(1691L, pair?.second?.id)
+        assertEquals(1590L, pair?.first?.id)
+    }
+
+    @Test
+    fun `年份对不上就不动`() {
+        val rows = listOf(row(1590, "苦菜花", "2004"))
+        val stats = mapOf(1590L to stat(1590, 40, 20))
+        assertTrue(
+            LibraryDedupMigration.resolveAlias(
+                rows, emptySet(),
+                LibraryDedupMigration.Alias("苦菜花", "苦菜花", "2019", "2004"), stats
+            ) == null
+        )
+    }
+
+    @Test
+    fun `空年落败方只认没有年份的那行`() {
+        val rows = listOf(
+            row(1192, "红色使命2019", "2019"), row(1572, "红色使命", null), row(1573, "红色使命", "2026")
+        )
+        val stats = mapOf(
+            1192L to stat(1192, 672, 42), 1572L to stat(1572, 84, 42), 1573L to stat(1573, 50, 30)
+        )
+        val pair = LibraryDedupMigration.resolveAlias(
+            rows, emptySet(),
+            LibraryDedupMigration.Alias("红色使命", "红色使命2019", "", "2019"), stats
+        )
+        assertEquals(1572L, pair?.second?.id)
+        assertEquals(1192L, pair?.first?.id)
+    }
+
+    @Test
+    fun `点名表 148 条且首条是不限年份的老条目`() {
+        assertEquals(148, LibraryDedupMigration.ALIASES.size)
+        assertEquals(LibraryDedupMigration.Alias("征途2026", "征途"), LibraryDedupMigration.ALIASES.first())
     }
 }
