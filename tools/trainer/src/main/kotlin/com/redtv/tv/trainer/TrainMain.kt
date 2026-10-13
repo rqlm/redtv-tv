@@ -1,10 +1,208 @@
 package com.redtv.tv.trainer
 
-import com.redtv.tv.core.spider.FilterFeatures
-import com.redtv.tv.core.spider.VideoNormalizer
+import com.redtv.tv.core.spider.FilterModel
+import java.io.File
+import java.security.MessageDigest
 
-/** 骨架版自检：共享的归一化与特征代码能不能在 JVM 侧跑起来 */
-fun main() {
-    val norm = VideoNormalizer.normTitle("《长津湖之水门桥 2022》")
-    println("norm=$norm features=${FilterFeatures.of(norm).size}")
+/**
+ * MOD-1 重训入口。**显式动作**：`bash ./gradlew --offline :tools:trainer:train`。
+ *
+ * 出厂阈值恒为 [FilterModel.DISABLED_THRESHOLD]（不可达＝阶段二关闭），本文件不改任何线上行为；
+ * 层② 进不进教材不在这里拍板——数字都写进回测报告，放行线由用户在同一张表上画。
+ */
+fun main(args: Array<String>) {
+    val dropLayer2 = args.contains("--drop-layer2")
+    val corpus = if (dropLayer2) TrainingCorpus.build().withoutLayer2() else TrainingCorpus.build()
+    val pos = corpus.positives.map { it.title }
+    val neg = corpus.negatives.map { it.title }
+    val params = LearnParams()
+
+    // 留出集：正样本一份、负样本按层各一份（按层切才能保证层② 也有自己的留出条目）
+    val posSplit = Learner.splitHoldout(pos, params.holdoutEvery)
+    val negSplits = corpus.negatives.groupBy { it.layer }
+        .mapValues { (_, rows) -> Learner.splitHoldout(rows.map { it.title }, params.holdoutEvery) }
+    val trainNeg = negSplits.values.flatMap { it.train }
+    val holdNeg = negSplits.values.flatMap { it.hold }
+
+    val shipped = Learner.grow(pos, neg, params)              // 随包模型：全教材
+    val oos = Learner.grow(posSplit.train, trainNeg, params)  // 只用来报留出表现，不随包
+
+    val meta = linkedMapOf(
+        "model_version" to "1",
+        "feature_domain" to "title_ngram",
+        "feature_sizes" to "2,3,4",
+        "laplace_alpha" to params.alpha.toString(),
+        "min_support" to params.minSupport.toString(),
+        "max_features" to params.maxFeatures.toString(),
+        "holdout" to "每${params.holdoutEvery}留1",
+        "textbook" to if (dropLayer2) "不含层②" else "含层②",
+        "pos_count" to pos.size.toString(),
+        "neg1_count" to corpus.negatives.count { it.layer == TrainingCorpus.LAYER_1 }.toString(),
+        "neg2_count" to corpus.negatives.count { it.layer == TrainingCorpus.LAYER_2 }.toString(),
+        "feature_count" to shipped.size.toString(),
+        "block_threshold" to FilterModel.DISABLED_THRESHOLD.toString(),
+        "normalizer" to "VideoNormalizer.normTitle（与 app 同一份源）"
+    )
+    val text = Learner.render(shipped, meta)
+    val bytes = text.toByteArray(Charsets.UTF_8)
+    check(bytes.size <= MAX_MODEL_BYTES) {
+        "模型 ${bytes.size} B 超出预算 ${MAX_MODEL_BYTES} B：加大 max_features 前先看回测报告"
+    }
+
+    val asset = File(PATH_MODEL)
+    val previous = if (asset.isFile) asset.readText() else null
+    File(PATH_CORPUS).writeText(TrainingCorpus.toTsv(corpus), Charsets.UTF_8)
+    asset.parentFile?.mkdirs()
+    asset.writeText(text, Charsets.UTF_8)
+
+    val model = FilterModel.parse(text)
+    check(model.blockThreshold == FilterModel.DISABLED_THRESHOLD && !model.blockingEnabled) {
+        "写出的模型竟然可达阈值：拒绝交出货"
+    }
+    val oosModel = FilterModel(oos.associate { it.fragment to it.weight }, FilterModel.DISABLED_THRESHOLD)
+
+    val report = buildReport(
+        corpus = corpus, shippedModel = model, shipped = shipped, oosModel = oosModel,
+        holdPos = posSplit.hold, holdNeg = holdNeg, size = bytes.size,
+        digest = md5(bytes), previous = previous, dropLayer2 = dropLayer2
+    )
+    File(PATH_REPORT).apply { parentFile?.mkdirs() }.writeText(report, Charsets.UTF_8)
+
+    println("textbook=${if (dropLayer2) "不含层②" else "含层②"} pos=${pos.size} neg=${neg.size} features=${shipped.size}")
+    println("model=$PATH_MODEL bytes=${bytes.size} md5=${md5(bytes)}")
+    println("corpus=$PATH_CORPUS")
+    println("report=$PATH_REPORT")
+}
+
+private const val PATH_MODEL = "app/src/main/assets/filter_model.txt"
+private const val PATH_CORPUS = TrainingCorpus.PATH_OUT
+private const val PATH_REPORT = "docs/superpowers/specs/evidence/2026-10-13-mod1/backtest.md"
+private const val MAX_MODEL_BYTES = 128 * 1024
+
+private fun md5(bytes: ByteArray): String =
+    MessageDigest.getInstance("MD5").digest(bytes).joinToString("") { "%02x".format(it) }
+
+/** 可达阈值 0.50~0.99 步长 0.01；出厂 1.01 那一行只在曲线里出现一次（它一定全零） */
+private val reachable: List<Double> = (50..99).map { it / 100.0 }
+private fun thresholds(): List<Double> = reachable + FilterModel.DISABLED_THRESHOLD
+
+private fun buildReport(
+    corpus: Corpus,
+    shippedModel: FilterModel,
+    shipped: List<Feature>,
+    oosModel: FilterModel,
+    holdPos: List<String>,
+    holdNeg: List<String>,
+    size: Int,
+    digest: String,
+    previous: String?,
+    dropLayer2: Boolean
+): String = buildString {
+    append("# MOD-1 回测报告（2026-10-13）\n\n")
+    append("> 由 `bash ./gradlew --offline :tools:trainer:train` 生成。教材改动先改两份裁决源再重跑，")
+    append("> 放行线由用户在本表的「误杀」列必须为 0 的前提下画。\n\n")
+
+    append("## 1. 教材规模\n\n")
+    append("| 侧 | 层 | 条数（折叠后）| 折进来的原始裁决行 |\n|---|---|---|---|\n")
+    append("| 正 | 预置库活条目 | ${corpus.positives.size} | ${corpus.positives.sumOf { it.rows }} |\n")
+    listOf(TrainingCorpus.LAYER_1 to "① 内容非红", TrainingCorpus.LAYER_2 to "② 红而用户不收").forEach { (layer, name) ->
+        val rows = corpus.negatives.filter { it.layer == layer }
+        append("| 负 | $name | ${rows.size} | ${rows.sumOf { it.rows }} |\n")
+    }
+    append("\n本次教材：**${if (dropLayer2) "不含层②（退让版）" else "含层②（完整版）"}**。")
+    append("冲突剔除 ${corpus.conflicts.size} 条")
+    if (corpus.conflicts.isNotEmpty()) append("：${corpus.conflicts.joinToString("、")}")
+    append("。\n\n")
+
+    append("## 2. 阈值曲线（随包全量模型）\n\n| 阈值 | 误杀正样本 | 拦下负样本 | 负样本拦下率 |\n|---|---|---|---|\n")
+    val pos = corpus.positives.map { it.title }
+    val neg = corpus.negatives.map { it.title }
+    val n1 = corpus.negatives.filter { it.layer == TrainingCorpus.LAYER_1 }.map { it.title }
+    val n2 = corpus.negatives.filter { it.layer == TrainingCorpus.LAYER_2 }.map { it.title }
+    Learner.curve(shippedModel, pos, neg, thresholds()).forEach { p ->
+        val th = if (p.threshold > 1.0) "1.01（出厂＝关闭）" else String.format("%.2f", p.threshold)
+        append("| $th | ${p.killPos} | ${p.catchNeg}/${p.negTotal} | ")
+        append(String.format("%.1f%%", 100.0 * p.catchNeg / p.negTotal)).append(" |\n")
+    }
+
+    append("\n## 3. 层② 的代价（这是它进不进教材的唯一依据）\n\n")
+    append("| 阈值 | 层① 拦下 | 层② 拦下 | 误杀正样本 |\n|---|---|---|---|\n")
+    reachable.forEach { th ->
+        val m = shippedModel.copy(blockThreshold = th)
+        append("| ").append(String.format("%.2f", th)).append(" | ")
+        append("${n1.count { m.blocked(it) }}/${n1.size} | ")
+        append("${n2.count { m.blocked(it) }}/${n2.size} | ")
+        append("${pos.count { m.blocked(it) }} |\n")
+    }
+    if (n2.isEmpty()) append("\n本版不含层②，这一列空。\n")
+
+    append("\n## 4. 留出集表现（模型没见过留出条目）\n\n")
+    append("| 阈值 | 误杀留出正样本 | 拦下留出负样本 |\n|---|---|---|\n")
+    reachable.forEach { th ->
+        val m = oosModel.copy(blockThreshold = th)
+        append("| ").append(String.format("%.2f", th)).append(" | ")
+        append("${holdPos.count { m.blocked(it) }} | ${holdNeg.count { m.blocked(it) }}/${holdNeg.size} |\n")
+    }
+
+    append("\n## 5. 权重最高的 20 个片段\n\n| 片段 | 权重 | 负命中 | 正命中 |\n|---|---|---|---|\n")
+    shipped.take(20).forEach {
+        append("| `${it.fragment}` | ${String.format("%.4f", it.weight)} | ${it.negHits} | ${it.posHits} |\n")
+    }
+
+    append("\n## 6. support 直方图（负命中数 → 片段个数）\n\n| 负命中 | 片段数 |\n|---|---|\n")
+    shipped.groupingBy { it.negHits.coerceAtMost(9) }.eachCount().toSortedMap().forEach { (k, v) ->
+        append("| ${if (k == 9) "9+" else k} | $v |\n")
+    }
+
+    append("\n## 7. 模型文件\n\n")
+    append("- 路径：`$PATH_MODEL`\n")
+    append("- 体积：**$size B**（预算 131072 B）\n")
+    append("- md5：**$digest**\n")
+    append("- 特征数：${shipped.size}，出厂 `block_threshold=${FilterModel.DISABLED_THRESHOLD}`（不可达＝阶段二关闭）\n")
+    if (previous == null) {
+        append("- 与上一版差异：**首版**，无上一版可比\n")
+    } else {
+        val old = FilterModel.parse(previous)
+        val added = shippedModel.weights.keys - old.weights.keys
+        val removed = old.weights.keys - shippedModel.weights.keys
+        append("- 与上一版差异：旧 md5 `${md5(previous.toByteArray(Charsets.UTF_8))}`，")
+        append("新增 ${added.size} 片，移除 ${removed.size} 片，")
+        append("阈值 ${old.blockThreshold} → ${shippedModel.blockThreshold}\n")
+        if (added.isNotEmpty()) append("  - 新增：${added.take(30).joinToString("、")}\n")
+        if (removed.isNotEmpty()) append("  - 移除：${removed.take(30).joinToString("、")}\n")
+    }
+
+    // T1 遗留（deferred-to-T5）：字母表之外的字符究竟还有多少条真题名漏在那里
+    val rows = corpus.positives + corpus.negatives
+    val leaked = rows.map { Triple(it.title, it.normTitle, Learner.outsideFeatureAlphabet(it.title)) }
+        .filter { it.third.isNotEmpty() }
+    append("\n## 8. 放行线（用户在此画）\n\n")
+    append("裁定 3：**误杀数必须为 0** 才能出包；上表任何一行「误杀」非 0，该阈值不可用。\n")
+    append("阶段二真正打开前，必须先在本节写明选定的是曲线哪一行、该行误杀数与拦下率，")
+    append("并把 `block_threshold` 从 1.01 改成那个值。\n")
+
+    append("\n## 9. 特征字母表之外的残留（T1 遗留测量，`deferred-to-T5`）\n\n")
+    append("尺子与 app 侧 `FilterFeaturesTest.isFeatureAlphabet` 同一把：")
+    append("汉字 U+4E00–U+9FFF ∪ ASCII 数字 ∪ ASCII 字母。\n")
+    append("口径：教材里每条题名**先过 `VideoNormalizer.normTitle`**，再看剩下的串里还有没有字母表之外的字符；")
+    append("`normTitle` 自己剥掉的标点不计数（那是已经处理干净的部分）。\n\n")
+    append("- 参与统计的题名：**${rows.size} 条**（正 ${corpus.positives.size} / 负 ${corpus.negatives.size}）\n")
+    append("- 归一后仍有字母表之外字符的真题名：**${leaked.size} 条**")
+    if (leaked.isEmpty()) {
+        append("（零条：`normTitle` 的剥离表覆盖了教材里出现的全部标点，特征片段只可能是字母表内的字符）\n")
+    } else {
+        append("，占比 ${String.format("%.2f%%", 100.0 * leaked.size / rows.size)}\n")
+        val distinct = leaked.flatMap { it.third }.distinct().sorted()
+        append("- 泄漏到的字符种类（${distinct.size} 种）：")
+        append(distinct.joinToString("、") { "`%s`(U+%04X)".format(it, it.code) }).append('\n')
+        val shown = leaked.take(30)
+        append("- 明细（共 ${leaked.size} 条，此处只列前 ${shown.size} 条，其余仅计入总数）：\n")
+        shown.forEach { (title, norm, chars) ->
+            append("  - 「$title」→ 归一后 `$norm` 残留 ")
+            append(chars.joinToString("、") { "`%s`(U+%04X)".format(it, it.code) }).append('\n')
+        }
+        if (leaked.size > shown.size) {
+            append("  - ……另有 ${leaked.size - shown.size} 条未列\n")
+        }
+    }
 }
