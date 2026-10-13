@@ -50,6 +50,11 @@ val mainRuntimeClasspath: FileCollection =
     project.extensions.getByType(JavaPluginExtension::class.java)
         .sourceSets.getByName("main").runtimeClasspath
 
+tasks.withType<Test>().configureEach {
+    // 教材路径全部按仓库根算：与 train 任务同一口径
+    workingDir = rootDir
+}
+
 tasks.register("train", JavaExec::class.java) {
     group = "redtv"
     description = "重训 MOD-1 本地过滤模型（显式动作，绝不静默跑）"

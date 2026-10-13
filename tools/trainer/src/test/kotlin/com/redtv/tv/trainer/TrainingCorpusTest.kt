@@ -1,0 +1,130 @@
+package com.redtv.tv.trainer
+
+import com.redtv.tv.core.spider.VideoNormalizer
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * 教材的每一条都是**人工裁决**，这条测试钉住三件事：
+ * ① 分层判据只看军旅/年代两张词表（不看 classify 的整体结论）；
+ * ② 只吃两份既有裁决源，不手抄片名；
+ * ③ 规模数字是探针——教材哪天悄悄变了，这里先红。
+ */
+class TrainingCorpusTest {
+
+    private val rulingText = File(TrainingCorpus.PATH_RULING).readText()
+    private val labelText = File(TrainingCorpus.PATH_LABELS).readText()
+
+    @Test
+    fun `军旅与年代词表命中即层二 其余落层一`() {
+        assertEquals(TrainingCorpus.LAYER_2, TrainingCorpus.layerOf(VideoNormalizer.normTitle("反恐特战队之猎影")))
+        assertEquals(TrainingCorpus.LAYER_2, TrainingCorpus.layerOf(VideoNormalizer.normTitle("号手就位网络版")))
+        assertEquals(TrainingCorpus.LAYER_2, TrainingCorpus.layerOf(VideoNormalizer.normTitle("蓝军出击")))
+        assertEquals(TrainingCorpus.LAYER_2, TrainingCorpus.layerOf(VideoNormalizer.normTitle("山海情")))
+        assertEquals(TrainingCorpus.LAYER_2, TrainingCorpus.layerOf(VideoNormalizer.normTitle("右玉和她的县委书记们")))
+        // 内容非红的三行：黑帮、网文短剧、宫斗
+        assertEquals(TrainingCorpus.LAYER_1, TrainingCorpus.layerOf(VideoNormalizer.normTitle("谢文东第三季")))
+        assertEquals(TrainingCorpus.LAYER_1, TrainingCorpus.layerOf(VideoNormalizer.normTitle("同学两亿岁")))
+        assertEquals(TrainingCorpus.LAYER_1, TrainingCorpus.layerOf(VideoNormalizer.normTitle("慈禧外传")))
+    }
+
+    @Test
+    fun `清退表实测 111 行 层二 23 行 层一 88 行`() {
+        val rows = TrainingCorpus.purgeRulings(rulingText)
+        assertEquals(111, rows.size)
+        assertEquals(23, rows.count { it.layer == TrainingCorpus.LAYER_2 })
+        assertEquals(88, rows.count { it.layer == TrainingCorpus.LAYER_1 })
+    }
+
+    @Test
+    fun `标注表只吃 notred 与 red-reject 其余一律不进`() {
+        val rows = TrainingCorpus.labelRulings(labelText)
+        assertEquals(95, rows.size)                       // 92 + 3，187 行里其余 92 行不吃
+        assertEquals(92, rows.count { it.layer == TrainingCorpus.LAYER_1 })
+        assertEquals(3, rows.count { it.layer == TrainingCorpus.LAYER_2 })
+    }
+
+    @Test
+    fun `同一归一标题的重复裁决折成一条并计数`() {
+        val folded = TrainingCorpus.fold(
+            listOf(
+                Ruling("山海情", "2021", TrainingCorpus.LAYER_2, "purge#1501"),
+                Ruling("山海情", "\\N", TrainingCorpus.LAYER_2, "purge#1700"),
+                Ruling("谢文东第三季", "2014", TrainingCorpus.LAYER_1, "purge#1345")
+            )
+        )
+        assertEquals(2, folded.size)
+        val shanhai = folded.first { it.normTitle == "山海情" }
+        assertEquals(2, shanhai.rows)
+        assertTrue(shanhai.sources.contains("+"))
+        // 同族不同季不是重复行：六条《谢文东》是用户点过名的六条不同墓碑，折叠不去碰它们
+        assertEquals(1, folded.first { it.normTitle == "谢文东第三季" }.rows)
+    }
+
+    @Test
+    fun `同名不同年的两部剧折成一条 教材宁可少一条证据不多数一个名字`() {
+        // labels.tsv 里《一触即发》2024 与 2010 是两部都判非红的不同作品，折叠只留一条
+        val labeled = TrainingCorpus.fold(TrainingCorpus.labelRulings(labelText))
+        val yichujifa = labeled.first { it.normTitle == "一触即发" }
+        assertEquals(2, yichujifa.rows)
+        assertEquals(TrainingCorpus.LAYER_1, yichujifa.layer)
+    }
+
+    @Test
+    fun `真实两份裁决源折叠后是 106 与 90 条`() {
+        val purge = TrainingCorpus.fold(TrainingCorpus.purgeRulings(rulingText))
+        assertEquals(106, purge.size)
+        assertEquals(21, purge.count { it.layer == TrainingCorpus.LAYER_2 })
+        assertEquals(5, purge.count { it.rows > 1 })
+        val labeled = TrainingCorpus.fold(TrainingCorpus.labelRulings(labelText))
+        assertEquals(90, labeled.size)
+        assertEquals(5, labeled.count { it.rows > 1 })
+    }
+
+    @Test
+    fun `正反标题撞上时两边都不进教材 并留出处`() {
+        val corpus = TrainingCorpus.build()
+        // 实测今天没有撞名；撞上时的行为由这个合成用例证明
+        assertTrue(corpus.conflicts.isEmpty())
+        // 《慈禧外传》实为清退表里的层① 负样本：把它冒充成正样本塞进去，就必须两侧同剔
+        val tainted = TrainingCorpus.build(overridePositives = listOf("慈禧外传" to "1986"))
+        assertEquals(listOf("慈禧外传"), tainted.conflicts)
+        assertTrue(tainted.positives.isEmpty())
+        assertTrue(tainted.negatives.none { it.normTitle == "慈禧外传" })
+    }
+
+    @Test
+    fun `正样本是预置库的 879 条活条目 折叠后 871 个题名`() {
+        val live = TrainingCorpus.readLiveTitles()
+        assertEquals(879, live.size)
+        val corpus = TrainingCorpus.build()
+        assertEquals(871, corpus.positives.size)                 // 8 组同名不同年的合法残留折掉 8 条
+        assertEquals(879, corpus.positives.sumOf { it.rows })
+        assertTrue(corpus.negatives.all { it.layer != TrainingCorpus.LAYER_POS })
+        assertEquals(24, corpus.negatives.count { it.layer == TrainingCorpus.LAYER_2 })  // 21 + 3
+        assertEquals(172, corpus.negatives.count { it.layer == TrainingCorpus.LAYER_1 }) // 85 + 87
+        assertEquals(196, corpus.negatives.size)
+    }
+
+    @Test
+    fun `不含层二的教材只少掉那 24 条`() {
+        val full = TrainingCorpus.build()
+        val lean = full.withoutLayer2()
+        assertEquals(full.negatives.size - 24, lean.negatives.size)
+        assertEquals(full.positives.size, lean.positives.size)
+        assertTrue(lean.negatives.none { it.layer == TrainingCorpus.LAYER_2 })
+    }
+
+    @Test
+    fun `派生表写出来能读回 且标明是派生产物`() {
+        val tsv = TrainingCorpus.toTsv(TrainingCorpus.build())
+        val lines = tsv.trim().lines()
+        assertTrue(lines[0].startsWith("# MOD-1 教材派生表"))
+        assertTrue(lines.any { it.startsWith("neg2\t") })
+        assertFalse(tsv.contains("\r"))
+        assertEquals(1, lines.count { it.startsWith("layer\t") })
+    }
+}

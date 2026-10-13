@@ -15,8 +15,13 @@ object VideoNormalizer {
     /** 复查页的题名长度警报线：见 isLongTitle */
     private const val LONG_TITLE_CHARS = 12
 
-    /** 分类关键词，按优先级匹配 */
-    private val CATEGORY_PATTERNS = linkedMapOf(
+    /**
+     * 分类关键词，按优先级匹配。
+     *
+     * `internal` 是给 `:tools:trainer` 分层的：MOD-1 教材的层② 判据只认"军旅/年代"两张表，
+     * 走 [classify] 会被黑名单和"谍战"抢判，把内容非红的片子错算成"红而用户不收"。
+     */
+    internal val CATEGORY_PATTERNS = linkedMapOf(
         "抗战" to Regex("抗日|抗战|地道|地雷|亮剑|淞沪|太行|血战|敌后|武工队|铁道游击|野火春风|鬼子|战火|雪豹|苍狼|电波" +
                 "|平原游击|平原烽火|新四军|八路军|抗联|杨靖宇|赵一曼|狼牙山|小兵张嘎|三毛从军|鸡毛信|双枪老太婆|江姐|白毛女|洪湖赤卫|红色娘子军" +
                 "|南征北战|那年来了鬼子|二炮手|太行之脊|绝命后卫|东北抗日|铁道卫士|英雄虎胆" +
