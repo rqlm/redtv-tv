@@ -1,0 +1,99 @@
+package com.redtv.tv.core.spider
+
+import kotlin.math.exp
+
+/**
+ * 本地过滤模型：一张自动长出来的加权 n-gram 词表。
+ *
+ * 它是**统计分类器**，不是会读剧情的模型——判断依据只有"题名里出现了哪些在历史裁决里
+ * 更常跟着非红片的字"。所以每一分都能追溯到具体片段（[topReason]），这也正是零误杀
+ * 承诺敢写的原因：杀错了能一眼看出被哪个词杀的。
+ *
+ * 纯 Kotlin（不 import Android）：`:tools:trainer` 编这同一份，训练与推理共用口径。
+ */
+data class FilterModel(
+    val weights: Map<String, Double>,
+    val blockThreshold: Double,
+    val meta: Map<String, String> = emptyMap()
+) {
+
+    /** `>1.0` 就是关闭：score 是 sigmoid，永远超不过 1 */
+    val blockingEnabled: Boolean get() = blockThreshold <= MAX_SCORE
+
+    fun z(title: String): Double {
+        var sum = 0.0
+        for (f in FilterFeatures.of(VideoNormalizer.normTitle(title))) sum += weights[f] ?: 0.0
+        return sum
+    }
+
+    /** 0~1 的「非红置信度」，越大越不像红色主题 */
+    fun score(title: String): Double = 1.0 / (1.0 + exp(-z(title)))
+
+    /** 命中特征里权重最高的一片，页面直接写"因为题名里有『总裁』" */
+    fun topReason(title: String): String? {
+        var best: String? = null
+        var bestW = 0.0
+        for (f in FilterFeatures.of(VideoNormalizer.normTitle(title))) {
+            val w = weights[f] ?: continue
+            if (w > bestW) { bestW = w; best = f }
+        }
+        return best
+    }
+
+    fun blocked(title: String): Boolean = blockingEnabled && score(title) >= blockThreshold
+
+    /**
+     * 入库口的唯一决策点：模型说非红 **且** 本轮配额没用满才拦；
+     * 配额用满时照收（[FilterDecision.OVER_QUOTA_COLLECT]），防的是"模型文件坏了 → 几天内静默把片库长片能力清零"。
+     */
+    fun decide(title: String, blockedSoFar: Int, quotaPerRound: Int): FilterDecision = when {
+        !blocked(title) -> FilterDecision.COLLECT
+        blockedSoFar >= quotaPerRound -> FilterDecision.OVER_QUOTA_COLLECT
+        else -> FilterDecision.BLOCK
+    }
+
+    companion object {
+
+        const val ASSET = "filter_model.txt"
+
+        /** 出厂值：不可达＝阶段二关闭 */
+        const val DISABLED_THRESHOLD = 1.01
+
+        const val WEIGHTS_MARKER = "--- weights ---"
+
+        private const val MAX_SCORE = 1.0
+
+        /** 模型文件缺失/损坏时的兜底：分数恒中性、永不拦停，行为等于今天 */
+        val EMPTY = FilterModel(emptyMap(), DISABLED_THRESHOLD)
+
+        fun parse(text: String): FilterModel {
+            val cut = text.indexOf(WEIGHTS_MARKER)
+            require(cut >= 0) { "模型文件缺少权重段（$WEIGHTS_MARKER）" }
+            val meta = LinkedHashMap<String, String>()
+            text.substring(0, cut).lineSequence()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() && !it.startsWith("#") }
+                .forEach { line ->
+                    val eq = line.indexOf('=')
+                    if (eq > 0) meta[line.substring(0, eq).trim()] = line.substring(eq + 1).substringBefore('#').trim()
+                }
+            val weights = LinkedHashMap<String, Double>()
+            text.substring(cut + WEIGHTS_MARKER.length).lineSequence().forEach { line ->
+                val t = line.trim()
+                if (t.isEmpty() || t.startsWith("#")) return@forEach
+                val tab = t.indexOf('\t')
+                if (tab <= 0) return@forEach
+                val w = t.substring(tab + 1).substringBefore('#').trim().toDoubleOrNull() ?: return@forEach
+                if (w > 0.0) weights[t.substring(0, tab).trim()] = w
+            }
+            return FilterModel(
+                weights = weights,
+                blockThreshold = meta["block_threshold"]?.toDoubleOrNull() ?: DISABLED_THRESHOLD,
+                meta = meta
+            )
+        }
+    }
+}
+
+/** 入库决策的三种落点：正常收 / 拦停（status=0）/ 超配额照收 */
+enum class FilterDecision { COLLECT, BLOCK, OVER_QUOTA_COLLECT }
