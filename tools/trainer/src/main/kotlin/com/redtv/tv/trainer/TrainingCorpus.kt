@@ -28,6 +28,12 @@ data class Corpus(
 }
 
 /**
+ * 冲突对的内部明细：真正撞上的那一"对"正负行。
+ * 只在校验内部使用——`Corpus.conflicts` 的公开形状是测试契约（去重排序的归一题名），不动。
+ */
+private data class ConflictPair(val positive: CorpusRow, val negative: CorpusRow)
+
+/**
  * MOD-1 教材装配。负样本只有两份来源，都是逐条人工裁决，一个片名都不手抄：
  * `ruling_fixture.tsv` 的 `#purges`（历史清退批次）与 `labels.tsv`（2026-10-13 对答标注轮）。
  *
@@ -70,29 +76,49 @@ object TrainingCorpus {
             .toList()
     }
 
-    /** 标注表：`pool⇥id⇥title⇥year⇥synmatch⇥verdict⇥note⇥labeled_at`，只吃 notred / red-reject */
-    fun labelRulings(text: String): List<Ruling> = text.lineSequence()
-        .map { it.trimEnd() }
-        .filter { it.isNotEmpty() && !it.startsWith("#") && !it.startsWith("pool") }
-        .map { it.split('\t') }
-        .filter { it.size >= 6 }
-        .mapNotNull { c ->
+    /**
+     * 标注表：`pool⇥id⇥title⇥year⇥synmatch⇥verdict⇥note⇥labeled_at`，只吃 notred / red-reject。
+     *
+     * 注释行、空行、表头不是数据行，照旧跳过；**数据行**一旦残缺就当场报错（带文件与 1 基行号），
+     * 不再 `.filter { it.size >= 6 }` 静默丢样本：裁决源是人工手改的文件，少一列的行必须被指到是哪一行，
+     * 而不是表现成"教材数字对不上"。keep / wrong-work / form-reject 是合法裁决，只是不进教材，不算残缺。
+     */
+    fun labelRulings(text: String, sourcePath: String = PATH_LABELS): List<Ruling> {
+        val out = ArrayList<Ruling>()
+        var lineNo = 0
+        for (raw in text.lineSequence()) {
+            lineNo++
+            val line = raw.trimEnd()
+            if (line.isEmpty() || line.startsWith("#") || line.startsWith("pool")) continue
+            val c = line.split('\t')
+            require(c.size >= 6) {
+                "$sourcePath 第 $lineNo 行缺列（verdict 在第 6 列，实测只有 ${c.size} 列），" +
+                    "不能当教材数据行：${c.joinToString("⇥")}"
+            }
             val verdict = c[5]
             val layer = when (verdict) {
                 V_NOTRED -> LAYER_1
                 V_RED_REJECT -> LAYER_2
                 else -> null   // keep / wrong-work / form-reject：层③ 与"留着"的都不进教材
-            } ?: return@mapNotNull null
-            Ruling(c[2], c[3], layer, "label#${c[1]}:$verdict")
+            } ?: continue
+            require(VideoNormalizer.normTitle(c[2]).isNotEmpty()) {
+                "$sourcePath 第 $lineNo 行题名归一后为空（verdict=$verdict），" +
+                    "这样的裁决进不了教材：[${c[2]}]"
+            }
+            out.add(Ruling(c[2], c[3], layer, "label#${c[1]}:$verdict"))
         }
-        .toList()
+        return out
+    }
 
     /** 折叠键 = 归一标题 + 层：只合"同一个名字的重复裁决"，不同年份的不同作品不并成一条 */
     fun fold(rulings: List<Ruling>): List<CorpusRow> {
         val out = LinkedHashMap<String, CorpusRow>()
         for (r in rulings) {
             val norm = VideoNormalizer.normTitle(r.title)
-            if (norm.isEmpty()) continue
+            // 不再 `if (norm.isEmpty()) continue`：题名归一为空的裁决行是坏数据，静默丢等于偷偷改教材。
+            // 到这一步手上只有 Ruling，所以报出处（purge#id / label#id:verdict / asset:live:年份）；
+            // 两份裁决源里更精确的文件+行号已在各自读取函数报过，这里兜住手搓 Ruling 的调用方。
+            require(norm.isNotEmpty()) { "裁决行题名归一后为空，不能进教材：出处 ${r.source} 题名 [${r.title}]" }
             // 折叠键必须写成 ${r.layer}：`"$norm|$r.layer"` 实测编译成 norm + "|" + r.toString() + ".layer"，
             // 年份与出处都被卷进键里，同名重复裁决一条都合不上（106/90 两个锚点直接变 111/95）。
             val key = "$norm|${r.layer}"
@@ -136,30 +162,60 @@ object TrainingCorpus {
         }
     }
 
-    /** `overridePositives` 只给测试用：真冲突今天不存在，但护栏必须能被踩到 */
-    fun build(overridePositives: List<Pair<String, String>>? = null): Corpus {
+    /**
+     * 撞名判据：年份相同**或任一侧空年**才算撞上（调用方已保证归一题名相同）。
+     * 既有裁定豁免的是"年异**都非空**的版本对"，一侧空年就没法证明不是同一部片，
+     * 按红线（宁可少一条证据，也不给模型留下自相矛盾的教材）算冲突。
+     */
+    private fun collides(posYear: String, negYear: String): Boolean =
+        posYear == negYear || posYear.isBlank() || negYear.isBlank()
+
+    /** 正×负逐对判定撞名，产出真正撞上的一对对；题名不同组的一律不进这里 */
+    private fun conflictPairs(positives: List<CorpusRow>, negatives: List<CorpusRow>): List<ConflictPair> {
+        val negByTitle = negatives.groupBy { it.normTitle }
+        return positives.flatMap { p ->
+            (negByTitle[p.normTitle] ?: emptyList())
+                .filter { collides(p.year, it.year) }
+                .map { ConflictPair(p, it) }
+        }
+    }
+
+    /**
+     * `overridePositives` / `overrideNegatives` 只给测试用：真冲突今天不存在，但护栏必须能被踩到；
+     * 负样本侧也要能喂合成行，才能验证"只剔撞上的那一对、同名未撞年的行存活"。
+     */
+    fun build(
+        overridePositives: List<Pair<String, String>>? = null,
+        overrideNegatives: List<Ruling>? = null
+    ): Corpus {
         val live = overridePositives ?: readLiveTitles()
         val positives = fold(live.map { (t, y) ->
             Ruling(t, y, LAYER_POS, "asset:live:${VideoNormalizer.cleanYear(y) ?: "无年"}")
         })
         val negatives = fold(
-            purgeRulings(File(PATH_RULING).readText()) + labelRulings(File(PATH_LABELS).readText())
+            overrideNegatives ?: (
+                purgeRulings(File(PATH_RULING).readText()) + labelRulings(File(PATH_LABELS).readText())
+                )
         )
-        // 撞名口径 = 归一标题 + 年份（brief 正文只比题名，与它自己的锚点数字冲突，实测取与此一致的那条）：
+        // 撞名口径 = 归一标题 + 年份（相同，或任一侧空年。brief 正文只比题名，与它自己的锚点数字冲突，实测取与此一致的那条）：
         // 2026-10-13 的今天，196 条负样本与 871 个活条目题名按"只比题名"相撞 26 组，逐组核对**两侧年份都非空且互不相同**
         // （悬崖 判非红 2021 / 库内 2012；一触即发、秋蝉、太行山上、子夜、理发师……），全是"同名不同年的不同作品"，
         // 按项目既有裁定「年异都非空的版本对不连坐」它们不是同一部片，护栏不该动它们。
         // 若按只比题名执行，今天就会连带剔掉 26 条正样本 + 26 条负样本（含 3 条 red-reject 里的 2 条），
         // 锚点 871/196/172/24 全变 845/170/148/22 —— 教材数字是契约，所以改的是这一行判据，不是数字。
-        val posKeys = positives.mapTo(LinkedHashSet()) { "${it.normTitle}|${it.year}" }
-        val conflicts = negatives.filter { "${it.normTitle}|${it.year}" in posKeys }
-            .map { it.normTitle }.distinct().sorted()
-        if (conflicts.isEmpty()) return Corpus(positives, negatives, conflicts)
-        // 口径演化的边缘条目教材不吃：两边都剔，报告里列清单与出处
+        // 空年一侧不豁免：判据精确到"年份相同或任一侧空年"，见 [collides]。
+        val pairs = conflictPairs(positives, negatives)
+        if (pairs.isEmpty()) return Corpus(positives, negatives, emptyList())
+        // 检出是成对的，剔除也必须是成对的：只剔真正参与撞对的行，同名但年份没撞上的行留在自己那侧，
+        // 否则一条冲突会顺手删掉别个年份版本的合法正样本——正是项目否掉的连坐，而正样本变少会削弱下游零误放。
+        // CorpusRow 是数据类，同一侧不会有六字段全等的两行（折叠键不同→sources 必不同），按等值剔除即按行剔除。
+        val dropPos = pairs.mapTo(HashSet()) { it.positive }
+        val dropNeg = pairs.mapTo(HashSet()) { it.negative }
         return Corpus(
-            positives = positives.filterNot { it.normTitle in conflicts },
-            negatives = negatives.filterNot { it.normTitle in conflicts },
-            conflicts = conflicts
+            positives = positives.filterNot { it in dropPos },
+            negatives = negatives.filterNot { it in dropNeg },
+            // 公开契约不变：去重排序的归一题名清单（成对明细只在上面两个集合里）
+            conflicts = pairs.map { it.negative.normTitle }.distinct().sorted()
         )
     }
 

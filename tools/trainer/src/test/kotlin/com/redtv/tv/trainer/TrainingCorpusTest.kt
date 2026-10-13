@@ -1,6 +1,7 @@
 package com.redtv.tv.trainer
 
 import com.redtv.tv.core.spider.VideoNormalizer
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -94,6 +95,77 @@ class TrainingCorpusTest {
         assertEquals(listOf("慈禧外传"), tainted.conflicts)
         assertTrue(tainted.positives.isEmpty())
         assertTrue(tainted.negatives.none { it.normTitle == "慈禧外传" })
+    }
+
+    @Test
+    fun `同名但年份都非空且互不相同 不连坐 两条各自留在自己那侧`() {
+        // 裁定「年异**都非空**的版本对不连坐」的正向守卫：清退表里的《慈禧外传》是 1986 年的层①负样本，
+        // 塞一个 1990 年的同名正样本进去，两侧年份都非空且互不相同 → 不是同一部片，护栏一条都不许动。
+        // 剔除一旦退回"按题名连坐"（brief 原文的 filterNot { normTitle in conflicts }），
+        // 这里就会看到 conflicts 非空、正样本被清空、负样本少一条，三条断言一起红。
+        val corpus = TrainingCorpus.build(overridePositives = listOf("慈禧外传" to "1990"))
+        assertTrue(corpus.conflicts.isEmpty())
+        assertEquals(1, corpus.positives.count { it.normTitle == "慈禧外传" })
+        assertEquals(1, corpus.negatives.count { it.normTitle == "慈禧外传" })
+        assertEquals(196, corpus.negatives.size)
+    }
+
+    @Test
+    fun `一侧空年即算撞上 只剔这一对 同名未撞年的第三行存活`() {
+        // 反方向的守卫：既有裁定只豁免"两侧都有年份且互不相同"，一侧空年就没法证明不是同一部，
+        // 按红线（教材里不许留下自相矛盾的证据）必须算冲突；而剔除必须精确到撞上的那一对。
+        val corpus = TrainingCorpus.build(
+            overridePositives = listOf("撞名空年测试" to "1986", "无关题名测试" to "1990"),
+            overrideNegatives = listOf(
+                // 正样本 1986、负样本空年（`\N` 与真实裁决源同形）→ 撞上
+                Ruling("撞名空年测试", "\\N", TrainingCorpus.LAYER_1, "syn:空年侧"),
+                // 同名，但两侧年份都非空且互不相同 → 合法残留，必须活下来
+                Ruling("撞名空年测试", "2001", TrainingCorpus.LAYER_2, "syn:异年侧"),
+                Ruling("另一题名测试", "1986", TrainingCorpus.LAYER_1, "syn:无关侧")
+            )
+        )
+        assertEquals(listOf("撞名空年测试"), corpus.conflicts)
+        // 撞上的那一对：正负两侧各只剔掉这一行
+        assertEquals(0, corpus.positives.count { it.normTitle == "撞名空年测试" })
+        assertEquals(0, corpus.negatives.count { it.normTitle == "撞名空年测试" && it.layer == TrainingCorpus.LAYER_1 })
+        // 第三行：同名、但年份没撞上 → 连坐就是它被误杀的样子
+        assertEquals(1, corpus.negatives.count { it.normTitle == "撞名空年测试" && it.layer == TrainingCorpus.LAYER_2 })
+        assertEquals("2001", corpus.negatives.first { it.normTitle == "撞名空年测试" }.year)
+        // 无关条目一条都不许被牵连
+        assertEquals(1, corpus.positives.count { it.normTitle == "无关题名测试" })
+        assertEquals(1, corpus.negatives.count { it.normTitle == "另一题名测试" })
+        assertEquals(1, corpus.positives.size)
+        assertEquals(2, corpus.negatives.size)
+    }
+
+    @Test
+    fun `教材裁决源的坏数据行当场报错 点名到文件与行号`() {
+        // 注释行/空行/表头不是数据行，照旧跳过；数据行一旦残缺（手改删了列、题名归一为空），
+        // 必须当场报错并指到"哪个文件第几行"，不能静默丢样本后再靠教材数字对不上去反查。
+        val header = "pool\tid\ttitle\tyear\tsynmatch\tverdict\tnote\tlabeled_at\n"
+        val goodRow = "C\t1\t正常测试甲\t2001\t同\tnotred\t人工裁决\t2026-10-13T11:00\n"
+
+        val truncated = header + goodRow + "C\t2\t被删列测试乙\t2002\t同\n"
+        val e = assertThrows(IllegalArgumentException::class.java) {
+            TrainingCorpus.labelRulings(truncated, "docs/合成标注表.tsv")
+        }
+        assertTrue("报错要指到文件：${e.message}", e.message!!.contains("docs/合成标注表.tsv"))
+        assertTrue("报错要指到第 3 行：${e.message}", e.message!!.contains("第 3 行"))
+
+        val blankTitle = header + goodRow + "C\t3\t\t2003\t同\tnotred\t人工裁决\t2026-10-13T11:00\n"
+        val e2 = assertThrows(IllegalArgumentException::class.java) {
+            TrainingCorpus.labelRulings(blankTitle, "docs/合成标注表.tsv")
+        }
+        assertTrue("报错要指到第 3 行：${e2.message}", e2.message!!.contains("第 3 行"))
+
+        // 折叠这一步同样不许悄悄丢掉没有题名的裁决
+        val e3 = assertThrows(IllegalArgumentException::class.java) {
+            TrainingCorpus.fold(listOf(Ruling("——", "2004", TrainingCorpus.LAYER_1, "syn:无题名")))
+        }
+        assertTrue("报错要带出处：${e3.message}", e3.message!!.contains("syn:无题名"))
+
+        // 正常行照旧全部吃进来
+        assertEquals(1, TrainingCorpus.labelRulings(header + goodRow).size)
     }
 
     @Test
