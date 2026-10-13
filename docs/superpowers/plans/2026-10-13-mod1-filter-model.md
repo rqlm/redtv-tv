@@ -28,6 +28,8 @@
 10. **git**：不 `push`、不打 tag、不 bump 版本号，除非用户明确放行；提交一律 `git -c user.name=redtv-dev -c user.email=dev@redtv.local`；在 `redtv-tv/` 内执行（本目录不是仓库）。
 11. **门禁**：构建 `bash ./gradlew --offline <task>`（JDK17 在 PATH）；`lintRelease` 只看 error，22 warning 是基线不清。
 12. **汇报一律中文**；重训是显式动作，绝不静默更新模型。
+13. **反引号测试名不许含 ASCII 句点**（JVM 方法名非法字符，照抄必编不过）：小数一律写中文数词（`零点五`），计划里两处原本写成 `0.5` 的名字已在 T2/T7 改正。
+14. **asset 库只读也会长边车**：`redtv.db` 是 WAL 模式，`readOnly` 打开照样生成 `redtv.db-wal/-shm`（AGP 会把它们打进包）。任何查库取证必须先复制副本再查副本；副本用完即删。
 
 ---
 
@@ -228,7 +230,7 @@ class FilterModelTest {
     )
 
     @Test
-    fun `没有命中特征时 z 为零、分数是中性的 0.5`() {
+    fun `没有命中特征时 z 为零、分数是中性的零点五`() {
         assertEquals(0.0, model.z("亮剑"), 1e-9)
         assertEquals(0.5, model.score("亮剑"), 1e-9)
         assertFalse(model.blockingEnabled)
@@ -1654,7 +1656,7 @@ class FilterSuspectTest {
     }
 
     @Test
-    fun `一个特征都没命中时是中性的 0.5 与空理由`() {
+    fun `一个特征都没命中时是零点五与空理由`() {
         val (score, reason) = model.suspectOf("亮剑")
         assertEquals(0.5, score, 1e-9)
         assertEquals("", reason)
