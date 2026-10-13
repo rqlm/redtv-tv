@@ -11,6 +11,8 @@ configure<KotlinJvmProjectExtension> {
         named("main") {
             // 只编这三个纯 Kotlin 文件：其余 app 源文件带 Android 依赖，编进 JVM 必炸。
             // include 列表对 srcDir 全局生效，所以训练器自己的包也要列上。
+            // 将来新增任何非 com/redtv/tv/trainer 包的 main 源，都必须同步加进下面白名单：
+            // 否则 main 会静默跳过该文件、未过滤的 test 源集却报未解析引用，把排查指向错文件。
             kotlin.srcDir("../../app/src/main/java")
             kotlin.include(
                 "com/redtv/tv/core/spider/VideoNormalizer.kt",
@@ -23,6 +25,8 @@ configure<KotlinJvmProjectExtension> {
 }
 
 dependencies {
+    // apply(plugin = …) 路线不生成 kotlin/jvm 的类型访问器，依赖只能用这种字符串形式声明；
+    // 若改回 implementation(...) 简写会在配置期报未解析引用，别动。
     "implementation"("com.github.houbb:opencc4j:1.8.0")
     "implementation"("org.xerial:sqlite-jdbc:3.41.2.2")
     "testImplementation"("junit:junit:4.13.2")
@@ -53,4 +57,10 @@ tasks.register("train", JavaExec::class.java) {
     classpath = mainRuntimeClasspath
     // 所有数据路径都按仓库根算：app/src/... 与 docs/...
     workingDir = rootDir
+    // 显式把子 JVM 的默认字符集钉成 UTF-8，不再依赖 daemon 隐式继承：T5 由本进程写出随包
+    // filter_model.txt、app 侧按 UTF-8 读，锁死写出的文件字节为 UTF-8。
+    // （Gradle 的 defaultCharacterEncoding("UTF-8")/… = "UTF-8" 对 JavaExec 不落地，实测子进程
+    // 命令行不会出现对应参数；中文 Windows 控制台的 GBK 只是 Gradle 启动层再编码的显示假象，
+    // 字符内容仍是正确 UTF-8，非本任务可控、亦非数据损坏。）
+    jvmArgs("-Dfile.encoding=UTF-8")
 }
