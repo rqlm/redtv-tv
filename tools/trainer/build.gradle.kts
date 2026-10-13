@@ -1,0 +1,56 @@
+import org.gradle.api.plugins.JavaPluginExtension
+import org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension
+
+// 离线缓存里没有 org.jetbrains.kotlin.jvm 的 plugin marker，plugins 块的 kotlin("jvm")
+// 别名解析不到；改由根 build.gradle.kts 的 buildscript classpath（已缓存的
+// kotlin-gradle-plugin 1.9.22 本体）提供插件 jar，这里按 id 应用，不引任何新版本。
+apply(plugin = "org.jetbrains.kotlin.jvm")
+
+configure<KotlinJvmProjectExtension> {
+    sourceSets {
+        named("main") {
+            // 只编这三个纯 Kotlin 文件：其余 app 源文件带 Android 依赖，编进 JVM 必炸。
+            // include 列表对 srcDir 全局生效，所以训练器自己的包也要列上。
+            kotlin.srcDir("../../app/src/main/java")
+            kotlin.include(
+                "com/redtv/tv/core/spider/VideoNormalizer.kt",
+                "com/redtv/tv/core/spider/FilterFeatures.kt",
+                "com/redtv/tv/core/spider/FilterModel.kt",
+                "com/redtv/tv/trainer/**"
+            )
+        }
+    }
+}
+
+dependencies {
+    "implementation"("com.github.houbb:opencc4j:1.8.0")
+    "implementation"("org.xerial:sqlite-jdbc:3.41.2.2")
+    "testImplementation"("junit:junit:4.13.2")
+}
+
+// kotlin jvm 插件默认往 kotlinCompilerPluginClasspath* 挂 kotlin-scripting-compiler-embeddable
+// （.kts 脚本支持残影）；离线仓库没有它的解析元数据，且本模块全是普通 .kt，不需要脚本编译。
+// 解析前摘掉这条依赖，不引新版本、不下载任何文件。
+configurations.matching { it.name.startsWith("kotlinCompilerPluginClasspath") }.configureEach {
+    withDependencies {
+        removeAll { d ->
+            d.group == "org.jetbrains.kotlin" && d.name.startsWith("kotlin-scripting")
+        }
+    }
+}
+
+// 插件经 apply(plugin=…) 挂载时 KTS 不生成类型访问器；且实测在 tasks.register 的
+// Action 里做 the<…>() 查找会解析到错误的作用域（只见 ExtraPropertiesExtension），
+// 所以在脚本顶层显式按类型取扩展，闭包只引用算好的 FileCollection。
+val mainRuntimeClasspath: FileCollection =
+    project.extensions.getByType(JavaPluginExtension::class.java)
+        .sourceSets.getByName("main").runtimeClasspath
+
+tasks.register("train", JavaExec::class.java) {
+    group = "redtv"
+    description = "重训 MOD-1 本地过滤模型（显式动作，绝不静默跑）"
+    mainClass.set("com.redtv.tv.trainer.TrainMainKt")
+    classpath = mainRuntimeClasspath
+    // 所有数据路径都按仓库根算：app/src/... 与 docs/...
+    workingDir = rootDir
+}

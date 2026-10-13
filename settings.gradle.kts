@@ -21,3 +21,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "redtv-tv"
 include(":app")
+// 训练器只在电脑上跑，不参与打包
+include(":tools:trainer")
