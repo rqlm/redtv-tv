@@ -17,7 +17,14 @@ data class FilterModel(
     val meta: Map<String, String> = emptyMap()
 ) {
 
-    /** `>1.0` 就是关闭：score 是 sigmoid，永远超不过 1 */
+    /**
+     * 只有 **>1.0** 才是关闭。别把这句读成"sigmoid 永远到不了 1"——它到得了：
+     * 权重全为正（`Learner.grow` 只收 `weight > 0`，`parse` 也只留 `w > 0`）⇒ `z ≥ 0` ⇒ 分数落在
+     * **闭区间 [0.5, 1.0]**，`z` 够大时 `score` 就取到恰好 1.0
+     * （随包这一版在出包门名单上有 2 部题名打到满分，占 4 行，见 `FilterModelShippedTest`）。
+     * 所以 `block_threshold = 1.00` 是"开到底但仍然会拦停那 2 部该留的"，不是关闭——
+     * 出厂值只能落在 1.01 那一侧。
+     */
     val blockingEnabled: Boolean get() = blockThreshold <= MAX_SCORE
 
     fun z(title: String): Double {

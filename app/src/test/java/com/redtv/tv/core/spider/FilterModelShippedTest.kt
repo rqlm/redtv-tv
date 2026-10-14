@@ -2,6 +2,7 @@ package com.redtv.tv.core.spider
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -18,9 +19,10 @@ import java.sql.DriverManager
  * 不像那边多带 description；简介总表多了一道空标题过滤，今天不影响计数（表里没有空题名行）。
  * 语料换源、行数悄悄变化会让这里红；纯改写 helper 的内部形状不会。
  *
- * 一句诚实话：本门只证明「阶段二关闭 + 链路活着」，**不**证明模型本身不误杀——
- * 回测报告 0.50–0.99 没有任何一档误杀为 0（见 evidence/…/rulings.md §1–§2），
- * 所以哪天有人把 `block_threshold` 改成可达值，这条门必须红，而不是放它过。
+ * 一句诚实话：本门**不**证明模型本身不误杀——回测报告 0.50–0.99 没有任何一档误杀为 0
+ * （见 evidence/…/rulings.md §1–§2），所以哪天有人把 `block_threshold` 改成可达值，这条门必须红，
+ * 而不是放它过。审查轮把这句从"口头承诺"变成了实数：`分数分布钉在实测位` 那条守着命中数/分布宽度/
+ * 高分档条数，`打到恰好 1.0` 那条用真数据证明 1.00 这个"看着像关闭"的值当场就会误杀 4 条。
  */
 class FilterModelShippedTest {
 
@@ -100,9 +102,72 @@ class FilterModelShippedTest {
     }
 
     /**
+     * 上一条的门在出厂阈值下**天生为真**（`score` 是 sigmoid，上界就是 1.0，永远够不着 1.01），
+     * 所以它只证明"阶段二关闭"，一点也证明不了"随包这一版模型对这三份名单还分得开"。
+     * 这一条钉的是**分布指纹**（随包模型 × 本门自己的 3520 行名单，与训练器语料无关，别处的数字不作数）：
+     * 换一版模型、或动一处归一化口径，这四个数就会跳，门先红——逼人重新读数、重新裁阈值，
+     * 而不是让"零误杀"那句在一片退化的特征表上继续自动成立。
+     */
+    @Test
+    fun `随包模型在正语料上的分数分布钉在实测位`() {
+        assertEquals(
+            "命中数／分布宽度／≥0.90 数／≥0.99 数——对不上就要重新读数、重新裁阈值",
+            listOf(1046, 110, 344, 176), distribution(shipped(), positiveTitles())
+        )
+    }
+
+    /**
+     * 上面那条钉值的负向对照：把权重表整体压平成"每个片段都算 1.0"（等价于模型退回只会数命中个数），
+     * 同一批名单的指纹必须**对不上**。还照样对得上，就说明那四个数只由语料决定、与模型好坏无关——
+     * 那样的钉值等于没钉，上一条就是装饰。
+     */
+    @Test
+    fun `钉住的分布跟着模型变：压平权重表后必须对不上`() {
+        val m = shipped()
+        val flat = distribution(m.copy(weights = m.weights.mapValues { 1.0 }), positiveTitles())
+        assertNotEquals("压平权重表都动不了指纹，说明钉值钉的是语料不是模型", listOf(1046, 110, 344, 176), flat)
+    }
+
+    /**
+     * 「关闭值只能取 >1.0」的**实据**，不是算术上的嘴上说：随包模型确实把条目推到**恰好** 1.0
+     * （`z` 大到 `1/(1+exp(-z))` 在 IEEE-754 下并进 1.0）。满分的是 **2 部**，在本门这份 3520 行名单里占 **4 行**。
+     * 所以 `block_threshold = 1.00` 不是"关得更紧一点"，而是**当场拦停这 2 部该留的**——
+     * 出厂值必须留在 1.01 那一侧，`blockingEnabled` 用 `<= MAX_SCORE` 也对（1.0 必须算开启）。
+     *
+     * 另一半实话一并写在这儿：训练器那份语料（871 条正样本）**一部都没有满分**，
+     * 所以 `backtest.md` 第 2 节 1.00 那行印的是「误杀 0／拦下 31/196」。两个数都是真的，
+     * 只在各自那份语料上成立——**"1.00 零误杀"是教材的性质，不是阈值的性质**。
+     * 取不取这一档由用户裁（`rulings.md` 第 1 节），本门只负责把两边的读数都钉住、不许替它签字。
+     */
+    @Test
+    fun `正语料里确实有条目打到满分：所以阈值取满值不是安全的关闭值`() {
+        val m = shipped()
+        val saturated = positiveTitles().filter { m.score(it) == 1.0 }
+        assertEquals("打到恰好 1.0 的题名（去重）", listOf("来不及说我爱你", "铁甲舰上的男人们"), saturated.distinct())
+        assertEquals("同一批题名在这份名单里占的行数", 4, saturated.size)
+        val atOne = m.copy(blockThreshold = 1.0)
+        assertTrue("1.0 会被 blockingEnabled 判成开启（这正是它不能当关闭值的原因）", atOne.blockingEnabled)
+        assertEquals("阈值 1.00 下被拦停的行数", 4, positiveTitles().count { atOne.blocked(it) })
+    }
+
+    /** 分布指纹：命中至少一个特征片的条数、不同分数取值数、≥0.90 条数、≥0.99 条数 */
+    private fun distribution(m: FilterModel, titles: List<String>): List<Int> {
+        val scores = titles.map { m.score(it) }
+        return listOf(
+            titles.count { m.topReason(it) != null },
+            scores.distinct().size,
+            scores.count { it >= 0.9 },
+            scores.count { it >= 0.99 }
+        )
+    }
+
+    /**
      * 上一条的空转守卫：阈值压到可达，同一批名单必须**全红**。
-     * 全红这件事本身是算术——`score` 是 sigmoid，下界就是 0.0（`z` 够负时 `exp(-z)` 上溢成 `+Infinity`），
-     * 与 0.0 比永远成立，与权重正负、模型好坏无关。所以这条证明的是 `blocked()` 真的在按阈值判（含那层由阈值派生的开关），
+     * 全红这件事是算术，但下界不在 0.0，而在 **0.5**：随包模型的权重全为正（`Learner.grow` 只留
+     * `weight > 0`，`FilterModel.parse` 再筛一道 `w > 0.0`），所以 `z >= 0`、`score >= 0.5` 恒成立。
+     * 这条实测就是它：同一批 3520 行名单里 `score >= 0.5` 的正好是 3520 行。
+     * 换句话说 `blocked()` 真正能用的档位只有 `(0.5, 1.0]`，阈值取 0.5 或以下是"谁都拦"，不是"拦得准"。
+     * 所以这条证明的是 `blocked()` 真的在按阈值判（含那层由阈值派生的开关），
      * **不**证明模型对这批名单有任何分辨力；分辨力的问题在 §1–§2 里已经交出去待裁。
      */
     @Test
@@ -114,6 +179,7 @@ class FilterModelShippedTest {
             "这条对不上就说明 blocked() 根本没在按阈值判——上一条的零误杀是假绿",
             titles.size, titles.count { live.blocked(it) }
         )
+        assertEquals("权重全正 ⇒ score 下界是 0.5 不是 0.0", titles.size, titles.count { shipped().score(it) >= 0.5 })
     }
 
     /**

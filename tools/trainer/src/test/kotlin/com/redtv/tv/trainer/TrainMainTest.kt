@@ -99,4 +99,57 @@ class TrainMainTest {
         val shipped = FilterModel.parse(Learner.render(Learner.grow(pos, neg, LearnParams()), meta))
         assertThrows(IllegalArgumentException::class.java) { previousDiffSection("", shipped) }
     }
+
+    /**
+     * 曲线必须把**每一个可达阈值**都印出来，包括恰好 1.00 那一行。
+     * 「可达」不是嘴上说的：实测随包模型在正语料上有 4 条题名饱和到 1.0（见
+     * `FilterModelShippedTest.正语料里确实有条目打到满分`），所以 1.00 会误杀那 4 条——
+     * 它是个真会杀人的档位，不是"关到最大"的那一档。这一行不印出来，
+     * 「误杀为零的行一条都没有」这类结论就无从当场核对。
+     * 只有出厂 `DISABLED_THRESHOLD`（>1.0）不可达，它才该被单独标成"关闭"。
+     */
+    @Test
+    fun `阈值曲线覆盖到满分档，只有出厂值不可达`() {
+        val ths = thresholds()
+        assertEquals("最后一行必须且只能是不可达的出厂值", FilterModel.DISABLED_THRESHOLD, ths.last(), 1e-9)
+        assertEquals("倒数第二行是 1.00：sigmoid 取得到它，它就是可达档", 1.0, ths[ths.size - 2], 1e-9)
+        assertTrue("出厂值之外不许有 >1.0 的行", ths.dropLast(1).all { it <= 1.0 })
+        assertEquals("阈值行不许重复", ths.size, ths.distinct().size)
+    }
+
+    /**
+     * 报告是人看的 markdown，也是一次重训就被整体重写的产物。
+     * `[validateShipped]` 那种 Kotlin 引用写法印进去只会渲染成一对死方括号——
+     * 名字要留着（读者得知道是哪道闸门在核对读回片数），方括号不许留。
+     */
+    @Test
+    fun `报告里提到出货闸门但不留 markdown 死方括号`() {
+        val report = minimalReport()
+        assertTrue("报告得说清是哪道闸门：$report", report.contains("validateShipped"))
+        assertTrue(
+            "报告是人看的表，[validateShipped] 会被渲染成坏链接：$report",
+            !report.contains("[validateShipped]")
+        )
+    }
+
+    private fun minimalReport(): String {
+        val features = Learner.grow(pos, neg, LearnParams())
+        val model = FilterModel.parse(Learner.render(features, meta))
+        return buildReport(
+            corpus = Corpus(
+                positives = listOf(CorpusRow("亮剑", "亮剑", "2005", TrainingCorpus.LAYER_POS, 1, "test")),
+                negatives = neg.map { CorpusRow(it, it, "", TrainingCorpus.LAYER_1, 1, "test") },
+                conflicts = emptyList()
+            ),
+            shippedModel = model,
+            shipped = features,
+            oosModel = model,
+            holdPos = emptyList(),
+            holdNeg = emptyList(),
+            size = 1000,
+            digest = "0".repeat(32),
+            previous = null,
+            dropLayer2 = false
+        )
+    }
 }

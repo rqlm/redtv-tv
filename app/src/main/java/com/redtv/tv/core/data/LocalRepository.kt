@@ -306,11 +306,15 @@ class LocalRepository(
     /**
      * 放行：**不做二次确认**，与"清退"恰好相反。清退是删除类动作，用户原话要"守卫"；
      * 放行只是把一条不露出的条目放回片库，风险方向不同，加确认只会让人多点一次遥控器。
+     *
+     * 返回值说"到底改了几行"：`true` = UPDATE 命中一行，它现在活了；`false` = 影响 0 行
+     * （这一条早就不是拦停态，或根本不是这一条），片库没动。把 0 行也报成功，页面就会对用户
+     * 说"已放行"而库里什么都没变——那是撒谎，不是无害的近似。
      */
-    suspend fun releaseBlocked(videoId: Long): Result<Unit> = ioResult("releaseBlocked") {
+    suspend fun releaseBlocked(videoId: Long): Result<Boolean> = ioResult("releaseBlocked") {
         val changed = db.videoDao().releaseBlocked(videoId)
         Log.i(REVIEW_TAG, "放行 videoId=$videoId 影响 $changed 行")
-        Unit
+        changed > 0
     }
 
     private suspend fun ReviewRow.toReviewDto(model: FilterModel): ReviewItemDto {

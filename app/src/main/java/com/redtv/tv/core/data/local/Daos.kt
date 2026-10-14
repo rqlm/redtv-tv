@@ -195,12 +195,19 @@ interface VideoDao {
     @Query("UPDATE tb_video SET cover_url = :cover WHERE title = :title AND IFNULL(year, '##NULL##') = IFNULL(:year, '##NULL##') AND deleted = 0")
     suspend fun updateCoverByTitleYear(title: String, year: String?, cover: String): Int
 
-    /** 清退用：先按标题+年份取回活条目 id，线路要跟着软删，不能一句 UPDATE 带过 */
-    @Query("SELECT id FROM tb_video WHERE title = :title AND IFNULL(year, '##NULL##') = IFNULL(:year, '##NULL##') AND deleted = 0")
+    /**
+     * 清退用：先按标题+年份取回活条目 id，线路要跟着软删，不能一句 UPDATE 带过。
+     * `status = 1` 是 MOD-1 之后加的：拦停行也是 `deleted = 0`，不隔开就会被开机普查写成墓碑，
+     * 而拦停的原话是「可查、可一键复活」。
+     */
+    @Query("SELECT id FROM tb_video WHERE title = :title AND IFNULL(year, '##NULL##') = IFNULL(:year, '##NULL##') AND deleted = 0 AND status = 1")
     suspend fun getActiveIdsByTitleYear(title: String, year: String?): List<Long>
 
-    /** 赛事清扫用：标题逐日变化，进不了按标题+年份的清单，只能把活条目的标题交给词表判 */
-    @Query("SELECT id, title FROM tb_video WHERE deleted = 0")
+    /**
+     * 赛事清扫用：标题逐日变化，进不了按标题+年份的清单，只能把活条目的标题交给词表判。
+     * 同上，`status = 1` 把模型拦停的行隔在普查之外。
+     */
+    @Query("SELECT id, title FROM tb_video WHERE deleted = 0 AND status = 1")
     suspend fun getActiveTitleRows(): List<VideoTitleRow>
 
     /**
@@ -217,8 +224,9 @@ interface VideoDao {
     /**
      * 单集形态清扫用：活线路最大集序号**恰好**为 1 才算单集——一行是 0 集的条目通常是被探活判死了线路的
      * 正常剧集，跟着清退就永久拒采了。年份按整数比，无年份落 0 一并清退（与采集端 rejectsSingleEpisode 同口径）。
+     * `v.status = 1` 同上一条普查：模型拦停的行不在这一次清扫的账上。
      */
-    @Query("""SELECT v.id FROM tb_video v WHERE v.deleted = 0
+    @Query("""SELECT v.id FROM tb_video v WHERE v.deleted = 0 AND v.status = 1
         AND (SELECT MAX(l.episode_index) FROM tb_play_line l WHERE l.video_id = v.id AND l.deleted = 0) = 1
         AND IFNULL(CAST(v.year AS INTEGER), 0) < :cutoffYear""")
     suspend fun getActiveSingleEpisodeIds(cutoffYear: Int): List<Long>

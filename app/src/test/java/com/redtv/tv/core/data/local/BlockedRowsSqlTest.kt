@@ -171,7 +171,33 @@ class BlockedRowsSqlTest {
         assertEquals("放行后线路一条都没少", 2, count("SELECT COUNT(*) FROM tb_play_line WHERE video_id = $blocked AND deleted = 0"))
     }
 
-    /** 漂移守卫：测试里的手写 SQL 与 Daos.kt 的 @Query 必须是同一段谓词，改一处就要在这里红 */
+    /**
+     * 清退迁移的普查只认活条目：MOD-1 之后 `deleted = 0` **不再等于**「在片库里露着」，
+     * 被模型拦停的行同为 `deleted = 0`、只把 `status` 换成 0。少了这道护栏，一次开机普查会把
+     * 用户还没裁的拦停行直接写成墓碑，而拦停分区的原话是「可查、可一键复活」。
+     *
+     * 这里跑的是与三条 @Query 同语义的手写版；真正咬人的是下面那条源码守卫——
+     * 两份 SQL 一旦漂移（有人回滚了 status=1），守卫先红。
+     */
+    @Test
+    fun `清退普查只命中活条目不命中拦停行`() {
+        val blocked = insertProbe("mig-blk", status = 0, deleted = 0, createTime = probeBase)
+        val alive = insertProbe("mig-alive", status = 1, deleted = 0, createTime = probeBase)
+        val prefix = "zz-probe-mig"
+
+        assertEquals("带护栏的普查只命中活条目", listOf(alive),
+            idsOf("SELECT id FROM tb_video WHERE title LIKE '$prefix%' AND deleted = 0 AND status = 1"))
+        assertTrue(
+            "对照：护栏摘掉时拦停行确实会被数进去，说明上面那句的排除来自 status=1 而不是探针没插对",
+            blocked in idsOf("SELECT id FROM tb_video WHERE title LIKE '$prefix%' AND deleted = 0")
+        )
+    }
+
+    /**
+     * 漂移守卫：测试里的手写 SQL 与 Daos.kt 的 @Query 必须是同一段谓词，改一处就要在这里红。
+     * 拦停语义（`deleted = 0 AND status = 0`）一旦从某条普查里掉出去，用户在复查页还没看到的条目
+     * 就会被开机迁移静默写成墓碑。
+     */
     @Test
     fun `Daos 源码里的谓词与本测试一致`() {
         assertTrue("getReviewRows 缺 status=1", daoSource.contains("WHERE v.deleted = 0 AND v.status = 1 AND v.create_time > :sinceMs"))
@@ -182,5 +208,28 @@ class BlockedRowsSqlTest {
         assertTrue("拦停分区谓词漂移", daoSource.contains("WHERE v.deleted = 0 AND v.status = 0"))
         assertTrue("countBlockedRows 缺 status=0", daoSource.contains("SELECT COUNT(*) FROM tb_video WHERE deleted = 0 AND status = 0"))
         assertTrue("放行 UPDATE 漂移", daoSource.contains("SET status = 1, update_time = :now WHERE id = :id AND deleted = 0 AND status = 0"))
+        assertTrue("getActiveIdsByTitleYear 缺 status=1（清退普查会把拦停行写成墓碑）",
+            daoSource.contains("SELECT id FROM tb_video WHERE title = :title AND IFNULL(year, '##NULL##') = IFNULL(:year, '##NULL##') AND deleted = 0 AND status = 1"))
+        assertTrue("getActiveTitleRows 缺 status=1（赛事清扫普查同上）",
+            daoSource.contains("SELECT id, title FROM tb_video WHERE deleted = 0 AND status = 1"))
+        assertTrue("getActiveSingleEpisodeIds 缺 status=1（单集形态清扫同上）",
+            daoSource.contains("SELECT v.id FROM tb_video v WHERE v.deleted = 0 AND v.status = 1"))
+    }
+
+    /**
+     * 有意留下的例外，写进守卫而不是留给口头解释：`countActiveSeriesWithTitle` 是**采集端形态闸门**
+     * 用的（唯一调用方 `VideoDedup.kt:34`），不是清退普查，所以它跟着 `getAllDedupKeys` 的口径走——
+     * 拦停行仍然占住自己的题名字段，同名新条目照样拒收。
+     * 给它补 `status = 1` 会**当场改掉今天的采集行为**（拦停行不再压住同名多集条目），
+     * 那撞的是「功能不变」硬约束，要改得先立任务裁。谁在那条 @Query 里加 status，这里就红。
+     */
+    @Test
+    fun `形态闸门那条查询有意不带 status 过滤`() {
+        val formGate = daoSource.substringAfter("形态闸门用").substringBefore("suspend fun countActiveSeriesWithTitle")
+        assertTrue("找不到形态闸门那条查询，守卫本身失效了", formGate.isNotEmpty())
+        assertFalse(
+            "countActiveSeriesWithTitle 加了 status 过滤＝改了采集端今天的拒收口径，需先裁定再动",
+            formGate.contains("status")
+        )
     }
 }

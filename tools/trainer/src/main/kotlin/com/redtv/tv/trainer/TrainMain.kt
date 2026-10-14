@@ -137,11 +137,18 @@ internal fun previousDiffSection(previous: String?, shipped: FilterModel): Strin
     if (removed.isNotEmpty()) append("  - 移除：${removed.take(30).joinToString("、")}\n")
 }
 
-/** 可达阈值 0.50~0.99 步长 0.01；出厂 1.01 那一行只在曲线里出现一次（它一定全零） */
-private val reachable: List<Double> = (50..99).map { it / 100.0 }
-private fun thresholds(): List<Double> = reachable + FilterModel.DISABLED_THRESHOLD
+/**
+ * 可达阈值 0.50~1.00 步长 0.01，**含满分档**：权重全为正 ⇒ 分数下界就是 0.5，
+ * 而 sigmoid 取得到恰好 1.0 ⇒ 1.00 是个真会拦停的档位，不是"关到最大"。
+ * 满分题名在本表语料（871 条正样本）里一部也没有，所以 1.00 这行「误杀」印 0；
+ * 而出包门那份 3520 行名单有 2 部打到满分（`FilterModelShippedTest` 钉着）——
+ * 两个读数都得看得见，人才核对着得，所以这一行不许从曲线上省掉。
+ * 出厂 1.01 是唯一不可达的一行（它一定全零），只在第 2 节出现一次。
+ */
+internal val reachable: List<Double> = (50..100).map { it / 100.0 }
+internal fun thresholds(): List<Double> = reachable + FilterModel.DISABLED_THRESHOLD
 
-private fun buildReport(
+internal fun buildReport(
     corpus: Corpus,
     shippedModel: FilterModel,
     shipped: List<Feature>,
@@ -219,7 +226,7 @@ private fun buildReport(
     append("- md5：**$digest**\n")
     append("- 特征数：${shipped.size}，出厂 `block_threshold=${FilterModel.DISABLED_THRESHOLD}`（不可达＝阶段二关闭）\n")
     append("- 写出后立刻用推理侧 `FilterModel.parse` 回读核对：阈值、`blockingEnabled`、")
-    append("读回片数 == 写出片数（[validateShipped]），任一条不过就不会有这份文件\n")
+    append("读回片数 == 写出片数（出货闸门 validateShipped），任一条不过就不会有这份文件\n")
     append(previousDiffSection(previous, shippedModel))
 
     // T1 遗留（deferred-to-T5）：字母表之外的字符究竟还有多少条真题名漏在那里

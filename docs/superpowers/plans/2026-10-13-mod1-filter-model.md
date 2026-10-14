@@ -2910,6 +2910,16 @@ Expected: 干净收尾。**不 `push`、不打 tag、不 bump 版本**；`labels
 - **Step 6 状态：SKIPPED**，按用户裁定④不做阶段二冒烟（会改设备片库内容）。因此"阶段二在真机上不可达"这一条的证据是**四角度的出厂态证据**（logcat 零 `拦停` / 阈值 1.01 / 两台采后库 `status=0 AND deleted=0` 为 0 / 复查页滚到底无「模型拦截」分区），不是冒烟红色证据。Ruling X3 把这一责任明确交给了 T11 的底部截图，已落地。
 - **证据件处置**：`T11_5556_playing_20261014-183103.png` 是一张 0 B 的失败截图（md5 即空串 `d41d8cd9…`），随首轮证据误提交，审查轮发现后已 `git rm`；机 1 记录第 5 条改用真正成对的两帧及其 md5。
 
+**收工勘误与裁定（2026-10-14，整枝双轴审查修复轮 FIX-①—⑤）**
+
+- **FIX-①（出包门锚定回测实数）**：`FilterModelShippedTest` 的分布指纹由随包模型**实算钉值**——3520 行名单上命中 1046、不同分数 110、≥0.90 共 344、≥0.99 共 176，另配一条负向对照（权重表压平 ⇒ 四个数一个也对不上），钉的是模型不是常量。语料规模钉值 879/1501/1140 未动。
+- **FIX-②（放行不许把 0 行说成成功）**：`releaseBlocked` 返回 `Result<Boolean>`（`changed > 0`），`ReviewViewModel.release` 改三态文案：真改了行才说"已放行"，命中 0 行说"未放行：它已不在拦停分区里，片库没动"，异常才说"放行失败"。有牙证据：抹掉 0 行分支 ⇒ `放行改了 0 行时不许说已放行` 红。
+- **FIX-③（开机普查不得吃掉拦停行）**：`getActiveIdsByTitleYear` / `getActiveTitleRows` / `getActiveSingleEpisodeIds` 三条清退普查加 `AND status = 1`。拦停行也是 `deleted = 0`，不隔开就会被写成墓碑，直接推翻裁定 3 的「可查、可一键复活」。`countActiveSeriesWithTitle` **刻意不加**（它数"同名是否已有活行"，拦停行确实占着这个名字），该例外由 `BlockedRowsSqlTest` 的例外声明守卫钉住。
+- **FIX-④（曲线补满分档 + 阈值注释说真话 + 报告去死方括号）**：`TrainMain.reachable` 改为 `0.50…1.00` **含满分档**，`thresholds() = reachable + DISABLED_THRESHOLD`。原注释"sigmoid 到不了 1"是错的；报告里的字面 `[validateShipped]` 会被渲染成坏 markdown 链接，一并改。两处变异：从曲线里删掉 1.00 ⇒ `阈值曲线覆盖到满分档，只有出厂值不可达` 红；闸门文案改回方括号 ⇒ `报告里提到出货闸门但不留 markdown 死方括号` 红。改完**显式重跑 `train`** 重生成 `backtest.md`，两次运行逐字节收敛（模型 `7f4a6ecc…` 不变、报告 `6708bec7…`）。
+- **Ruling AB（本轮新发现，交用户裁、我不代签）：`block_threshold = 1.00` 在两个口径上读数不同。** 训练器语料（871 条正样本）上 1.00 误杀 **0**、但只拦下 31/196 = **15.8%** 负样本；出包门那份 3520 行名单上有 **2 部题名打到恰好 1.0**（《来不及说我爱你》《铁甲舰上的男人们》，来自 `douban_doulist_108592425.csv` 与 `douban_synopsis.tsv`，共占 4 行；预置片库里没有它们的任何行——已用 `platform-tools/sqlite3.exe` 查副本库确认）。所以**"1.00 零误杀"是教材的性质，不是阈值的性质**。`rulings.md` 第 1 节原先那句"阶段二在当前参数下无行可选"据此收窄为"0.50–0.99 无行可选；1.00 是唯一在教材口径上零误杀的可达档，出包门口径上不是"，并把"取不取 1.00"列成待裁项（代价：只拦 15.8% 负样本，且永远采不到那 2 部）。测试只负责把两边读数都钉住，不许替用户签字。
+- **Ruling AC（FIX-⑤：空权重不得报「就位」）**：`FilterModelSource.load` 按 `weights.isEmpty()` 分叉——空模型走 `Log.w`（"不拦停也不排序，复查页等于没装"），有权重才 `Log.i`"就位：特征 N 条"。RED 时它正是无条件喊 `过滤模型就位：特征 0 条，阈值 1.01`。新 `FilterModelSourceTest` 3 条（空权重 / 有权重 / 读失败），四条变异各变红：`if (false)` ⇒ 空权重条红；`Log.w`→`Log.i` ⇒ warn 计数红；info 去掉条数 ⇒ 就位文案红；有权重分支多打一条 warn ⇒ 报警计数红。复原后两个文件 md5 与变异前逐字节相同。
+- **本轮回归口径**：`:app:testReleaseUnitTest` **56 类 / 518 条 / 0 失败**，`:tools:trainer:test` **4 类 / 36 条 / 0 失败**（都带 `--rerun`，不吃 UP-TO-DATE 缓存），`lintRelease` **0 error**。`app/src/main/assets/filter_model.txt` **一个字节都没改**（md5 `7f4a6ecc2e2bed80f4b64e4026f5272d`；`git diff --ignore-cr-at-eol` 为空 ⇒ `git status` 那个 ` M` 是 autocrlf 幻影，不入提交）；`assets/` 无 `-wal/-shm` 残留。**未 push、未打 tag、未 bump 版本。**
+
 ---
 
 ## 计划自审（writing-plans 三查，逐条对着 spec 复核过）

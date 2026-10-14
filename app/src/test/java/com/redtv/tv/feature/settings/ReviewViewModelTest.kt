@@ -302,7 +302,7 @@ class ReviewViewModelTest {
         coEvery { repo.getBlockedPage() } returns Result.success(
             BlockedPageDto(items = listOf(blockedItem), total = 1)
         ) andThen Result.success(BlockedPageDto())
-        coEvery { repo.releaseBlocked(77L) } returns Result.success(Unit)
+        coEvery { repo.releaseBlocked(77L) } returns Result.success(true)
 
         val vm = ReviewViewModel(repo)
         advanceUntilIdle()
@@ -335,6 +335,30 @@ class ReviewViewModelTest {
 
         assertTrue(vm.uiState.value.notice!!.contains("放行失败"))
         assertEquals(listOf(77L), vm.uiState.value.blocked.map { it.videoId })
+    }
+
+    /**
+     * 「改了 0 行」不是放行成功：这条要么早就不是拦停行，要么已被别人放行过，片库一寸没动。
+     * 审查轮修的就是这个谎——仓库只回 `Result.success(Unit)`、把 UPDATE 的影响行数丢在 Log 里，
+     * 于是 0 行的空操作也照样对用户说"已放行"。
+     * 反过来越权的那一半也不许过：真放了行（success(true)）却报失败，等于逼人再按一次。
+     */
+    @Test
+    fun `放行改了 0 行时不许说已放行`() = runTest(testDispatcher) {
+        stubQueue(suspect)
+        coEvery { repo.getBlockedPage() } returns Result.success(
+            BlockedPageDto(items = listOf(blockedItem), total = 1)
+        )
+        coEvery { repo.releaseBlocked(77L) } returns Result.success(false)
+
+        val vm = ReviewViewModel(repo)
+        advanceUntilIdle()
+        vm.release(blockedItem)
+        advanceUntilIdle()
+
+        val notice = vm.uiState.value.notice!!
+        assertFalse("影响 0 行也报「已放行」是对用户撒谎：$notice", notice.contains("已放行"))
+        assertTrue("要说清这一条没被放行：$notice", notice.contains("未放行"))
     }
 
     /** 拦停页单独读失败：分区回落为空，既不卡加载态，也不拿待查队列那一半的成功来顶数 */

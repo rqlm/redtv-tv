@@ -93,9 +93,17 @@ class ReviewViewModel(private val repository: LocalRepository) : ViewModel() {
      */
     fun release(item: BlockedItemDto) {
         viewModelScope.launch {
-            val ok = repository.releaseBlocked(item.videoId).isSuccess
+            // 三态分开说：真改了行才叫"已放行"；UPDATE 命中 0 行是"未放行、片库没动"；读写出错才是"放行失败"。
+            // 把第二态并进第一态，屏幕上就成了一句谎话——库里那条压根没被这次点击动过。
+            val released = repository.releaseBlocked(item.videoId)
             _uiState.update {
-                it.copy(notice = if (ok) "已放行《${item.title}》" else "放行失败，稍后再试")
+                it.copy(
+                    notice = when {
+                        released.getOrNull() == true -> "已放行《${item.title}》"
+                        released.isSuccess -> "《${item.title}》未放行：它已不在拦停分区里，片库没动"
+                        else -> "放行失败，稍后再试"
+                    }
+                )
             }
             load()
         }

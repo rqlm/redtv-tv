@@ -22,12 +22,23 @@ object FilterModelSource {
     fun model(context: Context): FilterModel =
         cached ?: synchronized(this) { cached ?: load(context).also { cached = it } }
 
-    private fun load(context: Context): FilterModel =
+    internal fun load(context: Context): FilterModel =
         runCatching {
             val text = context.assets.open(FilterModel.ASSET).bufferedReader().use { it.readText() }
-            FilterModel.parse(text).also {
-                Log.i(TAG, "过滤模型就位：特征 ${it.weights.size} 条，阈值 ${it.blockThreshold}")
-            }
+            FilterModel.parse(text).also(::report)
         }.onFailure { Log.e(TAG, "过滤模型读不到或读坏了，按未安装处理（复查页排序退化为今天）", it) }
             .getOrDefault(FilterModel.EMPTY)
+
+    /**
+     * 日志口径：**「就位」只留给真的长出了权重的模型**。
+     * 空权重文件是合法形状（`parse` 会丢光非正权重），但它一条也不会拦、`suspectOf` 恒为
+     * [FilterModel.UNSCORED]，线上行为跟没装一样——那时喊 info「就位」就是在骗查日志的人。
+     */
+    private fun report(model: FilterModel) {
+        if (model.weights.isEmpty()) {
+            Log.w(TAG, "过滤模型是空的（权重段 0 条）：不拦停也不排序，复查页等于没装")
+        } else {
+            Log.i(TAG, "过滤模型就位：特征 ${model.weights.size} 条，阈值 ${model.blockThreshold}")
+        }
+    }
 }
