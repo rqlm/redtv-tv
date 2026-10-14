@@ -1,0 +1,185 @@
+package com.redtv.tv.core.data.local
+
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.sql.DriverManager
+
+/**
+ * 拦停分区的 SQL 验真：跑在**预置片库副本**上。
+ * 为什么不用 androidTest：护片库是硬约束（禁跑 connectedAndroidTest，见记忆）；
+ * 为什么不用 node 脚本：用户永久禁止新建任何脚本文件。所以用已在 classpath 上的 sqlite-jdbc。
+ *
+ * Room 的 @Query 里带命名参数，JVM 侧执行不了，这里跑同一语义的手写版；
+ * 每条都配一句「Daos.kt 源码里必须原样出现这段谓词」的守卫——两份 SQL 一旦漂移，守卫先红。
+ *
+ * 每条测试各拿一份副本（JUnit4 每个方法一个新实例，`conn` 跟着实例走），所以探针互不污染，
+ * `出厂预置库里没有任何拦停行` 才不会被别针测试插的探针假红。
+ */
+class BlockedRowsSqlTest {
+
+    private val assets by lazy {
+        val dir = listOf("src/main/assets", "app/src/main/assets")
+            .map { File(it) }
+            .firstOrNull { it.isDirectory } ?: error("找不到 assets 目录，测试须从 app 模块根跑")
+        dir
+    }
+
+    private val daoSource by lazy {
+        listOf("src/main/java/com/redtv/tv/core/data/local/Daos.kt",
+            "app/src/main/java/com/redtv/tv/core/data/local/Daos.kt")
+            .map { File(it) }.firstOrNull { it.isFile }?.readText(Charsets.UTF_8)
+            ?: error("找不到 Daos.kt，守卫失效")
+    }
+
+    /**
+     * 副本连接：第一次用时打开、@After 关掉。
+     * 关它不是为了好看——Windows 上连接没关，deleteOnExit 就删不掉那个 15 MB 临时文件。
+     */
+    private var conn: java.sql.Connection? = null
+
+    private val db: java.sql.Connection
+        get() = conn ?: run {
+            val copy = File.createTempFile("redtv-blocked", ".db").apply { deleteOnExit() }
+            File(assets, "redtv.db").copyTo(copy, overwrite = true)
+            DriverManager.getConnection("jdbc:sqlite:" + copy.path.replace('\\', '/')).also { conn = it }
+        }
+
+    @After
+    fun closeDb() {
+        conn?.close()
+        conn = null
+    }
+
+    /** 探针行一律 ASCII 题名，绝不与库内 1345 行撞 dedup_key */
+    private fun insertProbe(tag: String, status: Int, deleted: Int, createTime: Long): Long {
+        val title = "zz-probe-$tag"
+        db.prepareStatement(
+            "INSERT INTO tb_video (title, dedup_key, red_theme, status, create_time, update_time, deleted) " +
+                "VALUES (?,?,?,?,?,?,?)"
+        ).use { ps ->
+            ps.setString(1, title); ps.setString(2, "$title|"); ps.setInt(3, 1)
+            ps.setInt(4, status); ps.setLong(5, createTime); ps.setLong(6, createTime)
+            ps.setInt(7, deleted); ps.executeUpdate()
+        }
+        db.prepareStatement("SELECT last_insert_rowid()").use { ps ->
+            ps.executeQuery().let { r -> r.next(); return r.getLong(1) }
+        }
+    }
+
+    private fun insertLine(videoId: Long, index: Int) {
+        db.prepareStatement(
+            "INSERT INTO tb_play_line (video_id, source_site_id, line_name, episode_index, episode_name, " +
+                "play_url, weight, create_time, update_time, deleted) VALUES (?,?,?,?,?,?,?,?,?,?)"
+        ).use { ps ->
+            ps.setLong(1, videoId); ps.setLong(2, 1); ps.setString(3, "probe")
+            ps.setInt(4, index); ps.setString(5, "第${index}集"); ps.setString(6, "https://probe/x.m3u8")
+            ps.setInt(7, 0); ps.setLong(8, 0L); ps.setLong(9, 0L); ps.setInt(10, 0)
+            ps.executeUpdate()
+        }
+    }
+
+    private fun count(sql: String): Int = db.prepareStatement(sql).use { ps ->
+        ps.executeQuery().let { r -> r.next(); r.getInt(1) }
+    }
+
+    private fun maxTime(sql: String): Long = db.prepareStatement(sql).use { ps ->
+        ps.executeQuery().let { r -> r.next(); r.getLong(1) }
+    }
+
+    private fun idsOf(sql: String): List<Long> = db.prepareStatement(sql).use { ps ->
+        ps.executeQuery().let { r -> buildList { while (r.next()) add(r.getLong(1)) } }
+    }
+
+    /** 探针时间放在 2100 年，稳超库内任何 create_time（预置库最新入库在 2026 年）：
+     *  这样"谁最大""谁在游标之后"测的都是探针之间的先后，不会被存量行盖掉 */
+    private val probeBase = 4_102_444_800_000L
+
+    /** 复查队列的谓词（与 Daos.getReviewRows 同一段） */
+    private fun reviewQueueIds(sinceMs: Long): List<Long> = db.prepareStatement(
+        "SELECT v.id FROM tb_video v WHERE v.deleted = 0 AND v.status = 1 AND v.create_time > ?"
+    ).use { ps ->
+        ps.setLong(1, sinceMs)
+        ps.executeQuery().let { r -> buildList { while (r.next()) add(r.getLong(1)) } }
+    }
+
+    @Test
+    fun `出厂预置库里没有任何拦停行`() {
+        assertEquals(
+            "status=0 且 deleted=0 应当是空闲语义，一旦非空说明本计划的前提变了",
+            0, count("SELECT COUNT(*) FROM tb_video WHERE deleted = 0 AND status = 0")
+        )
+    }
+
+    @Test
+    fun `拦停行不进复查队列也不计数也不推游标`() {
+        val blocked = insertProbe("q1", status = 0, deleted = 0, createTime = probeBase + 1_000)
+        val alive = insertProbe("q2", status = 1, deleted = 0, createTime = probeBase)
+        val since = probeBase - 1
+
+        assertEquals("复查队列里应当只剩那条活探针", listOf(alive), reviewQueueIds(since))
+        assertFalse("拦停行漏进了复查队列", blocked in reviewQueueIds(since))
+        assertEquals(
+            "待查计数与队列必须同口径（拦停行不算待查）",
+            1, count("SELECT COUNT(*) FROM tb_video WHERE deleted = 0 AND status = 1 AND create_time > $since")
+        )
+        // 两条一起读才见得出牙齿：拦停行时间更晚，去掉 status 护栏就会被它把游标推走
+        assertEquals("带护栏的游标只认活条目", probeBase, maxTime("SELECT IFNULL(MAX(create_time),0) FROM tb_video WHERE deleted = 0 AND status = 1"))
+        assertEquals(
+            "对照：不带 status 护栏时游标被拦停行推到更晚，说明本 Task 加的那个条件真的有用",
+            probeBase + 1_000, maxTime("SELECT IFNULL(MAX(create_time),0) FROM tb_video WHERE deleted = 0")
+        )
+    }
+
+    @Test
+    fun `拦停行仍在拒回采名单里`() {
+        val blocked = insertProbe("d1", status = 0, deleted = 0, createTime = probeBase)
+        val keys = db.prepareStatement("SELECT dedup_key FROM tb_video WHERE deleted = 0").use { ps ->
+            ps.executeQuery().let { r -> buildList { while (r.next()) add(r.getString(1)) } }
+        }
+        assertTrue("dedup_key 名单不许过滤 status：$blocked", keys.contains("zz-probe-d1|"))
+
+        // 判重合池（getActiveForDedup）必须排除拦停行；下面那句不过滤的对照证明"排除"来自护栏而不是探针没插进去
+        val pool = idsOf("SELECT id FROM tb_video WHERE deleted = 0 AND status = 1")
+        assertFalse("拦停行进了 pickKeeper 的池子，会把已批准的重复行静默合掉", blocked in pool)
+        assertTrue("对照：探针确实入库了（不过滤 status 时它在池子里）", blocked in idsOf("SELECT id FROM tb_video WHERE deleted = 0"))
+    }
+
+    @Test
+    fun `放行只改状态，线路一直都在`() {
+        val blocked = insertProbe("r1", status = 0, deleted = 0, createTime = probeBase)
+        insertLine(blocked, 1); insertLine(blocked, 2)
+        assertEquals(2, count("SELECT COUNT(*) FROM tb_play_line WHERE video_id = $blocked AND deleted = 0"))
+        assertFalse("放行前它不在复查队列里", blocked in reviewQueueIds(probeBase - 1))
+
+        val changed = db.prepareStatement(
+            "UPDATE tb_video SET status = 1, update_time = 7 WHERE id = ? AND deleted = 0 AND status = 0"
+        ).use { ps -> ps.setLong(1, blocked); ps.executeUpdate() }
+        assertEquals(1, changed)
+        assertEquals(
+            "放行 UPDATE 必须幂等：第二次改 0 行，不然重复点会把 update_time 反复刷新",
+            0,
+            db.prepareStatement(
+                "UPDATE tb_video SET status = 1, update_time = 8 WHERE id = $blocked AND deleted = 0 AND status = 0"
+            ).use { it.executeUpdate() }
+        )
+
+        assertTrue("放行后它回到复查队列", blocked in reviewQueueIds(probeBase - 1))
+        assertEquals("放行后线路一条都没少", 2, count("SELECT COUNT(*) FROM tb_play_line WHERE video_id = $blocked AND deleted = 0"))
+    }
+
+    /** 漂移守卫：测试里的手写 SQL 与 Daos.kt 的 @Query 必须是同一段谓词，改一处就要在这里红 */
+    @Test
+    fun `Daos 源码里的谓词与本测试一致`() {
+        assertTrue("getReviewRows 缺 status=1", daoSource.contains("WHERE v.deleted = 0 AND v.status = 1 AND v.create_time > :sinceMs"))
+        assertTrue("countReviewRows 缺 status=1", daoSource.contains("SELECT COUNT(*) FROM tb_video WHERE deleted = 0 AND status = 1 AND create_time > :sinceMs"))
+        assertTrue("maxActiveCreateTime 缺 status=1", daoSource.contains("SELECT IFNULL(MAX(create_time), 0) FROM tb_video WHERE deleted = 0 AND status = 1"))
+        assertTrue("getActiveForDedup 缺 status=1", daoSource.contains("SELECT id, title, year, description FROM tb_video WHERE deleted = 0 AND status = 1"))
+        assertTrue("getAllDedupKeys 不许加 status 过滤", daoSource.contains("SELECT dedup_key FROM tb_video WHERE deleted = 0\""))
+        assertTrue("拦停分区谓词漂移", daoSource.contains("WHERE v.deleted = 0 AND v.status = 0"))
+        assertTrue("放行 UPDATE 漂移", daoSource.contains("SET status = 1, update_time = :now WHERE id = :id AND deleted = 0 AND status = 0"))
+    }
+}

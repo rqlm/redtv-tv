@@ -288,6 +288,31 @@ class LocalRepository(
         Unit
     }
 
+    /** 拦停分区（阶段二的账本）：出厂阈值不可达，今天这一页永远是空的 */
+    suspend fun getBlockedPage(limit: Int = BLOCKED_PAGE_LIMIT): Result<BlockedPageDto> =
+        ioResult("getBlockedPage") {
+            val rows = db.videoDao().getBlockedRows(limit)
+            BlockedPageDto(
+                items = rows.map {
+                    BlockedItemDto(
+                        videoId = it.id, title = it.title, year = it.year.orEmpty(),
+                        lineCount = it.lineCount, collectedAt = it.createTime
+                    )
+                },
+                total = db.videoDao().countBlockedRows()
+            )
+        }
+
+    /**
+     * 放行：**不做二次确认**，与"清退"恰好相反。清退是删除类动作，用户原话要"守卫"；
+     * 放行只是把一条不露出的条目放回片库，风险方向不同，加确认只会让人多点一次遥控器。
+     */
+    suspend fun releaseBlocked(videoId: Long): Result<Unit> = ioResult("releaseBlocked") {
+        val changed = db.videoDao().releaseBlocked(videoId)
+        Log.i(REVIEW_TAG, "放行 videoId=$videoId 影响 $changed 行")
+        Unit
+    }
+
     private suspend fun ReviewRow.toReviewDto(model: FilterModel): ReviewItemDto {
         val (score, reason) = model.suspectOf(title)
         return ReviewItemDto(
@@ -441,6 +466,11 @@ class LocalRepository(
         val episodeName: String?,
         val lineKey: String
     )
+
+    companion object {
+        /** 拦停分区一页最多列这么多条：与复查页同族，再多就不是给人逐条点的了 */
+        private const val BLOCKED_PAGE_LIMIT = 50
+    }
 }
 
 // ---- 扩展函数 ----

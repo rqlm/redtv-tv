@@ -73,6 +73,20 @@ data class ReviewRow(
     val episodeCount: Int
 )
 
+/** 拦停分区的一行：status=0 且未删，只给人看、不参与任何读路径 */
+data class BlockedRow(
+    @ColumnInfo(name = "video_id")
+    val id: Long,
+    @ColumnInfo(name = "title")
+    val title: String,
+    @ColumnInfo(name = "year")
+    val year: String?,
+    @ColumnInfo(name = "createTime")
+    val createTime: Long,
+    @ColumnInfo(name = "line_count")
+    val lineCount: Int
+)
+
 data class VideoLineStat(
     @ColumnInfo(name = "video_id")
     val videoId: Long,
@@ -163,7 +177,7 @@ interface VideoDao {
     @Query("SELECT dedup_key FROM tb_video WHERE deleted = 0")
     suspend fun getAllDedupKeys(): List<String>
 
-    @Query("SELECT id, title, year, description FROM tb_video WHERE deleted = 0")
+    @Query("SELECT id, title, year, description FROM tb_video WHERE deleted = 0 AND status = 1")
     suspend fun getActiveForDedup(): List<DedupVideoRow>
 
     /** 合并落败方：软删留墓碑，dedup_key 还在，采集端命中即永久拒绝 */
@@ -232,17 +246,31 @@ interface VideoDao {
         IFNULL((SELECT COUNT(*) FROM tb_play_line l WHERE l.video_id = v.id AND l.deleted = 0), 0) AS line_count,
         IFNULL((SELECT MAX(l.episode_index) FROM tb_play_line l WHERE l.video_id = v.id AND l.deleted = 0), 0) AS episode_count
         FROM tb_video v LEFT JOIN tb_source_site s ON s.id = v.source_site_id
-        WHERE v.deleted = 0 AND v.create_time > :sinceMs
+        WHERE v.deleted = 0 AND v.status = 1 AND v.create_time > :sinceMs
         ORDER BY v.create_time DESC LIMIT :limit""")
     suspend fun getReviewRows(sinceMs: Long, limit: Int): List<ReviewRow>
 
     /** 「本次复查已完成」把游标推到这里：清退掉的不算，只认还活着的最新入库时间 */
-    @Query("SELECT IFNULL(MAX(create_time), 0) FROM tb_video WHERE deleted = 0")
+    @Query("SELECT IFNULL(MAX(create_time), 0) FROM tb_video WHERE deleted = 0 AND status = 1")
     suspend fun maxActiveCreateTime(): Long
 
     /** 设置页那一行只报"待查几部"，犯不着把整页队列和豆瓣证据都算出来 */
-    @Query("SELECT COUNT(*) FROM tb_video WHERE deleted = 0 AND create_time > :sinceMs")
+    @Query("SELECT COUNT(*) FROM tb_video WHERE deleted = 0 AND status = 1 AND create_time > :sinceMs")
     suspend fun countReviewRows(sinceMs: Long): Int
+
+    @Query("""SELECT v.id AS video_id, v.title, v.year, v.create_time AS createTime,
+        IFNULL((SELECT COUNT(*) FROM tb_play_line l WHERE l.video_id = v.id AND l.deleted = 0), 0) AS line_count
+        FROM tb_video v
+        WHERE v.deleted = 0 AND v.status = 0
+        ORDER BY v.create_time DESC LIMIT :limit""")
+    suspend fun getBlockedRows(limit: Int): List<BlockedRow>
+
+    @Query("SELECT COUNT(*) FROM tb_video WHERE deleted = 0 AND status = 0")
+    suspend fun countBlockedRows(): Int
+
+    /** 一键复活：只改状态。线路本来就没动，所以放行后立刻能播（T8 Step 1 实测过） */
+    @Query("UPDATE tb_video SET status = 1, update_time = :now WHERE id = :id AND deleted = 0 AND status = 0")
+    suspend fun releaseBlocked(id: Long, now: Long = System.currentTimeMillis()): Int
 }
 
 @Dao
