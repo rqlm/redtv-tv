@@ -18,7 +18,7 @@ object FilterModelSource {
     @Volatile
     private var cached: FilterModel? = null
 
-    /** 复查页每次进页调一次；首次触发读 asset */
+    /** 复查页进页调一次、采集入库口逐条目调；首次触发读 asset，之后是一次易失读 */
     fun model(context: Context): FilterModel =
         cached ?: synchronized(this) { cached ?: load(context).also { cached = it } }
 

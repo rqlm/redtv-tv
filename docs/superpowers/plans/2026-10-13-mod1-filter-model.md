@@ -1848,7 +1848,7 @@ object FilterModelSource {
     @Volatile
     private var cached: FilterModel? = null
 
-    /** 复查页每次进页调一次；首次触发读 asset */
+    /** 复查页进页调一次、采集入库口逐条目调；首次触发读 asset，之后是一次易失读 */
     fun model(context: Context): FilterModel =
         cached ?: synchronized(this) { cached ?: load(context).also { cached = it } }
 
@@ -2517,6 +2517,7 @@ Expected: 编译失败，`Unresolved reference: decideStatus` / `BLOCK_QUOTA_PER
                             } else {
                                 newVideos++
                             }
+                            // 拦停行照常留线路：放行才立刻能播（T8 实测过的前提，不是可选项）
                             val linesAdded = insertPlayLines(videoId, site.id, item)
                             newLines += linesAdded
                         }
@@ -2525,10 +2526,15 @@ Expected: 编译失败，`Unresolved reference: decideStatus` / `BLOCK_QUOTA_PER
 
 **`insertPlayLines` 必须照常调用**（上面这段刻意保留它）：拦停行留线路，放行才立刻能播——这是 T8 实测过的前提，不是可选项。
 
-`CollectResult`（`:590`）加一个字段，注释写清它属于"这一轮/这一段"：
+`CollectResult`（`:590`）加一个字段，注释必须把"只有这一段"写死（2026-10-14 收工勘误：原文写「截至这一段」是**谎话**，见本节末 Ruling S）：
 
 ```kotlin
-    /** 模型拦停待审条数（出厂阈值下恒为 0）；分段续跑时它是"截至这一段"的数 */
+    /**
+     * 模型拦停待审条数（出厂阈值下恒为 0）。**口径只有"这一段"**：分段续跑每段新建一个 CollectorService、
+     * 计数跟着实例走，跨段不结转——不像同栏 scanned/newVideos 那样是 done.sumOf 出来的轮次总账。
+     * 要看拦停的真实总数查库（countBlockedRows），这个数只供日志与 WorkData 参考。
+     * 顺带一句：拦停行的线路照常写入，所以 newLines 是"写入的线路数"，不是"可播的线路数"。
+     */
     val blocked: Int = 0,
 ```
 
@@ -2555,6 +2561,25 @@ git -c user.name=redtv-dev -c user.email=dev@redtv.local add \
   app/src/test/java/com/redtv/tv/core/spider/CollectorFilterGateTest.kt
 git -c user.name=redtv-dev -c user.email=dev@redtv.local commit -m "feat(mod1): 采集入库口接拦停闸门（每段配额 200，出厂阈值下恒为收）"
 ```
+
+---
+
+**收工勘误（2026-10-14，T9 审查轮，Ruling S）**
+
+审查者查出本 Task 原文给 `CollectResult.blocked` 拟的那句注释是**谎话**：「分段续跑时它是"截至这一段"的数」听着像累计，实际不是。证据链当场核实：
+
+- `CollectRound.kt:80-81` 的编解码是**位置定长**（`SITE_FIELDS = 12` / `PENDING_FIELDS = 14`，制表符分格），`decode` 的口径写在 `:104-107`——「读不懂就返回 null，调用方整轮重开」。
+- `SiteOutcome`（`CollectOutcome.kt:10-31`）**没有 `blocked` 字段**，所以 `RoundState.done` 里根本不存拦停数；而 `CollectorService.kt:70` 的 `done = round.done` 会把前段的源账目整段搬回来，`:123-127`/`:158-162` 的 `scanned/newVideos/duplicates/newLines/rejected` 全是 `done.sumOf`＝**跨段的轮次总账**。
+- `blockedSoFar` 是每个新实例从 0 起、且从不落盘 ⇒ 轮末交出去的 `blocked` 只是**最后那一段**的数。
+
+两条修法摆在一起：①改注释说真话；②把 `blocked` 塞进 `SiteOutcome` + 编解码，让它真成为轮次口径。②的代价当场算清：**改格数会让升级设备上那条在跑的 round 记录 `decode` 返回 null → 整轮重开**，为了一个诊断数字把 DEEP-1 铺到底的几千页重跑一遍，不值。⇒ **裁定：走 ①**。结转不做，注释按事实改写（本 Task Step 3 的字段块已就地换成真话版），并把「要真实总数查库 `countBlockedRows`」指给 T10——**T10 的任何 UI 数字必须走库，不许读 WorkData 的 `blocked`**。
+
+顺带三条同批裁定：
+- **每源/整轮的完成日志不加"拦停 N"**：那会把一个"本段"数字塞进一句轮次总账的句子里，正是本勘误要拆掉的那类混淆。审计轨迹另有其人——逐条目那条「模型判非红，拦停待审（本段第 N 条）」就是留痕，T11 设备轮按它数。
+- **拦停行的线路照旧计入 `newLines`，行为不改**：线路是真写进库的、放行立刻能播；错的是把它读成"可播线路新增"。⇒ `newLines` 的口径由字段注释钉死为「写入的线路数」，T10 的文案不许写成"可播"。
+- **超配额那条 `Log.w` 逐条刷，不改限流**：保险丝就该响；阶段二出厂关闭，真吵到了由 T11 设备轮按 logcat 实况裁。
+
+另：`FilterModelSource.kt` 的 KDoc 原文「复查页每次进页调一次」在本 Task 之后陈旧（采集入库口现在逐条目调它），已就地改成「复查页进页调一次、采集入库口逐条目调；首次触发读 asset，之后是一次易失读」——本 Task 计划正文上方 T7 的那块代码已同步（字节对拍重跑过）。
 
 ---
 

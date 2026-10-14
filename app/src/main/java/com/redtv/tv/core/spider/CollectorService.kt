@@ -631,7 +631,12 @@ data class CollectResult(
     val duplicates: Int = 0,
     val newLines: Int = 0,
     val rejected: Int = 0,
-    /** 模型拦停待审条数（出厂阈值下恒为 0）；分段续跑时它是"截至这一段"的数 */
+    /**
+     * 模型拦停待审条数（出厂阈值下恒为 0）。**口径只有"这一段"**：分段续跑每段新建一个 CollectorService、
+     * 计数跟着实例走，跨段不结转——不像同栏 scanned/newVideos 那样是 done.sumOf 出来的轮次总账。
+     * 要看拦停的真实总数查库（countBlockedRows），这个数只供日志与 WorkData 参考。
+     * 顺带一句：拦停行的线路照常写入，所以 newLines 是"写入的线路数"，不是"可播的线路数"。
+     */
     val blocked: Int = 0,
     val error: String? = null,
     /**
