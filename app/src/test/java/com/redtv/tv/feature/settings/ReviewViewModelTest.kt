@@ -1,5 +1,7 @@
 package com.redtv.tv.feature.settings
 
+import com.redtv.tv.core.data.BlockedItemDto
+import com.redtv.tv.core.data.BlockedPageDto
 import com.redtv.tv.core.data.LocalRepository
 import com.redtv.tv.core.data.ReviewItemDto
 import com.redtv.tv.core.data.ReviewQueueDto
@@ -41,6 +43,9 @@ class ReviewViewModelTest {
         coEvery { repo.getReviewQueue() } returns Result.success(
             ReviewQueueDto(items = items.toList(), sinceMs = 999L, truncated = truncated)
         )
+        // 拦停分区一并补桩：VM 从现在起会同时读两页，缺这一句凡是走 stubQueue 的测试全红——
+        // 那不是它们变了，是新依赖没给桩。既有断言一条都不许动。
+        coEvery { repo.getBlockedPage() } returns Result.success(BlockedPageDto())
     }
 
     @Test
@@ -77,6 +82,7 @@ class ReviewViewModelTest {
     @Test
     fun `队列读失败不该把页面卡在加载态`() = runTest(testDispatcher) {
         coEvery { repo.getReviewQueue() } returns Result.failure(Exception("db locked"))
+        coEvery { repo.getBlockedPage() } returns Result.failure(Exception("db locked"))
 
         val vm = ReviewViewModel(repo)
         advanceUntilIdle()
@@ -271,5 +277,42 @@ class ReviewViewModelTest {
         advanceUntilIdle()
 
         assertEquals(listOf(12L, 11L), vm.uiState.value.items.map { it.videoId })
+    }
+
+    private val blockedItem = BlockedItemDto(
+        videoId = 77, title = "总裁的替身新娘", year = "2024", lineCount = 12, collectedAt = 1_700_000_000_000L
+    )
+
+    /** 出厂阈值不可达 ⇒ 这一页永远是空的。这条测的是"空的时候页面不假装有东西" */
+    @Test
+    fun `没有拦停条目时分区是空的`() = runTest(testDispatcher) {
+        stubQueue(suspect)
+
+        val vm = ReviewViewModel(repo)
+        advanceUntilIdle()
+
+        assertTrue(vm.uiState.value.blocked.isEmpty())
+        assertEquals(0, vm.uiState.value.blockedTotal)
+    }
+
+    /** 一键放行：不弹二次确认（放行是"减少限制"的方向，与清退相反），点完重取两页 */
+    @Test
+    fun `放行按一次仓库并重载`() = runTest(testDispatcher) {
+        stubQueue(suspect)
+        coEvery { repo.getBlockedPage() } returns Result.success(
+            BlockedPageDto(items = listOf(blockedItem), total = 1)
+        ) andThen Result.success(BlockedPageDto())
+        coEvery { repo.releaseBlocked(77L) } returns Result.success(Unit)
+
+        val vm = ReviewViewModel(repo)
+        advanceUntilIdle()
+        assertEquals(listOf(77L), vm.uiState.value.blocked.map { it.videoId })
+
+        vm.release(blockedItem)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { repo.releaseBlocked(77L) }
+        assertEquals("已放行《总裁的替身新娘》", vm.uiState.value.notice)
+        assertTrue("重载后拦停分区应当清空（stub 的 andThen 第二次返回空页）", vm.uiState.value.blocked.isEmpty())
     }
 }

@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.redtv.tv.ServiceLocator
+import com.redtv.tv.core.data.BlockedItemDto
+import com.redtv.tv.core.data.BlockedPageDto
 import com.redtv.tv.core.data.LocalRepository
 import com.redtv.tv.core.data.ReviewItemDto
 import com.redtv.tv.core.data.ReviewQueueDto
@@ -21,6 +23,10 @@ data class ReviewUiState(
     val items: List<ReviewItemDto> = emptyList(),
     val truncated: Boolean = false,
     val sinceMs: Long = 0,
+    /** 拦停分区（阶段二的账本）：出厂阈值不可达，恒空 */
+    val blocked: List<BlockedItemDto> = emptyList(),
+    /** 拦停总数，可能大于本页条数——页脚那句「共 N 条」用它 */
+    val blockedTotal: Int = 0,
     val confirmMarkDone: Boolean = false,
     val notice: String? = null
 )
@@ -43,13 +49,17 @@ class ReviewViewModel(private val repository: LocalRepository) : ViewModel() {
     fun load() {
         viewModelScope.launch {
             val queue = repository.getReviewQueue().getOrNull() ?: ReviewQueueDto()
+            val page = repository.getBlockedPage().getOrNull() ?: BlockedPageDto()
             // 模型说最像非红的置顶，其次才是豆瓣双证据缺失/题名反常的那几条。
             // sortedWith 是稳定排序：分数相同（含空模型时的全部 -1）仍是入库时间倒序，等于今天。
             val items = queue.items.sortedWith(
                 compareByDescending<ReviewItemDto> { it.notRedScore }.thenByDescending { it.needsAttention }
             )
             _uiState.update {
-                it.copy(isLoading = false, items = items, truncated = queue.truncated, sinceMs = queue.sinceMs)
+                it.copy(
+                    isLoading = false, items = items, truncated = queue.truncated, sinceMs = queue.sinceMs,
+                    blocked = page.items, blockedTotal = page.total
+                )
             }
         }
     }
@@ -71,6 +81,23 @@ class ReviewViewModel(private val repository: LocalRepository) : ViewModel() {
                     }
                 )
             }
+        }
+    }
+
+    /**
+     * 放行一条被模型拦停的条目。**故意不弹二次确认**：清退是删除类动作，用户原话要"守卫"；
+     * 放行只是把一条不露出的条目放回片库，方向是"更少限制"，多按一次遥控器只会让人以为是卡住了。
+     * 放完立刻重取两页，让人当场看见这一条从分区里消失。它会不会同时出现在上面的待查队列里，
+     * 取决于入库时间在游标之前还是之后（`getReviewRows` 带 `create_time > :sinceMs`）——
+     * 但无论列不列，它都已经回到片库、首页能看见，这一句不打包票。
+     */
+    fun release(item: BlockedItemDto) {
+        viewModelScope.launch {
+            val ok = repository.releaseBlocked(item.videoId).isSuccess
+            _uiState.update {
+                it.copy(notice = if (ok) "已放行《${item.title}》" else "放行失败，稍后再试")
+            }
+            load()
         }
     }
 

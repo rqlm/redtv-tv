@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.redtv.tv.core.data.BlockedItemDto
 import com.redtv.tv.core.data.ReviewItemDto
 import com.redtv.tv.ui.components.ScreenHeader
 import kotlin.math.roundToInt
@@ -96,6 +97,17 @@ fun ReviewScreen(
                     }
                 }
             }
+            if (state.blockedTotal > 0) {
+                SettingDivider()
+                SettingHint(
+                    "下面这些是本地模型判成「不像红色主题」、已经被暂存在片库之外的条目。" +
+                        "它们不会出现在首页、也播不了；确认想看的按「放行」就放回去。" +
+                        "共 ${state.blockedTotal} 条，这里显示 ${state.blocked.size} 条。"
+                )
+                state.blocked.forEach { item ->
+                    BlockedCard(item = item, onRelease = { viewModel.release(item) })
+                }
+            }
             NoticeLine(state.notice)
         }
     }
@@ -150,6 +162,23 @@ private fun ReviewCard(item: ReviewItemDto, onPurge: () -> Unit) {
         }
         SettingDivider()
         SettingActionRow(text = "清退这一部（下架，不再采回）", onClick = onPurge)
+    }
+}
+
+@Composable
+private fun BlockedCard(item: BlockedItemDto, onRelease: () -> Unit) {
+    SettingGroup {
+        SettingRow(
+            title = item.title,
+            value = listOf(item.year, "${item.lineCount}条线路")
+                .filter { it.isNotBlank() }
+                .joinToString(" · ")
+        )
+        SettingDivider()
+        // 拦停行没有 sourceName 字段（BlockedItemDto 五列里就没它），别去 DTO 里凭空造，直接写「来源未知」
+        SettingHint("来源未知 · 入库 " + COLLECTED_AT_FORMAT.format(Date(item.collectedAt)))
+        SettingDivider()
+        SettingActionRow(text = "放行这一部（放回片库，立刻能播）", onClick = onRelease)
     }
 }
 
