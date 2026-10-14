@@ -1825,7 +1825,7 @@ Expected: 编译失败，`Unresolved reference: suspectOf` / `UNSCORED` / `notRe
         if (weights.isEmpty()) UNSCORED to "" else score(title) to (topReason(title) ?: "")
 ```
 
-- [ ] **Step 5: 实现读取口（唯一 import Android 的那份）**
+- [ ] **Step 5: 实现读取口（模型这条线上唯一 import Android 的那份）**
 
 ```kotlin
 package com.redtv.tv.core.spider
@@ -1837,8 +1837,9 @@ import android.util.Log
  * 随包模型的唯一读取口：读一次常驻内存，读不到/读坏就当没装（[FilterModel.EMPTY]），
  * 于是复查页退化成今天的样子。形状照 [SynopsisGate]——同样只读 assets、同样"读不到就退回旧行为"。
  *
- * **只有这个文件 import Android**：`:tools:trainer` 的 sourceSet 里没有它，谁把它加进 T3 的
- * include 列表，JVM 编译当场炸——这是故意的，不是缺配置。
+ * **`:tools:trainer` 白名单四件（`VideoNormalizer`/`FilterFeatures`/`FilterModel`/trainer 整包）里，
+ * 模型这条线上只有它 import Android**：include 列表没有它，谁把它加进去，JVM 编译当场炸——这是故意的，不是缺配置。
+ * （本句只约束白名单那几件；`core/spider/` 另有七件与模型无关的文件也 import Android，不在其列。）
  */
 object FilterModelSource {
 
@@ -1864,9 +1865,14 @@ object FilterModelSource {
 
 - [ ] **Step 6: 接线 DTO 与 Repository**
 
-`Dtos.kt:96` 的 `ReviewItemDto` 加两个带默认值的字段（默认值保证既有构造点一处都不用改）。「没算」直接复用 `FilterModel.UNSCORED`，不再造第二个同义常量——`Dtos.kt` 本来就引着 `core.spider` 里的 `VideoNormalizer`。整份改完长这样：
+`Dtos.kt:96` 的 `ReviewItemDto` 加两个带默认值的字段（默认值保证既有构造点一处都不用改）。「没算」直接复用 `FilterModel.UNSCORED`，不再造第二个同义常量——`Dtos.kt` 本来就引着 `core.spider` 里的 `VideoNormalizer`，但 Kotlin 的 import 按符号逐个生效、引了同包的 `VideoNormalizer` 不等于带上 `FilterModel`，**所以要另起一行 `import com.redtv.tv.core.spider.FilterModel`**，漏了直接编不过。整份改完头部与字段长这样：
 
 ```kotlin
+package com.redtv.tv.core.data
+
+import com.redtv.tv.core.spider.FilterModel
+import com.redtv.tv.core.spider.VideoNormalizer
+
 data class ReviewItemDto(
     val videoId: Long = 0,
     val title: String = "",

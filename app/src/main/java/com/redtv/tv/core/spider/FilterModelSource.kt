@@ -7,8 +7,9 @@ import android.util.Log
  * 随包模型的唯一读取口：读一次常驻内存，读不到/读坏就当没装（[FilterModel.EMPTY]），
  * 于是复查页退化成今天的样子。形状照 [SynopsisGate]——同样只读 assets、同样"读不到就退回旧行为"。
  *
- * **只有这个文件 import Android**：`:tools:trainer` 的 sourceSet 里没有它，谁把它加进 T3 的
- * include 列表，JVM 编译当场炸——这是故意的，不是缺配置。
+ * **`:tools:trainer` 白名单四件（`VideoNormalizer`/`FilterFeatures`/`FilterModel`/trainer 整包）里，
+ * 模型这条线上只有它 import Android**：include 列表没有它，谁把它加进去，JVM 编译当场炸——这是故意的，不是缺配置。
+ * （本句只约束白名单那几件；`core/spider/` 另有七件与模型无关的文件也 import Android，不在其列。）
  */
 object FilterModelSource {
 
