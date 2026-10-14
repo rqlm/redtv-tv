@@ -43,8 +43,11 @@ class ReviewViewModel(private val repository: LocalRepository) : ViewModel() {
     fun load() {
         viewModelScope.launch {
             val queue = repository.getReviewQueue().getOrNull() ?: ReviewQueueDto()
-            // 要盯的置顶：一页只装得下最近这些，标红那条埋在中间就等于没标。稳定排序，组内仍按入库时间倒序
-            val items = queue.items.sortedByDescending { it.needsAttention }
+            // 模型说最像非红的置顶，其次才是豆瓣双证据缺失/题名反常的那几条。
+            // sortedWith 是稳定排序：分数相同（含空模型时的全部 -1）仍是入库时间倒序，等于今天。
+            val items = queue.items.sortedWith(
+                compareByDescending<ReviewItemDto> { it.notRedScore }.thenByDescending { it.needsAttention }
+            )
             _uiState.update {
                 it.copy(isLoading = false, items = items, truncated = queue.truncated, sinceMs = queue.sinceMs)
             }

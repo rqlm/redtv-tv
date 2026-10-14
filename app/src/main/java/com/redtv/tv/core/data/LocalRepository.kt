@@ -11,6 +11,8 @@ import com.redtv.tv.core.data.local.ReviewRow
 import com.redtv.tv.core.data.local.SourceSiteEntity
 import com.redtv.tv.core.data.local.VideoBriefRow
 import com.redtv.tv.core.spider.DoubanDoulist
+import com.redtv.tv.core.spider.FilterModel
+import com.redtv.tv.core.spider.FilterModelSource
 import com.redtv.tv.core.spider.SynopsisGate
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -252,8 +254,9 @@ class LocalRepository(
         ioResult("getReviewQueue") {
             val since = reviewSinceMs()
             val rows = db.videoDao().getReviewRows(since, limit + 1)
+            val model = FilterModelSource.model(context)
             ReviewQueueDto(
-                items = rows.take(limit).map { it.toReviewDto() },
+                items = rows.take(limit).map { it.toReviewDto(model) },
                 sinceMs = since,
                 truncated = rows.size > limit
             )
@@ -285,19 +288,24 @@ class LocalRepository(
         Unit
     }
 
-    private suspend fun ReviewRow.toReviewDto() = ReviewItemDto(
-        videoId = id,
-        title = title,
-        year = year.orEmpty(),
-        synopsis = synopsis.orEmpty(),
-        category = category.orEmpty(),
-        sourceName = sourceName.orEmpty(),
-        lineCount = lineCount,
-        episodeCount = episodeCount,
-        collectedAt = createTime,
-        doubanListed = DoubanDoulist.listed(context, title, year),
-        synopsisListed = SynopsisGate.listed(context, title)
-    )
+    private suspend fun ReviewRow.toReviewDto(model: FilterModel): ReviewItemDto {
+        val (score, reason) = model.suspectOf(title)
+        return ReviewItemDto(
+            videoId = id,
+            title = title,
+            year = year.orEmpty(),
+            synopsis = synopsis.orEmpty(),
+            category = category.orEmpty(),
+            sourceName = sourceName.orEmpty(),
+            lineCount = lineCount,
+            episodeCount = episodeCount,
+            collectedAt = createTime,
+            doubanListed = DoubanDoulist.listed(context, title, year),
+            synopsisListed = SynopsisGate.listed(context, title),
+            notRedScore = score,
+            notRedReason = reason
+        )
+    }
 
     // ---- 播放请求（直连上游，无 token）----
     suspend fun requestPlay(videoId: Long, episodeIndex: Int, lineKey: String?): Result<PlayUrlInfo> =

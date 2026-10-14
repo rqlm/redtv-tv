@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.redtv.tv.core.data.ReviewItemDto
 import com.redtv.tv.ui.components.ScreenHeader
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -117,6 +118,13 @@ private fun ReviewCard(item: ReviewItemDto, onPurge: () -> Unit) {
             ),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            suspectBadge(item)?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
             Text(
                 text = evidenceText(item),
                 style = MaterialTheme.typography.bodyMedium,
@@ -157,6 +165,16 @@ internal fun evidenceText(item: ReviewItemDto): String {
     val longTitle = if (item.titleTooLong) "；题名超过 12 字，不像剧名" else ""
     val category = if (item.category.isNotBlank()) " · 分类「${item.category}」" else ""
     return "$douban$longTitle$category"
+}
+
+/**
+ * 「疑似非红」角标：只在**模型算过**且**命中了至少一个特征**时出现。
+ * 没命中就不挂——一屏 50% 的角标等于没有角标，只会让人以为模型在瞎说。
+ */
+internal fun suspectBadge(item: ReviewItemDto): String? {
+    if (item.notRedScore < 0.0 || item.notRedReason.isEmpty()) return null
+    val pct = (item.notRedScore * 100).roundToInt().coerceIn(0, 100)
+    return "疑似非红 $pct% · 题名里的「${item.notRedReason}」"
 }
 
 /** 简介在库里存的是源站原文，可能带换行；页面上只给人看前 80 字，够判"是不是红色"了 */

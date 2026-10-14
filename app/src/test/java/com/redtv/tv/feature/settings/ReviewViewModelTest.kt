@@ -249,4 +249,27 @@ class ReviewViewModelTest {
 
         assertEquals(null, vm.uiState.value.notice)
     }
+
+    /** 空模型时全批都是 UNSCORED（-1），主键相同 → 顺序必须与今天逐条一致，这条是"零可见变化"的证据 */
+    @Test
+    fun `模型没打分时顺序与今天一致`() = runTest(testDispatcher) {
+        stubQueue(listed, suspect)
+
+        val vm = ReviewViewModel(repo)
+        advanceUntilIdle()
+
+        assertEquals(listOf(11L, 12L), vm.uiState.value.items.map { it.videoId })
+    }
+
+    /** 阶段一的排序主键是模型分数：豆瓣证据齐全但被模型判定高非红的那条，要顶到标红条目前面 */
+    @Test
+    fun `模型分数高的排在最前`() = runTest(testDispatcher) {
+        val suspectByModel = listed.copy(notRedScore = 0.91, notRedReason = "总裁")
+        stubQueue(suspect, suspectByModel)
+
+        val vm = ReviewViewModel(repo)
+        advanceUntilIdle()
+
+        assertEquals(listOf(12L, 11L), vm.uiState.value.items.map { it.videoId })
+    }
 }

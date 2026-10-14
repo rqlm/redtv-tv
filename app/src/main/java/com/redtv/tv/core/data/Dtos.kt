@@ -1,5 +1,6 @@
 package com.redtv.tv.core.data
 
+import com.redtv.tv.core.spider.FilterModel
 import com.redtv.tv.core.spider.VideoNormalizer
 
 /**
@@ -92,6 +93,8 @@ data class WatchResumeDto(
  *
  * 两条豆瓣证据分开摆，不合成"有证据/无证据"一句话：**在片单 ≠ 保留理由**，
  * 最终判据是简介，所以人得自己看这两条各自成不成立。
+ *
+ * `notRedScore` 是本地模型给的分，**不是第三份豆瓣证据**，别和上面两条混着读。
  */
 data class ReviewItemDto(
     val videoId: Long = 0,
@@ -104,7 +107,11 @@ data class ReviewItemDto(
     val episodeCount: Int = 0,
     val collectedAt: Long = 0,
     val doubanListed: Boolean = false,
-    val synopsisListed: Boolean = false
+    val synopsisListed: Boolean = false,
+    /** 模型给出的「非红置信度」，0~1；FilterModel.UNSCORED＝模型没装或读坏了 */
+    val notRedScore: Double = FilterModel.UNSCORED,
+    /** 题名里最像非红的那一片，空串＝一个特征都没命中 */
+    val notRedReason: String = ""
 ) {
     /** 页面上要标红的三种情形：豆瓣两份证据都查不到这个名字，或者题名长得反常 */
     val needsAttention: Boolean get() = titleTooLong || (!doubanListed && !synopsisListed)

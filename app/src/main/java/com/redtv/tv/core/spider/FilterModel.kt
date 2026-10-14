@@ -40,6 +40,13 @@ data class FilterModel(
         return best
     }
 
+    /**
+     * 阶段一（只标不拒）用：返回「非红置信度」与「题名里最像非红的那一片」。
+     * 空模型返回 [UNSCORED]——排序时自然落底，页面不挂角标，这一页就等于今天。
+     */
+    fun suspectOf(title: String): Pair<Double, String> =
+        if (weights.isEmpty()) UNSCORED to "" else score(title) to (topReason(title) ?: "")
+
     fun blocked(title: String): Boolean = blockingEnabled && score(title) >= blockThreshold
 
     /**
@@ -62,6 +69,9 @@ data class FilterModel(
         const val WEIGHTS_MARKER = "--- weights ---"
 
         private const val MAX_SCORE = 1.0
+
+        /** 「没算」：模型没装/读坏时下发的值。用 -1 不用 0.5，别让空模型演成"算了一半像红" */
+        const val UNSCORED = -1.0
 
         /** 模型文件缺失/损坏时的兜底：分数恒中性、永不拦停，行为等于今天 */
         val EMPTY = FilterModel(emptyMap(), DISABLED_THRESHOLD)
