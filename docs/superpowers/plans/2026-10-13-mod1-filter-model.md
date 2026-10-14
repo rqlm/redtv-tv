@@ -2006,7 +2006,7 @@ Expected: 全绿。两条新测试各守一个键，谁都不能省：
 - `模型没打分时顺序与今天一致`（主键全是 `-1` ⇒ 必须退回 `needsAttention` 序，`suspect`(11) 在前）守**次键**：把 `thenByDescending { it.needsAttention }` 删掉→ 稳定排序保持入参序 `[12, 11]`→ 本条红。
 - `模型分数高的排在最前`（豆瓣证据齐全但模型分 0.91 的那条顶到最前）守**主键**：把 `compareByDescending { it.notRedScore }` 删掉只留次键 → `[11, 12]` → 本条红。
 
-改完必须**手工跑一遍这两个变异**（改一版、跑一次、还原），确认各自真的会红；两条都绿的排序代码不算写完。既有 6 条测试的断言一个字都不许动——`进复查页读到的就是上次游标之后的新增` 断言的 `[11L, 12L]` 在新双键下仍然成立（两条都是 `-1`）。
+改完必须**手工跑一遍这两个变异**（改一版、跑一次、还原），确认各自真的会红；两条都绿的排序代码不算写完。既有测试的断言一个字都不许动——`进复查页读到的就是上次游标之后的新增` 断言的 `[11L, 12L]` 在新双键下仍然成立（两条都是 `-1`）。
 
 - [ ] **Step 9: 全量回归**
 
@@ -2599,7 +2599,7 @@ git -c user.name=redtv-dev -c user.email=dev@redtv.local commit -m "feat(mod1): 
 
 **为什么出厂状态下这一页"看不出来有任何变化"**：`blockedTotal` 恒为 0 ⇒ 整块分区连标题都不渲染（`if (state.blockedTotal > 0)`）。这不是偷懒，是**优化指令「UI 不变」硬约束**在阶段二代码就位后的唯一合规实现——代码全在，页面上一个像素都没动。放行按钮的可见性是阶段二开启之后的事，本计划只保证它在有数据时长得对（Step 2 的桩就造一条数据出来测）。
 
-- [ ] **Step 1: 先给既有测试补桩（否则既有 6 条全红，会被误读成"我改坏了"）**
+- [ ] **Step 1: 先给既有测试补桩（否则既有 16 条里有 15 条全红，会被误读成"我改坏了"）**
 
 `ReviewViewModelTest.stubQueue` 整个换成：
 
@@ -2608,13 +2608,22 @@ git -c user.name=redtv-dev -c user.email=dev@redtv.local commit -m "feat(mod1): 
         coEvery { repo.getReviewQueue() } returns Result.success(
             ReviewQueueDto(items = items.toList(), sinceMs = 999L, truncated = truncated)
         )
-        // 拦停分区一并补桩：VM 从现在起会同时读两页，缺这一句既有 6 条测试全红——
+        // 拦停分区一并补桩：VM 从现在起会同时读两页，缺这一句凡是走 stubQueue 的测试全红——
         // 那不是它们变了，是新依赖没给桩。既有断言一条都不许动。
         coEvery { repo.getBlockedPage() } returns Result.success(BlockedPageDto())
     }
 ```
 
 再加 import：`import com.redtv.tv.core.data.BlockedItemDto` 与 `import com.redtv.tv.core.data.BlockedPageDto`。
+
+**还有一条漏网之鱼**（2026-10-14 控制器实测补充，见本节末勘误 ①）：`队列读失败不该把页面卡在加载态` 是全类**唯一**不调 `stubQueue` 的测试（它自己 `coEvery { repo.getReviewQueue() } returns Result.failure(...)`），所以补了 `stubQueue` 也照样漏它——VM 一改去读第二页，它就在 mockk 的"没有桩"上炸掉。给它补一行，且补的是**失败**桩，顺带把"两页一起挂也不许卡加载态"这条新分支真测上：
+
+```kotlin
+        coEvery { repo.getReviewQueue() } returns Result.failure(Exception("db locked"))
+        coEvery { repo.getBlockedPage() } returns Result.failure(Exception("db locked"))
+```
+
+既有那两句断言（`assertFalse(isLoading)`、`assertTrue(items.isEmpty())`）一个字都不动。
 
 Run: `bash ./gradlew --offline :app:testDebugUnitTest --tests "*ReviewViewModelTest*"`
 Expected: **仍然全绿**（这一步只补桩，不改行为；此时 VM 还没读拦停分区，`coEvery` 多一个没被调用的桩不违规——本类没有 `confirmVerifiedStations`）。
@@ -2644,7 +2653,7 @@ Expected: **仍然全绿**（这一步只补桩，不改行为；此时 VM 还�
         stubQueue(suspect)
         coEvery { repo.getBlockedPage() } returns Result.success(
             BlockedPageDto(items = listOf(blockedItem), total = 1)
-        ) andThen Every Result.success(BlockedPageDto())
+        ) andThen Result.success(BlockedPageDto())
         coEvery { repo.releaseBlocked(77L) } returns Result.success(Unit)
 
         val vm = ReviewViewModel(repo)
@@ -2704,7 +2713,9 @@ Expected: 编译失败，`Unresolved reference: blocked` / `release` / `BlockedI
     /**
      * 放行一条被模型拦停的条目。**故意不弹二次确认**：清退是删除类动作，用户原话要"守卫"；
      * 放行只是把一条不露出的条目放回片库，方向是"更少限制"，多按一次遥控器只会让人以为是卡住了。
-     * 放完立刻重取两页，让人当场看见它回到复查队列里。
+     * 放完立刻重取两页，让人当场看见这一条从分区里消失。它会不会同时出现在上面的待查队列里，
+     * 取决于入库时间在游标之前还是之后（`getReviewRows` 带 `create_time > :sinceMs`）——
+     * 但无论列不列，它都已经回到片库、首页能看见，这一句不打包票。
      */
     fun release(item: BlockedItemDto) {
         viewModelScope.launch {
@@ -2748,18 +2759,28 @@ private fun BlockedCard(item: BlockedItemDto, onRelease: () -> Unit) {
                 .joinToString(" · ")
         )
         SettingDivider()
+        // 拦停行没有 sourceName 字段（BlockedItemDto 五列里就没它），别去 DTO 里凭空造，直接写「来源未知」
+        SettingHint("来源未知 · 入库 " + COLLECTED_AT_FORMAT.format(Date(item.collectedAt)))
+        SettingDivider()
         SettingActionRow(text = "放行这一部（放回片库，立刻能播）", onClick = onRelease)
     }
 }
 ```
 
-（`import com.redtv.tv.core.data.BlockedItemDto`。`COLLECTED_AT_FORMAT` 已经在这个文件里，卡片上「入库时间」那句照 `ReviewCard:131` 同一写法补上：`SettingHint` 一行 `"来源未知 · 入库 " + COLLECTED_AT_FORMAT.format(Date(item.collectedAt))`——拦停行没有 `sourceName` 字段，别去 DTO 里凭空造。）
+（`import com.redtv.tv.core.data.BlockedItemDto`；`COLLECTED_AT_FORMAT` 与 `java.util.Date` 这两个符号已经在这个文件里（`:186` / `:25`），同包组件 `SettingGroup/SettingRow/SettingDivider/SettingHint/SettingActionRow` 一个 import 都不必加。「入库时间」那一行已经写在上面的块里了，写法照抄 `ReviewCard:140`——是 `SettingHint` 单行，不是 `Text`，因为这一条不给简介、不给证据，只给"它是谁、什么时候进来的"。）
 
 - [ ] **Step 6: 跑到通过 + 变异验证**
 
 Run: `bash ./gradlew --offline :app:testDebugUnitTest --tests "*ReviewViewModelTest*"`
-Expected: 全绿（既有 6 条 + T7 的 2 条 + 本 Task 的 2 条 = 10 条）。
-变异：把 `release` 里的 `load()` 注释掉 → 第三条断言（重载后分区清空）必须红；把 `if (state.blockedTotal > 0)` 改成 `if (true)` → 编译过但出厂态会渲染一句"共 0 条"的空分区，**这条只能靠 T11 的设备截图发现**，所以 Step 5 那句顺序安排（出厂恒空 ⇒ 整块不渲染）必须逐字实现。
+Expected: 全绿。本类开工前 **16 条**（14:27:20 实跑 XML：`tests=16 skipped=0 failures=0 errors=0`；含 T7 的 2 条），本 Task 加 2 条 ⇒ **18 条**。
+（计划初稿写的"既有 6 条 / 预期 10 条"是笔误，见本节末勘误 ②。）
+
+变异（三条，前两条必须当场变红）：
+
+1. 把 `release` 里的 `load()` 注释掉 → `放行按一次仓库并重载` 的最后一条断言（重载后分区清空）必须红。
+2. 把 `load()` 里的 `blocked = page.items` 改成 `blocked = emptyList()` → `放行按一次仓库并重载` 的 `assertEquals(listOf(77L), ...)` 必须红。
+   （注意：这条**不能**用"`blockedTotal = page.items.size`"来做变异——本 Task 的桩里 `total` 和 `items.size` 都是 1，改了也测不出来；要试就先把桩改成 `total = 7, items = 1 条`，看它红不红。）
+3. 把 `if (state.blockedTotal > 0)` 改成 `if (true)` → 编译过、JVM 全绿（本模块没有 Robolectric，`ReviewScreen` 一行都没跑），出厂态会渲染一句"共 0 条"的空分区，**这条只能靠 T11 的设备截图发现**——所以 Step 5 那句顺序安排（出厂恒空 ⇒ 整块不渲染）必须逐字实现，报告里要如实写"没有测试覆盖"。
 
 - [ ] **Step 7: 全量回归 + 提交**
 
@@ -2773,6 +2794,22 @@ git -c user.name=redtv-dev -c user.email=dev@redtv.local add \
   app/src/test/java/com/redtv/tv/feature/settings/ReviewViewModelTest.kt
 git -c user.name=redtv-dev -c user.email=dev@redtv.local commit -m "feat(mod1): 复查页模型拦截分区与一键放行（出厂恒空时整块不渲染）"
 ```
+
+---
+
+**收工勘误（2026-10-14，T10 起手，控制器当场取证）**——本节 Step 1/2/5/6 的代码块已按下面五条就地改过，实现方**照改后的块逐字落地**即可：
+
+1. **补桩补不到第 16 条**（计划缺陷）。`stubQueue` 只覆盖调它的测试：本类 `@Test` 共 **16 条**，其中 15 条走 `stubQueue`，唯独 `队列读失败不该把页面卡在加载态`（`ReviewViewModelTest.kt:78`）自己直接 `coEvery { repo.getReviewQueue() } returns Result.failure(...)`，一行桩都不碰 `getBlockedPage`。VM 一改去读第二页，strict mockk 就在那儿炸——所以 Step 1 多给了它一行**失败**桩，顺手把"两页一起挂也不卡加载态"变成真断言。
+2. **计数笔误**：原文"既有 6 条 / 预期 10 条"。实测基线（14:27:20，从 XML 读，不看控制台）：`ReviewViewModelTest: tests=16 skipped=0 failures=0 errors=0` ⇒ 本 Task 加 2 条 = **18 条**。
+3. **`andThen Every` 这个 mockk 写法不存在**（计划缺陷，照抄必编译失败）。当场拆包取证：`mockk-dsl-jvm 1.13.13` 的 `io.mockk.MockKAdditionalAnswerScope` 公开方法只有 `andThenAnswer / andThen / andThenMany / andThenThrows / andThenThrowsMany / coAndThen`，`MockKStubScope` 只有 `answers / returns / returnsMany / returnsArgument / throws / throwsMany / coAnswers`——没有任何 `Every` 形态。Step 2 的桩改成 `) andThen Result.success(BlockedPageDto())`。默认参数那侧不用操心：`getBlockedPage(limit: Int = BLOCKED_PAGE_LIMIT)` 与既有 `getReviewQueue(limit: Int = REVIEW_PAGE_LIMIT)` 同形，后者在本类里已经这么桩过且跑得绿。
+4. **`release()` 的 KDoc 原来会打包票**：「让人当场看见它回到复查队列里」不成立——`getReviewRows` 带 `create_time > :sinceMs`，用户若在本轮已按过「本次复查已完成」，放行的条目入库时间在游标之前，队列里就是看不见（它确实回了片库、上了首页）。就地改成只承诺"从分区里消失"，并写明回不回队列取决于游标。
+5. **BlockedCard 的「入库时间」行原本只活在括号里**（不是代码块 ⇒ 破坏字节一致合同）。现在它已写进 Step 5 的块内，位置在两条 `SettingDivider` 之间；`Date` 与 `COLLECTED_AT_FORMAT` 都是本文件既有符号（`:25`、`:186`），五个 `Setting*` 组件同包零 import（签名实测：`SettingRow(title, modifier, value: String? = null, ...)`、`SettingHint(text, modifier)`、`SettingActionRow(text, onClick, modifier)`）。
+
+另外三条**不是缺陷、是口径**，写在这里免得审查轮当成漏改：
+
+- **Ruling U（拦停总数的唯一来源）**：页面上任何"拦停几条"的数字只能来自 `BlockedPageDto.total`（即 `Daos.countBlockedRows()`，`Daos.kt:271`），**绝不读 WorkData 里 T9 那个 `"blocked"` 键**——Ruling S 已钉死它是"本段"口径、跨段不结转，拿来当总数就是谎话。ViewModel 本来也只走 `repository`，这条是防止后人"顺手"从采集结果里取数。
+- **Ruling V（"立刻能播"与"N条线路"的口径）**：拦停行留着的线路是**写入且未删**的（`getBlockedRows` 子查询数 `l.deleted = 0`），从没有过探活结果——整机对**所有**条目都不保证首播成功（没有探活 worker，靠播放失败换线）。所以「放行这一部（放回片库，立刻能播）」= 恢复成普通活条目、与其他片子同命运，不是"保证第一集能放"。文案保持不变（UI 不变硬约束），口径写在这里备查；T9 那句 `newLines` 是"写入的线路数"同一脉络。
+- **Ruling W（两条旧风险当场结案）**：① `Daos.kt:461` 的 `deleteProgressOfPurged()` 谓词带 `OR status = 0`，会在任何一次清退时连带抹掉拦停行的观看进度——但拦停行**根本不可能有进度行**：全站读路径只有 `getById`（`Daos.kt:150`）与首页三处卡片查询（`:134`、`:140`、`:147`）喂 UI，全带 `status = 1`，本仓库没有本地库搜索读路径（`search` 只有 `CmsFetcher.kt:52` 那条源站搜索）——进不去详情页就播不了，也就不会写进度。放行后它 `status = 1`，永久脱离该谓词。② 拦停行不进判重合并池（`getActiveForDedup` 带 `status = 1`），T8 的 `BlockedRowsSqlTest.kt:146-148` 已经把它钉成测试；**放行后**它进池、有可能被 `pickKeeper` 判为败方墓碑化，那是"放行＝当普通条目对待"的正确后果（重复行本就该合，口径见 DEDUP-FIX 裁定），不是放行失效。两条都不需要改代码。
 
 ---
 
