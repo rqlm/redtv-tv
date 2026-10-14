@@ -132,7 +132,7 @@ class BackfillWorker(
 }
 
 /**
- * 采集结果 → WorkData。verdict 也带上：输出里只留五个计数的话，
+ * 采集结果 → WorkData。verdict 也带上：输出里只留计数的话，
  * "部分失败"和"完全成功"在数据层又是同一个形状，判定就白做了。
  */
 private fun CollectResult.outputData() = workDataOf(
@@ -141,6 +141,7 @@ private fun CollectResult.outputData() = workDataOf(
     "duplicates" to duplicates,
     "newLines" to newLines,
     "rejected" to rejected,
+    "blocked" to blocked,
     "verdict" to verdict.name
 )
 

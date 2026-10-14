@@ -18,6 +18,9 @@ class CollectorService(private val context: Context) {
     private val db by lazy { AppDatabase.getDatabase(context) }
     private val fetcher = CmsFetcher()
 
+    /** 本段拦停数：实例字段，分段续跑每段归零（口径见 BLOCK_QUOTA_PER_ROUND） */
+    private var blockedSoFar = 0
+
     /**
      * 采一轮（可能只采得动其中一段）。进程级互斥，重复触发直接返回，防止首启重试与定时任务并发双写。
      *
@@ -49,7 +52,7 @@ class CollectorService(private val context: Context) {
             android.util.Log.w("CollectorService", "无可用采集源")
             // 一个源都没有，上一段的断点也就没有归属，留着只会让下一轮去接一段不存在的工作
             CollectScheduler.clearRound(context)
-            return CollectResult(error = "无可用采集源", verdict = CollectVerdict.NO_SOURCE)
+            return CollectResult(error = "无可用采集源", blocked = blockedSoFar, verdict = CollectVerdict.NO_SOURCE)
         }
         android.util.Log.i("CollectorService", "发现 ${sites.size} 个活跃源: ${sites.joinToString(", ") { it.name }}")
 
@@ -122,6 +125,7 @@ class CollectorService(private val context: Context) {
                     duplicates = done.sumOf { it.duplicates } + outcome.duplicates,
                     newLines = done.sumOf { it.newLines } + outcome.newLines,
                     rejected = done.sumOf { it.rejected } + outcome.rejected,
+                    blocked = blockedSoFar,
                     verdict = CollectOutcome.verdict(done + listOf(outcome)),
                     siteOutcomes = done + listOf(outcome),
                     pausedCursor = cursor
@@ -156,6 +160,7 @@ class CollectorService(private val context: Context) {
             duplicates = done.sumOf { it.duplicates },
             newLines = done.sumOf { it.newLines },
             rejected = done.sumOf { it.rejected },
+            blocked = blockedSoFar,
             verdict = verdict,
             siteOutcomes = done
         )
@@ -164,6 +169,27 @@ class CollectorService(private val context: Context) {
     companion object {
         const val ERR_IN_PROGRESS = "采集进行中"
         const val ERR_RECOVERY_BLOCKED = "片库待处置，暂停采集"
+
+        /**
+         * 拦停配额：真正的保险丝。模型文件坏成一屏误杀时，最多按段拦 200 条就自动恢复照收。
+         * **口径是"每段"**——COL-10A 的分段续跑每段新建一个 CollectorService，blockedSoFar 跟着实例走。
+         */
+        const val BLOCK_QUOTA_PER_ROUND = 200
+
+        /** 入库状态判定：只有 FilterDecision.BLOCK 才写 status=0，其余一律 1（今天的行为） */
+        internal fun decideStatus(
+            title: String,
+            model: FilterModel,
+            blockedSoFar: Int,
+            quota: Int = BLOCK_QUOTA_PER_ROUND
+        ): Pair<Int, Int> = when (model.decide(title, blockedSoFar, quota)) {
+            FilterDecision.BLOCK -> 0 to blockedSoFar + 1
+            FilterDecision.OVER_QUOTA_COLLECT -> {
+                android.util.Log.w("CollectorService", "《$title》命中非红但拦停配额已用满（$quota），照收")
+                1 to blockedSoFar
+            }
+            FilterDecision.COLLECT -> 1 to blockedSoFar
+        }
 
         /**
          * 失败原因要能被日志和结果安全携带：异常 message 常常整段是 URL（含 token/签名），
@@ -333,7 +359,11 @@ class CollectorService(private val context: Context) {
                         android.util.Log.i("CollectorService", "《${item.name}》简介与片单同名条目零重合，判同名异物拒收")
                         rejected++
                     } else {
-                        // 插入新视频
+                        // 模型说了算：出厂阈值不可达 ⇒ 这一句今天恒等于 status = 1
+                        val (status, nextBlocked) = decideStatus(
+                            item.name, FilterModelSource.model(context), blockedSoFar
+                        )
+                        blockedSoFar = nextBlocked
                         val videoId = db.videoDao().insert(
                             VideoEntity(
                                 title = item.name,
@@ -347,12 +377,20 @@ class CollectorService(private val context: Context) {
                                 sourceSiteId = site.id,
                                 typeName = item.categoryName,
                                 redTheme = 1,
-                                status = 1
+                                status = status
                             )
                         )
 
                         if (videoId > 0) {
-                            newVideos++
+                            if (status == 0) {
+                                android.util.Log.i(
+                                    "CollectorService",
+                                    "《${item.name}》(${item.year.ifBlank { "-" }}) 模型判非红，拦停待审（本段第 $blockedSoFar 条）"
+                                )
+                            } else {
+                                newVideos++
+                            }
+                            // 拦停行照常留线路：放行才立刻能播（T8 实测过的前提，不是可选项）
                             val linesAdded = insertPlayLines(videoId, site.id, item)
                             newLines += linesAdded
                         }
@@ -593,6 +631,8 @@ data class CollectResult(
     val duplicates: Int = 0,
     val newLines: Int = 0,
     val rejected: Int = 0,
+    /** 模型拦停待审条数（出厂阈值下恒为 0）；分段续跑时它是"截至这一段"的数 */
+    val blocked: Int = 0,
     val error: String? = null,
     /**
      * 逐源判定的结论：error 只装"没源/被互斥挡住"这类配置问题，源挂没挂看这里。
