@@ -127,7 +127,7 @@ data class ReviewQueueDto(
     val truncated: Boolean = false
 )
 
-/** 拦停分区的一页：total 是拦停总数，页脚那句「共 N 条」靠它 */
+/** 拦停分区的一行 */
 data class BlockedItemDto(
     val videoId: Long = 0,
     val title: String = "",
@@ -136,6 +136,7 @@ data class BlockedItemDto(
     val collectedAt: Long = 0
 )
 
+/** 拦停分区的一页：total 是拦停总数，页脚那句「共 N 条」靠它 */
 data class BlockedPageDto(
     val items: List<BlockedItemDto> = emptyList(),
     val total: Int = 0

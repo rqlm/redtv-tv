@@ -2050,7 +2050,7 @@ git -c user.name=redtv-dev -c user.email=dev@redtv.local commit -m "feat(mod1): 
   - `data class BlockedRow(@ColumnInfo("video_id") id: Long, title: String, year: String?, createTime: Long, lineCount: Int)`
   - `suspend fun VideoDao.getBlockedRows(limit: Int): List<BlockedRow>`、`countBlockedRows(): Int`、`releaseBlocked(id: Long, now: Long): Int`
   - `data class BlockedItemDto(videoId: Long = 0, title: String = "", year: String = "", lineCount: Int = 0, collectedAt: Long = 0)`
-  - `data class BlockedPageDto(items: List<BlockedItemDto> = emptyList(), total: Int = 0)`（`total` 是拦停总数，页脚那句「还有 N 条没显示」靠它）
+  - `data class BlockedPageDto(items: List<BlockedItemDto> = emptyList(), total: Int = 0)`（`total` 是拦停总数，页脚那句「共 N 条，这里显示 M 条」靠它，口径与 Task 10 Step 5 的文案一致）
   - `suspend fun LocalRepository.getBlockedPage(limit: Int = BLOCKED_PAGE_LIMIT): Result<BlockedPageDto>`、`suspend fun LocalRepository.releaseBlocked(videoId: Long): Result<Unit>`
   - `LocalRepository` 的 `companion object` 加 `private const val BLOCKED_PAGE_LIMIT = 50`
 
@@ -2251,6 +2251,7 @@ class BlockedRowsSqlTest {
         assertTrue("getActiveForDedup 缺 status=1", daoSource.contains("SELECT id, title, year, description FROM tb_video WHERE deleted = 0 AND status = 1"))
         assertTrue("getAllDedupKeys 不许加 status 过滤", daoSource.contains("SELECT dedup_key FROM tb_video WHERE deleted = 0\""))
         assertTrue("拦停分区谓词漂移", daoSource.contains("WHERE v.deleted = 0 AND v.status = 0"))
+        assertTrue("countBlockedRows 缺 status=0", daoSource.contains("SELECT COUNT(*) FROM tb_video WHERE deleted = 0 AND status = 0"))
         assertTrue("放行 UPDATE 漂移", daoSource.contains("SET status = 1, update_time = :now WHERE id = :id AND deleted = 0 AND status = 0"))
     }
 }
@@ -2259,7 +2260,11 @@ class BlockedRowsSqlTest {
 - [ ] **Step 2: 跑到失败**
 
 Run: `bash ./gradlew --offline :app:testDebugUnitTest --tests "*BlockedRowsSqlTest*"`
-Expected: `出厂预置库里没有任何拦停行` 绿（它测的是现状）；`Daos 源码里的谓词与本测试一致` 红在第一条（`getReviewRows 缺 status=1`）；`拦停行不进复查队列…` 与 `拦停行仍在拒回采名单里` 里"拦停行必须被排除"的两条断言红——**这才说明探针真的注入了**。若 `出厂…` 也红，立刻停下：说明片库里有 status=0/deleted=0 的行，本计划前提失效，向用户报告而不是改断言。
+Expected: `出厂预置库里没有任何拦停行` 绿（它测的是现状）；`Daos 源码里的谓词与本测试一致` 红在第一条（`getReviewRows 缺 status=1`）。
+
+**四条探针这一步恒绿，这是设计如此、不是测试没牙**（2026-10-14 收工勘误，原判「拦停行必须被排除的两条断言会红」不成立）：探针跑的是本文件里手写的目标形态 SQL，从不调 `VideoDao`，所以 DAO 改没改它们一概看不见；生产与测试之间唯一的栓接是守卫那条 `daoSource.contains(...)`。探针有没有真的把拦停行注进去，由测试自己带的两处对照断言自证：`拦停行仍在拒回采名单里` 里那句「对照：探针确实入库了（不过滤 status 时它在池子里）」，和 `放行只改状态，线路一直都在` 开头那句「放行前它不在复查队列里」。
+
+若 `出厂…` 也红，立刻停下：说明片库里有 status=0/deleted=0 的行，本计划前提失效，向用户报告而不是改断言。
 
 - [ ] **Step 3: 写 DAO**
 
@@ -2286,6 +2291,7 @@ data class BlockedRow(
 四处改动 + 三个新查询：
 
 ```kotlin
+    /** 拦停分区的一页（拦停＝status=0 且未删；deleted=1 是墓碑，两族不混） */
     @Query("""SELECT v.id AS video_id, v.title, v.year, v.create_time AS createTime,
         IFNULL((SELECT COUNT(*) FROM tb_play_line l WHERE l.video_id = v.id AND l.deleted = 0), 0) AS line_count
         FROM tb_video v
@@ -2293,6 +2299,7 @@ data class BlockedRow(
         ORDER BY v.create_time DESC LIMIT :limit""")
     suspend fun getBlockedRows(limit: Int): List<BlockedRow>
 
+    /** 拦停总数：谓词必须与 getBlockedRows 同口径，否则页脚的总数和列出的那一页会互相打脸 */
     @Query("SELECT COUNT(*) FROM tb_video WHERE deleted = 0 AND status = 0")
     suspend fun countBlockedRows(): Int
 
@@ -2306,7 +2313,7 @@ data class BlockedRow(
 - [ ] **Step 4: 写 DTO 与 Repository**
 
 ```kotlin
-/** 拦停分区的一页：total 是拦停总数，页脚那句「共 N 条」靠它 */
+/** 拦停分区的一行 */
 data class BlockedItemDto(
     val videoId: Long = 0,
     val title: String = "",
@@ -2315,6 +2322,7 @@ data class BlockedItemDto(
     val collectedAt: Long = 0
 )
 
+/** 拦停分区的一页：total 是拦停总数，页脚那句「共 N 条」靠它 */
 data class BlockedPageDto(
     val items: List<BlockedItemDto> = emptyList(),
     val total: Int = 0
@@ -2351,7 +2359,7 @@ data class BlockedPageDto(
 - [ ] **Step 5: 跑到通过 + 变异验证**
 
 Run: `bash ./gradlew --offline :app:testDebugUnitTest --tests "*BlockedRowsSqlTest*"`
-Expected: 全绿。然后手工变异一次：把 `getActiveForDedup` 的 `AND status = 1` 去掉 → `Daos 源码里的谓词与本测试一致` 必须红；把 `getReviewRows` 的 `v.status = 1` 去掉 → 两条红（守卫 + 探针）。改回来再跑一遍确认全绿。
+Expected: 全绿。然后手工变异三次，每次都只看守卫测试红不红：（a）把 `getActiveForDedup` 的 `AND status = 1` 去掉 → 守卫红；（b）把 `getReviewRows` 的 `v.status = 1` 去掉 → 守卫红，**只有守卫红**（2026-10-14 收工勘误：原判「两条红（守卫 + 探针）」在这套架构下恒不成立，理由见 Step 2）；（c）把 `countBlockedRows` 的 `AND status = 0` 去掉 → 守卫红在第 7 条 `countBlockedRows 缺 status=0`。三条变异都只打中守卫，正说明本 Task 的变异面只覆盖「DAO 源码文本 vs 测试手写 SQL」这一层，不覆盖 Room 生成代码的运行层——运行层由 Task 11 的设备轮兜，别把它算进本 Task 的证明范围。每次改回来再跑一遍确认全绿，并用 md5 证明源文件确实复原。
 
 Run: `bash ./gradlew --offline :app:testDebugUnitTest`
 Expected: 全绿，既有测试零修改。

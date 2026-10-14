@@ -180,6 +180,7 @@ class BlockedRowsSqlTest {
         assertTrue("getActiveForDedup 缺 status=1", daoSource.contains("SELECT id, title, year, description FROM tb_video WHERE deleted = 0 AND status = 1"))
         assertTrue("getAllDedupKeys 不许加 status 过滤", daoSource.contains("SELECT dedup_key FROM tb_video WHERE deleted = 0\""))
         assertTrue("拦停分区谓词漂移", daoSource.contains("WHERE v.deleted = 0 AND v.status = 0"))
+        assertTrue("countBlockedRows 缺 status=0", daoSource.contains("SELECT COUNT(*) FROM tb_video WHERE deleted = 0 AND status = 0"))
         assertTrue("放行 UPDATE 漂移", daoSource.contains("SET status = 1, update_time = :now WHERE id = :id AND deleted = 0 AND status = 0"))
     }
 }

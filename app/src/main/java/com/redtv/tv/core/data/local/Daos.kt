@@ -258,6 +258,7 @@ interface VideoDao {
     @Query("SELECT COUNT(*) FROM tb_video WHERE deleted = 0 AND status = 1 AND create_time > :sinceMs")
     suspend fun countReviewRows(sinceMs: Long): Int
 
+    /** 拦停分区的一页（拦停＝status=0 且未删；deleted=1 是墓碑，两族不混） */
     @Query("""SELECT v.id AS video_id, v.title, v.year, v.create_time AS createTime,
         IFNULL((SELECT COUNT(*) FROM tb_play_line l WHERE l.video_id = v.id AND l.deleted = 0), 0) AS line_count
         FROM tb_video v
@@ -265,6 +266,7 @@ interface VideoDao {
         ORDER BY v.create_time DESC LIMIT :limit""")
     suspend fun getBlockedRows(limit: Int): List<BlockedRow>
 
+    /** 拦停总数：谓词必须与 getBlockedRows 同口径，否则页脚的总数和列出的那一页会互相打脸 */
     @Query("SELECT COUNT(*) FROM tb_video WHERE deleted = 0 AND status = 0")
     suspend fun countBlockedRows(): Int
 
