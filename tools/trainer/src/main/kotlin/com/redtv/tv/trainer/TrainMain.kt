@@ -3,12 +3,20 @@ package com.redtv.tv.trainer
 import com.redtv.tv.core.spider.FilterModel
 import java.io.File
 import java.security.MessageDigest
+import java.util.Locale
 
 /**
  * MOD-1 重训入口。**显式动作**：`bash ./gradlew --offline :tools:trainer:train`。
  *
  * 出厂阈值恒为 [FilterModel.DISABLED_THRESHOLD]（不可达＝阶段二关闭），本文件不改任何线上行为；
  * 层② 进不进教材不在这里拍板——数字都写进回测报告，放行线由用户在同一张表上画。
+ *
+ * **落盘顺序是硬口径**：三件工件（派生表 / 随包模型 / 回测报告）在全部校验通过之前一个字节都不写。
+ * "与上一版差异"那一段会 `FilterModel.parse(previous)` 读盘上的旧资产，旧文件被手改过就当场抛
+ * （[previousDiffSection]）——那必须发生在写盘之前，否则仓库会停在"模型已被覆盖、报告没生成"的半写状态。
+ *
+ * **人类裁决不写在这条链路上**：`backtest.md` 每次 `train` 都被整体重写，放行线与裁决正文住在同目录
+ * [PATH_RULINGS]（手维护，`train` 从不碰它），报告第 8 节只留一句指路。
  */
 fun main(args: Array<String>) {
     val dropLayer2 = args.contains("--drop-layer2")
@@ -45,27 +53,24 @@ fun main(args: Array<String>) {
     )
     val text = Learner.render(shipped, meta)
     val bytes = text.toByteArray(Charsets.UTF_8)
+
+    // ===================== 校验段：任何一条不过，磁盘上一个字节都不动 =====================
     check(bytes.size <= MAX_MODEL_BYTES) {
         "模型 ${bytes.size} B 超出预算 ${MAX_MODEL_BYTES} B：加大 max_features 前先看回测报告"
     }
-
-    val asset = File(PATH_MODEL)
-    val previous = if (asset.isFile) asset.readText() else null
-    File(PATH_CORPUS).writeText(TrainingCorpus.toTsv(corpus), Charsets.UTF_8)
-    asset.parentFile?.mkdirs()
-    asset.writeText(text, Charsets.UTF_8)
-
-    val model = FilterModel.parse(text)
-    check(model.blockThreshold == FilterModel.DISABLED_THRESHOLD && !model.blockingEnabled) {
-        "写出的模型竟然可达阈值：拒绝交出货"
-    }
+    val model = validateShipped(text, shipped.size)
     val oosModel = FilterModel(oos.associate { it.fragment to it.weight }, FilterModel.DISABLED_THRESHOLD)
 
+    val asset = File(PATH_MODEL)
+    val previous = if (asset.isFile) asset.readText(Charsets.UTF_8) else null
     val report = buildReport(
         corpus = corpus, shippedModel = model, shipped = shipped, oosModel = oosModel,
         holdPos = posSplit.hold, holdNeg = holdNeg, size = bytes.size,
         digest = md5(bytes), previous = previous, dropLayer2 = dropLayer2
     )
+    // ===================== 写盘段：内容全部成形之后才落 =====================
+    File(PATH_CORPUS).apply { parentFile?.mkdirs() }.writeText(TrainingCorpus.toTsv(corpus), Charsets.UTF_8)
+    asset.apply { parentFile?.mkdirs() }.writeText(text, Charsets.UTF_8)
     File(PATH_REPORT).apply { parentFile?.mkdirs() }.writeText(report, Charsets.UTF_8)
 
     println("textbook=${if (dropLayer2) "不含层②" else "含层②"} pos=${pos.size} neg=${neg.size} features=${shipped.size}")
@@ -77,10 +82,60 @@ fun main(args: Array<String>) {
 private const val PATH_MODEL = "app/src/main/assets/filter_model.txt"
 private const val PATH_CORPUS = TrainingCorpus.PATH_OUT
 private const val PATH_REPORT = "docs/superpowers/specs/evidence/2026-10-13-mod1/backtest.md"
+
+/** 手维护的裁决文件：本文件生成的报告只引用它、绝不写它 */
+private const val PATH_RULINGS = "docs/superpowers/specs/evidence/2026-10-13-mod1/rulings.md"
 private const val MAX_MODEL_BYTES = 128 * 1024
 
+/** 十六进制与小数都钉死 Locale.US：默认 Locale 变了会让 md5 对不上、报表写成没法核对的 0,99 */
 private fun md5(bytes: ByteArray): String =
-    MessageDigest.getInstance("MD5").digest(bytes).joinToString("") { "%02x".format(it) }
+    MessageDigest.getInstance("MD5").digest(bytes).joinToString("") { String.format(Locale.US, "%02x", it) }
+
+private fun f2(v: Double): String = String.format(Locale.US, "%.2f", v)
+private fun f4(v: Double): String = String.format(Locale.US, "%.4f", v)
+private fun pct1(v: Double): String = String.format(Locale.US, "%.1f%%", v)
+private fun pct2(v: Double): String = String.format(Locale.US, "%.2f%%", v)
+private fun codepoint(c: Char): String = String.format(Locale.US, "`%s`(U+%04X)", c, c.code)
+
+/**
+ * 出货闸门：写出的文本必须能被推理侧**原样读回**，不是只看阈值行对得上。
+ * `FilterModel.parse` 对认不出的权重行是整行静默跳过（`toDoubleOrNull()` 为 null 就 `return@forEach`），
+ * 所以只查 `block_threshold` 的闸门会放着一个"0 片权重"的空模型出货——这里补一条行数核对。
+ * 逗号小数点的默认 Locale 就是这条闸门存在的原因（`Learner.render` 已钉死，这里是第二道）。
+ */
+internal fun validateShipped(text: String, featureCount: Int): FilterModel {
+    val model = FilterModel.parse(text)
+    check(model.blockThreshold == FilterModel.DISABLED_THRESHOLD && !model.blockingEnabled) {
+        "写出的模型竟然可达阈值：拒绝交出货"
+    }
+    check(model.weights.size == featureCount) {
+        "写出 $featureCount 片，推理侧只读回 ${model.weights.size} 片" +
+            "（小数分隔符或片段格式不对，parse 会整行静默跳过）：拒绝交出货"
+    }
+    return model
+}
+
+/**
+ * 报告第 7 节"与上一版差异"那一段，单独抽出来是为了能被单测走到（它此前从未执行过：
+ * 每次生成报告时资产都不在盘上，走的一直是"首版"分支）。
+ *
+ * 它会 `FilterModel.parse(previous)` 读盘上的旧资产：上一版被手改过、缺权重段就当场抛
+ * `IllegalArgumentException`——**这是设计行为**，也正因为它会抛，调用点必须在任何写盘之前。
+ */
+internal fun previousDiffSection(previous: String?, shipped: FilterModel): String = buildString {
+    if (previous == null) {
+        append("- 与上一版差异：**首版**，无上一版可比\n")
+        return@buildString
+    }
+    val old = FilterModel.parse(previous)
+    val added = shipped.weights.keys - old.weights.keys
+    val removed = old.weights.keys - shipped.weights.keys
+    append("- 与上一版差异：旧 md5 `${md5(previous.toByteArray(Charsets.UTF_8))}`，")
+    append("新增 ${added.size} 片，移除 ${removed.size} 片，")
+    append("阈值 ${old.blockThreshold} → ${shipped.blockThreshold}\n")
+    if (added.isNotEmpty()) append("  - 新增：${added.take(30).joinToString("、")}\n")
+    if (removed.isNotEmpty()) append("  - 移除：${removed.take(30).joinToString("、")}\n")
+}
 
 /** 可达阈值 0.50~0.99 步长 0.01；出厂 1.01 那一行只在曲线里出现一次（它一定全零） */
 private val reachable: List<Double> = (50..99).map { it / 100.0 }
@@ -99,8 +154,9 @@ private fun buildReport(
     dropLayer2: Boolean
 ): String = buildString {
     append("# MOD-1 回测报告（2026-10-13）\n\n")
-    append("> 由 `bash ./gradlew --offline :tools:trainer:train` 生成。教材改动先改两份裁决源再重跑，")
-    append("> 放行线由用户在本表的「误杀」列必须为 0 的前提下画。\n\n")
+    append("> 由 `bash ./gradlew --offline :tools:trainer:train` 生成，**每次整体重写**：教材改动先改两份裁决源再重跑。\n")
+    append("> 放行线由用户在本表的「误杀」列必须为 0 的前提下画，\n")
+    append("> 但**裁决正文写在 `$PATH_RULINGS`**——这一行字本身也会被下一次重训抹掉。\n\n")
 
     append("## 1. 教材规模\n\n")
     append("| 侧 | 层 | 条数（折叠后）| 折进来的原始裁决行 |\n|---|---|---|---|\n")
@@ -120,33 +176,36 @@ private fun buildReport(
     val n1 = corpus.negatives.filter { it.layer == TrainingCorpus.LAYER_1 }.map { it.title }
     val n2 = corpus.negatives.filter { it.layer == TrainingCorpus.LAYER_2 }.map { it.title }
     Learner.curve(shippedModel, pos, neg, thresholds()).forEach { p ->
-        val th = if (p.threshold > 1.0) "1.01（出厂＝关闭）" else String.format("%.2f", p.threshold)
+        val th = if (p.threshold > 1.0) "1.01（出厂＝关闭）" else f2(p.threshold)
         append("| $th | ${p.killPos} | ${p.catchNeg}/${p.negTotal} | ")
-        append(String.format("%.1f%%", 100.0 * p.catchNeg / p.negTotal)).append(" |\n")
+        append(pct1(100.0 * p.catchNeg / p.negTotal)).append(" |\n")
     }
 
+    // 第 3、4 节与第 2 节走同一条代码路径（Learner.curve），不再各扫一遍：
+    // 同一件事两套算法，任一侧改动就会让两张表静默对不上。curve 的 `th <= 1.0` 守卫与推理侧
+    // blocked() 的 blockingEnabled 在可达阈值上逐档等价，等价性由 LearnerTest 钉住。
     append("\n## 3. 层② 的代价（这是它进不进教材的唯一依据）\n\n")
     append("| 阈值 | 层① 拦下 | 层② 拦下 | 误杀正样本 |\n|---|---|---|---|\n")
-    reachable.forEach { th ->
-        val m = shippedModel.copy(blockThreshold = th)
-        append("| ").append(String.format("%.2f", th)).append(" | ")
-        append("${n1.count { m.blocked(it) }}/${n1.size} | ")
-        append("${n2.count { m.blocked(it) }}/${n2.size} | ")
-        append("${pos.count { m.blocked(it) }} |\n")
+    val c1 = Learner.curve(shippedModel, pos, n1, reachable)
+    val c2 = Learner.curve(shippedModel, pos, n2, reachable)
+    reachable.forEachIndexed { i, th ->
+        append("| ").append(f2(th)).append(" | ")
+        append("${c1[i].catchNeg}/${n1.size} | ")
+        append("${c2[i].catchNeg}/${n2.size} | ")
+        append("${c1[i].killPos} |\n")
     }
     if (n2.isEmpty()) append("\n本版不含层②，这一列空。\n")
 
     append("\n## 4. 留出集表现（模型没见过留出条目）\n\n")
     append("| 阈值 | 误杀留出正样本 | 拦下留出负样本 |\n|---|---|---|\n")
-    reachable.forEach { th ->
-        val m = oosModel.copy(blockThreshold = th)
-        append("| ").append(String.format("%.2f", th)).append(" | ")
-        append("${holdPos.count { m.blocked(it) }} | ${holdNeg.count { m.blocked(it) }}/${holdNeg.size} |\n")
+    Learner.curve(oosModel, holdPos, holdNeg, reachable).forEach { p ->
+        append("| ").append(f2(p.threshold)).append(" | ")
+        append("${p.killPos} | ${p.catchNeg}/${p.negTotal} |\n")
     }
 
     append("\n## 5. 权重最高的 20 个片段\n\n| 片段 | 权重 | 负命中 | 正命中 |\n|---|---|---|---|\n")
     shipped.take(20).forEach {
-        append("| `${it.fragment}` | ${String.format("%.4f", it.weight)} | ${it.negHits} | ${it.posHits} |\n")
+        append("| `${it.fragment}` | ${f4(it.weight)} | ${it.negHits} | ${it.posHits} |\n")
     }
 
     append("\n## 6. support 直方图（负命中数 → 片段个数）\n\n| 负命中 | 片段数 |\n|---|---|\n")
@@ -159,31 +218,25 @@ private fun buildReport(
     append("- 体积：**$size B**（预算 131072 B）\n")
     append("- md5：**$digest**\n")
     append("- 特征数：${shipped.size}，出厂 `block_threshold=${FilterModel.DISABLED_THRESHOLD}`（不可达＝阶段二关闭）\n")
-    if (previous == null) {
-        append("- 与上一版差异：**首版**，无上一版可比\n")
-    } else {
-        val old = FilterModel.parse(previous)
-        val added = shippedModel.weights.keys - old.weights.keys
-        val removed = old.weights.keys - shippedModel.weights.keys
-        append("- 与上一版差异：旧 md5 `${md5(previous.toByteArray(Charsets.UTF_8))}`，")
-        append("新增 ${added.size} 片，移除 ${removed.size} 片，")
-        append("阈值 ${old.blockThreshold} → ${shippedModel.blockThreshold}\n")
-        if (added.isNotEmpty()) append("  - 新增：${added.take(30).joinToString("、")}\n")
-        if (removed.isNotEmpty()) append("  - 移除：${removed.take(30).joinToString("、")}\n")
-    }
+    append("- 写出后立刻用推理侧 `FilterModel.parse` 回读核对：阈值、`blockingEnabled`、")
+    append("读回片数 == 写出片数（[validateShipped]），任一条不过就不会有这份文件\n")
+    append(previousDiffSection(previous, shippedModel))
 
     // T1 遗留（deferred-to-T5）：字母表之外的字符究竟还有多少条真题名漏在那里
     val rows = corpus.positives + corpus.negatives
     val leaked = rows.map { Triple(it.title, it.normTitle, Learner.outsideFeatureAlphabet(it.title)) }
         .filter { it.third.isNotEmpty() }
-    append("\n## 8. 放行线（用户在此画）\n\n")
+    append("\n## 8. 放行线（**正文写在 `$PATH_RULINGS`，别写在这里**）\n\n")
     append("裁定 3：**误杀数必须为 0** 才能出包；上表任何一行「误杀」非 0，该阈值不可用。\n")
-    append("阶段二真正打开前，必须先在本节写明选定的是曲线哪一行、该行误杀数与拦下率，")
-    append("并把 `block_threshold` 从 1.01 改成那个值。\n")
+    append("阶段二真正打开前，必须先选定曲线里的哪一行、写明该行误杀数与拦下率，并把 `block_threshold`")
+    append("从 1.01 改成那个值——**这些字落在 `$PATH_RULINGS` 里手维护**。本文件每次 `train` 整体重写，")
+    append("把裁决写进本节等于让它活到下一次重训为止。\n")
 
     append("\n## 9. 特征字母表之外的残留（T1 遗留测量，`deferred-to-T5`）\n\n")
-    append("尺子与 app 侧 `FilterFeaturesTest.isFeatureAlphabet` 同一把：")
-    append("汉字 U+4E00–U+9FFF ∪ ASCII 数字 ∪ ASCII 字母。\n")
+    append("尺子与 app 侧 `FilterFeaturesTest.isFeatureAlphabet` 同一把（两处各自硬编码一份）：")
+    append("汉字 U+4E00–U+9FFF ∪ ASCII 数字 ∪ ASCII 字母。")
+    append("**这把尺不是被强制的契约**——`FilterFeatures.of` 本身不做字母表过滤，特征域只由 `normTitle` ")
+    append("的剥离表决定，所以这里数出来的就是真会进片段的东西。\n")
     append("口径：教材里每条题名**先过 `VideoNormalizer.normTitle`**，再看剩下的串里还有没有字母表之外的字符；")
     append("`normTitle` 自己剥掉的标点不计数（那是已经处理干净的部分）。\n\n")
     append("- 参与统计的题名：**${rows.size} 条**（正 ${corpus.positives.size} / 负 ${corpus.negatives.size}）\n")
@@ -191,15 +244,15 @@ private fun buildReport(
     if (leaked.isEmpty()) {
         append("（零条：`normTitle` 的剥离表覆盖了教材里出现的全部标点，特征片段只可能是字母表内的字符）\n")
     } else {
-        append("，占比 ${String.format("%.2f%%", 100.0 * leaked.size / rows.size)}\n")
+        append("，占比 ${pct2(100.0 * leaked.size / rows.size)}\n")
         val distinct = leaked.flatMap { it.third }.distinct().sorted()
         append("- 泄漏到的字符种类（${distinct.size} 种）：")
-        append(distinct.joinToString("、") { "`%s`(U+%04X)".format(it, it.code) }).append('\n')
+        append(distinct.joinToString("、") { codepoint(it) }).append('\n')
         val shown = leaked.take(30)
         append("- 明细（共 ${leaked.size} 条，此处只列前 ${shown.size} 条，其余仅计入总数）：\n")
         shown.forEach { (title, norm, chars) ->
             append("  - 「$title」→ 归一后 `$norm` 残留 ")
-            append(chars.joinToString("、") { "`%s`(U+%04X)".format(it, it.code) }).append('\n')
+            append(chars.joinToString("、") { codepoint(it) }).append('\n')
         }
         if (leaked.size > shown.size) {
             append("  - ……另有 ${leaked.size - shown.size} 条未列\n")

@@ -11,5 +11,5 @@ model=app/src/main/assets/filter_model.txt bytes=45704 md5=7f4a6ecc2e2bed80f4b64
 corpus=app/src/test/resources/mod1_corpus.tsv
 report=docs/superpowers/specs/evidence/2026-10-13-mod1/backtest.md
 
-BUILD SUCCESSFUL in 2s
+BUILD SUCCESSFUL in 4s
 3 actionable tasks: 2 executed, 1 up-to-date

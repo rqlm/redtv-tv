@@ -1,4 +1,4 @@
-> 说明：本文件是 `bash ./gradlew --offline :tools:trainer:train` 的 stdout 原样 tee 之后，再按 Gradle 控制台层的 cp936 → UTF-8 转码存盘（ASCII 部分逐字未变，中文行才需要转）；子 JVM 已钉 -Dfile.encoding=UTF-8，工件字节本身是 UTF-8。
+> 说明：本文件是 `bash ./gradlew --offline :tools:trainer:train --args="--drop-layer2"` 的 stdout 原样 tee 之后，再按 Gradle 控制台层的 cp936 → UTF-8 转码存盘（ASCII 部分逐字未变，中文行才需要转）；子 JVM 已钉 -Dfile.encoding=UTF-8，工件字节本身是 UTF-8。**这一版只作对照证据，跑完立刻用不带参数的 `train` 覆回随包完整版。**
 > Task :tools:trainer:checkKotlinGradlePluginConfigurationErrors
 > Task :tools:trainer:compileKotlin UP-TO-DATE
 > Task :tools:trainer:compileJava NO-SOURCE
@@ -11,5 +11,5 @@ model=app/src/main/assets/filter_model.txt bytes=45746 md5=5c82e300ddee528b732d2
 corpus=app/src/test/resources/mod1_corpus.tsv
 report=docs/superpowers/specs/evidence/2026-10-13-mod1/backtest.md
 
-BUILD SUCCESSFUL in 2s
+BUILD SUCCESSFUL in 3s
 3 actionable tasks: 2 executed, 1 up-to-date

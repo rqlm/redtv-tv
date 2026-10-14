@@ -3,6 +3,7 @@ package com.redtv.tv.trainer
 import com.redtv.tv.core.spider.FilterFeatures
 import com.redtv.tv.core.spider.FilterModel
 import com.redtv.tv.core.spider.VideoNormalizer
+import java.util.Locale
 import kotlin.math.ln
 
 /** 一个 n-gram 片段在教材里的统计结果 */
@@ -22,16 +23,32 @@ data class CurvePoint(val threshold: Double, val killPos: Int, val catchNeg: Int
 
 /**
  * 加权词表的生长：`w_f = ln(negRate_f / posRate_f)`，两侧都加拉普拉斯平滑
- * （`(hits + α) / (N + 2α)`）。α 对分子分母同生效，所以未命中的片段拿到的只是一个
- * 固定的负数底，`w <= 0` 一律丢掉——红色侧独有的字永远只会**不加分**，不会加分。
+ * （`(hits + α) / (N + 2α)`），`w <= 0` 的片段一律丢掉。
  *
- * 排序口径全确定（权重 → 负命中 → 字典序），同一份教材跑两次必须得到同一份模型。
+ * **「红色侧独有的字只会不加分」这句话是错的，这里如实记下今天真实的性质**：α 给的底数不是恒负，
+ * 只在两侧条数接近时才为负。`neg=0,pos=1` 这片的底数是
+ * `ln( (α/(n+2α)) / ((1+α)/(m+2α)) )`，α=0.5 时它为负要求 `m < 3n + 2`。
+ * 随包教材 m=871、n=196 ⇒ `871 ≥ 3·196+2 = 590`，所以正样本独有片段拿到的是 **+0.3890**，
+ * 成批加分进模型（backtest 第 6 节：负命中 0 的片段 99 个，含 `ⅱ不死的` 这类只属于红色侧片单的片段）；
+ * 同一份教材上 `pos≥2` 才回到负底。这条性质由 `LearnerTest` 的不对称用例显式钉住，
+ * 改公式或改参数就会变红——**是否算规格缺陷归用户裁决，本文件按 spec 的公式原样实现、不做修正**。
+ *
+ * 排序口径全确定：**量化到渲染口径（4 位小数）的权重** → 负命中降序 → 片段字典序。
+ * 量化这一步不是装饰：`(0,1)`、`(1,4)`、`(2,7)`、`(3,10)` 这些片段的权重数学上严格相等
+ * （都等于 `ln((α/(n+2α))·((m+2α)/(1+α))` 那一族），但 double 上差 1 ULP，
+ * 直接按原值比会让尾数决定截断段里谁活下来——换 JDK、换 libm 就洗牌。
+ * 量化后同权即严格相等，次序由文档里的 tie-break 决定，同一份教材跑两次必须得到同一份模型。
  */
 object Learner {
 
     fun featuresOf(title: String): Set<String> = FilterFeatures.of(VideoNormalizer.normTitle(title))
 
-    /** 特征字母表：汉字 U+4E00–U+9FFF ∪ ASCII 数字 ∪ ASCII 字母（与 app 侧 `FilterFeaturesTest.isFeatureAlphabet` 同一把尺） */
+    /**
+     * 测量尺（**不是被强制的契约**）：汉字 U+4E00–U+9FFF ∪ ASCII 数字 ∪ ASCII 字母，
+     * 与 app 侧 `FilterFeaturesTest.isFeatureAlphabet` 逐位一致、各自硬编码一份。
+     * 注意 `FilterFeatures.of` 本身**不做任何字母表过滤**，特征域只由 `normTitle` 的剥离表决定；
+     * 今天那张表漏了 `ⅱ`(U+2171)，所以模型里真有含 `ⅱ` 的片段。本尺只测量泄漏面，不拦任何东西。
+     */
     private fun isFeatureAlphabet(c: Char): Boolean =
         c in '\u4E00'..'鿿' || c in '0'..'9' || c in 'a'..'z' || c in 'A'..'Z'
 
@@ -58,7 +75,10 @@ object Learner {
             Feature(f, ln(negRate / posRate), negDf[f] ?: 0, posDf[f] ?: 0)
         }
             .filter { it.weight > 0.0 && it.negHits + it.posHits >= p.minSupport }
-            .sortedWith(compareByDescending<Feature> { it.weight }.thenByDescending { it.negHits }.thenBy { it.fragment })
+            .sortedWith(
+                compareByDescending<Feature> { quantizeForRanking(it.weight) }
+                    .thenByDescending { it.negHits }.thenBy { it.fragment }
+            )
             .take(p.maxFeatures)
     }
 
@@ -83,15 +103,36 @@ object Learner {
         }
     }
 
-    /** 写出推理侧 [FilterModel.parse] 能读的原格式；权重保留 4 位小数，够排序也够小 */
+    /**
+     * 写出推理侧 [FilterModel.parse] 能读的原格式；权重保留 4 位小数，够排序也够小。
+     *
+     * 两件事必须钉住，否则失败模式是**静默出货一个空模型**：
+     * - 小数分隔符固定成点号，**不跟 JVM 默认 Locale**。逗号 Locale 下 `%.4f` 会写出 `1,6094`，
+     *   `parse` 的 `toDoubleOrNull()` 认不出来就整行跳过（`FilterModel` 那边只认 `w > 0.0`），
+     *   权重段直接空掉，而出货闸门只看 `block_threshold`——照样"合格"。
+     * - 片段本身必须能被 `parse` 读回：以 `#` 开头会被当注释丢掉，含制表/换行会把一行截成两半
+     *   或截掉 key。这两种都是静默丢片，所以这里当场 `require` 拒绝。
+     */
     fun render(features: List<Feature>, meta: Map<String, String>): String = buildString {
         append("# redtv MOD-1 本地过滤模型（:tools:trainer:train 生成，勿手改）\n")
         append("# 判断依据只有题名里的字符片段；拦停开关就是 block_threshold 这一行\n")
         meta.forEach { (k, v) -> append(k).append('=').append(v).append('\n') }
         append(FilterModel.WEIGHTS_MARKER).append('\n')
         features.forEach { f ->
-            append(f.fragment).append('\t').append(String.format("%.4f", f.weight))
+            require(f.fragment.isNotEmpty() && !f.fragment.startsWith("#") &&
+                !f.fragment.contains('\t') && !f.fragment.contains('\n') && !f.fragment.contains('\r')) {
+                "片段「${f.fragment.escapeForMessage()}」写出去也读不回来（空串/以 # 开头/含制表或换行）"
+            }
+            append(f.fragment).append('\t').append(String.format(Locale.US, "%.4f", f.weight))
                 .append("\t# neg=").append(f.negHits).append(" pos=").append(f.posHits).append('\n')
         }
     }
+
+    /** 排序主键：量化到 [render] 的 4 位小数口径（Locale 钉死），同权在此严格相等 */
+    private fun quantizeForRanking(weight: Double): Double =
+        String.format(Locale.US, "%.4f", weight).toDouble()
+
+    /** 报错信息里把不可见字符显形，别让「含一个制表符」变成一条读不懂的日志 */
+    private fun String.escapeForMessage(): String =
+        replace("\t", "\\t").replace("\n", "\\n").replace("\r", "\\r")
 }
