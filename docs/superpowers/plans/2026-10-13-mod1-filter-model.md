@@ -2676,7 +2676,7 @@ Expected: 编译失败，`Unresolved reference: blocked` / `release` / `BlockedI
 
 - [ ] **Step 4: 实现 ViewModel**
 
-`ReviewUiState` 加两个字段（放在 `truncated` 后面，保持"队列相关"和"分区相关"各成一段）：
+`ReviewUiState` 加两个字段（**Ruling X2 已裁**：落在 `sinceMs` 之后，保持"队列段/分区段各成一段"这个目的；原文"放在 `truncated` 后面"是笔误——`sinceMs` 同批取自 `queue`、也是队列相关，插到 `truncated` 与 `sinceMs` 之间反而把队列段劈成两半。全仓 `ReviewUiState` 只有无参构造与命名参数 `copy()` 两处，无按位置构造点，字段顺序零影响）：
 
 ```kotlin
     /** 拦停分区（阶段二的账本）：出厂阈值不可达，恒空 */
@@ -2810,6 +2810,15 @@ git -c user.name=redtv-dev -c user.email=dev@redtv.local commit -m "feat(mod1): 
 - **Ruling U（拦停总数的唯一来源）**：页面上任何"拦停几条"的数字只能来自 `BlockedPageDto.total`（即 `Daos.countBlockedRows()`，`Daos.kt:271`），**绝不读 WorkData 里 T9 那个 `"blocked"` 键**——Ruling S 已钉死它是"本段"口径、跨段不结转，拿来当总数就是谎话。ViewModel 本来也只走 `repository`，这条是防止后人"顺手"从采集结果里取数。
 - **Ruling V（"立刻能播"与"N条线路"的口径）**：拦停行留着的线路是**写入且未删**的（`getBlockedRows` 子查询数 `l.deleted = 0`），从没有过探活结果——整机对**所有**条目都不保证首播成功（没有探活 worker，靠播放失败换线）。所以「放行这一部（放回片库，立刻能播）」= 恢复成普通活条目、与其他片子同命运，不是"保证第一集能放"。文案保持不变（UI 不变硬约束），口径写在这里备查；T9 那句 `newLines` 是"写入的线路数"同一脉络。
 - **Ruling W（两条旧风险当场结案）**：① `Daos.kt:461` 的 `deleteProgressOfPurged()` 谓词带 `OR status = 0`，会在任何一次清退时连带抹掉拦停行的观看进度——但拦停行**根本不可能有进度行**：全站读路径只有 `getById`（`Daos.kt:150`）与首页三处卡片查询（`:134`、`:140`、`:147`）喂 UI，全带 `status = 1`，本仓库没有本地库搜索读路径（`search` 只有 `CmsFetcher.kt:52` 那条源站搜索）——进不去详情页就播不了，也就不会写进度。放行后它 `status = 1`，永久脱离该谓词。② 拦停行不进判重合并池（`getActiveForDedup` 带 `status = 1`），T8 的 `BlockedRowsSqlTest.kt:146-148` 已经把它钉成测试；**放行后**它进池、有可能被 `pickKeeper` 判为败方墓碑化，那是"放行＝当普通条目对待"的正确后果（重复行本就该合，口径见 DEDUP-FIX 裁定），不是放行失效。两条都不需要改代码。
+
+**审查轮落地（2026-10-14 14:5x，控制器；双轴审查两轴全过，无严重项、无遗漏、无范围蔓延）**：
+
+6. **既有 `git checkout --` 复原法在本仓不成立**（工具坑，不是代码缺陷）。本仓 `core.autocrlf=true` 且无 `.gitattributes`：实现方用 Write/Edit 落的工作副本是 **LF**（`ReviewViewModel.kt` md5 `de1c831b…`），`git checkout -- <path>` 复原出来的是 **CRLF**（md5 变成 `d38b66ef…`，而 `git diff` 却是空 ⇒ git 视为未改）。⇒ 以后变异复原**一律用 `git show <rev>:<path> > <path>` 或 Edit 反向改回**，并认 **HEAD blob md5**（`git show bbcf15b:<path> | md5sum`）为准，工作副本 md5 只能与它自己比。这正是 #183（`.gitattributes`）交给用户那一票的具体失败模式。
+
+- **Ruling X1（审查轮补的两条分支测试）**：审查员指出本 Task 新引入的两个分支零覆盖——① `release()` 的失败半边（只测成功的话，"失败也报已放行"这种谎没人拦）；② `load()` 里拦停页单独读失败时 `?: BlockedPageDto()` 的回落。两条都是**测试文件内新增**，既有 16 条断言一个字未动。有牙证据：变异①（`notice` 改成无条件"已放行"）⇒ 仅 `放行失败时说清楚没放行` 红（`failures=1`）；变异②（`getOrNull() ?: BlockedPageDto()` 改成 `getOrThrow()`）⇒ `拦停页读失败时分区回落为空` + `队列读失败不该把页面卡在加载态` 两条红（`failures=2`）。补完后本类 **20 条**（14:57:58 XML：`tests=20 skipped=0 failures=0 errors=0`），全量 **suites=55 tests=509 skipped=0 failures=0 errors=0**（Step 6 那句"⇒ 18 条"是实现轮的史实，收工口径以本条为准）。
+- **Ruling X2（字段顺序：保持现状）**：`blocked`/`blockedTotal` 落在 `sinceMs` 之后（`ReviewViewModel.kt:26-29`），Step 4 原文"放在 `truncated` 后面"就地改为说真话——审查员独立核对：全仓 `ReviewUiState` 只有无参默认构造与命名参数 `copy()` 两处，**没有按位置构造点**，字段顺序对调用方零影响；而"各成一段"这个目的只有放在 `sinceMs` 之后才成立。
+- **Ruling X3（变异③的归属，不改代码）**：`if (state.blockedTotal > 0)` → `if (true)` 编译过且 JVM 全绿——本模块无 Robolectric，`ReviewScreen` 整棵树在 JVM 侧一行都没跑。这不是本 Task 可修的缺陷（加 Robolectric 撞"零新依赖"裁定），**由 T11 的设备截图承担**：T11 必须出一张出厂态复查页截图，证明页面上没有"共 0 条"的空分区。
+- **已知项登记（不修）**：`BlockedCard` 的 `SettingHint("来源未知 · 入库 …")` 用 `+` 拼接、`COLLECTED_AT_FORMAT`（静态 `SimpleDateFormat`）多了一个调用点——两处都是 `ReviewCard` 的既有模式沿用，Compose 主线程读取，非本 Task 引入的风险；文案「放行这一部（放回片库，立刻能播）」按 Ruling V 保持不变。
 
 ---
 

@@ -315,4 +315,41 @@ class ReviewViewModelTest {
         assertEquals("已放行《总裁的替身新娘》", vm.uiState.value.notice)
         assertTrue("重载后拦停分区应当清空（stub 的 andThen 第二次返回空页）", vm.uiState.value.blocked.isEmpty())
     }
+
+    /**
+     * 放行写库失败这一半分支。审查轮补的：只测成功半边的话，"失败也报已放行"这种谎就没人拦。
+     * 断言两件事：话要说没放行，条目要还留在分区里（库里它确实还是拦停态，页面上不能凭空少一条）。
+     */
+    @Test
+    fun `放行失败时说清楚没放行`() = runTest(testDispatcher) {
+        stubQueue(suspect)
+        coEvery { repo.getBlockedPage() } returns Result.success(
+            BlockedPageDto(items = listOf(blockedItem), total = 1)
+        )
+        coEvery { repo.releaseBlocked(77L) } returns Result.failure(Exception("db locked"))
+
+        val vm = ReviewViewModel(repo)
+        advanceUntilIdle()
+        vm.release(blockedItem)
+        advanceUntilIdle()
+
+        assertTrue(vm.uiState.value.notice!!.contains("放行失败"))
+        assertEquals(listOf(77L), vm.uiState.value.blocked.map { it.videoId })
+    }
+
+    /** 拦停页单独读失败：分区回落为空，既不卡加载态，也不拿待查队列那一半的成功来顶数 */
+    @Test
+    fun `拦停页读失败时分区回落为空`() = runTest(testDispatcher) {
+        stubQueue(suspect)
+        coEvery { repo.getBlockedPage() } returns Result.failure(Exception("db locked"))
+
+        val vm = ReviewViewModel(repo)
+        advanceUntilIdle()
+
+        val s = vm.uiState.value
+        assertFalse(s.isLoading)
+        assertEquals(listOf(11L), s.items.map { it.videoId })
+        assertTrue(s.blocked.isEmpty())
+        assertEquals(0, s.blockedTotal)
+    }
 }
