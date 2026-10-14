@@ -1454,7 +1454,9 @@ Expected: 打印 `textbook=含层② pos=871 neg=196 features=…` 与模型 md5
 bash ./gradlew --offline :tools:trainer:train --args="--drop-layer2" \
   2>&1 | tee docs/superpowers/specs/evidence/2026-10-13-mod1/train-run-droplayer2.log
 ```
-然后把 `filter_model.txt` 恢复成完整版（`train` 不带参数再跑一次），把选择与理由写进 `backtest.md` 第 8 节交用户画线。
+然后把 `filter_model.txt` 恢复成完整版（`train` 不带参数再跑一次），把选择与理由写进**同目录手维护的 `rulings.md`**
+（裁决正文的家），**不要写进 `backtest.md`**——那文件每次 `train` 都被整体重写，写进去等于让它活到下一次重训为止；
+`backtest.md` 第 8 节只留一句指路。（此处原文写「写进 `backtest.md` 第 8 节」是计划正文的缺陷，T5 审查轮 I5 已改，见 `rulings.md` 第 8 节。）
 
 - [ ] **Step 7: 体积闸门**
 
@@ -1506,8 +1508,11 @@ import java.sql.DriverManager
  * 最后那件是本页最容易被删掉的一条测试——sigmoid 永远小于 1，而出厂阈值 1.01 不可达，
  * 所以「谁都拦不住」这句断言**天生为真**。把它压到 0.0 还能全红，才说明链路是活的。
  *
- * 三份正语料与 RedLineWordCollateralTest 用同一把尺：同一份 assets、同一套副本读库、
- * 同两个片单 csv、同一张简介总表。尺子换了这里就跟着红，不允许各写各的。
+ * 三份正语料与 RedLineWordCollateralTest 读的是同一批东西：同一份 assets、同样先复制副本再开库、
+ * 同两个片单 csv、同一张简介总表，计数口径等价（879 / 1501 / 1140 与那张表当前一致）。
+ * helper 本身是有意的精简件，不是逐行同形：本门只按题名打分，所以库行只取 title + 两个状态列，
+ * 不像那边多带 description；简介总表多了一道空标题过滤，今天不影响计数（表里没有空题名行）。
+ * 语料换源、行数悄悄变化会让这里红；纯改写 helper 的内部形状不会。
  */
 class FilterModelShippedTest {
 
@@ -1586,7 +1591,12 @@ class FilterModelShippedTest {
         assertEquals("以下该留的条目被随包模型判成拦停：$killed", 0, killed.size)
     }
 
-    /** 上一条的空转守卫：链路活着的时候，可达阈值下这批名单必须**全红** */
+    /**
+     * 上一条的空转守卫：阈值压到可达，同一批名单必须**全红**。
+     * 全红这件事本身是算术——`score` 是 sigmoid，取值落在 [0,1)，与 0.0 比永远成立，
+     * 与权重正负、模型好坏无关。所以这条证明的是 `blocked()` 真的在按阈值判（含那层由阈值派生的开关），
+     * **不**证明模型对这批名单有任何分辨力；分辨力的问题在 §1–§2 里已经交出去待裁。
+     */
     @Test
     fun `负向对照：阈值压到可达，同一批名单必须全部变红`() {
         val live = shipped().copy(blockThreshold = 0.0)
