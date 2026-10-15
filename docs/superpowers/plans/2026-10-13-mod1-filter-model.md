@@ -2876,13 +2876,13 @@ Expected: 构建成功。相对 v0.4.69 基线 **8,114,535 B** 报出增量（�
    sqlite3 device.db "SELECT COUNT(*) FROM tb_video WHERE deleted = 0 AND status = 0;"
    ```
    Expected: **0**。非 0 就说明出厂阈值在设备上被走通了 —— 阶段二提前开启，这是 P0，立刻停下报告，不许"再跑一轮看看"。
-6. 对照断言：首页活条目数与装机前一致（口径见记忆「采后复查判据：新增 0 且首页仍 876」）；播放一部老片子满 30 s 无异常。
+6. 对照断言：~~首页活条目数与装机前一致（口径见记忆「采后复查判据：新增 0 且首页仍 876」）~~ **该判据已按裁定 5（spec §2）作废**——876 不是本轮任何一台的基线，且与上面第 4 步"触发一轮采集"逻辑互斥。改判为两条更强的、逐条落盘：**(a) 采后拉回库 `deleted=0 AND status=0` = 0 行**（与第 5 步同一查询，两台各查一次）；**(b) 装机前全部活条目按 `dedup_key` 逐条 LEFT JOIN 比对，丢失 / 转碑 / 转拦停 = 0**。另：播放一部老片子满 30 s 无异常。
 7. 复查页截图两张：一张列表首屏（看得到角标或确认没有角标），一张页面最底部（确认「模型拦截」分区**没有出现**）。
-8. 报数格式：**版本 × 机型 × 轮次 × 落地数**（emulator-5554 一轮、雷电一轮，各自独立）。
+8. 报数格式：**版本 × 机型 × 轮次 × 落地数**（**`emulator-5556`** 一轮、**`192.168.1.52:5555`**（雷电）一轮，各自独立）。开工当场拍 `adb devices` + `getprop` 三件套 **+ `dumpsys window | grep mCurrentFocus`**。
 
-- [ ] **Step 6: 阶段二冒烟（可选，必须先问用户点头）**
+- [ ] **Step 6: 阶段二冒烟（可选，必须先问用户点头）** — **状态：SKIPPED**（用户裁定④：会改设备片库内容，不做）
 
-只有在用户同意后做，且只在 **emulator-5554 + debug 包**上做：把 `app/src/main/assets/filter_model.txt` 头部阈值临时改成 `0.5` 出一个 debug 包 → 跑一轮采集 → 确认三件事：① 复查页「模型拦截」分区出现且有条目；② 这些条目不在首页、详情打不开；③ 按「放行」后立刻回活能播。做完**重装出厂阈值包**并把临时文件改回（`git checkout` 那个文件之前先确认它只有这一处改动）。
+只有在用户同意后做，且只在 **`emulator-5556` + debug 包**上做：把 `app/src/main/assets/filter_model.txt` 头部阈值临时改成 `0.5` 出一个 debug 包 → 跑一轮采集 → 确认三件事：① 复查页「模型拦截」分区出现且有条目；② 这些条目不在首页、详情打不开；③ 按「放行」后立刻回活能播。做完**重装出厂阈值包**并把临时文件改回（`git checkout` 那个文件之前先确认它只有这一处改动）。
 
 > 这一步会改设备上的片库内容，所以不在默认交付路径里；它的价值是把 T8/T9/T10 里"出厂不可达、所以恒真"的那几条断言在真 SQL 上压出红色。
 
@@ -2919,6 +2919,14 @@ Expected: 干净收尾。**不 `push`、不打 tag、不 bump 版本**；`labels
 - **Ruling AB（本轮新发现，交用户裁、我不代签）：`block_threshold = 1.00` 在两个口径上读数不同。** 训练器语料（871 条正样本）上 1.00 误杀 **0**、但只拦下 31/196 = **15.8%** 负样本；出包门那份 3520 行名单上有 **2 部题名打到恰好 1.0**（《来不及说我爱你》《铁甲舰上的男人们》，来自 `douban_doulist_108592425.csv` 与 `douban_synopsis.tsv`，共占 4 行；预置片库里没有它们的任何行——已用 `platform-tools/sqlite3.exe` 查副本库确认）。所以**"1.00 零误杀"是教材的性质，不是阈值的性质**。`rulings.md` 第 1 节原先那句"阶段二在当前参数下无行可选"据此收窄为"0.50–0.99 无行可选；1.00 是唯一在教材口径上零误杀的可达档，出包门口径上不是"，并把"取不取 1.00"列成待裁项（代价：只拦 15.8% 负样本，且永远采不到那 2 部）。测试只负责把两边读数都钉住，不许替用户签字。
 - **Ruling AC（FIX-⑤：空权重不得报「就位」）**：`FilterModelSource.load` 按 `weights.isEmpty()` 分叉——空模型走 `Log.w`（"不拦停也不排序，复查页等于没装"），有权重才 `Log.i`"就位：特征 N 条"。RED 时它正是无条件喊 `过滤模型就位：特征 0 条，阈值 1.01`。新 `FilterModelSourceTest` 3 条（空权重 / 有权重 / 读失败），四条变异各变红：`if (false)` ⇒ 空权重条红；`Log.w`→`Log.i` ⇒ warn 计数红；info 去掉条数 ⇒ 就位文案红；有权重分支多打一条 warn ⇒ 报警计数红。复原后两个文件 md5 与变异前逐字节相同。
 - **本轮回归口径**：`:app:testReleaseUnitTest` **56 类 / 518 条 / 0 失败**，`:tools:trainer:test` **4 类 / 36 条 / 0 失败**（都带 `--rerun`，不吃 UP-TO-DATE 缓存），`lintRelease` **0 error**。`app/src/main/assets/filter_model.txt` **一个字节都没改**（md5 `7f4a6ecc2e2bed80f4b64e4026f5272d`；`git diff --ignore-cr-at-eol` 为空 ⇒ `git status` 那个 ` M` 是 autocrlf 幻影，不入提交）；`assets/` 无 `-wal/-shm` 残留。**未 push、未打 tag、未 bump 版本。**
+
+**收工勘误与裁定（2026-10-15，七项待裁回复轮：Ruling I / Ruling M）**
+
+七项答复全部落地。其中 AB、Z1 已由用户晋升为 spec §2 的裁定 6、裁定 5；`.gitattributes`（行尾口径）与 RELEASES.md 设备侧记录分别落在 `48c2ea3`、`8d36359`；本节只记本轮动到代码的两项。
+
+- **Ruling I（超配额照收必须有痕迹）**：T9 的配额分支原先**完全无痕**——`OVER_QUOTA_COLLECT` 只在逐条判定里被折成 `status = 1`，既不进日志也不进计数，于是"模型没坏"和"模型坏了但刚好被配额兜住"在结果上同形。现按用户裁定补五处透出：① 逐条 `Log.w("CollectorService", "《$title》命中非红但拦停配额已用满（$quota），照收")`；② `CollectorService.overQuotaSoFar` 实例字段（与 `blockedSoFar` 同为**每段**口径，跨段不结转，见「已知取舍 1」与 Ruling S）；③ `decideStatus` 返回值由裸 `Int` 改为 `data class GateOutcome(status, blockedSoFar, overQuota)`——配额同时影响"写库状态"和"拦停计数"两样，只返一个数就没法把"命中了但没拦"和"没命中"分开；④ `CollectResult.overQuota` + 完成结论行 `CollectOutcome.quotaNote(overQuota)`（0 条返回 null，与 `summary` 同口径）+ `CollectWorker.outputData()` 的 `"overQuota"` 键。**配额 200 一个字没改**。有牙证据（`CollectorFilterGateTest` 5 条 + `CollectOutcomeTest` 1 条新增）：变异①配额用满分支不置 `overQuota` ⇒ `配额用满时拦停改成照收，计数不再推进并打上超配额标记` 红；变异②`quotaNote` 改成无条件返回 ⇒ `超配额照收有数才报一句` 红；变异③`COLLECT` 分支也置 `overQuota = true` ⇒ `照收的另外两种形态都不算超配额` 红。**诚实边界**：`overQuotaSoFar++` 的接线与 `"overQuota"` 键本身没有单测覆盖（与 T9 的 `blocked` 同状态），可观测点是设备 logcat；出厂阈值下恒为 0，设备侧本轮无可验行为。
+- **Ruling M（两分区一致性靠守卫，不靠口头）**：用户裁定「加守卫与 KDoc，不动 UI/DTO」——拦停卡片少列是**有意的**，改 DTO 或加栏撞「功能不变 + UI 不变」硬约束。落地三件：① 新建 `BlockedPartitionDtoConsistencyTest`（3 条，JVM `declaredFields` + 滤 `isSynthetic`/`static`，**不引 kotlin-reflect**）钉住"拦停每一列复查都有且同类型""拦停只有那五列""拦停一页只有 items/total"；② `BlockedRowsSqlTest` 追加 2 条——`line_count` 子查询两分区**逐字同段**（出现次数必须为 2，抄漏一侧即红）、`episode_index` 只许出现在复查分区；③ `BlockedItemDto` 的 KDoc 由一行改为说明"少列是有意的 / 「来源未知」是 DTO 真没这一列 / 加列要动 `getBlockedRows` SELECT、`BlockedRow`、这里、`BlockedCard` 四处"。有牙证据（四条变异，**每条跑前先 `rm -rf app/build/test-results/testReleaseUnitTest`**，只允许能编译的变异进证据链）：M1 给 `BlockedItemDto` 加 `episodeCount: Int` ⇒ `拦停分区只声明页面上用得上的五列` 单红（`tests=3 failures=1`，消息 `expected:<[…collectedAt]> but was:<[…collectedAt, episodeCount]>`）；M2 给 `BlockedPageDto` 加 `scanned: Int` ⇒ `拦停一页只有条目和总数两样东西` 单红（`failures=1`）；M3b 把那一列改成 `episodeCount: String`（类型与 `ReviewItemDto` 不一致）⇒ `每一列复查都有且同类型` + `只声明五列` 双红（`failures=2`）；M4 把拦停查询的 `AND l.deleted = 0` 去掉 ⇒ `两分区的线路数子查询逐字相同` 红（实测 `expected:<2> but was:<1>`）。**取证教训**：M3 的第一版把 `year: String` 改成 `Any`，`:app:compileReleaseKotlin` 直接失败、XML 根本不会重写，而我 grep 到的是上一轮遗留的旧文件，差点把"编译失败"报成"测试变红"——已当面向用户更正，并改跑可编译的 M3b。复原后 `Dtos.kt` md5 `4c5f5d25c2741daa5a03a3d994852c98`、`Daos.kt` md5 `c842d1c825a3d4605f1d1d5727961a9f`，与变异前逐字节相同。
+- **本轮回归口径**：`:app:testReleaseUnitTest` **57 类 / 525 条 / 0 失败 / 0 错误**（518 + Ruling I 新增 2 + Ruling M 新增 5，与新增数逐条对得上），`:tools:trainer:test` **36 条 / 0 失败**，`lintRelease` **0 error**。`assets/filter_model.txt` 仍未动。**未 push、未打 tag、未 bump 版本。**
 
 ---
 
@@ -2959,5 +2967,5 @@ Expected: 干净收尾。**不 `push`、不打 tag、不 bump 版本**；`labels
 1. `docs/superpowers/specs/evidence/2026-10-12-mod1/labels.tsv`（187 行标注）是否提交进仓库？T4 的教材直接读它，不提交的话训练器在别人的工作机上跑不出同一份模型。
 2. spec 的 4 处就地修订（含 §6「折叠计数」小节的「谢文东 一族占 7 行」→ 实测 6 行 / 6 个不同归一题名 / 折 5 对；正样本 879 行 = 871 题名）是否与计划一起提交？
 3. `app/src/main/assets/redtv.db-wal`（0 B）与 `redtv.db-shm`（32768 B）是否授权删除？T6 的 assets 卫生门现在就是红的。
-4. T11 Step 6 的阶段二冒烟（临时改阈值 + debug 包 + 只动 emulator-5554）做不做？
+4. T11 Step 6 的阶段二冒烟（临时改阈值 + debug 包 + 只动 `emulator-5556`）做不做？
 
