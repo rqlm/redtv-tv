@@ -142,6 +142,7 @@ private fun CollectResult.outputData() = workDataOf(
     "newLines" to newLines,
     "rejected" to rejected,
     "blocked" to blocked,
+    "overQuota" to overQuota,
     "verdict" to verdict.name
 )
 

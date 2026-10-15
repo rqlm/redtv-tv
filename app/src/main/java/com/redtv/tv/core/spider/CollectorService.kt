@@ -21,6 +21,9 @@ class CollectorService(private val context: Context) {
     /** 本段拦停数：实例字段，分段续跑每段归零（口径见 BLOCK_QUOTA_PER_ROUND） */
     private var blockedSoFar = 0
 
+    /** 本段"命中非红但配额已用满、照收入库"的条数：与 blockedSoFar 同为每段口径，跨段不结转 */
+    private var overQuotaSoFar = 0
+
     /**
      * 采一轮（可能只采得动其中一段）。进程级互斥，重复触发直接返回，防止首启重试与定时任务并发双写。
      *
@@ -126,6 +129,7 @@ class CollectorService(private val context: Context) {
                     newLines = done.sumOf { it.newLines } + outcome.newLines,
                     rejected = done.sumOf { it.rejected } + outcome.rejected,
                     blocked = blockedSoFar,
+                    overQuota = overQuotaSoFar,
                     verdict = CollectOutcome.verdict(done + listOf(outcome)),
                     siteOutcomes = done + listOf(outcome),
                     pausedCursor = cursor
@@ -146,6 +150,8 @@ class CollectorService(private val context: Context) {
 
         // 结论行只在有问题时出现：全绿的轮次没必要每轮刷一句"没问题"
         CollectOutcome.summary(done)?.let { android.util.Log.w("CollectorService", "本轮采集结果 → $it") }
+        // 这一句是阶段二唯一的坏模型痕迹：出厂阈值下恒不出现，出现就说明闸在兜东西
+        CollectOutcome.quotaNote(overQuotaSoFar)?.let { android.util.Log.w("CollectorService", "本轮采集结果 → $it") }
         val verdict = CollectOutcome.verdict(done)
         android.util.Log.i(
             "CollectorService",
@@ -161,6 +167,7 @@ class CollectorService(private val context: Context) {
             newLines = done.sumOf { it.newLines },
             rejected = done.sumOf { it.rejected },
             blocked = blockedSoFar,
+            overQuota = overQuotaSoFar,
             verdict = verdict,
             siteOutcomes = done
         )
@@ -176,19 +183,23 @@ class CollectorService(private val context: Context) {
          */
         const val BLOCK_QUOTA_PER_ROUND = 200
 
-        /** 入库状态判定：只有 FilterDecision.BLOCK 才写 status=0，其余一律 1（今天的行为） */
+        /**
+         * 入库状态判定：只有 FilterDecision.BLOCK 才写 status=0，其余一律 1（今天的行为）。
+         * 第三个出口 [GateOutcome.overQuota] 是"配额用满后照收"的计数源——这一格是纯函数，
+         * 所以整条拦停链路里唯一能被单测钉住的可观测点就在这里。
+         */
         internal fun decideStatus(
             title: String,
             model: FilterModel,
             blockedSoFar: Int,
             quota: Int = BLOCK_QUOTA_PER_ROUND
-        ): Pair<Int, Int> = when (model.decide(title, blockedSoFar, quota)) {
-            FilterDecision.BLOCK -> 0 to blockedSoFar + 1
+        ): GateOutcome = when (model.decide(title, blockedSoFar, quota)) {
+            FilterDecision.BLOCK -> GateOutcome(status = 0, blockedSoFar = blockedSoFar + 1)
             FilterDecision.OVER_QUOTA_COLLECT -> {
                 android.util.Log.w("CollectorService", "《$title》命中非红但拦停配额已用满（$quota），照收")
-                1 to blockedSoFar
+                GateOutcome(status = 1, blockedSoFar = blockedSoFar, overQuota = true)
             }
-            FilterDecision.COLLECT -> 1 to blockedSoFar
+            FilterDecision.COLLECT -> GateOutcome(status = 1, blockedSoFar = blockedSoFar)
         }
 
         /**
@@ -360,10 +371,12 @@ class CollectorService(private val context: Context) {
                         rejected++
                     } else {
                         // 模型说了算：出厂阈值不可达 ⇒ 这一句今天恒等于 status = 1
-                        val (status, nextBlocked) = decideStatus(
+                        val gate = decideStatus(
                             item.name, FilterModelSource.model(context), blockedSoFar
                         )
-                        blockedSoFar = nextBlocked
+                        val status = gate.status
+                        blockedSoFar = gate.blockedSoFar
+                        if (gate.overQuota) overQuotaSoFar++
                         val videoId = db.videoDao().insert(
                             VideoEntity(
                                 title = item.name,
@@ -638,6 +651,12 @@ data class CollectResult(
      * 顺带一句：拦停行的线路照常写入，所以 newLines 是"写入的线路数"，不是"可播的线路数"。
      */
     val blocked: Int = 0,
+    /**
+     * 本段"命中非红但拦停配额已用满、于是照收入库"的条数（出厂阈值下恒为 0）。
+     * 与 [blocked] 同为每段口径、跨段不结转。这一格是阶段二唯一的坏模型痕迹：
+     * 配额之后的命中条目进了片库不留行级标记，只有这个数能说"闸确实在兜东西"。
+     */
+    val overQuota: Int = 0,
     val error: String? = null,
     /**
      * 逐源判定的结论：error 只装"没源/被互斥挡住"这类配置问题，源挂没挂看这里。
@@ -647,4 +666,14 @@ data class CollectResult(
     val siteOutcomes: List<SiteOutcome> = emptyList(),
     /** 本段用完预算停下的位置：非 null 表示这轮没跑完，剩下的由下一段接着采 */
     val pausedCursor: CollectCursor? = null
+)
+
+/**
+ * 入库状态判定的结果：写库的 status、推进后的拦停计数、以及"配额用满后照收"这一格标记。
+ * 三样一起返回是因为配额同时影响两者——命中了但不拦，又不能把这算成一次正常照收。
+ */
+data class GateOutcome(
+    val status: Int,
+    val blockedSoFar: Int,
+    val overQuota: Boolean = false
 )

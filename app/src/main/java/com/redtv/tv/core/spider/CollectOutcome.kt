@@ -95,6 +95,16 @@ object CollectOutcome {
         site.stoppedAtPage?.let { add("第 $it 页收闸，仍有后续页") }
     }.joinToString("；")
 
+    /**
+     * 拦停配额用满后照收的那一句。0 条返回 null——与 [summary] 同一口径，全绿的轮次不往日志里添噪声。
+     *
+     * 这个数是阶段二唯一的坏模型痕迹：出厂阈值下恒为 0，一旦开启拦停而模型文件坏了，
+     * 配额会先兜住 200 条、之后每条命中的都直接进片库且不留任何行级标记。
+     * 没有这一句，"模型没坏"和"模型坏了但配额刚好兜住"在结果上完全同形。
+     */
+    fun quotaNote(overQuota: Int): String? =
+        if (overQuota <= 0) null else "本轮拦停配额用满，超配额照收 $overQuota 条"
+
     private fun describe(failure: SiteFailure): String = when (failure) {
         is SiteFailure.Unreachable -> "分类表拉不到：${failure.reason}"
         is SiteFailure.Interrupted -> "第 ${failure.page} 页中断：${failure.reason}"

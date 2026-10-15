@@ -86,4 +86,14 @@ class CollectOutcomeTest {
         // 没失败但没采完：照样要有结论行，"静默漏页"就是这条要堵的
         assertTrue(CollectOutcome.summary(listOf(ok("火狐"), capped)).orEmpty().contains("未采完"))
     }
+
+    /**
+     * 超配额照收是"模型坏了但配额兜住"的唯一痕迹，必须在完成提示里报出来。
+     * 0 条时返回 null 而不是"照收 0 条"——沿用本文件既定的口径：全绿的轮次不许往日志里刷噪声。
+     */
+    @Test
+    fun `超配额照收有数才报一句`() {
+        assertNull(CollectOutcome.quotaNote(0))
+        assertEquals("本轮拦停配额用满，超配额照收 3 条", CollectOutcome.quotaNote(3))
+    }
 }
