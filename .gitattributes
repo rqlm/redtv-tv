@@ -1,0 +1,20 @@
+# 行尾口径钉在仓库里，不靠各人的 core.autocrlf。
+# 本机 autocrlf=true 且没有本文件时：跟踪文件会永远显示幻影 ` M`（每次提交都要人工排除），
+# 而 `git checkout -- <路径>` 会把 LF 资产悄悄还原成 CRLF —— 两个坑都实际踩过。
+
+* text eol=lf
+
+# 二进制必须显式标出来：被当成文本做行尾转换就是直接损坏文件。
+# 随包片库 redtv.db 和 49 张封面首当其冲。
+*.db binary
+*.jar binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.apk binary
+*.keystore binary
+*.jks binary
+
+# Windows 上的 .bat 用 CRLF 才稳（cmd.exe 对 LF 的 label/goto 不可靠）。
+*.bat text eol=crlf
