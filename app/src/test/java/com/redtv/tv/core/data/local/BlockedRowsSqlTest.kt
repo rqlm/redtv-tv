@@ -232,4 +232,27 @@ class BlockedRowsSqlTest {
             formGate.contains("status")
         )
     }
+
+    /**
+     * 两分区的"线路数"必须是同一段口径。两条 @Query 各抄一遍子查询，抄漏一侧（比如掉了
+     * `l.deleted = 0`）就会出现同一部片在复查卡上 2 条、在拦停卡上 5 条——而拦停卡那句
+     * 「共几条线路」正是用户决定放不放行的依据。
+     */
+    @Test
+    fun `两分区的线路数子查询逐字相同`() {
+        val shared = "IFNULL((SELECT COUNT(*) FROM tb_play_line l WHERE l.video_id = v.id AND l.deleted = 0), 0) AS line_count"
+        assertEquals(
+            "getReviewRows 与 getBlockedRows 的 line_count 只允许这一种写法（出现次数变了就是有人在某一边改了口径）",
+            2, Regex(Regex.escape(shared)).findAll(daoSource).count()
+        )
+    }
+
+    /** 集数只有复查卡用得上：拦停卡的原话是「它是谁、什么时候进来的、几条线路」，不含选集信息 */
+    @Test
+    fun `集数口径只出现在复查分区`() {
+        val blockedQuery = daoSource.substringAfter("拦停分区的一页").substringBefore("suspend fun getBlockedRows")
+        assertTrue("找不到 getBlockedRows 那段 @Query，守卫失效", blockedQuery.contains("SELECT v.id AS video_id"))
+        assertFalse("拦停查询里混进了 episode_index（页面没有这一栏，多取一列等于白拉数据）",
+            blockedQuery.contains("episode_index"))
+    }
 }

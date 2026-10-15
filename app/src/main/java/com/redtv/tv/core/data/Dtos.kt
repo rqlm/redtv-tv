@@ -127,7 +127,18 @@ data class ReviewQueueDto(
     val truncated: Boolean = false
 )
 
-/** 拦停分区的一行 */
+/**
+ * 拦停分区的一行。
+ *
+ * **列比 [ReviewItemDto] 少是有意的**：这一区间的原话是「可查、可一键复活」，人要判断的只有
+ * "它是谁、什么时候进来的、有几条线路"，所以简介、豆瓣两份证据、集数、模型分一概不带——
+ * `sourceName` 也不带，拦停卡片因此显示「来源未知」，那是 DTO 真没有这一列，不是页面忘了显示。
+ *
+ * 要加列得四处一起动：`getBlockedRows` 的 SELECT、`BlockedRow`、这里的字段、`BlockedCard` 的排版。
+ * 漏一处的后果是页面凭空显示空值，所以 [BlockedPartitionDtoConsistencyTest] 把这份字段清单钉住了：
+ * 这里多出任何一列，那条测试先红，红信息会告诉你上面四处都要改。
+ * `lineCount` 的口径与复查分区逐字同一段 SQL（同一份守卫的另一条）。
+ */
 data class BlockedItemDto(
     val videoId: Long = 0,
     val title: String = "",
