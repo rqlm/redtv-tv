@@ -101,6 +101,10 @@ private const val FOCUS_LAND_CHECK_MS = 120L
 
 /** 重试到第几次之后，一旦焦点出现在别的卡片上就认定是用户动了遥控器、从此不再抢 */
 private const val FOCUS_GIVE_UP_AFTER_USER_FOCUS = 12
+
+/** 返回首页恢复焦点最多试几轮：先滚到那一行、再要 view 层焦点、再请求、再看焦点事件，一轮≈620ms。
+ *  落地即 break、用户自己动了遥控器也 break，跑满只在真出问题时 */
+private const val RESTORE_ATTEMPTS = 10
 private const val TAG_FOCUS = "HomeFocus"
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -278,14 +282,47 @@ fun HomeScreen(
         onDispose { ColdStartResume.action = null }
     }
 
-    // 返回首页（从详情/播放页 pop 回来重新组合）时，把焦点恢复到离开前最后聚焦的卡片
+    // 返回首页（从详情/播放页 pop 回来重新组合）时，把焦点恢复到离开前最后聚焦的卡片。
+    // 先滚后聚焦：Lazy 化后那张卡可能根本没被组合，直接 requestFocus 会抛异常（这正是当年判定"Lazy 不可用"
+    // 的现象）。所以每轮都先把目标行滚进视口（幂等），再要 view 层焦点，再请求。
+    // 成功判据仍然只认"那张卡真的报来焦点事件"——requestFocus 不抛异常不算成功（memory #17：
+    // Android 9 上窗口根 View 可能长时间没有 view 层焦点，请求会静默失效）
     val restoreFocusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) {
-        if (viewModel.resumeFocusDone && viewModel.lastFocusedKey != null) {
-            for (i in 0 until 10) {
-                delay(500)
-                if (runCatching { restoreFocusRequester.requestFocus() }.isSuccess) break
+        val key = viewModel.lastFocusedKey
+        if (!viewModel.resumeFocusDone || key == null) return@LaunchedEffect
+        var attempts = 0
+        while (attempts < RESTORE_ATTEMPTS) {
+            attempts += 1
+            // 每轮从 VM 现算页头项数与目标行：继续观看栏会在往返途中出现/消失、静默刷新会换掉 allVideos，
+            // 槽位随之平移，用进门时快照的 headerCount 会滚错行
+            val snapshot = viewModel.uiState.value
+            val headerCount = HomeGrid.headerItemCount(
+                hasOfflineNotice = !snapshot.isOnline,
+                hasContinueWatch = snapshot.continueWatch.isNotEmpty(),
+                hasGrid = snapshot.allVideos.isNotEmpty()
+            )
+            val target = HomeGrid.focusKeyToRowItem(key, snapshot.allVideos, headerCount)
+            if (target != null) homeListState.scrollToItem(target)
+            if (!composeView.isFocused) composeView.requestFocus()
+            val req = runCatching { restoreFocusRequester.requestFocus() }
+            delay(FOCUS_LAND_CHECK_MS)
+            val last = viewModel.lastFocusedKey
+            if (last == key) break
+            if (last != null && attempts > FOCUS_GIVE_UP_AFTER_USER_FOCUS) {
+                // 焦点落在别的卡上＝用户自己动了遥控器，继续抢会把他的焦点顶掉
+                Log.d(TAG_FOCUS, "restore#$attempts 让位于 $last")
+                break
             }
+            Log.d(
+                TAG_FOCUS,
+                "restore#$attempts viewFocused=${composeView.isFocused}" +
+                    " winFocused=${composeView.hasWindowFocus()}" +
+                    " touch=${composeView.isInTouchMode}" +
+                    " req=${if (req.isSuccess) "ok" else req.exceptionOrNull()?.javaClass?.simpleName}" +
+                    " target=$target key=$key"
+            )
+            delay(FOCUS_RETRY_MS)
         }
     }
     // 提示条到点自己消失（下架提示由详情页/播放器退回时点亮，断网提示不走这条——它由网络状态决定去留）
@@ -362,11 +399,6 @@ fun HomeScreen(
             )
 
             else -> {
-                val headerCount = HomeGrid.headerItemCount(
-                    hasOfflineNotice = !state.isOnline,
-                    hasContinueWatch = state.continueWatch.isNotEmpty(),
-                    hasGrid = state.allVideos.isNotEmpty()
-                )
                 val rowCount = HomeGrid.gridRowCount(state.allVideos.size)
                 // 整页一个 LazyColumn：组合数与片库大小彻底解耦（改造前 876 部全组合＝55.5MB 底座）。
                 // 横向 24dp 仍由各 item 自带（contentPadding 只给底部，否则和区块自带的 24dp 叠成双重缩进）
