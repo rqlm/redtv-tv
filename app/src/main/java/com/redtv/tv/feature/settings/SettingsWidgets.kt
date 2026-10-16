@@ -102,8 +102,8 @@ fun SettingGroup(
 }
 
 /**
- * 一行。onClick=null 时是纯展示行（不可聚焦、无箭头），比如接口地址列表；
- * 给了 onClick 才成为焦点落点。
+ * 一行。onClick=null 时是纯展示行（不可聚焦、无箭头），比如"关于"里的名称与版本；
+ * 给了 onClick 才成为焦点落点。长列表里的展示行别用这一种，用 SettingTextRow。
  */
 @Composable
 fun SettingRow(
@@ -158,16 +158,27 @@ fun SettingRow(
 }
 
 /**
- * 纯展示行：接口名在上、长地址在下。
+ * 展示行：接口名在上、长地址在下，可停留、不可点。
  *
  * 地址塞在同一行的右侧会把标题挤到只剩几个字，两栏版式下这一栏本来就不宽，
- * 老人核对接口时读的是整串地址，不是"名称+省略号"。不可聚焦、无箭头。
+ * 老人核对接口时读的是整串地址，不是"名称+省略号"。无箭头、不响应【确定】。
+ *
+ * 必须能吃焦点：这一串长列表整块滚在 verticalScroll 里，行全不可聚焦时，
+ * 焦点从入口行往下走一步就跳到面板外，下面十几条接口根本到不了。
+ * 高亮沿用 SettingActionRow 那一档底色，不另造一套视觉。
  */
 @Composable
 fun SettingTextRow(title: String, detail: String, modifier: Modifier = Modifier) {
+    var focused by remember { mutableStateOf(false) }
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .background(
+                if (focused) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f) else Color.Transparent,
+                GroupShape
+            )
+            .onFocusChanged { focused = it.hasFocus }
+            .focusable()
             .padding(
                 horizontal = RowHorizontalPadding.dp,
                 vertical = RowVerticalPadding.dp

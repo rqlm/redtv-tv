@@ -392,7 +392,8 @@ private fun SourceSitesPanel(
         SettingGroup {
             sources.forEachIndexed { index, site ->
                 if (index > 0) SettingDivider()
-                // 纯展示行：地址是给人核对的，不是给人点的，别让它抢走遥控器的落点
+                // 地址只作核对不作点击，但仍要能吃焦点：这串长列表整块滚在 verticalScroll 里，
+                // 行不可聚焦时焦点一步就跳出面板，下面十几条接口到不了
                 SettingTextRow(title = site.name, detail = site.apiUrl)
             }
         }
