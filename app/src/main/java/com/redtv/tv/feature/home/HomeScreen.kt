@@ -36,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -75,7 +76,9 @@ import com.redtv.tv.ui.components.SectionRow
 import com.redtv.tv.ui.components.VideoCard
 
 /** 「回到顶部」的出现判据改为 item 下标（Lazy 后拿不到"滚了多少像素"的等价物，用户已批准这处观感偏差）：
- *  第一项完全滚出视口就出现。设备轮要对帧比旧版，偏早就调大这个常数——调常数，不改判据结构 */
+ *  轮播那一格完全滚出视口才出现。本常数是**联网态**下轮播所在的格号（0=标题、1=轮播）；
+ *  断网时第 0 格被提示条占走，轮播右移一格，阈值由调用处同步右移。
+ *  设备轮要对帧比旧版，偏早就调大这个常数——调常数，不改判据结构 */
 private const val BACK_TO_TOP_AFTER_ITEMS = 1
 
 /** 提示条自动消失时长：不该要求老人按遥控器去关掉一条横幅 */
@@ -319,8 +322,12 @@ fun HomeScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // 一键回顶：下翻超过一整屏才出现（贴顶时按它没有意义，还白占一个焦点位）
-        val showBackToTop = homeListState.firstVisibleItemIndex > BACK_TO_TOP_AFTER_ITEMS
+        // 一键回顶：轮播那一格完全滚出视口才出现（贴顶时按它没有意义，还白占一个焦点位）。
+        // 断网提示条占掉第 0 格、轮播右移到第 2 格，阈值必须跟着移，否则断网态刚动就冒按钮
+        val bannerItemSlot = if (state.isOnline) BACK_TO_TOP_AFTER_ITEMS else BACK_TO_TOP_AFTER_ITEMS + 1
+        val showBackToTop by remember(bannerItemSlot) {
+            derivedStateOf { homeListState.firstVisibleItemIndex > bannerItemSlot }
+        }
 
         when {
             state.isInitializing -> Column(
