@@ -68,6 +68,12 @@ LazyColumn(contentPadding = 底部 40dp，横向 24dp 由各 item 自带——�
 
 恒在 3 项 + 可选 3 项 ⇒ `headerItemCount = 3 + offline + cw + grid`。
 
+> **「恒在」是靠 T4 无条件发射 `item(key = "banner")` / `item(key = "latest")` 保证的，不是靠组件自己会渲染空壳。**
+> `FeaturedBanner`（`HomeScreen.kt:509`）和 `SectionRow`（`Components.kt:160`）在数据为空时确实一个像素也不画，
+> 但 item 槽位仍然存在、下标仍然占住——这才是 `headerItemCount` 不用 `hasBanner`/`hasLatest` 两个形参的原因。
+> 后果：谁要是把这两个 item 包进 `if (…isNotEmpty())`（轮播目标被整批清退时 `state.featured` 会为空，本项目有清退史），
+> 整个行下标映射偏移一格，返回首页会滚到相邻行。T4 写这两个 item 时不许加条件，T6 自查逐字 grep。
+
 ---
 
 ## Task 1：`HomeGrid` 纯函数 + JVM 单测（严格 TDD）
@@ -248,8 +254,9 @@ internal object HomeGrid {
     /**
      * 网格行之前占多少个 item。
      *
-     * 恒在三项：app 标题、顶部轮播、最新入库——轮播与最新入库即使数据为空也会渲染成空 Composable，
-     * 槽位照样占着，下标才不随数据态漂移。可选三项：断网提示条、继续观看、"全部影视 (N部)"标题，
+     * 恒在三项：app 标题、顶部轮播、最新入库。轮播与最新入库这两项由调用方**无条件发射 item**——
+     * 数据为空时内容画不出东西，但槽位还占着，下标才不随数据态漂移（调用方一旦给这两个 item 加 if，
+     * 下面所有行下标整体偏移一格）。可选三项：断网提示条、继续观看、"全部影视 (N部)"标题，
      * 后两者为空时整块不发射，所以必须按当期数据现算。
      */
     fun headerItemCount(hasOfflineNotice: Boolean, hasContinueWatch: Boolean, hasGrid: Boolean): Int =
@@ -1080,6 +1087,12 @@ md5sum app/build/outputs/apk/release/app-release.apk
 
 规格轴逐条对 spec：
 - §4 item 清单六项 + 行 item 全在，`key="gridrow-$rowIndex"`、`contentType="gridRow"` 照写
+- **页头下标契约**：轮播项与最新入库项必须是**无条件** `item{}`（为空时只让内容画不出东西，槽位仍占住）。
+  一旦被 `if (…isNotEmpty())` 包住，`headerItemCount` 少算一项，返回首页会滚到相邻行。逐字查：
+  ```bash
+  grep -n -B2 'item(key = "banner")\|item(key = "latest")' app/src/main/java/com/redtv/tv/feature/home/HomeScreen.kt
+  ```
+  预期：两行前面都**不是** `if (`（断网/继续观看/网格标题那三项才该有 if）
 - §5「先滚后聚焦 + 只认焦点事件 + 键为 Unit + 滚动位作构造初值」四条都在
 - §6 三件提升 + 两条兜底（`lastBannerPage` 的 `scrollToPage`、横向 `ScrollState` 提升）都在
 - §7 拆除项三项拆净、`showBackToTop` 用 item 下标
