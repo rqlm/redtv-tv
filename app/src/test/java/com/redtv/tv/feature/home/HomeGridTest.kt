@@ -123,7 +123,7 @@ class HomeGridTest {
     @Test
     fun `列数可覆盖默认四列`() {
         // 显式传非默认 columns，证明三处函数真按传入列数算，而不是把 COLUMNS 写死在函数体里
-        assertEquals(2, HomeGrid.gridRowCount(5, columns = 3))
+        assertEquals(3, HomeGrid.gridRowCount(7, columns = 3))
         val five = videos(5, idBase = 1L)
         // 3 列网格第 1 行（下标从 0 起）放的是第 4、5 张
         assertEquals(listOf(five[3], five[4]), HomeGrid.rowSlice(five, rowIndex = 1, columns = 3))
