@@ -9,9 +9,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,9 +23,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.PagerState
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,6 +42,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -58,6 +58,7 @@ import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -164,11 +165,21 @@ fun HomeScreen(
     }
     val homeScope = rememberCoroutineScope()
     // ---- Lazy 化后必须提升到本层的三件状态（滚出视口的 item 会被卸载，组件内 remember 随之复位）----
-    // 轮播页码：今天整页一直组合，页码天然保留；Lazy 化后轮播项会被摘掉，state 不提上来就每次回顶都回第 0 页
-    val bannerPagerState = rememberPagerState(pageCount = { state.featured.size })
+    // 轮播页码：今天整页一直组合，页码天然保留；Lazy 化后轮播项会被摘掉，state 不提上来就每次回顶都回第 0 页。
+    // 载体是 ScrollState 而不是 HorizontalPager 的 PagerState：foundation 1.6.1 把 HorizontalPager 塞进
+    // LazyColumn item，DPAD 焦点搜索会遍历到它已回收的分页节点，雷电(Android 9) 上「下8上8」连翻 4/4 崩
+    // `LayoutCoordinate operations are only valid when isAttached is true`；摘掉轮播显式边、摘掉整套抢焦/
+    // 恢复机制都照崩（DIAG-A/AB），把轮播换成非懒的 Row+horizontalScroll 后 4/4 活（DIAG-C）
+    val bannerScroll = rememberSaveable(saver = ScrollState.Saver) { ScrollState(0) }
+    // 一页的宽度（px），由轮播量完报上来；没量到之前不翻页，也不按页码贴位
+    var bannerPageWidth by remember { mutableIntStateOf(0) }
     // 轮播焦点态：自动轮换要跟着焦点停/走，焦点态留在 FeaturedBanner 内部就一起被复位
     var bannerFocused by remember { mutableStateOf(false) }
-    // 兜底：PagerState 卸载重挂后页码能否自持，跨 foundation 版本表现不一致，不能假定一定保住。
+    // 轮播项当前是否挂在 LazyColumn 里：item 被回收后本层 state 仍活着，但没有布局在跑，
+    // 继续写只会把页码丢成 0（老写法会把 PagerState 的 offsetFraction 写成 0.99999994 这类越界值，
+    // 回首页重组时 PagerState 构造直接 FATAL，实测雷电 3/3）
+    var bannerMounted by remember { mutableStateOf(false) }
+    // 兜底：卸载重挂后滚动位能否自持，跨 foundation 版本表现不一致，不能假定一定保住。
     // 这里另记一份"离开时那一页"，重挂时按它贴回去（设备轮第 4 项没触发就是白备，不作为失败）
     var lastBannerPage by remember { mutableStateOf(0) }
     // 两条横向行的滚动位：最新入库 / 继续观看
@@ -177,20 +188,19 @@ fun HomeScreen(
 
     // 记录"离开时那一页"要在组合期之外读页码：LaunchedEffect 的键是组合期状态读取，
     // 会让本层订阅页码变化、轮播每 5 秒就把整页重组一遍
-    LaunchedEffect(bannerPagerState) {
-        snapshotFlow { bannerPagerState.currentPage }
+    LaunchedEffect(bannerScroll, bannerPageWidth) {
+        snapshotFlow { if (bannerPageWidth > 0) bannerScroll.value / bannerPageWidth else 0 }
             .collect { lastBannerPage = it }
     }
-    // 焦点未落在轮播上时 5 秒自动轮换（对齐主流TV端banner行为）。效果跟着 pagerState 一起上移，
+    // 焦点未落在轮播上时 5 秒自动轮换（对齐主流TV端banner行为）。效果跟着滚动位一起上移，
     // 否则轮播项一被卸载计时就断，深翻再回顶等于重新开始 5 秒
-    LaunchedEffect(state.featured.size, bannerFocused) {
-        while (isActive && !bannerFocused && bannerPagerState.pageCount > 1) {
+    LaunchedEffect(state.featured.size, bannerFocused, bannerMounted, bannerPageWidth) {
+        val width = bannerPageWidth
+        while (isActive && bannerMounted && !bannerFocused && width > 0) {
             delay(5_000)
             // 页数现读并在取模前复查：delay 期间静默刷新可能把 featured 清空，%0 会抛 ArithmeticException
-            val pages = bannerPagerState.pageCount
-            if (pages > 1) {
-                bannerPagerState.animateScrollToPage((bannerPagerState.currentPage + 1) % pages)
-            }
+            val pages = state.featured.size
+            if (pages > 1) bannerScroll.animateScrollTo((((bannerScroll.value / width) + 1) % pages) * width)
         }
     }
     LaunchedEffect(state.continueWatch.size, windowFocused) {
@@ -456,22 +466,25 @@ fun HomeScreen(
                     }
 
                     item(key = "banner") {
+                        // 挂载态由 item 自己报：上面那条轮换循环只有在这里为 true 时才允许写滚动位
+                        DisposableEffect(Unit) {
+                            bannerMounted = true
+                            onDispose { bannerMounted = false }
+                        }
                         // 兜底：轮播项重新进入组合时若页码和记录不一致，按记录那页贴回去（T3 记的 lastBannerPage）
-                        LaunchedEffect(bannerPagerState) {
+                        LaunchedEffect(bannerScroll, bannerPageWidth) {
+                            val width = bannerPageWidth
                             val page = lastBannerPage
-                            if (page in 0 until bannerPagerState.pageCount &&
-                                bannerPagerState.currentPage != page
-                            ) {
-                                bannerPagerState.scrollToPage(page)
-                            }
+                            if (width > 0 && bannerScroll.value != page * width) bannerScroll.scrollTo(page * width)
                         }
                         FeaturedBanner(
                             videos = state.featured,
                             onVideoClick = onVideoClick,
-                            pagerState = bannerPagerState,
+                            hScroll = bannerScroll,
+                            onPageWidth = { bannerPageWidth = it },
                             focused = bannerFocused,
                             onFocusChange = { bannerFocused = it },
-                            pagerFocusMod = focusMod("banner"),
+                            bannerFocusMod = focusMod("banner"),
                             // 设置按钮悬浮在轮播右上角，只有显式接边才按得到
                             bannerFocusRequester = bannerFocusRequester,
                             upFocusRequester = settingsFocusRequester,
@@ -646,29 +659,33 @@ private fun BackToTopButton(onClick: () -> Unit, modifier: Modifier = Modifier) 
 }
 
 /** 顶部大卡轮播：无焦点时自动轮换，确定键进详情（对齐腾讯/爱奇艺TV端首页）。
- *  pagerState / focused 由调用方持有——整页 Lazy 化后这一项会随滚动进出组合，
- *  内部 remember 一复位就丢页码、丢焦点态、丢轮换计时 */
-@OptIn(ExperimentalFoundationApi::class)
+ *  横向滚动位 / 焦点态由调用方持有——整页 Lazy 化后这一项会随滚动进出组合，
+ *  内部 remember 一复位就丢页码、丢焦点态、丢轮换计时。
+ *  分页载体用 Row+horizontalScroll 而不是 HorizontalPager（见调用处 DIAG-C 说明） */
 @Composable
 private fun FeaturedBanner(
     videos: List<VideoBriefDto>,
     onVideoClick: (Long) -> Unit,
-    pagerState: PagerState,
+    hScroll: ScrollState,
+    onPageWidth: (Int) -> Unit,
     focused: Boolean,
     onFocusChange: (Boolean) -> Unit,
-    pagerFocusMod: Modifier = Modifier,
+    bannerFocusMod: Modifier = Modifier,
     bannerFocusRequester: FocusRequester? = null,
     upFocusRequester: FocusRequester? = null,
     modifier: Modifier = Modifier
 ) {
     if (videos.isEmpty()) return
-    // 焦点实际落在页内容的 clickable 上，接边只挂 pager 节点按"上"是没反应的，两层都要挂
+    // 焦点实际落在页内容的 clickable 上，接边只挂外层节点按"上"是没反应的，两层都要挂
     val upEdge = if (upFocusRequester != null)
         Modifier.focusProperties { up = upFocusRequester } else Modifier
+    var widthPx by remember { mutableIntStateOf(0) }
+    val density = LocalDensity.current
+    val currentPage =
+        if (widthPx > 0) (hScroll.value / widthPx).coerceIn(0, videos.lastIndex) else 0
 
     Column(modifier = modifier.fillMaxWidth()) {
-        HorizontalPager(
-            state = pagerState,
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(280.dp)
@@ -677,62 +694,74 @@ private fun FeaturedBanner(
                         Modifier.focusRequester(bannerFocusRequester) else Modifier
                 )
                 .then(upEdge)
-                .then(pagerFocusMod)
+                .then(bannerFocusMod)
                 .clip(RoundedCornerShape(16.dp))
                 .onFocusChanged { onFocusChange(it.hasFocus) }
-        ) { page ->
-            val video = videos[page]
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .then(upEdge)
-                    .clickable { onVideoClick(video.id) }
-            ) {
-                // 竖版海报直接 Crop 会被裁成中间一条；改为暗化 Crop 铺底 + Fit 完整海报居中
-                AsyncImage(
-                    model = video.coverUrl,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .alpha(0.2f)
-                )
-                AsyncImage(
-                    model = video.coverUrl,
-                    contentDescription = video.title,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize()
-                )
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xD9000000))))
-                        .padding(start = 28.dp, end = 28.dp, bottom = 20.dp)
-                ) {
-                    Column {
-                        Text(
-                            text = video.title,
-                            style = MaterialTheme.typography.displaySmall,
-                            color = Color.White,
-                            maxLines = 1
-                        )
-                        Text(
-                            text = listOfNotNull(video.year, video.category, video.episodeCount.takeIf { it > 0 }?.let { "${it}集" })
-                                .joinToString(" · ") + " 按【确定】开始观看",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = Color.White.copy(alpha = 0.85f),
-                            maxLines = 1
-                        )
-                    }
+        ) {
+            val pageWidth = maxWidth
+            SideEffect {
+                val px = density.run { pageWidth.roundToPx() }
+                if (px != widthPx) {
+                    widthPx = px
+                    onPageWidth(px)
                 }
-                if (focused) {
-                    Surface(
-                        modifier = Modifier.fillMaxSize(),
-                        shape = RoundedCornerShape(16.dp),
-                        color = Color.Transparent,
-                        border = BorderStroke(3.dp, MaterialTheme.colorScheme.secondary)
-                    ) {}
+            }
+            Row(modifier = Modifier.horizontalScroll(hScroll)) {
+                videos.forEach { video ->
+                    Box(
+                        modifier = Modifier
+                            .width(pageWidth)
+                            .fillMaxHeight()
+                            .then(upEdge)
+                            .clickable { onVideoClick(video.id) }
+                    ) {
+                        // 竖版海报直接 Crop 会被裁成中间一条；改为暗化 Crop 铺底 + Fit 完整海报居中
+                        AsyncImage(
+                            model = video.coverUrl,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .alpha(0.2f)
+                        )
+                        AsyncImage(
+                            model = video.coverUrl,
+                            contentDescription = video.title,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xD9000000))))
+                                .padding(start = 28.dp, end = 28.dp, bottom = 20.dp)
+                        ) {
+                            Column {
+                                Text(
+                                    text = video.title,
+                                    style = MaterialTheme.typography.displaySmall,
+                                    color = Color.White,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = listOfNotNull(video.year, video.category, video.episodeCount.takeIf { it > 0 }?.let { "${it}集" })
+                                        .joinToString(" · ") + " 按【确定】开始观看",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = Color.White.copy(alpha = 0.85f),
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        if (focused) {
+                            Surface(
+                                modifier = Modifier.fillMaxSize(),
+                                shape = RoundedCornerShape(16.dp),
+                                color = Color.Transparent,
+                                border = BorderStroke(3.dp, MaterialTheme.colorScheme.secondary)
+                            ) {}
+                        }
+                    }
                 }
             }
         }
@@ -747,10 +776,10 @@ private fun FeaturedBanner(
                     Box(
                         modifier = Modifier
                             .padding(horizontal = 4.dp)
-                            .size(if (index == pagerState.currentPage) 12.dp else 8.dp)
+                            .size(if (index == currentPage) 12.dp else 8.dp)
                             .clip(CircleShape)
                             .background(
-                                if (index == pagerState.currentPage) MaterialTheme.colorScheme.secondary
+                                if (index == currentPage) MaterialTheme.colorScheme.secondary
                                 else Color.White.copy(alpha = 0.35f)
                             )
                     )
