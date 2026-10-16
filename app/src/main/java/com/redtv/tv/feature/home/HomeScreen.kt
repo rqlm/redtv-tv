@@ -298,6 +298,11 @@ fun HomeScreen(
         var attempts = 0
         var landed = false
         var lastReq: Result<Unit>? = null
+        // 基线只取一次，取在开工之前：evented 的含义是「本次恢复以来有没有报过 hasFocus」。
+        // 若像每轮现取那样把基线随轮前移，一轮 620ms 里只有 120ms 算观察窗——用户自己动遥控器的事件
+        // 落在 500ms 间隙里就被下一轮吸收掉，让位分支在八成时间里等于没有；老设备上门户请求的焦点事件
+        // 迟到于 120ms 窗更是常态，那样会跑满 10 轮打 landed=false，而焦点其实早就落上了（污染落地数）
+        val tickAtEntry = focusEventTick.intValue
         while (attempts < RESTORE_ATTEMPTS) {
             attempts += 1
             // 每轮从 VM 现算页头项数与目标行：继续观看栏会在往返途中出现/消失、静默刷新会换掉 allVideos，
@@ -311,13 +316,11 @@ fun HomeScreen(
             val target = HomeGrid.focusKeyToRowItem(key, snapshot.allVideos, headerCount)
             if (target != null) homeListState.scrollToItem(target)
             if (!composeView.isFocused) composeView.requestFocus()
-            // 先记计数再请求：这一轮结束时计数没动，就说明没有任何节点报到过 hasFocus（静默失效）
-            val tickBefore = focusEventTick.intValue
             val req = runCatching { restoreFocusRequester.requestFocus() }
             lastReq = req
             delay(FOCUS_LAND_CHECK_MS)
             val last = viewModel.lastFocusedKey
-            val evented = focusEventTick.intValue != tickBefore
+            val evented = focusEventTick.intValue != tickAtEntry
             // 成功只认正面事件：这一轮真有节点报了 hasFocus，且报的就是离开前那张卡
             if (evented && last == key) {
                 landed = true
