@@ -87,6 +87,8 @@ class HomeGridTest {
         assertNull(HomeGrid.focusKeyToRowItem(null, all, headerCount = 6))
         assertNull(HomeGrid.focusKeyToRowItem("grid-abc", all, headerCount = 6))
         assertNull(HomeGrid.focusKeyToRowItem("grid-", all, headerCount = 6))
+        // 无 grid- 前缀的纯数字键也不许当成网格行——只有这条输入能区分"有/无前缀闸门"
+        assertNull(HomeGrid.focusKeyToRowItem("1004", all, headerCount = 6))
     }
 
     @Test
@@ -116,5 +118,16 @@ class HomeGridTest {
             // 找回的那一行确实包含这张卡
             assertTrue(HomeGrid.rowSlice(all, index / HomeGrid.COLUMNS).any { it.id == video.id })
         }
+    }
+
+    @Test
+    fun `列数可覆盖默认四列`() {
+        // 显式传非默认 columns，证明三处函数真按传入列数算，而不是把 COLUMNS 写死在函数体里
+        assertEquals(2, HomeGrid.gridRowCount(5, columns = 3))
+        val five = videos(5, idBase = 1L)
+        // 3 列网格第 1 行（下标从 0 起）放的是第 4、5 张
+        assertEquals(listOf(five[3], five[4]), HomeGrid.rowSlice(five, rowIndex = 1, columns = 3))
+        // id=4 在五元素列表里位次 3，按 3 列算落在第 1 行 → item = headerCount + 1
+        assertEquals(6 + 1, HomeGrid.focusKeyToRowItem("grid-${five[3].id}", five, headerCount = 6, columns = 3))
     }
 }

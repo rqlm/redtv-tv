@@ -20,8 +20,9 @@ internal object HomeGrid {
     /**
      * 网格行之前占多少个 item。
      *
-     * 恒在三项：app 标题、顶部轮播、最新入库——轮播与最新入库即使数据为空也会渲染成空 Composable，
-     * 槽位照样占着，下标才不随数据态漂移。可选三项：断网提示条、继续观看、"全部影视 (N部)"标题，
+     * 恒在三项：app 标题、顶部轮播、最新入库。轮播与最新入库这两项由调用方**无条件发射 item**——
+     * 数据为空时内容画不出东西，但槽位还占着，下标才不随数据态漂移（调用方一旦给这两个 item 加 if，
+     * 下面所有行下标整体偏移一格）。可选三项：断网提示条、继续观看、"全部影视 (N部)"标题，
      * 后两者为空时整块不发射，所以必须按当期数据现算。
      */
     fun headerItemCount(hasOfflineNotice: Boolean, hasContinueWatch: Boolean, hasGrid: Boolean): Int =
