@@ -59,9 +59,9 @@
 LazyColumn(contentPadding = 底部 40dp，横向 24dp 由各 item 自带——见「与 spec 的四处偏差」②)
   0/—  NoticeBanner 断网提示      ← 仅 !state.isOnline 时发射
   —    app 标题 Text              ← 恒在
-  —    FeaturedBanner 轮播        ← 恒在（videos 为空时自身渲染为空，槽位仍占住，下标才稳定）
+  —    FeaturedBanner 轮播        ← 恒在（item 无条件发射；videos 为空只是内容画不出东西，槽位仍占住）
   —    ContinueWatchRow           ← 仅 state.continueWatch 非空时发射
-  —    SectionRow 最新入库        ← 恒在（latest 为空时自身渲染为空）
+  —    SectionRow 最新入库        ← 恒在（同上：item 无条件发射，latest 为空时槽位仍占住）
   —    「全部影视 (N部)」标题     ← 仅 state.allVideos 非空时发射
   +k   网格第 k 行（≤4 张 VideoCard）
 ```
