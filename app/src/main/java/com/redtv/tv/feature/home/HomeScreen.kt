@@ -4,6 +4,7 @@ import android.util.Log
 import android.view.ViewTreeObserver
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -621,8 +622,10 @@ private fun ContinueWatchRow(
     onResume: (videoId: Long, episodeIndex: Int, positionSec: Int) -> Unit,
     firstCardFocusRequester: FocusRequester? = null,
     firstCardForceHighlight: Boolean = false,
-    focusMod: (String) -> Modifier = { Modifier }
+    focusMod: (String) -> Modifier = { Modifier },
+    hScrollState: ScrollState? = null
 ) {
+    val localScrollState = rememberScrollState()
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
             text = "继续观看",
@@ -633,7 +636,7 @@ private fun ContinueWatchRow(
         // 手动 Row+全量组合：LazyRow 屏外卡片不组合，焦点恢复 requestFocus 会抛异常；Row 配 horizontalScroll 可 bringIntoView
         Row(
             modifier = Modifier
-                .horizontalScroll(rememberScrollState())
+                .horizontalScroll(hScrollState ?: localScrollState)
                 .padding(horizontal = 24.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {

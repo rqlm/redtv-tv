@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -148,22 +149,26 @@ fun SectionTitle(title: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** 首页一个板块：标题 + 横向卡片列表。title=null 时不渲染标题行（设置页自己已有板块标题） */
+/** 首页一个板块：标题 + 横向卡片列表。title=null 时不渲染标题行（设置页自己已有板块标题）
+ *  [hScrollState] 由调用方持有：首页整页 Lazy 化后这一行滚出视口会被卸载，内部 remember 复位，
+ *  横向走到第 3 屏再回顶就回到第 1 屏。传 null 时按今天的本地状态走（设置页等调用点行为不变） */
 @Composable
 fun SectionRow(
     title: String?,
     videos: List<VideoBriefDto>,
     onVideoClick: (VideoBriefDto) -> Unit,
     modifier: Modifier = Modifier,
-    cardModifier: (VideoBriefDto) -> Modifier = { Modifier }
+    cardModifier: (VideoBriefDto) -> Modifier = { Modifier },
+    hScrollState: ScrollState? = null
 ) {
     if (videos.isEmpty()) return
+    val localScrollState = rememberScrollState()
     Column(modifier = modifier.fillMaxWidth()) {
         title?.let { SectionTitle(it) }
         // 手动 Row+全量组合：LazyRow 屏外卡片不组合，焦点恢复 requestFocus 会抛异常；Row 配 horizontalScroll 可 bringIntoView
         Row(
             modifier = Modifier
-                .horizontalScroll(rememberScrollState())
+                .horizontalScroll(hScrollState ?: localScrollState)
                 .padding(horizontal = 24.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
