@@ -41,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -161,8 +162,11 @@ fun HomeScreen(
     val latestHScroll = remember { ScrollState(0) }
     val resumeHScroll = remember { ScrollState(0) }
 
-    LaunchedEffect(bannerPagerState.currentPage) {
-        lastBannerPage = bannerPagerState.currentPage
+    // 记录"离开时那一页"要在组合期之外读页码：LaunchedEffect 的键是组合期状态读取，
+    // 会让本层订阅页码变化、轮播每 5 秒就把整页重组一遍
+    LaunchedEffect(bannerPagerState) {
+        snapshotFlow { bannerPagerState.currentPage }
+            .collect { lastBannerPage = it }
     }
     // 焦点未落在轮播上时 5 秒自动轮换（对齐主流TV端banner行为）。效果跟着 pagerState 一起上移，
     // 否则轮播项一被卸载计时就断，深翻再回顶等于重新开始 5 秒
