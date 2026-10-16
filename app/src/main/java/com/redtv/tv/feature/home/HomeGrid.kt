@@ -1,0 +1,60 @@
+package com.redtv.tv.feature.home
+
+import com.redtv.tv.core.data.VideoBriefDto
+
+/**
+ * 首页网格的「行 ↔ LazyColumn item 下标」定位逻辑。
+ *
+ * 做成纯函数是为了让"深层卡返回后该滚到第几项"这条判据能在 JVM 里离线回放：
+ * HomeScreen 要 Compose 运行环境，而首页焦点是这个项目反复出问题的地方（v0.4.63/65/67 三轮），
+ * 不先离线钉住映射就烧设备轮，等于拿真机试错。
+ */
+internal object HomeGrid {
+
+    /** 栅格列数：与改造前的手动 4 列布局逐像素一致 */
+    const val COLUMNS = 4
+
+    /** 只有带这个前缀的焦点键才落在网格行上；其余（resume-/latest-/banner/settings）都在页头 */
+    const val GRID_PREFIX = "grid-"
+
+    /**
+     * 网格行之前占多少个 item。
+     *
+     * 恒在三项：app 标题、顶部轮播、最新入库——轮播与最新入库即使数据为空也会渲染成空 Composable，
+     * 槽位照样占着，下标才不随数据态漂移。可选三项：断网提示条、继续观看、"全部影视 (N部)"标题，
+     * 后两者为空时整块不发射，所以必须按当期数据现算。
+     */
+    fun headerItemCount(hasOfflineNotice: Boolean, hasContinueWatch: Boolean, hasGrid: Boolean): Int =
+        3 + (if (hasOfflineNotice) 1 else 0) +
+            (if (hasContinueWatch) 1 else 0) +
+            (if (hasGrid) 1 else 0)
+
+    /** 总行数 = 卡片数向上取整；空片库 0 行（此时标题与行都不发射） */
+    fun gridRowCount(total: Int, columns: Int = COLUMNS): Int =
+        if (total <= 0) 0 else (total + columns - 1) / columns
+
+    fun rowItemIndex(headerCount: Int, rowIndex: Int): Int = headerCount + rowIndex
+
+    /** 第 rowIndex 行的卡片；末行可以不满 COLUMNS 张，起点越界返回空表 */
+    fun rowSlice(videos: List<VideoBriefDto>, rowIndex: Int, columns: Int = COLUMNS): List<VideoBriefDto> =
+        videos.drop(rowIndex * columns).take(columns)
+
+    /**
+     * 焦点键 → 该卡所在行的 item 下标；返回 null 表示「不必滚」（页头项、键已失效、或静默刷新后位次变了）。
+     *
+     * 同 id 重复时取第一个命中——当前 `allVideos` 的 SQL 不保证 id 唯一，这里钉住取值口径，
+     * 免得滚到后一张重复行、焦点却落在前一张上。
+     */
+    fun focusKeyToRowItem(
+        key: String?,
+        videos: List<VideoBriefDto>,
+        headerCount: Int,
+        columns: Int = COLUMNS
+    ): Int? {
+        if (key == null || !key.startsWith(GRID_PREFIX)) return null
+        val id = key.removePrefix(GRID_PREFIX).toLongOrNull() ?: return null
+        val index = videos.indexOfFirst { it.id == id }
+        if (index < 0) return null
+        return rowItemIndex(headerCount, index / columns)
+    }
+}
