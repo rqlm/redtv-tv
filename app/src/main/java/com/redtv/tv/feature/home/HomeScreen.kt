@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -96,6 +97,7 @@ private const val FOCUS_LAND_CHECK_MS = 120L
 private const val FOCUS_GIVE_UP_AFTER_USER_FOCUS = 12
 private const val TAG_FOCUS = "HomeFocus"
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
     onVideoClick: (Long) -> Unit,
@@ -147,6 +149,33 @@ fun HomeScreen(
     var gridShown by rememberSaveable { mutableStateOf(GRID_PAGE_SIZE) }
     val homeScrollState = rememberScrollState()
     val homeScope = rememberCoroutineScope()
+    // ---- Lazy 化后必须提升到本层的三件状态（滚出视口的 item 会被卸载，组件内 remember 随之复位）----
+    // 轮播页码：今天整页一直组合，页码天然保留；Lazy 化后轮播项会被摘掉，state 不提上来就每次回顶都回第 0 页
+    val bannerPagerState = rememberPagerState(pageCount = { state.featured.size })
+    // 轮播焦点态：自动轮换要跟着焦点停/走，焦点态留在 FeaturedBanner 内部就一起被复位
+    var bannerFocused by remember { mutableStateOf(false) }
+    // 兜底：PagerState 卸载重挂后页码能否自持，跨 foundation 版本表现不一致，不能假定一定保住。
+    // 这里另记一份"离开时那一页"，重挂时按它贴回去（设备轮第 4 项没触发就是白备，不作为失败）
+    var lastBannerPage by remember { mutableStateOf(0) }
+    // 两条横向行的滚动位：最新入库 / 继续观看
+    val latestHScroll = remember { ScrollState(0) }
+    val resumeHScroll = remember { ScrollState(0) }
+
+    LaunchedEffect(bannerPagerState.currentPage) {
+        lastBannerPage = bannerPagerState.currentPage
+    }
+    // 焦点未落在轮播上时 5 秒自动轮换（对齐主流TV端banner行为）。效果跟着 pagerState 一起上移，
+    // 否则轮播项一被卸载计时就断，深翻再回顶等于重新开始 5 秒
+    LaunchedEffect(state.featured.size, bannerFocused) {
+        while (isActive && !bannerFocused && bannerPagerState.pageCount > 1) {
+            delay(5_000)
+            // 页数现读并在取模前复查：delay 期间静默刷新可能把 featured 清空，%0 会抛 ArithmeticException
+            val pages = bannerPagerState.pageCount
+            if (pages > 1) {
+                bannerPagerState.animateScrollToPage((bannerPagerState.currentPage + 1) % pages)
+            }
+        }
+    }
     // 懒加载：滚到距底部不足一屏时自动续批展开，替代"加载更多"按钮；
     // 延迟复查等 layout 稳定，防止 maxValue 未更新时连环触发把千部全部组合
     LaunchedEffect(homeScrollState.value) {
@@ -354,6 +383,9 @@ fun HomeScreen(
                 FeaturedBanner(
                     videos = state.featured,
                     onVideoClick = onVideoClick,
+                    pagerState = bannerPagerState,
+                    focused = bannerFocused,
+                    onFocusChange = { bannerFocused = it },
                     pagerFocusMod = focusMod("banner"),
                     // 设置按钮悬浮在轮播右上角，只有显式接边才按得到
                     bannerFocusRequester = bannerFocusRequester,
@@ -368,7 +400,8 @@ fun HomeScreen(
                         firstCardFocusRequester = resumeFocusRequester,
                         // 焦点还没落上来的那一段，这张卡自己按聚焦态画：老人一进首页就看得见"按确定就是它"
                         firstCardForceHighlight = viewModel.coldStartHighlight,
-                        focusMod = focusMod
+                        focusMod = focusMod,
+                        hScrollState = resumeHScroll
                     )
                 }
 
@@ -376,7 +409,8 @@ fun HomeScreen(
                     title = "最新入库",
                     videos = state.latest,
                     onVideoClick = { onVideoClick(it.id) },
-                    cardModifier = { focusMod("latest-${it.id}") }
+                    cardModifier = { focusMod("latest-${it.id}") },
+                    hScrollState = latestHScroll
                 )
 
                 // 全部影视：首页直接展示网格，滚近底部自动续批（懒加载）
@@ -496,31 +530,26 @@ private fun BackToTopButton(onClick: () -> Unit, modifier: Modifier = Modifier) 
     }
 }
 
-/** 顶部大卡轮播：无焦点时自动轮换，确定键进详情（对齐腾讯/爱奇艺TV端首页） */
+/** 顶部大卡轮播：无焦点时自动轮换，确定键进详情（对齐腾讯/爱奇艺TV端首页）。
+ *  pagerState / focused 由调用方持有——整页 Lazy 化后这一项会随滚动进出组合，
+ *  内部 remember 一复位就丢页码、丢焦点态、丢轮换计时 */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FeaturedBanner(
     videos: List<VideoBriefDto>,
     onVideoClick: (Long) -> Unit,
+    pagerState: PagerState,
+    focused: Boolean,
+    onFocusChange: (Boolean) -> Unit,
     pagerFocusMod: Modifier = Modifier,
     bannerFocusRequester: FocusRequester? = null,
     upFocusRequester: FocusRequester? = null,
     modifier: Modifier = Modifier
 ) {
     if (videos.isEmpty()) return
-    var focused by remember { mutableStateOf(false) }
-    val pagerState = rememberPagerState(pageCount = { videos.size })
     // 焦点实际落在页内容的 clickable 上，接边只挂 pager 节点按"上"是没反应的，两层都要挂
     val upEdge = if (upFocusRequester != null)
         Modifier.focusProperties { up = upFocusRequester } else Modifier
-
-    // 焦点未落在轮播上时 5 秒自动轮换（对齐主流TV端banner行为）
-    LaunchedEffect(videos.size, focused) {
-        while (isActive && !focused && videos.size > 1) {
-            delay(5_000)
-            pagerState.animateScrollToPage((pagerState.currentPage + 1) % videos.size)
-        }
-    }
 
     Column(modifier = modifier.fillMaxWidth()) {
         HorizontalPager(
@@ -535,7 +564,7 @@ private fun FeaturedBanner(
                 .then(upEdge)
                 .then(pagerFocusMod)
                 .clip(RoundedCornerShape(16.dp))
-                .onFocusChanged { focused = it.hasFocus }
+                .onFocusChanged { onFocusChange(it.hasFocus) }
         ) { page ->
             val video = videos[page]
             Box(
