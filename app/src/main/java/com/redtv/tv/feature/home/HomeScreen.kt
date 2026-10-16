@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
@@ -25,7 +27,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -73,8 +74,9 @@ import kotlinx.coroutines.launch
 import com.redtv.tv.ui.components.SectionRow
 import com.redtv.tv.ui.components.VideoCard
 
-/** 全部影视网格每批展开条数：60 部（4 列 15 行）约等于遥控器按到按钮的滚动距离，再大主线程就卡到按键 ANR */
-private const val GRID_PAGE_SIZE = 60
+/** 「回到顶部」的出现判据改为 item 下标（Lazy 后拿不到"滚了多少像素"的等价物，用户已批准这处观感偏差）：
+ *  第一项完全滚出视口就出现。设备轮要对帧比旧版，偏早就调大这个常数——调常数，不改判据结构 */
+private const val BACK_TO_TOP_AFTER_ITEMS = 1
 
 /** 提示条自动消失时长：不该要求老人按遥控器去关掉一条横幅 */
 private const val NOTICE_AUTO_DISMISS_MS = 10_000L
@@ -146,9 +148,12 @@ fun HomeScreen(
         if (observer.isAlive) observer.addOnWindowFocusChangeListener(listener)
         onDispose { if (observer.isAlive) observer.removeOnWindowFocusChangeListener(listener) }
     }
-    // 网格已展开的条数：跨导航保留，否则从第 N 页的卡片返回后该卡片已被折叠、焦点无处可回
-    var gridShown by rememberSaveable { mutableStateOf(GRID_PAGE_SIZE) }
-    val homeScrollState = rememberScrollState()
+    // 滚动位置跨导航保留：这条职责原先由 gridShown 的 rememberSaveable 扛，删了它必须接住。
+    // 用 Saver 让 LazyListState 以"离开时的第一个可见项+偏移"作为**构造初值**（不是启动后再滚一次，
+    // 否则回首页会先跳顶再闪回）；foundation 1.6.1 还没有 rememberLazyListState，只能这样手搭
+    val homeListState = rememberSaveable(saver = LazyListState.Saver) {
+        LazyListState(firstVisibleItemIndex = 0, firstVisibleItemScrollOffset = 0)
+    }
     val homeScope = rememberCoroutineScope()
     // ---- Lazy 化后必须提升到本层的三件状态（滚出视口的 item 会被卸载，组件内 remember 随之复位）----
     // 轮播页码：今天整页一直组合，页码天然保留；Lazy 化后轮播项会被摘掉，state 不提上来就每次回顶都回第 0 页
@@ -177,20 +182,6 @@ fun HomeScreen(
             val pages = bannerPagerState.pageCount
             if (pages > 1) {
                 bannerPagerState.animateScrollToPage((bannerPagerState.currentPage + 1) % pages)
-            }
-        }
-    }
-    // 懒加载：滚到距底部不足一屏时自动续批展开，替代"加载更多"按钮；
-    // 延迟复查等 layout 稳定，防止 maxValue 未更新时连环触发把千部全部组合
-    LaunchedEffect(homeScrollState.value) {
-        if (gridShown < state.allVideos.size &&
-            homeScrollState.maxValue - homeScrollState.value < 800
-        ) {
-            delay(300)
-            if (gridShown < state.allVideos.size &&
-                homeScrollState.maxValue - homeScrollState.value < 800
-            ) {
-                gridShown += GRID_PAGE_SIZE
             }
         }
     }
@@ -329,7 +320,7 @@ fun HomeScreen(
 
     Box(modifier = Modifier.fillMaxSize()) {
         // 一键回顶：下翻超过一整屏才出现（贴顶时按它没有意义，还白占一个焦点位）
-        val showBackToTop = homeScrollState.value > homeScrollState.viewportSize
+        val showBackToTop = homeListState.firstVisibleItemIndex > BACK_TO_TOP_AFTER_ITEMS
 
         when {
             state.isInitializing -> Column(
@@ -363,72 +354,124 @@ fun HomeScreen(
                 onRetry = viewModel::retryLoad
             )
 
-            else -> Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(homeScrollState)
-                    .padding(bottom = 40.dp)
-            ) {
-                // 断网只影响海报与播放，本地片库照常浏览：顶部提示条告知，不拦路
-                if (!state.isOnline) {
-                    NoticeBanner(
-                        text = "网络已断开，海报与播放暂不可用，影视列表仍可正常浏览",
-                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp)
-                    )
+            else -> {
+                val headerCount = HomeGrid.headerItemCount(
+                    hasOfflineNotice = !state.isOnline,
+                    hasContinueWatch = state.continueWatch.isNotEmpty(),
+                    hasGrid = state.allVideos.isNotEmpty()
+                )
+                val rowCount = HomeGrid.gridRowCount(state.allVideos.size)
+                // 整页一个 LazyColumn：组合数与片库大小彻底解耦（改造前 876 部全组合＝55.5MB 底座）。
+                // 横向 24dp 仍由各 item 自带（contentPadding 只给底部，否则和区块自带的 24dp 叠成双重缩进）
+                LazyColumn(
+                    state = homeListState,
+                    contentPadding = PaddingValues(bottom = 40.dp),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    // 断网只影响海报与播放，本地片库照常浏览：顶部提示条告知，不拦路
+                    if (!state.isOnline) {
+                        item(key = "offlineNotice") {
+                            NoticeBanner(
+                                text = "网络已断开，海报与播放暂不可用，影视列表仍可正常浏览",
+                                modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp)
+                            )
+                        }
+                    }
+
+                    item(key = "title") {
+                        Text(
+                            text = stringResource(R.string.app_name),
+                            style = MaterialTheme.typography.displaySmall,
+                            color = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.padding(start = 24.dp, top = 24.dp)
+                        )
+                    }
+
+                    item(key = "banner") {
+                        // 兜底：轮播项重新进入组合时若页码和记录不一致，按记录那页贴回去（T3 记的 lastBannerPage）
+                        LaunchedEffect(bannerPagerState) {
+                            val page = lastBannerPage
+                            if (page in 0 until bannerPagerState.pageCount &&
+                                bannerPagerState.currentPage != page
+                            ) {
+                                bannerPagerState.scrollToPage(page)
+                            }
+                        }
+                        FeaturedBanner(
+                            videos = state.featured,
+                            onVideoClick = onVideoClick,
+                            pagerState = bannerPagerState,
+                            focused = bannerFocused,
+                            onFocusChange = { bannerFocused = it },
+                            pagerFocusMod = focusMod("banner"),
+                            // 设置按钮悬浮在轮播右上角，只有显式接边才按得到
+                            bannerFocusRequester = bannerFocusRequester,
+                            upFocusRequester = settingsFocusRequester,
+                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp)
+                        )
+                    }
+
+                    if (state.continueWatch.isNotEmpty()) {
+                        item(key = "continueWatch") {
+                            ContinueWatchRow(
+                                items = state.continueWatch,
+                                onResume = onResumeWatch,
+                                firstCardFocusRequester = resumeFocusRequester,
+                                // 焦点还没落上来的那一段，这张卡自己按聚焦态画：老人一进首页就看得见"按确定就是它"
+                                firstCardForceHighlight = viewModel.coldStartHighlight,
+                                focusMod = focusMod,
+                                hScrollState = resumeHScroll
+                            )
+                        }
+                    }
+
+                    item(key = "latest") {
+                        SectionRow(
+                            title = "最新入库",
+                            videos = state.latest,
+                            onVideoClick = { onVideoClick(it.id) },
+                            cardModifier = { focusMod("latest-${it.id}") },
+                            hScrollState = latestHScroll
+                        )
+                    }
+
+                    if (state.allVideos.isNotEmpty()) {
+                        // 逐像素对齐改造前：AllVideosGrid 外层 padding(horizontal=24, vertical=24)
+                        // + 标题自身 padding(top=20, bottom=8) ⇒ 标题上边距 24+20=44，标题到第一行 8，
+                        // 最后一行到下边距 24；行与行之间原来靠 spacedBy(16)，现在逐行自己补
+                        item(key = "gridTitle") {
+                            Text(
+                                text = "全部影视 (${state.allVideos.size}部)",
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier
+                                    .padding(start = 24.dp, end = 24.dp, top = 44.dp, bottom = 8.dp)
+                            )
+                        }
+                        items(
+                            count = rowCount,
+                            key = { rowIndex -> "gridrow-$rowIndex" },
+                            contentType = { "gridRow" }
+                        ) { rowIndex ->
+                            VideoGridRow(
+                                videos = HomeGrid.rowSlice(state.allVideos, rowIndex),
+                                onVideoClick = { onVideoClick(it.id) },
+                                focusMod = focusMod,
+                                // 回顶按钮悬浮在网格右下角，最右列按右才是它
+                                lastColumnEdgeModifier = if (showBackToTop)
+                                    Modifier.focusProperties { right = backToTopFocusRequester }
+                                else Modifier,
+                                modifier = Modifier
+                                    .padding(
+                                        start = 24.dp,
+                                        end = 24.dp,
+                                        top = if (rowIndex == 0) 0.dp else 16.dp,
+                                        bottom = if (rowIndex == rowCount - 1) 24.dp else 0.dp
+                                    )
+                            )
+                        }
+                    }
                 }
-
-                Text(
-                    text = stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.displaySmall,
-                    color = MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier.padding(start = 24.dp, top = 24.dp)
-                )
-
-                FeaturedBanner(
-                    videos = state.featured,
-                    onVideoClick = onVideoClick,
-                    pagerState = bannerPagerState,
-                    focused = bannerFocused,
-                    onFocusChange = { bannerFocused = it },
-                    pagerFocusMod = focusMod("banner"),
-                    // 设置按钮悬浮在轮播右上角，只有显式接边才按得到
-                    bannerFocusRequester = bannerFocusRequester,
-                    upFocusRequester = settingsFocusRequester,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp)
-                )
-
-                if (state.continueWatch.isNotEmpty()) {
-                    ContinueWatchRow(
-                        items = state.continueWatch,
-                        onResume = onResumeWatch,
-                        firstCardFocusRequester = resumeFocusRequester,
-                        // 焦点还没落上来的那一段，这张卡自己按聚焦态画：老人一进首页就看得见"按确定就是它"
-                        firstCardForceHighlight = viewModel.coldStartHighlight,
-                        focusMod = focusMod,
-                        hScrollState = resumeHScroll
-                    )
-                }
-
-                SectionRow(
-                    title = "最新入库",
-                    videos = state.latest,
-                    onVideoClick = { onVideoClick(it.id) },
-                    cardModifier = { focusMod("latest-${it.id}") },
-                    hScrollState = latestHScroll
-                )
-
-                // 全部影视：首页直接展示网格，滚近底部自动续批（懒加载）
-                AllVideosGrid(
-                    videos = state.allVideos,
-                    shown = gridShown,
-                    onVideoClick = { onVideoClick(it.id) },
-                    focusMod = focusMod,
-                    // 回顶按钮悬浮在网格右下角，最右列按右才是它
-                    lastColumnEdgeModifier = if (showBackToTop)
-                        Modifier.focusProperties { right = backToTopFocusRequester }
-                    else Modifier,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 24.dp)
-                )
             }
         }
 
@@ -476,7 +519,7 @@ fun HomeScreen(
                 onClick = {
                     homeScope.launch {
                         viewModel.lastFocusedKey = null
-                        homeScrollState.animateScrollTo(0)
+                        homeListState.animateScrollToItem(0, 0)
                         runCatching { resumeFocusRequester.requestFocus() }
                     }
                 },
@@ -697,65 +740,41 @@ private fun ContinueWatchRow(
     }
 }
 
-/** 全部影视网格：TV端4列布局（海报按宽高比自适应，卡片够大适老），手动Row/Column嵌套保证焦点可控；
- *  分页组合：千部片库一次性全组合首屏要 40s，滚近底部时由外层懒加载自动续批展开 */
+/** 网格的一行：最多 4 张卡，卡片等宽、末列接边到回顶按钮，不满 4 格用等高空 Box 占位保持等宽。
+ *  改造前这些行由 AllVideosGrid 在一个 Column 里逐行组合，现在每行是一个 LazyColumn item——
+ *  行内的几何（weight(1f) + spacedBy(16) + 200dp 占位）与改造前逐像素一致 */
 @Composable
-private fun AllVideosGrid(
+private fun VideoGridRow(
     videos: List<VideoBriefDto>,
-    shown: Int,
     onVideoClick: (VideoBriefDto) -> Unit,
     focusMod: (String) -> Modifier = { Modifier },
     lastColumnEdgeModifier: Modifier = Modifier,
     modifier: Modifier = Modifier
 ) {
-    if (videos.isEmpty()) return
-    val visible = videos.take(shown)
-
-    Column(modifier = modifier.fillMaxWidth()) {
-        Text(
-            text = "全部影视 (${videos.size}部)",
-            style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.padding(top = 20.dp, bottom = 8.dp)
-        )
-        
-        val columns = 4
-        val rows = (visible.size + columns - 1) / columns
-        
-        // 外层 modifier 已有 24dp 横向边距，这里不再叠加，避免左右留白翻倍
-        Column(
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            for (rowIndex in 0 until rows) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    for (colIndex in 0 until columns) {
-                        val index = rowIndex * columns + colIndex
-                        if (index < visible.size) {
-                            VideoCard(
-                                video = visible[index],
-                                onClick = { onVideoClick(visible[index]) },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .then(if (colIndex == columns - 1) lastColumnEdgeModifier else Modifier)
-                                    .then(focusMod("grid-${visible[index].id}"))
-                            )
-                        } else {
-                            // 空单元格占位，保持等宽
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(200.dp)
-                            )
-                        }
-                    }
-                }
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        for (colIndex in 0 until HomeGrid.COLUMNS) {
+            val video = videos.getOrNull(colIndex)
+            if (video != null) {
+                VideoCard(
+                    video = video,
+                    onClick = { onVideoClick(video) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .then(if (colIndex == HomeGrid.COLUMNS - 1) lastColumnEdgeModifier else Modifier)
+                        .then(focusMod("grid-${video.id}"))
+                )
+            } else {
+                // 空单元格占位，保持等宽
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(200.dp)
+                )
             }
         }
-
     }
 }
 
