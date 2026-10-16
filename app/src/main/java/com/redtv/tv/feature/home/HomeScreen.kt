@@ -38,6 +38,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -102,7 +103,7 @@ private const val FOCUS_LAND_CHECK_MS = 120L
 /** 重试到第几次之后，一旦焦点出现在别的卡片上就认定是用户动了遥控器、从此不再抢 */
 private const val FOCUS_GIVE_UP_AFTER_USER_FOCUS = 12
 
-/** 返回首页恢复焦点最多试几轮：先滚到那一行、再要 view 层焦点、再请求、再看焦点事件，一轮≈620ms。
+/** 返回首页恢复焦点最多试几轮：先滚到那一行、再要 view 层焦点、再请求、再看焦点事件，一轮≈620ms、跑满≈6.7s。
  *  落地即 break、用户自己动了遥控器也 break，跑满只在真出问题时 */
 private const val RESTORE_ATTEMPTS = 10
 private const val TAG_FOCUS = "HomeFocus"
@@ -287,11 +288,16 @@ fun HomeScreen(
     // 的现象）。所以每轮都先把目标行滚进视口（幂等），再要 view 层焦点，再请求。
     // 成功判据仍然只认"那张卡真的报来焦点事件"——requestFocus 不抛异常不算成功（memory #17：
     // Android 9 上窗口根 View 可能长时间没有 view 层焦点，请求会静默失效）
+    // 焦点事件计数器：lastFocusedKey 只记"是哪张卡"、失焦不清，单看它分不清"焦点真落上了"和"什么都没发生"。
+    // 补一个只增的计数当正面信号——只在 onFocusEvent 报 hasFocus 时前进，点别的按钮不会前进，不会造出假成功
+    val focusEventTick = remember { mutableIntStateOf(0) }
     val restoreFocusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         val key = viewModel.lastFocusedKey
         if (!viewModel.resumeFocusDone || key == null) return@LaunchedEffect
         var attempts = 0
+        var landed = false
+        var lastReq: Result<Unit>? = null
         while (attempts < RESTORE_ATTEMPTS) {
             attempts += 1
             // 每轮从 VM 现算页头项数与目标行：继续观看栏会在往返途中出现/消失、静默刷新会换掉 allVideos，
@@ -305,13 +311,26 @@ fun HomeScreen(
             val target = HomeGrid.focusKeyToRowItem(key, snapshot.allVideos, headerCount)
             if (target != null) homeListState.scrollToItem(target)
             if (!composeView.isFocused) composeView.requestFocus()
+            // 先记计数再请求：这一轮结束时计数没动，就说明没有任何节点报到过 hasFocus（静默失效）
+            val tickBefore = focusEventTick.intValue
             val req = runCatching { restoreFocusRequester.requestFocus() }
+            lastReq = req
             delay(FOCUS_LAND_CHECK_MS)
             val last = viewModel.lastFocusedKey
-            if (last == key) break
-            if (last != null && attempts > FOCUS_GIVE_UP_AFTER_USER_FOCUS) {
-                // 焦点落在别的卡上＝用户自己动了遥控器，继续抢会把他的焦点顶掉
+            val evented = focusEventTick.intValue != tickBefore
+            // 成功只认正面事件：这一轮真有节点报了 hasFocus，且报的就是离开前那张卡
+            if (evented && last == key) {
+                landed = true
+                break
+            }
+            if (evented && last != null && last != key) {
+                // 焦点落到了别的卡＝用户自己动了遥控器，再抢就把他的焦点顶掉了
                 Log.d(TAG_FOCUS, "restore#$attempts 让位于 $last")
+                break
+            }
+            if (last == null) {
+                // 回顶按钮把键清了：目标卡已不再是"上次聚焦的那张"，继续滚只是跟用户抢视口
+                Log.d(TAG_FOCUS, "restore#$attempts 键已清空，停止")
                 break
             }
             Log.d(
@@ -320,10 +339,16 @@ fun HomeScreen(
                     " winFocused=${composeView.hasWindowFocus()}" +
                     " touch=${composeView.isInTouchMode}" +
                     " req=${if (req.isSuccess) "ok" else req.exceptionOrNull()?.javaClass?.simpleName}" +
-                    " target=$target key=$key"
+                    " evented=$evented target=$target key=$key"
             )
             delay(FOCUS_RETRY_MS)
         }
+        // 收工必留一行：成功与失败在 logcat 里不能长同一个样（设备轮要靠这条判落地）
+        Log.d(
+            TAG_FOCUS,
+            "restore 结束 landed=$landed attempts=$attempts key=$key" +
+                " req=${lastReq?.let { if (it.isSuccess) "ok" else it.exceptionOrNull()?.javaClass?.simpleName }}"
+        )
     }
     // 提示条到点自己消失（下架提示由详情页/播放器退回时点亮，断网提示不走这条——它由网络状态决定去留）
     LaunchedEffect(state.notice) {
@@ -342,6 +367,7 @@ fun HomeScreen(
                 .onFocusEvent {
                     if (it.hasFocus) {
                         viewModel.lastFocusedKey = key
+                        focusEventTick.intValue += 1
                         // 焦点真的活过来了（老人自己按遥控器也能走到卡片上）：兜底描边和【确定】接管即刻交棒，
                         // 免得两套机制并存出两圈框，也让正常路径的界面回到原样
                         if (viewModel.coldStartHighlight) {
