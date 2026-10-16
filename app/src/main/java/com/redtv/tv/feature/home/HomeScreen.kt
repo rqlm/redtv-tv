@@ -300,7 +300,7 @@ fun HomeScreen(
         var lastReq: Result<Unit>? = null
         // 基线只取一次，取在开工之前：evented 的含义是「本次恢复以来有没有报过 hasFocus」。
         // 若像每轮现取那样把基线随轮前移，一轮 620ms 里只有 120ms 算观察窗——用户自己动遥控器的事件
-        // 落在 500ms 间隙里就被下一轮吸收掉，让位分支在八成时间里等于没有；老设备上门户请求的焦点事件
+        // 落在 500ms 间隙里就被下一轮吸收掉，让位分支在八成时间里等于没有；老设备上恢复请求的焦点事件
         // 迟到于 120ms 窗更是常态，那样会跑满 10 轮打 landed=false，而焦点其实早就落上了（污染落地数）
         val tickAtEntry = focusEventTick.intValue
         while (attempts < RESTORE_ATTEMPTS) {
