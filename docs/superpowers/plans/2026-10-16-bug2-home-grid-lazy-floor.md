@@ -736,7 +736,7 @@ private const val BACK_TO_TOP_AFTER_ITEMS = 1
             .collect { (savedFirstIndex, savedFirstOffset) = it }
     }
 ```
-用 fallback 需在 import 段补 `import androidx.compose.runtime.snapshotFlow`，并在提交信息里注明走了兜底路径。
+用 fallback 需在 import 段确认 `import androidx.compose.runtime.snapshotFlow` 在位（**T3 修复轮已为 `lastBannerPage` 引入，勿重复添加**），并在提交信息里注明走了兜底路径。
 
 - [ ] **Step 4：`else ->` 分支换成 LazyColumn**
 
