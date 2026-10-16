@@ -1083,7 +1083,11 @@ md5sum app/build/outputs/apk/release/app-release.apk
 - §5「先滚后聚焦 + 只认焦点事件 + 键为 Unit + 滚动位作构造初值」四条都在
 - §6 三件提升 + 两条兜底（`lastBannerPage` 的 `scrollToPage`、横向 `ScrollState` 提升）都在
 - §7 拆除项三项拆净、`showBackToTop` 用 item 下标
-- §11 只动了 3 个文件：`git show --stat HEAD~4..HEAD` 核对
+- §11 只动了 3 个文件：
+  ```bash
+  git diff --name-only 26ebc00..HEAD
+  ```
+  预期只列 `HomeGrid.kt`、`HomeGridTest.kt`、`HomeScreen.kt`、`Components.kt`（外加本计划的 docs 提交）
 - §12 没做：`git diff 26ebc00..HEAD -- app/src/main/AndroidManifest.xml app/build.gradle* ` 必须空（没加 largeHeap、没动 Coil）
 
 - [ ] **Step 5：改动若有（自查修的），补一个提交**
