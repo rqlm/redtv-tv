@@ -961,6 +961,13 @@ git -c user.name=redtv-dev -c user.email=dev@redtv.local commit -m "feat(home): 
 - Consumes: `HomeGrid.headerItemCount`、`HomeGrid.focusKeyToRowItem`、`homeListState`（T4）、既有的 `FOCUS_RETRY_MS` / `FOCUS_LAND_CHECK_MS` / `FOCUS_GIVE_UP_AFTER_USER_FOCUS` / `composeView` / `restoreFocusRequester` / `focusMod`
 - Produces: `private const val RESTORE_ATTEMPTS = 10`
 
+> **T4 留下的组合作用域 `headerCount` 由本 Task 删除（裁定，非疏漏）**：T4 在 `else ->` 分支里现算了
+> `val headerCount = HomeGrid.headerItemCount(…)`，但它在组合作用域内**没有任何消费者**——网格行用的是
+> 下标派生 key（`"gridrow-$rowIndex"`），回顶判据用的是轮播格号，编译器已报 `Variable 'headerCount' is never used`。
+> 而本 Task Step 2 的恢复循环**每轮从 `viewModel.uiState.value` 现算**（理由就写在 Step 2 的注释里：继续观看栏
+> 在往返途中出现/消失会平移槽位，用进门快照会滚错行）。把组合期那一份递进循环正是 Step 2 点名的 bug，
+> 所以它没有合法消费者。T5 连同 `HomeGrid.headerItemCount` 那五行一起删掉；import 不动（`gridRowCount` 还在用）。
+
 - [ ] **Step 1：加常数**
 
 `FOCUS_GIVE_UP_AFTER_USER_FOCUS`（:95）声明之后加：
