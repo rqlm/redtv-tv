@@ -404,6 +404,13 @@ fun HomeScreen(
         val showBackToTop by remember(bannerItemSlot) {
             derivedStateOf { homeListState.firstVisibleItemIndex > bannerItemSlot }
         }
+        // 轮播那一格滚出视口就被回收，bannerFocusRequester 随之未挂载；悬浮件在按键分发时解析这条边
+        // 会抛 IllegalStateException 直接崩进程（雷电 2/2 实测），所以只在轮播确实挂在组合里时才接
+        val bannerEdgeMod = if (!showBackToTop && state.featured.isNotEmpty())
+            Modifier.focusProperties {
+                left = bannerFocusRequester
+                down = bannerFocusRequester
+            } else Modifier
 
         when {
             state.isInitializing -> Column(
@@ -585,16 +592,13 @@ fun HomeScreen(
                     .align(Alignment.TopEnd)
                     .padding(top = 20.dp, end = 24.dp)
                     .focusRequester(settingsFocusRequester)
-                    // 左/下都退回轮播：按钮压在轮播矩形里，几何焦点搜索找不到出口，不接就是焦点黑洞
-                    .focusProperties {
-                        left = bannerFocusRequester
-                        down = bannerFocusRequester
-                    }
+                    .then(bannerEdgeMod)
                     .then(focusMod("settings"))
             )
         }
 
         // 右下角悬浮，避开顶部提示条；回顶后焦点交回续播第一张卡，别让它落在即将消失的按钮上
+        // 本按钮只在轮播格被回收后才出现，因此绝不声明指向 bannerFocusRequester 的焦点边
         if (showBackToTop) {
             BackToTopButton(
                 onClick = {
@@ -608,7 +612,6 @@ fun HomeScreen(
                     .align(Alignment.BottomEnd)
                     .padding(end = 32.dp, bottom = 40.dp)
                     .focusRequester(backToTopFocusRequester)
-                    .focusProperties { down = bannerFocusRequester }
             )
         }
     }
