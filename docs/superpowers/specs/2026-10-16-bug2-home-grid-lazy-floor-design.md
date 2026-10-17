@@ -184,3 +184,50 @@ Lazy 把滚出视口的 item 从组合里摘掉，组件内部 `remember` 随之
 - **底座**：网格翻到底、无播放进行时，进程 Dalvik Heap Alloc 的稳定值
 - **斜率**：每次"进详情页/播放一集再退出"结束后不回收的净增量
 - **先滚后聚焦**：`scrollToItem(目标行) → 等组合落地 → requestFocus`；顺序颠倒就是当年判定"Lazy 不可用"的那个异常
+
+---
+
+## 附录 C　实现口径勘误（T10 收工补，2026-10-17）
+
+本节只登记**实现与上面已批准条文之间的口径漂移**。上面 §1–§13 与附录 A/B 一律不回改。每行给出实码位置；裁定编号对应 `.superpowers/sdd/2026-10-16-bug2-home-grid-lazy-floor/progress.md`。
+
+### C-1 §4 / §6 与实码的四处事实漂移（不需追认）
+
+1. **§4:65 的 `contentPadding = 横向24 / 底部40`** → 实码只给 `bottom = 40.dp`（`HomeScreen.kt:458`）。横向 24dp 一直由各区块 item 自带（`SectionRow` 内 `.padding(horizontal = 24.dp)`），容器再给一次会叠成 48dp 双重缩进——那超出 R4 批准的两处观感偏差。
+2. **§4:74 的 `headerItemCount(hasContinueWatch) = 5 / 4`** → 实码是 `headerItemCount(hasOfflineNotice, hasContinueWatch, hasGrid) = 3 + 三个开关`（`HomeGrid.kt:28-31`）。§4 漏了**断网提示条自己也是一个 item**，也漏了「全部影视 (N部)」标题在空片库时整块不发射。恒在三项＝app 标题 + 轮播 + 最新入库，且后两者**数据为空也无条件发射占位 item**，否则行下标会随数据态漂移。
+3. **§4:68 / §6:118 把 `ContinueWatchRow` 记在 `Components.kt`** → 它一直是 `HomeScreen.kt:801` 的 private composable，本轮没有迁文件。`Components.kt` 实际只落了 `SectionRow` 的一个可选 `hScrollState: ScrollState? = null` 参数（全文件 +11/−4）。
+4. **§4:77 的行 key / contentType 口径照旧落地**：`key = { "gridrow-$rowIndex" }`、`contentType = "gridRow"`（`HomeScreen.kt:546-547`）。列出这条是为了跟 C-3 区分开——换掉的是轮播载体，不是网格键。
+
+### C-2 §4 / §5 / §6 的伪代码是 sketch，五处不可原样落地
+
+- **§6:120 的 `snapToPage(...)`**：foundation 1.6.1 的 `PagerState` 没有这个方法，恢复动作用 suspend `scrollToPage(page)`。
+- **`rememberLazyListState`**：1.7+ 才有。实码手搭 `rememberSaveable(saver = LazyListState.Saver) { LazyListState(0, 0) }`（`HomeScreen.kt:164-166`），正是 §5:108 要求的"构造初值、不是启动后再滚一次"。
+- **§5:98 的 `viewModel.resumeFocusDone = true`** 在落地分支里是空操作（裁定 C）——它早已在焦点事件回调置位，判据以 `last == key` 为准。
+- **§5:99 的 `attempts > FOCUS_GIVE_UP_AFTER_USER_FOCUS` 让位判据**已被 R2 的事件判据取代（裁定 D），实码不按次数让位。
+- **§6:120 的第二条兜底**（记 `lastBannerPage` + 重挂时 snap）**不做**（裁定 E）：C-3 换了载体以后，它保护的是一个不再存在的状态机。
+
+### C-3 **待用户追认**的一处结构偏差（裁定 H）
+
+§6:116-117 批准的是"把 `PagerState` 提升到 HomeScreen 层、轮换效果与它同生命周期"；**实码把轮播载体整个换掉了**：`FeaturedBanner` 从 `HorizontalPager` / `rememberPagerState` 改为 `ScrollState` + `Row(horizontalScroll)`，页码由 `value / 宽度` 算出，指示点成了非语义节点。换载体的原因是 `rememberPagerState(pageCount = { … })` 每次重组都会重供 `pageCount`，与整页 Lazy 化后"item 卸载即复位"叠在一起，恢复语义无法钉住。
+
+**由此带来的四条观感/行为副作用**：翻页动画没了；焦点在轮播上按【右】不再自动翻到下页；轮播获得焦点时 `mergeDescendants` 会让 dump 读不到子节点文本；指示点在 dump 里不是可点节点（设备轮第 4 轮更正：原先当作缺陷，实为 a11y 聚合）。**这是本轮唯一一处偏离已批准条文的结构改动，未追认前不算收口。**
+
+### C-4 验收判据的修订（裁定 T9-A）
+
+R2 的"先滚后聚焦"在实现里落成**两个冗余载体**：① C-2 第二条的 `rememberSaveable` 视口初值，② 恢复循环里每轮的 `scrollToItem(target)`（`HomeScreen.kt:332`）。变异取证：拆②仍全绿（M1）→ 同时拆两个变红（M2：`req=IllegalStateException target=30 key=grid-1428 attempts=10`）→ 恢复②重新绿（M3）。
+
+⇒ 判据改写为**「两载体任一失效仍须绿，同时失效才须红」**。附录 B 那句"顺序颠倒就是那个异常"对当前实现已不是准确描述：单靠 ② 也能救回，因为滚过去就等于把那一行测进组合。②处代码注释里已写明"看起来像死代码、清死代码前先跑 T9 那套负向对照"。
+
+### C-5 设备轮仪器勘误（结论级，不改代码）
+
+- **崩栈计数只认 `-b crash` 缓冲里的 `FATAL EXCEPTION` 行**（裁定 T8-A）。直接 grep `IllegalStateException` 会把我们自己的调试留痕 `req=IllegalStateException` 数成崩溃——本轮据此误报过一次"改造引入了崩溃"。
+- **"恢复日志零行"≠失败**：入口闸门 `HomeScreen.kt:309` 在未启用时先 `return`，而"restore 结束"那条硬编码日志在 `:367` 之后，永远进不到。零行表示循环压根没跑，是仪器不是缺陷（裁定 T9-B，据此作废过一整轮 run1）。
+- **`am start -W` 两台口径不可横比**：redtv_atv 只回 `WaitTime`，雷电回 `TotalTime`。
+- **`adb -s <d>` 与 `-T <time>` 同用会静默返空**（不报错），空结果极易被读成"没有崩溃"。
+- **裁定 T8-B**：ATV 上「回顶后底部签名一致＝否」是视口吸附档位差（同一行落在 y=11 vs y=376），不是滚动未落地。
+- **裁定 T8-C**：R5③「继续观看整行回顶后保持横向位置」在 ATV 那轮判**不适用 / 未取证**——起手片库进度为 0 行时该 item 根本不发射。
+- **两处起手读数不同源**（段 L）：585 部 / 20 接口 vs 420 部 / 19 接口是设备数据态差异，不是改造导致的掉量。
+
+### C-6 门禁基线更正
+
+AGENTS.md 里「`lintRelease` 22 warning 是基线」已过时：当前实跑 **0 error / 12 warning**（裁定 A）。仍按"只看 error"执行，warning 不清；**那一行请用户自行更正，我不改 AGENTS.md**。

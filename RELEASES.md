@@ -1,5 +1,39 @@
 # 简单点 发布说明
 
+## BUG-2 首页整页 LazyColumn 改造（2026-10-12~10-17 只提交；**未 bump 版本号、未 push**）
+
+工单 #314。老盒子（雷电 Android 9）首页网格下翻到底 OOM，判别实验定根因＝整页常驻组合
+（每卡 Dalvik 57.6 KB，AsyncImage 只占 19.8%）。改造＝**首页整页一个 `LazyColumn`**，页头各项与各网格行都是 item，
+每 4 张卡一行；三件状态（轮播页码、轮播焦点态、两条横向行滚动位）提升到页面层；
+返回首页改**先滚后聚焦**，成功判据只认「那张卡真的报来焦点事件」。
+
+- **改动范围**：只 `HomeScreen.kt` / `HomeGrid.kt` / `Components.kt` 三个产品文件 + `HomeGridTest.kt`；
+  manifest 与 gradle **diff 0 字节**（不做 largeHeap、不给 Coil 封顶）；版本号仍 `0.4.69-offline` / versionCode 73。
+- **底座实测（门 ≤12 MB，对照改造前同深度基线 55,536 KB）**：
+  雷电 Android 9：START 5,668 → 峰值 7,103 → **末态 7,029 KB**；
+  redtv_atv Android 14：START 6,213 → 峰值 10,888 → **末态 9,272 KB**。两台各自独立一轮，均达标（ATV 余量薄）。
+- **焦点落地数（版本 d111a1cd × 机型 × 轮次 × 落地数）**：
+  雷电轮4 深层卡详情往返 **8/8** `landed=true attempts=1`，多卡覆盖轮 **6/6**（distinct_keys=4：grid-40/51/53/60）；
+  ATV 段J **8/8**，段K2 走位后 landed=7（distinct_keys=4）；两台 FATAL/OOM/ANR **= 0**。
+  冷启动：雷电 3/3 落续播卡（TotalTime 820/865/791 ms），ATV 成功行命中 3（WaitTime 只有量纲意义，不横比）。
+- **APK 字节**：交付包 `d111a1cd598b434fce69816566ad0a68` **8,133,199 B**，相对 v0.4.69 基线（8,114,535 B）**+18,664 B**。
+- **负向对照（PASS 必配拆被验逻辑）**：只摘 `scrollToItem` 常规往返**不显形**（仍 3/3 绿）；
+  两条载体（视口保位 + `scrollToItem`）同时摘才红（1/1 红，`req=IllegalStateException`）；装回即复绿 3/3。
+  ⇒ 焦点恢复确为通路，不是死代码。证据 `.test/qa-20261016-bug2-t7/`（`t9-*.txt`）+ `.test/qa-20261016-bug2/impl1/negative-control.txt`。
+- **单测**：59 套件 545 例全绿（`HomeGridTest` 15 例）；`lintVitalRelease` 通过；`assembleRelease` 通过。
+- **BUG-3（本分支自引入回归的自纠）**：轮播格被回收后悬浮件仍声明指向它的焦点边 → 焦点几何搜索命中已回收节点崩溃，
+  加挂载闸门修复（`e865472`）。
+
+### 待用户追认（不改代码，属治理门）
+
+1. **Ruling H**：spec §6 明文写 `PagerState`/`HorizontalPager`/`snapToPage`，实现改为 `ScrollState` + `Row+horizontalScroll`。
+   起因是崩溃② 的单变量对照（摘掉 HorizontalPager 后 4/4 活、其余全崩）。R1/R2/R4/R5 四项硬约束不变，
+   观感仍是整屏宽卡片左右滑入；代价是将来升 Compose 修好 pager 时这层要换回去。
+2. **段G4 观感/导航变化**：设置件按【下】的落点从「跳轮播」变成「落悬浮回顶按钮」（闸门删掉那条崩溃边后走几何兜底）。
+3. **R5③ 继续观看行横向位**：设备级判据被纵向档位污染 + 重复标题令身份守卫自误触发，
+   该行只拿到代码级证据，**记为未取证、不写成通过**（Ruling T8-C）。
+4. 与 spec 的四处实现口径偏差见 spec 末尾「实现口径勘误」附节（不改用户批准过的正文）。
+
 ## v0.4.69-offline（2026-10-12，versionCode 73）
 
 release 包 8,114,535 字节（相对 v0.4.68 **+15,806 B**），md5 `8cdc50fdb82aa8ad5924cb73208738ed`，归档 `redtv-tv/release/redtv-tv-v0.4.69-offline.apk`（与构建输出 `app/build/outputs/apk/release/app-release.apk` 同 md5）。预置片库 `redtv.db` 15,364,096 B、md5 `7d1e24f77b5f9e7b0342c29f839ab00f`（从 APK 解出与 asset 逐字节相同），当场复测 **879 活 / 466 墓碑 / 1345 总行**；包内 `assets/` 无 `redtv.db-wal`/`-shm` 残留。`lintRelease` 0 error / 20 warning（与上一版持平）；JVM 单测 444 例全绿。
