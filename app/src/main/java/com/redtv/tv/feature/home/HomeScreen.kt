@@ -159,7 +159,8 @@ fun HomeScreen(
     }
     // 滚动位置跨导航保留：这条职责原先由 gridShown 的 rememberSaveable 扛，删了它必须接住。
     // 用 Saver 让 LazyListState 以"离开时的第一个可见项+偏移"作为**构造初值**（不是启动后再滚一次，
-    // 否则回首页会先跳顶再闪回）；foundation 1.6.1 还没有 rememberLazyListState，只能这样手搭
+    // 否则回首页会先跳顶再闪回）；foundation 1.6.1 还没有 rememberLazyListState，只能这样手搭。
+    // 这条同时是深层卡焦点恢复的载体之一，另一条是恢复循环里的 scrollToItem，两条并存的原因写在那处
     val homeListState = rememberSaveable(saver = LazyListState.Saver) {
         LazyListState(firstVisibleItemIndex = 0, firstVisibleItemScrollOffset = 0)
     }
@@ -176,8 +177,9 @@ fun HomeScreen(
     // 轮播焦点态：自动轮换要跟着焦点停/走，焦点态留在 FeaturedBanner 内部就一起被复位
     var bannerFocused by remember { mutableStateOf(false) }
     // 轮播项当前是否挂在 LazyColumn 里：item 被回收后本层 state 仍活着，但没有布局在跑，
-    // 继续写只会把页码丢成 0（老写法会把 PagerState 的 offsetFraction 写成 0.99999994 这类越界值，
-    // 回首页重组时 PagerState 构造直接 FATAL，实测雷电 3/3）
+    // 继续推页码等于往一个没有消费方的 state 里写，还会把随后那条"离开时那一页"的兜底记录一起污染，
+    // 用户回到轮播看到的就不是离开前那一页（旧载体 HorizontalPager 时代这种写更危险：写出越界的 offsetFraction，
+    // 重组时构造直接 FATAL，实测雷电 3/3）
     var bannerMounted by remember { mutableStateOf(false) }
     // 兜底：卸载重挂后滚动位能否自持，跨 foundation 版本表现不一致，不能假定一定保住。
     // 这里另记一份"离开时那一页"，重挂时按它贴回去（设备轮第 4 项没触发就是白备，不作为失败）
@@ -324,6 +326,9 @@ fun HomeScreen(
                 hasGrid = snapshot.allVideos.isNotEmpty()
             )
             val target = HomeGrid.focusKeyToRowItem(key, snapshot.allVideos, headerCount)
+            // 双载体之二：常规往返时上面那个视口保位已把目标行组合出来，摘掉这条也不显形（T9-M1 实证绿）；
+            // 目标行真被回收时 requestFocus 会抛 IllegalStateException，全靠这条救回（T9-M2 两条同时摘才见红）。
+            // 所以单看常规路径它像死代码，实际不是——清死代码前先跑 T9 那套负向对照
             if (target != null) homeListState.scrollToItem(target)
             if (!composeView.isFocused) composeView.requestFocus()
             val req = runCatching { restoreFocusRequester.requestFocus() }
