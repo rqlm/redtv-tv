@@ -178,8 +178,8 @@ fun HomeScreen(
     var bannerFocused by remember { mutableStateOf(false) }
     // 轮播项当前是否挂在 LazyColumn 里：item 被回收后本层 state 仍活着，但没有布局在跑，
     // 继续推页码等于往一个没有消费方的 state 里写，还会把随后那条"离开时那一页"的兜底记录一起污染，
-    // 用户回到轮播看到的就不是离开前那一页（旧载体 HorizontalPager 时代这种写更危险：写出越界的 offsetFraction，
-    // 重组时构造直接 FATAL，实测雷电 3/3）
+    // 用户回到轮播看到的就不是离开前那一页（旧载体 HorizontalPager 时代这种写更危险：把 offsetFraction
+    // 推出合法范围，重组时构造节点直接 FATAL，实测雷电复现于构造期、runCatching 救不了）
     var bannerMounted by remember { mutableStateOf(false) }
     // 兜底：卸载重挂后滚动位能否自持，跨 foundation 版本表现不一致，不能假定一定保住。
     // 这里另记一份"离开时那一页"，重挂时按它贴回去（设备轮第 4 项没触发就是白备，不作为失败）
