@@ -1,6 +1,6 @@
 # 简单点 发布说明
 
-## BUG-2 首页整页 LazyColumn 改造（2026-10-12~10-17 只提交；**未 bump 版本号、未 push**）
+## BUG-2 首页整页 LazyColumn 改造（2026-10-12~10-18；已打版 **v0.4.70-offline** / versionCode 74，**未 push**）
 
 工单 #314。老盒子（雷电 Android 9）首页网格下翻到底 OOM，判别实验定根因＝整页常驻组合
 （每卡 Dalvik 57.6 KB，AsyncImage 只占 19.8%）。改造＝**首页整页一个 `LazyColumn`**，页头各项与各网格行都是 item，
@@ -8,7 +8,7 @@
 返回首页改**先滚后聚焦**，成功判据只认「那张卡真的报来焦点事件」。
 
 - **改动范围**：只 `HomeScreen.kt` / `HomeGrid.kt` / `Components.kt` 三个产品文件 + `HomeGridTest.kt`；
-  manifest 与 gradle **diff 0 字节**（不做 largeHeap、不给 Coil 封顶）；版本号仍 `0.4.69-offline` / versionCode 73。
+  manifest 与 gradle **改造本身 diff 0 字节**（不做 largeHeap、不给 Coil 封顶；唯一的 gradle 改动是下面 v0.4.70 段的版本号两行）。
 - **底座实测（门 ≤12 MB，对照改造前同深度基线 55,536 KB）**：
   雷电 Android 9：START 5,668 → 峰值 7,103 → **末态 7,029 KB**；
   redtv_atv Android 14：START 6,213 → 峰值 10,888 → **末态 9,272 KB**。两台各自独立一轮，均达标（ATV 余量薄）。
@@ -62,8 +62,38 @@
    焦点复位的 bringIntoView 把行拉回第 1 张。⇒ 要做成得改动顶后的焦点复位策略本身，
    而那条口径已被冷启动续播焦点验收钉死（FOCUS-2/4/6 三轮），**另开工单单独取证，不动本分支**。
 4. 与 spec 的四处实现口径偏差见 spec 末尾「实现口径勘误」附节（不改用户批准过的正文）。
-5. **仍未打版**（用户 2026-10-17 裁定「现在不打版」继续有效）：版本号仍 `0.4.69-offline` / versionCode 73，
-   交付包仍是 `f37fbe6` 构建，BUG-2 全批改动只存在于 master，两台测试机在装的是未打版包 `d111a1cd`。
+5. **打版状态**：2026-10-17 用户裁定「现在不打版」已被 2026-10-18 的「执行 bump 和 tag」推翻——
+   本版已打为 `0.4.70-offline` / versionCode 74，详见下面 v0.4.70 段。**仍未 push**（沿用 2026-10-15 裁定：不再同步 GitHub）。
+
+## v0.4.70-offline（2026-10-18，versionCode 74）
+
+release 包 8,133,050 字节（相对 v0.4.69 **+18,515 B**），md5 `6d7339ced3dbd3e99a991b265bca8ee5`，归档 `redtv-tv/release/redtv-tv-v0.4.70-offline.apk`（与构建输出 `app/build/outputs/apk/release/app-release.apk` 同 md5）。
+预置片库 `redtv.db` 15,364,096 B、md5 `7d1e24f77b5f9e7b0342c29f839ab00f`——**与 v0.4.69 逐字节同一份**（本轮没动片库），
+当场从包内解出复测 **879 活 / 466 墓碑 / 1345 总行**、播放线路 101,880 行；包内 `assets/` 无 `redtv.db-wal`/`-shm` 残留。
+
+**本版内容 = BUG-2 首页整页 LazyColumn 改造**（上面那一整段），即 `f37fbe6` 之后 65 条提交的全部产品改动。
+
+**打版验证（全部为本轮实跑，不用 UP-TO-DATE/FROM-CACHE 充当证据）**：
+
+| 项 | 命令 | 结果 |
+|---|---|---|
+| JVM 单测 | `:app:testReleaseUnitTest :tools:trainer:test --rerun-tasks --no-build-cache`（先删结果目录） | **63 套件 581 测（app 545 + trainer 36）0 失败 0 跳过**，63 份 XML 全为本轮时间戳 |
+| Release 构建 + 致命 lint | `:app:assembleRelease :app:lintVitalRelease` | BUILD SUCCESSFUL，exit 0 |
+| 全量 lint | `:app:lintRelease` | **0 error / 12 warning**（只看 error 这条门禁过；v0.4.69 记的是 20 warning，本轮实测 12——差 8 条我没逐条归因，lint 配置这段区间零改动，`build.gradle.kts` 本次只动了版本号两行） |
+| 包内版本 | `aapt dump badging` | `versionCode='74' versionName='0.4.70-offline'` |
+| 签名 | `apksigner verify --print-certs` | exit 0，`CN=redtv` / SHA-256 `a9ee7c6d…c6c7`＝正式密钥，与 v0.4.69 归档包实测同一把；输出里 66 条 `META-INF/*.version not protected` 警告——同一条命令跑 v0.4.69 归档包也是 66 条，历版固有，不是新增 |
+
+**这个包的代码态＝两台设备已验收的那一态**（本条是本次敢直接打版的依据）：`d111a1cd`（设备验收包）构建自 `e865472`，
+到 HEAD 只有 6 条提交、`git diff e865472..HEAD` 只动三个文件，其中产品文件仅 `HomeScreen.kt` 的 **8 增 3 删且三处 hunk 全是注释**
+（`git diff e865472..HEAD` 逐块读过：视口保位注释、`bannerMounted` 讲解注释、焦点恢复双载体注释），逻辑行零改动；另两处是 `RELEASES.md` 与 spec。
+⇒ **无需重跑设备轮**，两台在装的 `d111a1cd` 行为即代表本版行为。代价：包 md5 变了，**判在装版本只认 md5，别拿提交号当包号**。
+
+**设备侧现状（本轮未动设备）**：雷电（Android 9）与 emulator-5554（Android 14）在装的仍是未打版包 `d111a1cd598b434f…`（vc73 版号）。
+要换成本版交付包，`versionCode` 74>73 且同密钥，可直接覆盖安装、不动片库与进度：
+`adb -s <serial> install -r redtv-tv/release/redtv-tv-v0.4.70-offline.apk`。**我没执行**——装机复验需要用户点头另开一轮设备取证。
+
+**放行门四条的最终状态**（详见上面 BUG-2 段的「放行门裁定结果」）：轮播载体 Ruling H 已追认；段G4 落点变化用户选 A 认下、闸门代码不动；
+R5③ 判为改造前即未满足的需求、已转独立工单；「现在不打版」被本次「执行 bump 和 tag」推翻。
 
 ## v0.4.69-offline（2026-10-12，versionCode 73）
 
