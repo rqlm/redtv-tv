@@ -1,0 +1,210 @@
+package com.redtv.tv.trainer
+
+import com.redtv.tv.core.spider.FilterModel
+import java.io.File
+import java.security.MessageDigest
+import java.util.Locale
+
+/** 库里的一条待打分条目（只取打分要用的四列） */
+data class LibraryTitle(val id: Long, val title: String, val year: String, val typeName: String)
+
+/** 打完分的一条：分数 = 非红置信度，reason = 题名里权重最高的那片 */
+data class ScoredTitle(val row: LibraryTitle, val score: Double, val reason: String)
+
+/**
+ * 一次打分的完整输入。`control` 是**反向对照**：同一套码路径打到已清退的墓碑上，
+ * 命中越多说明模型越认得自己该拦的东西——这是"模型成熟度"唯一不掺水的读数。
+ */
+data class ScoreReport(
+    val libraryLabel: String,
+    val modelLabel: String,
+    val threshold: Double,
+    val scored: List<ScoredTitle>,
+    val control: List<ScoredTitle>,
+    val thresholds: List<Double>
+)
+
+/**
+ * Q6：把随包模型整库打一遍分，出「不保留」清单交人工复审。
+ *
+ * 打分口径全部走 app 侧同一份 [FilterModel]（`score` / `topReason`），这里不重算任何统计量：
+ * 手搓一遍就会得到一张和线上不一致的表，而这张表是要拿去做裁决的。
+ */
+object ScoreLibrary {
+
+    /** 默认复审线。放行线由用户在同一张档位表上改 --threshold 重跑，不在这儿拍板 */
+    const val DEFAULT_THRESHOLD = 0.90
+
+    /** 档位表：分数落在闭区间 [0.5, 1.0]，所以只列 0.5 以上的档 */
+    val BANDS = listOf(0.99, 0.98, 0.95, 0.90, 0.85, 0.80, 0.75, 0.70, 0.60, 0.55, 0.50)
+
+    /** 分数降序；同分时按 id 升序，保证两次跑出来的表逐行可比 */
+    fun scoreAll(model: FilterModel, titles: List<LibraryTitle>): List<ScoredTitle> =
+        titles.map { ScoredTitle(it, model.score(it.title), model.topReason(it.title) ?: "") }
+            .sortedWith(compareByDescending<ScoredTitle> { it.score }.thenBy { it.row.id })
+
+    /** 含边界：`score == threshold` 算不保留 */
+    fun dropped(scored: List<ScoredTitle>, threshold: Double): List<ScoredTitle> =
+        scored.filter { it.score >= threshold }
+
+    fun thresholdCounts(scored: List<ScoredTitle>, thresholds: List<Double>): List<Pair<Double, Int>> =
+        thresholds.map { it to dropped(scored, it).size }
+
+    /** 全量明细（保留的也在），供复核时换阈值不必重跑 */
+    fun renderTsv(r: ScoreReport): String = buildString {
+        append("id\ttitle\tyear\ttype_name\tscore\treason\tdropped\n")
+        r.scored.forEach {
+            append(it.row.id).append('\t').append(cell(it.row.title)).append('\t')
+                .append(cell(it.row.year)).append('\t').append(cell(it.row.typeName)).append('\t')
+                .append(f4(it.score)).append('\t').append(cell(it.reason)).append('\t')
+                .append(if (it.score >= r.threshold) 1 else 0).append('\n')
+        }
+    }
+
+    fun renderMarkdown(r: ScoreReport): String {
+        val drop = dropped(r.scored, r.threshold)
+        val controlDrop = dropped(r.control, r.threshold)
+        return buildString {
+            append("# Q6 全库模型打分表（交人工复审）\n\n")
+            append("- 库：").append(r.libraryLabel).append('\n')
+            append("- 模型：").append(r.modelLabel).append('\n')
+            append("- 复审线 score ≥ ").append(f4(r.threshold)).append("：不保留 **")
+            .append(drop.size).append(" 部**（占活条目 ").append(pct(drop.size, r.scored.size)).append("）\n")
+            append("- 口径：分数只由**题名**算出（`FilterFeatures` 的 2/3/4 字片段），与简介、年份、分类无关\n\n")
+
+            append("## 1. 档位计数（放行线在这张表上画）\n\n| 阈值 | 不保留部数 | 占活条目 |\n|---|---|---|\n")
+            thresholdCounts(r.scored, r.thresholds).forEach { (th, n) ->
+                append("| ").append(f4(th)).append(" | ").append(n).append(" | ")
+                    .append(pct(n, r.scored.size)).append(" |\n")
+            }
+
+            append("\n## 2. 不保留明细（共 ").append(drop.size).append(" 部，分数降序）\n\n")
+            if (drop.isEmpty()) {
+                append("本轮无条目。\n")
+            } else {
+                appendRowHeader()
+                drop.forEachIndexed { i, s -> appendRow(i + 1, s) }
+            }
+
+            append("\n## 3. 反向对照：已清退墓碑侧（模型成熟度读数）\n\n")
+            append("墓碑共 ").append(r.control.size).append(" 部，同一条码路径、同一复审线下命中 **")
+            .append(controlDrop.size).append(" 部**（命中率 ")
+            .append(pct(controlDrop.size, r.control.size)).append("）。\n")
+            append("墓碑是逐条人工判死过的，模型认不出它们就等于认不出今天的非红片。\n\n")
+            if (controlDrop.isNotEmpty()) {
+                append("### 反向对照明细（前 ").append(minOf(50, controlDrop.size)).append(" 条）\n\n")
+                appendRowHeader()
+                controlDrop.take(50).forEachIndexed { i, s -> appendRow(i + 1, s) }
+            }
+        }
+    }
+
+    private fun StringBuilder.appendRowHeader() {
+        append("| # | id | 题名 | 年份 | 来源分类 | 分数 | 命中片段 |\n|---|---|---|---|---|---|---|\n")
+    }
+
+    private fun StringBuilder.appendRow(no: Int, s: ScoredTitle) {
+        append("| ").append(no).append(" | ").append(s.row.id).append(" | ")
+            .append(cell(s.row.title)).append(" | ").append(cell(s.row.year)).append(" | ")
+            .append(cell(s.row.typeName)).append(" | ").append(f4(s.score)).append(" | ")
+            .append(if (s.reason.isEmpty()) "—" else "`" + s.reason + "`").append(" |\n")
+    }
+
+    /** TSV 里任何制表符/换行都会把列挤歪，Markdown 里的竖线会撑破表格，统一压成空格 */
+    private fun cell(v: String): String = v.replace('\t', ' ').replace('\n', ' ').replace("|", " ").trim()
+
+    private fun f4(v: Double): String = String.format(Locale.US, "%.4f", v)
+
+    /** 空库时不除零：分母为 0 就印破折号，而不是把 NaN 写进给人看的表 */
+    private fun pct(n: Int, total: Int): String =
+        if (total <= 0) "—" else String.format(Locale.US, "%.1f%%", 100.0 * n / total)
+}
+
+/**
+ * 显式动作：`bash ./gradlew --offline :tools:trainer:scoreLibrary -Pdb=<导出库> -Pout=<目录>`。
+ * 只读库、只写清单，**一个字节都不改片库、不改阈值、不改模型**。
+ */
+fun main(args: Array<String>) {
+    val dbPath = arg(args, "--db") ?: error("缺 --db <设备导出的 redtv-*.db>")
+    val outDir = File(arg(args, "--out") ?: error("缺 --out <输出目录>")).apply { mkdirs() }
+    val threshold = (arg(args, "--threshold") ?: ScoreLibrary.DEFAULT_THRESHOLD.toString())
+        .toDoubleOrNull() ?: error("--threshold 不是数：${arg(args, "--threshold")}")
+    require(threshold in 0.5..1.0) { "--threshold 必须落在分数可达区间 [0.5, 1.0]，当前 $threshold" }
+
+    val modelText = File(PATH_MODEL).readText(Charsets.UTF_8)
+    val model = FilterModel.parse(modelText)
+    require(model.weights.isNotEmpty()) { "$PATH_MODEL 读回 0 片权重，打出来的分会全是 0.5，没有意义" }
+    val modelLabel = "`$PATH_MODEL` md5 ${md5(modelText.toByteArray(Charsets.UTF_8))}，" +
+        "${model.weights.size} 片，出厂 block_threshold=${model.blockThreshold}" +
+        "（${if (model.blockingEnabled) "可达＝会拦停" else "不可达＝线上恒不拦停"}）"
+
+    val db = File(dbPath)
+    require(db.isFile) { "库文件不存在：$dbPath" }
+    val live = readTitles(db, "deleted = 0 AND status = 1")
+    val tomb = readTitles(db, "deleted = 1")
+    val scored = ScoreLibrary.scoreAll(model, live)
+    val control = ScoreLibrary.scoreAll(model, tomb)
+    val report = ScoreReport(
+        libraryLabel = "`${db.name}` 活条目 ${live.size} 部、墓碑 ${tomb.size} 部",
+        modelLabel = modelLabel,
+        threshold = threshold,
+        scored = scored,
+        control = control,
+        thresholds = ScoreLibrary.BANDS
+    )
+
+    val md = File(outDir, "q6_review_table.md")
+    val tsv = File(outDir, "q6_score_full.tsv")
+    md.writeText(ScoreLibrary.renderMarkdown(report), Charsets.UTF_8)
+    tsv.writeText(ScoreLibrary.renderTsv(report), Charsets.UTF_8)
+
+    println("library=${db.name} live=${live.size} tomb=${tomb.size} threshold=${f4(threshold)}")
+    println("dropped=${ScoreLibrary.dropped(scored, threshold).size} controlHit=${ScoreLibrary.dropped(control, threshold).size}")
+    println("markdown=${md.path}")
+    println("tsv=${tsv.path}")
+}
+
+private const val PATH_MODEL = "app/src/main/assets/filter_model.txt"
+
+private fun arg(args: Array<String>, name: String): String? =
+    args.indexOfFirst { it == name }.takeIf { it >= 0 && it + 1 < args.size }?.let { args[it + 1] }
+
+private fun f4(v: Double): String = String.format(Locale.US, "%.4f", v)
+
+private fun md5(bytes: ByteArray): String =
+    MessageDigest.getInstance("MD5").digest(bytes).joinToString("") { String.format(Locale.US, "%02x", it) }
+
+/**
+ * 和 [TrainingCorpus.readLiveTitles] 同一个理由：**先复制到临时目录再开**。
+ * 直接在备份文件旁边开库会长出 -wal/-shm，把归档目录弄脏，还会让 md5 核对失去意义。
+ */
+private fun readTitles(db: File, where: String): List<LibraryTitle> {
+    val dir = java.nio.file.Files.createTempDirectory("redtv-score").toFile()
+    val copy = File(dir, db.name)
+    try {
+        db.copyTo(copy, overwrite = true)
+        return java.sql.DriverManager.getConnection("jdbc:sqlite:" + copy.path.replace('\\', '/')).use { c ->
+            c.createStatement().use { st ->
+                st.executeQuery(
+                    "SELECT id, title, year, type_name FROM tb_video WHERE $where ORDER BY id"
+                ).let { rs ->
+                    val out = ArrayList<LibraryTitle>()
+                    while (rs.next()) {
+                        out.add(
+                            LibraryTitle(
+                                id = rs.getLong(1),
+                                title = rs.getString(2) ?: "",
+                                year = rs.getString(3) ?: "",
+                                typeName = rs.getString(4) ?: ""
+                            )
+                        )
+                    }
+                    out
+                }
+            }
+        }
+    } finally {
+        copy.delete()
+        dir.delete()
+    }
+}

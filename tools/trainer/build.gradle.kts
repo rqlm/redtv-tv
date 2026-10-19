@@ -69,3 +69,21 @@ tasks.register("train", JavaExec::class.java) {
     // 字符内容仍是正确 UTF-8，非本任务可控、亦非数据损坏。）
     jvmArgs("-Dfile.encoding=UTF-8")
 }
+
+tasks.register("scoreLibrary", JavaExec::class.java) {
+    group = "redtv"
+    description = "把随包模型整库打一遍分，出「不保留」清单交人工复审（只读库，不改片库/阈值/模型）"
+    mainClass.set("com.redtv.tv.trainer.ScoreLibraryKt")
+    classpath = mainRuntimeClasspath
+    workingDir = rootDir
+    jvmArgs("-Dfile.encoding=UTF-8")
+    doFirst {
+        val db = project.findProperty("db")
+            ?: throw GradleException("用法：-Pdb=<设备导出的 redtv-*.db> -Pout=<输出目录> [-Pthreshold=0.90]")
+        val out = project.findProperty("out")
+            ?: throw GradleException("缺 -Pout <输出目录>")
+        args = mutableListOf("--db", db.toString(), "--out", out.toString()).apply {
+            project.findProperty("threshold")?.let { addAll(listOf("--threshold", it.toString())) }
+        }
+    }
+}
