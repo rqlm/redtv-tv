@@ -58,7 +58,8 @@ r4 收口时守卫换成了更强的那条：**09:06:29.604 之后整份 logcat�
 
 r1 读的是**修复前的缺陷包** `f9b88a94`；r2/r3/r4 读的是修复后的**未打版工作树包** `165b4146` / `7524ad85`；
 **r5 起就是本版交付包** `4d98c92cc5c013083190d1398437c8a5`（`v0.4.71-offline` / versionCode 75）——
-宿主与设备 `base.apk` md5 相同，且 11:20 出包之后 `app/src` 与 `tools/` 零改动（`find … -newermt 11:20` 为空），
+宿主与设备 `base.apk` md5 相同，且 11:20 出包之后源目录零改动（`find app/src tools/*/src -newer release/redtv-tv-v0.4.71-offline.apk -type f` 0 行；
+只数源目录是因为 12:15 的门禁重跑会重写 `*/build/`），
 所以 r5 的设备读数直接代表交付包行为，r2~r4 那几轮只代表"同一批修复的工作树早期构建"，别当成交付包上的读数引用。
 打版门禁实跑数见仓库根 `RELEASES.md` 的 v0.4.71-offline 段。
 **判在装版本只认 md5**：`r5-ld/identity-before.txt` 里那台在装的旧工作树包 `7524ad85…` 报的也是 `versionCode=74`

@@ -104,7 +104,7 @@ release 包 8,136,255 字节（相对 v0.4.70 **+3,205 B**），md5 `4d98c92cc5c
 | JVM 单测 | `:app:testReleaseUnitTest :tools:trainer:test --rerun-tasks --no-build-cache`（先删 `app/build/test-results`、`tools/trainer/build/test-results`） | **70 套件 638 测（app 594 ＋ trainer 44）0 失败 0 error 0 跳过**；70 份 XML 全为本轮时间戳（`find -mmin +10` 为 0） |
 | 全量 lint | `:app:lintRelease --rerun-tasks`（先删旧报告） | **0 error / 13 warning**（门禁只看 error ⇒ 过）。13 条按 id 数：`ModifierParameter` 4、`StaticFieldLeak` 2、`GradleDependency` 2、`BatteryLife` 2、`ObsoleteLintCustomCheck` 1、`DataExtractionRules` 1、`ApplySharedPref` 1。v0.4.70 记的是 12 warning，本轮 13——**差 1 条没逐条归因**，lint 配置这段区间零改动、`build.gradle.kts` 本次只动版本号两行 |
 | 致命 lint | `:app:lintVitalRelease --rerun-tasks` | BUILD SUCCESSFUL，23 条任务全部 executed；跑完包 mtime 仍 11:20、md5 未变 |
-| Release 构建 | `:app:assembleRelease`（2026-10-19 11:20） | 产物即交付包；此后 `find app/src tools -newermt 11:20` **为空** ⇒ 代码态与包一致。**该包就是 r5-ld 设备轮装机那一个**：宿主 md5 == 设备 `base.apk` md5（`identity-after-install.txt`） |
+| Release 构建 | `:app:assembleRelease`（2026-10-19 11:20） | 产物即交付包；此后源码零改动 ⇒ 代码态与包一致。可复跑口径（12:15 门禁重跑会重写 `*/build/`，故只数源目录）：`find app/src tools/*/src -newer release/redtv-tv-v0.4.71-offline.apk -type f` **0 行**、`git status --porcelain -- app/src tools`（排除 `??`）**0 行**。**该包就是 r5-ld 设备轮装机那一个**：宿主 md5 == 设备 `base.apk` md5（`identity-after-install.txt`） |
 | 包内版本 | `aapt dump badging` | `versionCode='75' versionName='0.4.71-offline'`，sdkVersion 21 / targetSdk 34 |
 | 签名 | `apksigner verify --print-certs` | `CN=redtv, OU=redtv, O=redtv, C=CN`，SHA-256 `a9ee7c6ddb4a0ecd508eca8ee69f7708d4d860124b6236e7719e8f0ab5e7c6c7` ＝正式密钥，与 v0.4.69/v0.4.70 归档包同一把；输出 66 条 `META-INF/*.version not protected` 警告，同一条命令跑 v0.4.70 归档包也是 66 条，历版固有、非新增 |
 
