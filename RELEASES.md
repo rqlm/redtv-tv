@@ -65,6 +65,55 @@
 5. **打版状态**：2026-10-17 用户裁定「现在不打版」已被 2026-10-18 的「执行 bump 和 tag」推翻——
    本版已打为 `0.4.70-offline` / versionCode 74，详见下面 v0.4.70 段。**仍未 push**（沿用 2026-10-15 裁定：不再同步 GitHub）。
 
+## v0.4.71-offline（2026-10-19，versionCode 75）
+
+release 包 8,136,255 字节（相对 v0.4.70 **+3,205 B**），md5 `4d98c92cc5c013083190d1398437c8a5`，
+归档 `redtv-tv/release/redtv-tv-v0.4.71-offline.apk`（与构建输出 `app/build/outputs/apk/release/app-release.apk` 同 md5）。
+预置片库 `redtv.db` 15,364,096 B、md5 `7d1e24f77b5f9e7b0342c29f839ab00f`——**与 v0.4.69/v0.4.70 逐字节同一份**
+（`git diff 8226267..HEAD -- app/src/main/assets` 空，本轮零片库改动），本轮从包内 `jar xf` 解出当场复测
+**879 活 / 466 墓碑 / 1345 总行**、播放线路 101,880 行、`穿书`／`囤货` 题名各 **0 行**；包内 `assets/` 无 `redtv.db-wal`/`-shm` 残留。
+
+**本版内容 = 2026-10-18 用户七项清单**（工单 #374~#380 ＋ 项 3 设备轮 #382），即 `8226267` 之后 2 条提交
+（`f8a492e` 七项裁定落地、`9195a31` MOD-1-Q6 打分工具）的全部产品改动：
+13 个产品文件 ＋ 12 个测试文件 ＋ trainer 3 个文件，合计 `+1581 / -102`（`git diff --stat` 只算 `app/src` 与 `tools/trainer`）。
+
+### 七项逐条（改法 × JVM × 雷电设备轮）
+
+取证目录 `docs/superpowers/specs/evidence/2026-10-18-nav1-back-depth/`（r1~r5 五轮，README 是总表）。
+**用户裁定口径**：「继续观看保留哪些规则、看完的卡片徽标要不要改『已看完 第N集』这二个都不要改」⇒ 徽标仍是「看到第N集」，
+继续观看的排序/保留规则一条没动，只改了"已看完不再被首页两栏屏蔽"这一半（HIST-4 作废的只有那一半）。
+
+| 项 | 改法与落点 | JVM | 设备侧（只用雷电，Android 9 / `emulator-5554`） |
+|---|---|---|---|
+| ① 详情页→首页只按一次返回（NAV-1） | 根因链：`fromDetail=1` 被 `BoolType` 拒收 → `NavDeepLink` 吞异常丢参数 → `defaultValue=false` 静默生效 → 走 `OpenDetail` 分支多压一格详情。修复＝路由串构造 ＋ `decide` 纯函数（`PlayerBackPlan.kt`），两处 navigate 走同一出口（`AppNav.kt`） | `PlayerBackPlanTest` 7 条 | r2 **5/5** ＋ r3 再落 1 次；播放器两段式 BACK（OSD 未收时第一键只收 OSD）不是栈深，口径里单独隔离 |
+| ② 已看完可留在继续观看（CW-1） | `WatchProgressRules.kt` 去掉首页两栏对 finished 的屏蔽 | `ContinueWatchRulesTest` 4 ＋ `HomeFinishedFilterTest` 9 | r3 **1/1** ＋ r4 再落 1 次，徽标未改 |
+| ③ DEF-Q2A 焦点恢复补逃逸分支 | 自旋循环加六个出口（Landed / Yielded / KeyCleared / CardGone / NeverComposed / Retry），`NEVER_COMPOSED_STREAK=2` 早停，消掉旧缺陷那 ≈6 秒十轮空转（`HomeFocusRestore.kt`） | `HomeFocusRestoreTest` 7 条 | **r5-ld 落 16/17**：第 1 轮落地 16 ＋ 第 1 轮 CardGone 逃逸 1，`attempts>1` **0 次**、逐轮自旋行 **0 条**；banner／resume-*／latest-*／grid-* 四类键全覆盖（最深下×120）。⚠️ **`NeverComposed` 设备侧未覆盖**，按未验证记账，取证口写在 `r5-ld/log.txt` 第五节 |
+| ④ DEF-Q2B 轮播补已看完过滤 | `LocalRepository`/`HomeGrid` 的 featured 组装补 finished 过滤 | `HomeFinishedFilterTest` 9 条 | r3 **1/1**（轮播成员 10 → 9） |
+| ⑤ 「全部影视」栏隐藏补证 | 同 ②④ 的过滤路径 | `HomeFinishedFilterTest` 9 条 | r4 **1/1**：1295 部 → **1294 部**（前后各 3 帧文本节点 3:3）＋设置「已看完」6 部 → **7 部**（新增那部按片名点名＝《万水千山》）。⚠️「关掉自动采集」这一半本机不可字面执行（release 不可 debuggable、无 su、设置页无采集开关），改用更强守卫「两次读数之间采集类日志 0 行」——口径见 README 末段，别读成"采集被关掉" |
+| ⑥ 片尾即写 finished（ENDW-1） | `PlayerScreen` 片尾路径落 finished（原先只提示后返回） | `SeriesEndProgressTest` 4 条（MutA/MutB 各变红） | r3 **1/1**：首次真跑到 `STATE_ENDED` 并自动退回详情 |
+| ⑦ 清退《穿书末世我靠系统囤货逆袭第四季》（PURGE-17） | 词表＋黑名单入 `VideoNormalizer`，开机迁移 `VERSION` 21；预置库本来无此行 ⇒ **asset 未动** | `VideoNormalizerTest` 49 ＋ `RedLinePurgeMigrationTest` 9 ＋ `RedLineWordCollateralTest` 10，三轮变异各变红 | r5-ld 补了设备侧普查：装机前(旧包 vc74) vs 跑完 v21(新包 vc75) 两份导出**计数完全一致 1769/1301/468/32、穿书与囤货均 0 行、Room identity hash 未变** ⇒ v21 在本机是**一次空操作 ＋ 零副作用**，不是正向清退证据；正向证据在 asset/迁移那一侧（`purge17-v21.md`）。`迁移完成(v21)` 那行日志只当场读过、缓冲区已滚出无副本，**不计落地数** |
+
+顺带（同一批工作树构建，非七项之内）：`HomeRailFocus.kt`（Q3 横向栏按【下】落下一栏 ＋ Q4 回顶按钮补【左】出口）
+与 `Components.kt`（Q5 设置按钮随页滚动）随 `f8a492e` 一并提交；MOD-1-Q6 的 `:tools:trainer:scoreLibrary` 是**离线打分工具**，
+不进 APK（`tools/` 模块不参与打包，包内 `assets/` 零改动即是证据）。
+
+### 打版验证（全部本轮实跑，不用 UP-TO-DATE / FROM-CACHE 充当证据）
+
+| 项 | 命令 | 结果 |
+|---|---|---|
+| JVM 单测 | `:app:testReleaseUnitTest :tools:trainer:test --rerun-tasks --no-build-cache`（先删 `app/build/test-results`、`tools/trainer/build/test-results`） | **70 套件 638 测（app 594 ＋ trainer 44）0 失败 0 error 0 跳过**；70 份 XML 全为本轮时间戳（`find -mmin +10` 为 0） |
+| 全量 lint | `:app:lintRelease --rerun-tasks`（先删旧报告） | **0 error / 13 warning**（门禁只看 error ⇒ 过）。13 条按 id 数：`ModifierParameter` 4、`StaticFieldLeak` 2、`GradleDependency` 2、`BatteryLife` 2、`ObsoleteLintCustomCheck` 1、`DataExtractionRules` 1、`ApplySharedPref` 1。v0.4.70 记的是 12 warning，本轮 13——**差 1 条没逐条归因**，lint 配置这段区间零改动、`build.gradle.kts` 本次只动版本号两行 |
+| 致命 lint | `:app:lintVitalRelease --rerun-tasks` | BUILD SUCCESSFUL，23 条任务全部 executed；跑完包 mtime 仍 11:20、md5 未变 |
+| Release 构建 | `:app:assembleRelease`（2026-10-19 11:20） | 产物即交付包；此后 `find app/src tools -newermt 11:20` **为空** ⇒ 代码态与包一致。**该包就是 r5-ld 设备轮装机那一个**：宿主 md5 == 设备 `base.apk` md5（`identity-after-install.txt`） |
+| 包内版本 | `aapt dump badging` | `versionCode='75' versionName='0.4.71-offline'`，sdkVersion 21 / targetSdk 34 |
+| 签名 | `apksigner verify --print-certs` | `CN=redtv, OU=redtv, O=redtv, C=CN`，SHA-256 `a9ee7c6ddb4a0ecd508eca8ee69f7708d4d860124b6236e7719e8f0ab5e7c6c7` ＝正式密钥，与 v0.4.69/v0.4.70 归档包同一把；输出 66 条 `META-INF/*.version not protected` 警告，同一条命令跑 v0.4.70 归档包也是 66 条，历版固有、非新增 |
+
+**设备侧现状**：雷电（Android 9，`emulator-5554`）在装的**就是本版交付包** `4d98c92c…`（vc75，11:33 覆盖安装，
+boot_id `03d4bd70…` 与 r3/r4 同一纪元、未重启，pid 24671 贯穿 11:35–11:50 整轮）⇒ 本版设备取证已在交付包上完成，
+不需要另开一轮。`redtv_atv`（Android 14）未动，其旧读数按用户 2026-10-19 裁定**作废**。
+
+**未 push、未打 tag**（沿用 2026-10-15 裁定：不再同步 GitHub；tag 要用户点名才打）。
+
 ## v0.4.70-offline（2026-10-18，versionCode 74）
 
 release 包 8,133,050 字节（相对 v0.4.69 **+18,515 B**），md5 `6d7339ced3dbd3e99a991b265bca8ee5`，归档 `redtv-tv/release/redtv-tv-v0.4.70-offline.apk`（与构建输出 `app/build/outputs/apk/release/app-release.apk` 同 md5）。
