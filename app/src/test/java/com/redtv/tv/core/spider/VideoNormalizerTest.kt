@@ -79,6 +79,23 @@ class VideoNormalizerTest {
         assertNull(VideoNormalizer.classify("战火中的恋爱", "剧情", "大陆"))
     }
 
+    /**
+     * 2026-10-19 用户点名清退《穿书末世我靠系统囤货逆袭第四季》：自动采集爬上来的网文短剧，
+     * 靠来源自报"抗战"过的分类器（设备「全部影视」里可见，预置片库没有这一行）。
+     * 拦后续只靠墓碑不够——同族标题换一套说辞就会再进来一次（v10/v16 都吃过这个亏），
+     * 所以收它的体裁自陈"穿书 / 末世 / 囤货"进排除词。三词的连坐实况不靠这里口头保证，
+     * 由 RedLineWordCollateralTest 拿真实片库逐词核
+     */
+    @Test
+    fun `网文囤货短剧即便来源自报抗战也判非红色`() {
+        assertNull(VideoNormalizer.classify("穿书末世我靠系统囤货逆袭第四季", "抗战", "大陆"))
+        assertNull(VideoNormalizer.classify("末世囤货我能活到最后", "战争", "大陆"))
+        assertNull(
+            VideoNormalizer.classify("穿书后我靠囤货逆袭", "剧情", "大陆",
+                "日军扫荡那夜，她靠随身空间囤下的粮撑过一冬")
+        )
+    }
+
     @Test
     fun `classify 境外产地一票否决`() {
         assertNull(VideoNormalizer.classify("中途岛海战", "战争", "美国"))

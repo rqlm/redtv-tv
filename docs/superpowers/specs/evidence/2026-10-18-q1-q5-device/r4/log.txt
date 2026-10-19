@@ -1,0 +1,83 @@
+# R4 redtv_atv emulator-5556 Android14 model=AOSP TV on x86
+# boot_id=9feb9f7e-60c5-4f23-adda-f32a7e1546da  apk=f9b88a94833dae9a5264bc6024af9ec3  version=0.4.70-offline(vc74)
+# 本机表头基线：全部影视 1464部 → 1465部（轮中自动采集新增 1 条，故表头计数不能单独作 Q2 判据）
+# 帧 .time 为本地时间，logcat 时间戳为 UTC（= 本地 −8h）；两者相差 8 小时属正常
+
+## Q1 播放器【返回】落详情页 —— 落地 3 次
+- 13:54:07 q1_enter 播放器（高山下的花环1984 第1集）→ 13:54:34 q1_back1 FOCUS=「继续播放 第1集」（详情页，非首页）
+  → 13:54:39 q1_back2 FOCUS=继续观看卡（再按【返回】才回首页）
+- 14:48:02 q2f_back2 FOCUS=「继续播放 第3集」（详情页）
+- 14:55:07 q2h_back1 FOCUS=「继续播放 第3集」（详情页）
+- 排除项：14:47:50 q2f_back1 是《突围》所有线路播死的错误页，不作为 Q1 判据（该死因见文末）
+
+## Q2 已看完条目退出首页两栏 —— 落地 1 次（靠播放期 tick，不靠片尾）
+- 判据链：末集播到 50:33/55:34（91% ≥ 85% 阈值）→ tick 落库 → 退出「继续观看」
+  - 14:41:43 q2c_backhome 「继续观看」区含《高山下的花环1984》（看到第3集）
+  - 15:02–15:03 q2q_top / q2w_latest / q2v_backhome 同一区域 grep《高山下的花环1984》= 0 次
+  - 13:53:06 q5_top2、13:54:39 q1_back2（改动前对照）均含该片名 ⇒ 同机同库前后差一次命中
+- 设置页佐证：15:03:19 q2t_done_group「已看完 1 部」→ 15:03:24 q2u_done_open 展开=《高山下的花环1984》
+- 冷重启后仍不在「继续观看」（15:03:59 q2v_backhome 之后冷启动帧 0 命中）
+- ⚠ 未证明：「全部影视」栏的隐藏。表头 1464→1465 被轮中自动采集 +1 干扰，计数差无法归因给 hideFinished
+- ⚠ 代码侧观察（本轮未设备取证）：片尾路径不写 finished —— PlayerScreen.kt:466-472 的 seriesEnded 只提示后 onBack()，
+  reportOnExit 又跳过 STATE_ENDED，所以本轮落地靠的是播放期周期 tick；且轮播/featured 未过 hideFinished
+
+## Q3 横向栏按【下】落到下一栏 —— 落地 5 次（HomeFocus railDown landed=true）
+- 05:46:42.406(13:46 本地) railDown#1 目标=latest-1690 item=3 req=ok evented=true landed=true
+- 05:46:48.234 railDown#2 目标=grid-1623 item=5 req=ok evented=true landed=true（#1 是同一次按键的 IllegalStateException 空拍）
+- 07:00:32.446(15:00 本地) railDown#1 目标=latest-1692 item=3 req=ok landed=true
+- 07:00:51.789 railDown#2 目标=grid-1623 item=5 req=ok landed=true
+- 07:04:28.577(15:04 本地) railDown#1 目标=latest-1692 item=3 req=ok landed=true
+- 帧对照：15:00:33 q3b_railDown（FOCUS none，但同刻日志 landed=true ⇒ dump 的 FOCUS none 不能单独作判据）
+  15:00:59 q3d_grid 焦点=「女子军魂 32集」网格卡（=下一栏首位，落点对）
+
+## Q4 回顶按钮按【左】 —— 落地 2 次（日志与帧双向对齐）
+判据按实现口径（HomeScreen.kt:693「落回进按钮那一行的**最右一张卡**」）：焦点要落到该行 col4 卡。
+本机一行四张卡的列带实测 x[35,493] / x[499,957] / x[963,1421] / x[1427,1885]（同一 y 带 [376,1080]），
+所以 bounds=[1427,376][1885,1080] 就是"该行最右一张卡"，不是左邻卡。
+
+- 05:51:10.879 backToTop→grid row=3 直达 ↔ 13:50:54 q4_intochip 焦点=「回到顶部」
+  → 13:51:11 q4_left1 焦点=「反恐特战队 40集」bounds=[1427,376][1885,1080]（col4，正落在实现口径的出口位）
+- 05:51:38.334 backToTop→grid row=3 直达 ↔ 13:51:17/22/28 q4b_r1..r3 焦点保持在「回到顶部」（同一 bounds，确认起始位）
+  → 13:51:39 q4b_left 焦点=「反恐特战队 40集」同一 bounds=[1427,376][1885,1080]（col4）
+- 对照（不计入落地）：13:48:12–29 q4KEY21left_r1..r3 + _chip 四帧同一落点
+  bounds=[35,376][493,1080]「反恐特战队之猎影 49集」=col1，且这几帧早于上面两条 backToTop 日志，
+  是重复采样/另一路径的旁证，不能当成 Q4 出口的第 3、4 次落地。
+- ⚠ 更正记录：本节原先写「左邻网格卡」是判据用错（按"往左一步"的直觉判，未按实现口径判 col4），
+  已按 HomeScreen.kt:693 复核为"该行最右一张卡"；两次落地的帧证据本身没变，只是判据描述变了。
+
+## Q5 首页设置按钮随页滚动 —— 落地 1 次
+- 07:03:58.577(15:03:58 本地) restore 结束 landed=true attempts=1 key=settings req=ok ↔ q2v_backhome 15:03:59 顶部 FOCUS=「设置」
+- 13:46:28 q5_top 顶部「设置」可见且聚焦；13:47:05 q5_scrolled 下滚一屏后焦点随卡片走，设置不再钉在屏幕外
+- ⚠ 本机只 1 次落地，未达「一次成功不算修好」的两次门槛；雷电 r2 另有 2 次（见 ../r2/log.txt）
+
+## 新立缺陷（本轮只取证，未修、未打版、未 push）
+- 现象：06:55:25.591–06:55:31.307 restore#1..#10 全部 viewFocused=true winFocused=true touch=false req=IllegalStateException **target=null** key=resume-1565
+  → 06:55:31.810 restore 结束 landed=false attempts=10 key=resume-1565 req=IllegalStateException（= 本地 14:55:25–14:55:31，焦点落在 15:00 前的整段首页）
+- 键身份核对：06:41:43.180 restore landed=true key=resume-1565 与 q2c_backhome 14:41:43 同一秒，该帧焦点=「看到第3集 / 高山下的花环1984」
+  ⇒ resume-1565 就是《高山下的花环1984》的续播卡；它在 14:48 还健在（06:48:06 landed=true），14:55 已被 Q2 隐藏
+- 根因（读码，非猜）：HomeScreen.kt:326-390 的 restore 循环只有三条逃逸分支（evented且key一致 / evented但key不同 / last==null），
+  没有「lastFocusedKey 指向的卡已消失」分支 ⇒ 每拍 scrollToItem(null) 后 requestFocus 抛 IllegalStateException，10 拍耗尽后焦点无处安放
+- 影响：Q2 的 hideFinished 与"返回首页恢复焦点"直接冲突——用户刚看完一部剧退出首页，下一次进首页必然踩这条空转
+- 复现代价：低（看完一部 → 回首页即触发），属 Q2 改动自带回归
+
+## 本轮作废/降级项（诚实登记）
+1. **负向对照无效**：早前用 `keyevent 1` 想验证"restore 失败后首页按键是否失灵"，但 1 是 KEYCODE_MENU 不是【下】。
+   ⇒ "按键失灵"结论**未证明**，需用 keyevent 20 重做。
+2. **FOCUS none 不可单独作判据**：landed=true 的有效帧（q3b_railDown）同样 dump 出 FOCUS none。只有 HomeFocus 日志行权威。
+3. **表头计数受采集污染**：见 Q2「全部影视」未证明项。
+4. **《突围》播放死亡与测试节奏无关**：日志显示 ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED / None of the available extractors /
+   HlsAdSkimmer 播放表 HTTP 404（vodcnd17.uvjtih.cn）——是源站线路坏死，不是快进攒批打死的。
+5. **三件套缺件 18 帧**（口径：帧名对齐数 `.time`/`.xml`/`.png`，只数帧不数 `log-*.txt`；2026-10-18 16:16 复跑核对。
+   这些帧一律不计入验收落地数）：
+   probe_b1 probe_b3 probe_b6 probe_b6b probe_now probe_play probe_tw1 q2k_before q2k_after3down q2m_cold2
+   q2p_header q2q_top q2s_s1 q2s_s2 q30_detail_down q31_ep1 q32_ep5（只 dump 不截图的手工探针/普查帧）
+   + **q2_burst**（只有 `.time`，当帧 dump 与截图都没抓到 = 抓取失败，非"只 dump"设计）；
+   ⇒ 本条初稿记为"17 帧（均为手工探针帧）"，漏了 `q2_burst`，且"均为探针帧"不实：`q2p_header`（缺 png）是「全部影视」表头计数的判据帧、
+   `q2q_top`/`q2s_*`/`q30`–`q32` 是栏目命中普查帧，它们的 XML 都在判据链上，只是没有成对截图。
+   另有 10 个 0 B 的 log-*.txt（该帧窗口内无 HomeFocus/ColdStart 命中，非抓取失败）：
+   d00 q2c_home1 q2d_cold1 q2l_cold q5_top s1 s2 up1 up2 up3
+6. **越界帧**：INVALID_jiandian-escape_d00 是外来 com.jiandian 实例，step.sh 前台守卫已拦停，未向其发过任何按键。
+
+## 顺带发现的内容红线信号（非 Q1-Q5，待用户裁决）
+- 自动采集入库的《穿书末世我靠系统囤货逆袭第四季》在设备「全部影视」列中可见（q2p_header.xml、d00.xml 两处命中），
+  该条目自报 2026 · 抗战 · 1集，属非红色题材混入。

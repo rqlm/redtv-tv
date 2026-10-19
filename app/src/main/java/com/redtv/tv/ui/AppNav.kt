@@ -10,12 +10,13 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.redtv.tv.feature.detail.DetailScreen
 import com.redtv.tv.feature.home.HomeScreen
+import com.redtv.tv.feature.player.PlayerBackPlan
+import com.redtv.tv.feature.player.PlayerBackTarget
 import com.redtv.tv.feature.player.PlayerScreen
 import com.redtv.tv.feature.settings.AddSourceScreen
 import com.redtv.tv.feature.settings.ReviewScreen
 import com.redtv.tv.feature.settings.SettingsScreen
 import com.redtv.tv.feature.settings.SettingsViewModel
-import java.net.URLEncoder
 
 @Composable
 fun AppNav() {
@@ -26,7 +27,9 @@ fun AppNav() {
             HomeScreen(
                 onVideoClick = { id -> navController.navigate("detail/$id") },
                 onResumeWatch = { videoId, ep, sec ->
-                    navController.navigate("player/$videoId/$ep/$sec")
+                    navController.navigate(
+                        PlayerBackPlan.playerRoute(videoId, ep, sec, lineKey = null, fromDetail = false)
+                    )
                 },
                 onOpenSettings = { navController.navigate("settings") }
             )
@@ -67,31 +70,44 @@ fun AppNav() {
                 // 可见返回：这一页默认焦点在「开始播放」，按钮不抢焦点，只是给一个看得见的出口
                 onBack = { navController.popBackStack() },
                 onPlay = { ep, sec, lineKey ->
-                    val query = lineKey?.let {
-                        "?lineKey=" + URLEncoder.encode(it, "UTF-8")
-                    }.orEmpty()
-                    navController.navigate("player/$videoId/$ep/$sec$query")
+                    // 详情页推进来的播放器，返回就该退回详情页——fromDetail 是这个事实的唯一留痕
+                    navController.navigate(
+                        PlayerBackPlan.playerRoute(videoId, ep, sec, lineKey, fromDetail = true)
+                    )
                 },
                 // 条目在停留期间被清退：退回首页（inclusive=false 保留 home），提示条由首页接住
                 onGone = { navController.popBackStack("home", false) }
             )
         }
         composable(
-            route = "player/{videoId}/{episodeIndex}/{resumeSec}?lineKey={lineKey}",
+            route = "player/{videoId}/{episodeIndex}/{resumeSec}" +
+                "?lineKey={lineKey}&fromDetail={fromDetail}",
             arguments = listOf(
                 navArgument("videoId") { type = NavType.LongType },
                 navArgument("episodeIndex") { type = NavType.IntType },
                 navArgument("resumeSec") { type = NavType.IntType },
-                navArgument("lineKey") { type = NavType.StringType; nullable = true; defaultValue = null }
+                navArgument("lineKey") { type = NavType.StringType; nullable = true; defaultValue = null },
+                navArgument("fromDetail") { type = NavType.BoolType; defaultValue = false }
             )
         ) { entry ->
             val args = entry.arguments!!
+            val videoId = args.getLong("videoId")
             PlayerScreen(
-                videoId = args.getLong("videoId"),
+                videoId = videoId,
                 episodeIndex = args.getInt("episodeIndex"),
                 resumeSec = args.getInt("resumeSec"),
                 lineKey = args.getString("lineKey"),
-                onBack = { navController.popBackStack() },
+                onBack = {
+                    when (val target = PlayerBackPlan.decide(videoId, args.getBoolean("fromDetail"))) {
+                        PlayerBackTarget.Pop -> navController.popBackStack()
+                        // 先把自己这一格退掉，再压上详情页：栈变成 首页→详情，
+                        // 详情页的返回仍旧回首页，不会出现"退回播放器"这种走不通的路
+                        is PlayerBackTarget.OpenDetail -> {
+                            navController.popBackStack()
+                            navController.navigate(PlayerBackPlan.detailRoute(target.videoId))
+                        }
+                    }
+                },
                 // 首页"继续观看"卡片是直接进播放器的，这条路上没有详情页可退——一律回首页
                 onGone = { navController.popBackStack("home", false) }
             )

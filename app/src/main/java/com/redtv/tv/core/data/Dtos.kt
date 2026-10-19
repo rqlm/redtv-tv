@@ -24,7 +24,7 @@ data class ProgressItemDto(
     val episodeIndex: Int = 0,
     val positionSec: Int = 0,
     val durationSec: Int = 0,
-    /** 看到最后一集且这一集看过 85%：首页那一栏不再展示，改由设置页「已看完」列出来 */
+    /** 看到最后一集且这一集看过 85%：首页三栏把它剔出去，「继续观看」仍旧展示（2026-10-18 裁定），设置页「已看完」按它列全量 */
     val finished: Boolean = false
 )
 

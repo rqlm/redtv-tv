@@ -1,0 +1,14 @@
+--------- beginning of main
+10-18 06:43:56.205 10338 10338 D HomeFocus: 冷启动聚焦续播卡 成功（第 1 次，等窗口焦点 0ms）
+10-18 06:48:06.769 10338 10338 D HomeFocus: restore 结束 landed=true attempts=1 key=resume-1565 req=ok
+10-18 06:55:25.591 10338 10338 D HomeFocus: restore#1 viewFocused=true winFocused=true touch=false req=IllegalStateException evented=false target=null key=resume-1565
+10-18 06:55:26.272 10338 10338 D HomeFocus: restore#2 viewFocused=true winFocused=true touch=false req=IllegalStateException evented=false target=null key=resume-1565
+10-18 06:55:26.897 10338 10338 D HomeFocus: restore#3 viewFocused=true winFocused=true touch=false req=IllegalStateException evented=false target=null key=resume-1565
+10-18 06:55:27.530 10338 10338 D HomeFocus: restore#4 viewFocused=true winFocused=true touch=false req=IllegalStateException evented=false target=null key=resume-1565
+10-18 06:55:28.154 10338 10338 D HomeFocus: restore#5 viewFocused=true winFocused=true touch=false req=IllegalStateException evented=false target=null key=resume-1565
+10-18 06:55:28.779 10338 10338 D HomeFocus: restore#6 viewFocused=true winFocused=true touch=false req=IllegalStateException evented=false target=null key=resume-1565
+10-18 06:55:29.405 10338 10338 D HomeFocus: restore#7 viewFocused=true winFocused=true touch=false req=IllegalStateException evented=false target=null key=resume-1565
+10-18 06:55:30.030 10338 10338 D HomeFocus: restore#8 viewFocused=true winFocused=true touch=false req=IllegalStateException evented=false target=null key=resume-1565
+10-18 06:55:30.674 10338 10338 D HomeFocus: restore#9 viewFocused=true winFocused=true touch=false req=IllegalStateException evented=false target=null key=resume-1565
+10-18 06:55:31.307 10338 10338 D HomeFocus: restore#10 viewFocused=true winFocused=true touch=false req=IllegalStateException evented=false target=null key=resume-1565
+10-18 06:55:31.810 10338 10338 D HomeFocus: restore 结束 landed=false attempts=10 key=resume-1565 req=IllegalStateException

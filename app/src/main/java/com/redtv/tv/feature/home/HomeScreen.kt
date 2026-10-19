@@ -57,6 +57,11 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -107,6 +112,12 @@ private const val FOCUS_GIVE_UP_AFTER_USER_FOCUS = 12
 /** 返回首页恢复焦点最多试几轮：先滚到那一行、再要 view 层焦点、再请求、再看焦点事件，一轮≈620ms、跑满≈6.7s。
  *  落地即 break、用户自己动了遥控器也 break，跑满只在真出问题时 */
 private const val RESTORE_ATTEMPTS = 10
+
+/** 横向栏按【下】要落地点最多试几轮：第一轮直达（目标就在视口里时不该推动页面），
+ *  没挂上或没落地再滚到保证被组合的那一格试第二轮。按键在接管那一刻就已消费掉，
+ *  两轮都没落地只能停在原地（异步过程无法把键退回默认分发），只留一条 railDown 未落地日志；
+ *  此时目标栏已被滚进视口，用户再按一次【下】第一轮就能直达 */
+private const val RAIL_DOWN_ATTEMPTS = 2
 private const val TAG_FOCUS = "HomeFocus"
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -134,11 +145,20 @@ fun HomeScreen(
 
     // 仅冷启动焦点落在"继续观看"最近一条：老人开机按确定即可续播；返回首页不抢焦点
     val resumeFocusRequester = remember { FocusRequester() }
-    // 悬浮的设置/回顶按钮压在内容之上，几何焦点搜索永远走不到它们（候选被内容节点的矩形包住）。
-    // 只能显式接边：轮播按上=进设置，网格最右列按右=进回顶；反向各留一条边，别让焦点困在按钮里
-    val settingsFocusRequester = remember { FocusRequester() }
-    val bannerFocusRequester = remember { FocusRequester() }
+    // 悬浮的回顶按钮压在内容之上，几何焦点搜索永远走不到它（候选被内容节点的矩形包住），只能显式接边：
+    // 网格每行最后一张按右=进回顶。
+    // 它的【左】回边不能也用 focusProperties 写死——落点是"当前焦点在哪一行"这种运行期信息，
+    // 一条边只能指向一个固定 requester。改成按行备好 requester（下行），按键时按焦点键现取。
+    // 设置入口原先也靠这套显式边接进轮播；它改成随页滚动（跟在标题那一格）后不再需要——
+    // 同一布局流里几何搜索天然可达，留着那条边反而会解析到未挂载的 requester 而崩（BUG-3 那一类）
     val backToTopFocusRequester = remember { FocusRequester() }
+    /** 网格每一行最后一张卡的焦点请求器，供回顶按钮的【左】出口现取（键 = 行下标，不含页头） */
+    val rowEscapeRequesters = remember { HashMap<Int, FocusRequester>() }
+    // 两条横向行【下】的落点卡：最新入库首张、全部影视首行首张。
+    // 为什么不能用 focusMod 上那个共享的 restoreFocusRequester：它只在
+    // "lastFocusedKey == 这张卡 且 resumeFocusDone" 时才挂上去，落点卡未必满足条件
+    val latestFirstFocusRequester = remember { FocusRequester() }
+    val gridFirstFocusRequester = remember { FocusRequester() }
     // 冷启动资格在首页每次进入组合的那一刻定死（此刻 lastFocusedKey 为空 = 用户还没在首页聚焦过任何卡片）。
     // 不能等到 effect 里现读：用户看完一集回到首页时 continueWatch 由空变非空、抢焦分支又会触发，
     // 与下面的"恢复离开前焦点"两条请求互相打架，焦点落哪取决于谁晚 500ms。
@@ -309,6 +329,7 @@ fun HomeScreen(
         if (!viewModel.resumeFocusDone || key == null) return@LaunchedEffect
         var attempts = 0
         var landed = false
+        var reqFailStreak = 0
         var lastReq: Result<Unit>? = null
         // 基线只取一次，取在开工之前：evented 的含义是「本次恢复以来有没有报过 hasFocus」。
         // 若像每轮现取那样把基线随轮前移，一轮 620ms 里只有 120ms 算观察窗——用户自己动遥控器的事件
@@ -333,23 +354,46 @@ fun HomeScreen(
             if (!composeView.isFocused) composeView.requestFocus()
             val req = runCatching { restoreFocusRequester.requestFocus() }
             lastReq = req
+            if (req.isFailure) reqFailStreak += 1 else reqFailStreak = 0
             delay(FOCUS_LAND_CHECK_MS)
             val last = viewModel.lastFocusedKey
             val evented = focusEventTick.intValue != tickAtEntry
-            // 成功只认正面事件：这一轮真有节点报了 hasFocus，且报的就是离开前那张卡
-            if (evented && last == key) {
-                landed = true
-                break
-            }
-            if (evented && last != null && last != key) {
-                // 焦点落到了别的卡＝用户自己动了遥控器，再抢就把他的焦点顶掉了
-                Log.d(TAG_FOCUS, "restore#$attempts 让位于 $last")
-                break
-            }
-            if (last == null) {
-                // 回顶按钮把键清了：目标卡已不再是"上次聚焦的那张"，继续滚只是跟用户抢视口
-                Log.d(TAG_FOCUS, "restore#$attempts 键已清空，停止")
-                break
+            when (
+                HomeFocusRestore.decide(
+                    evented = evented,
+                    last = last,
+                    key = key,
+                    target = target,
+                    reqFailed = req.isFailure,
+                    reqFailStreak = reqFailStreak
+                )
+            ) {
+                RestoreOutcome.Landed -> {
+                    // 成功只认正面事件：这一轮真有节点报了 hasFocus，且报的就是离开前那张卡
+                    landed = true
+                    break
+                }
+                RestoreOutcome.Yielded -> {
+                    // 焦点落到了别的卡＝用户自己动了遥控器，再抢就把他的焦点顶掉了
+                    Log.d(TAG_FOCUS, "restore#$attempts 让位于 $last")
+                    break
+                }
+                RestoreOutcome.KeyCleared -> {
+                    // 回顶按钮把键清了：目标卡已不再是"上次聚焦的那张"，继续滚只是跟用户抢视口
+                    Log.d(TAG_FOCUS, "restore#$attempts 键已清空，停止")
+                    break
+                }
+                RestoreOutcome.CardGone -> {
+                    // DEF-Q2A(r4)：行号都算不出来＝那张卡不在页上，再滚十轮也等不到它
+                    Log.d(TAG_FOCUS, "restore#$attempts 目标卡不在页上，停止 key=$key")
+                    break
+                }
+                RestoreOutcome.NeverComposed -> {
+                    // DEF-Q2A(r5)：滚到了那一行却连续两轮要不到焦点＝这一帧它组合不出来
+                    Log.d(TAG_FOCUS, "restore#$attempts 连续$reqFailStreak 轮组合不出来，停止 target=$target")
+                    break
+                }
+                RestoreOutcome.Retry -> Unit
             }
             Log.d(
                 TAG_FOCUS,
@@ -402,6 +446,57 @@ fun HomeScreen(
         }
     }
 
+    /**
+     * 横向栏【下】的落地过程。成功判据与恢复焦点那套一致：只认"目标卡真的报来焦点事件"
+     * （focusEventTick 前进 + lastFocusedKey 就是目标），requestFocus 不抛异常不算成功。
+     */
+    suspend fun landOnRail(landing: RailLanding) {
+        val requester = if (landing.target == RailTarget.Latest)
+            latestFirstFocusRequester else gridFirstFocusRequester
+        val tickAtEntry = focusEventTick.intValue
+        for (attempt in 1..RAIL_DOWN_ATTEMPTS) {
+            // 首轮不滚：目标栏已经在视口里时，整页被推一格本身就是异动
+            if (attempt > 1) homeListState.scrollToItem(landing.scrollToItem)
+            if (!composeView.isFocused) composeView.requestFocus()
+            val req = runCatching { requester.requestFocus() }
+            delay(FOCUS_LAND_CHECK_MS)
+            val evented = focusEventTick.intValue != tickAtEntry
+            val landed = evented && viewModel.lastFocusedKey == landing.focusKey
+            Log.d(
+                TAG_FOCUS,
+                "railDown#$attempt 目标=${landing.focusKey} item=${landing.scrollToItem}" +
+                    " req=${if (req.isSuccess) "ok" else req.exceptionOrNull()?.javaClass?.simpleName}" +
+                    " evented=$evented landed=$landed"
+            )
+            if (landed) return
+            if (evented) {
+                // 焦点事件报来了却不是目标卡：继续硬抢会把用户（或系统默认分发）刚放下的焦点顶掉，
+                // 与恢复焦点那套同一口径——见好就收，只留日志
+                Log.d(TAG_FOCUS, "railDown 让位 焦点=${viewModel.lastFocusedKey} 目标=${landing.focusKey}")
+                return
+            }
+        }
+        Log.d(TAG_FOCUS, "railDown 未落地 目标=${landing.focusKey}")
+    }
+
+    // 两条横向行的【下】由这里接管（取证 2026-10-18-q3-q4-focus：栏内卡片高度不等、下一节又尚未
+    // 被 LazyColumn 组合时，几何【下】会退到同一行里底边最低的那张，用户因此走不出这一栏）。
+    // 算不出落点（下一栏是空的、或焦点根本不在栏里）就返回 false 交回默认分发，绝不吞键。
+    val railDownMod = Modifier.onPreviewKeyEvent { event ->
+        if (event.key != Key.DirectionDown || event.type != KeyEventType.KeyDown)
+            return@onPreviewKeyEvent false
+        val snapshot = viewModel.uiState.value
+        val landing = HomeRailFocus.landing(
+            key = viewModel.lastFocusedKey,
+            latest = snapshot.latest,
+            allVideos = snapshot.allVideos,
+            hasOfflineNotice = !snapshot.isOnline,
+            hasContinueWatch = snapshot.continueWatch.isNotEmpty()
+        ) ?: return@onPreviewKeyEvent false
+        homeScope.launch { landOnRail(landing) }
+        true
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         // 一键回顶：轮播那一格完全滚出视口才出现（贴顶时按它没有意义，还白占一个焦点位）。
         // 断网提示条占掉第 0 格、轮播右移到第 2 格，阈值必须跟着移，否则断网态刚动就冒按钮
@@ -409,14 +504,6 @@ fun HomeScreen(
         val showBackToTop by remember(bannerItemSlot) {
             derivedStateOf { homeListState.firstVisibleItemIndex > bannerItemSlot }
         }
-        // 轮播那一格滚出视口就被回收，bannerFocusRequester 随之未挂载；悬浮件在按键分发时解析这条边
-        // 会抛 IllegalStateException 直接崩进程（雷电 2/2 实测），所以只在轮播确实挂在组合里时才接
-        val bannerEdgeMod = if (!showBackToTop && state.featured.isNotEmpty())
-            Modifier.focusProperties {
-                left = bannerFocusRequester
-                down = bannerFocusRequester
-            } else Modifier
-
         when {
             state.isInitializing -> Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -469,12 +556,27 @@ fun HomeScreen(
                     }
 
                     item(key = "title") {
-                        Text(
-                            text = stringResource(R.string.app_name),
-                            style = MaterialTheme.typography.displaySmall,
-                            color = MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier.padding(start = 24.dp, top = 24.dp)
-                        )
+                        // 设置入口与标题同一格（用户裁定：不要一直悬浮在右上角，跟着页面滚）。
+                        // 必须待在 title 这一格内部而不是另起一个 item——页头恒在三项的口径
+                        // （HomeGrid.headerItemCount）是按格数算的，多一格就让网格行下标整体漂移
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = stringResource(R.string.app_name),
+                                style = MaterialTheme.typography.displaySmall,
+                                color = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.padding(start = 24.dp, top = 24.dp)
+                            )
+                            SettingsChip(
+                                onClick = onOpenSettings,
+                                modifier = Modifier
+                                    .padding(end = 24.dp, top = 20.dp)
+                                    .then(focusMod("settings"))
+                            )
+                        }
                     }
 
                     item(key = "banner") {
@@ -497,9 +599,6 @@ fun HomeScreen(
                             focused = bannerFocused,
                             onFocusChange = { bannerFocused = it },
                             bannerFocusMod = focusMod("banner"),
-                            // 设置按钮悬浮在轮播右上角，只有显式接边才按得到
-                            bannerFocusRequester = bannerFocusRequester,
-                            upFocusRequester = settingsFocusRequester,
                             modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp)
                         )
                     }
@@ -513,7 +612,8 @@ fun HomeScreen(
                                 // 焦点还没落上来的那一段，这张卡自己按聚焦态画：老人一进首页就看得见"按确定就是它"
                                 firstCardForceHighlight = viewModel.coldStartHighlight,
                                 focusMod = focusMod,
-                                hScrollState = resumeHScroll
+                                hScrollState = resumeHScroll,
+                                modifier = railDownMod
                             )
                         }
                     }
@@ -524,7 +624,9 @@ fun HomeScreen(
                             videos = state.latest,
                             onVideoClick = { onVideoClick(it.id) },
                             cardModifier = { focusMod("latest-${it.id}") },
-                            hScrollState = latestHScroll
+                            firstCardModifier = Modifier.focusRequester(latestFirstFocusRequester),
+                            hScrollState = latestHScroll,
+                            modifier = railDownMod
                         )
                     }
 
@@ -546,14 +648,23 @@ fun HomeScreen(
                             key = { rowIndex -> "gridrow-$rowIndex" },
                             contentType = { "gridRow" }
                         ) { rowIndex ->
+                            // 每行最后一张卡挂一个按行号存起来的 requester：只有这一行被组合时它才挂载，
+                            // 所以回顶按钮按【左】时先现取、取不到（行已回收）再滚回来重取
+                            val escape = rowEscapeRequesters.getOrPut(rowIndex) { FocusRequester() }
                             VideoGridRow(
                                 videos = HomeGrid.rowSlice(state.allVideos, rowIndex),
                                 onVideoClick = { onVideoClick(it.id) },
                                 focusMod = focusMod,
-                                // 回顶按钮悬浮在网格右下角，最右列按右才是它
-                                lastColumnEdgeModifier = if (showBackToTop)
-                                    Modifier.focusProperties { right = backToTopFocusRequester }
+                                // 最新入库栏按【下】落进网格，落点写死是「首行首张」，所以 requester 只挂那一格
+                                firstCardEdgeModifier = if (rowIndex == 0)
+                                    Modifier.focusRequester(gridFirstFocusRequester)
                                 else Modifier,
+                                // 回顶按钮悬浮在网格右下角，本行最右那张卡按右才是它
+                                lastColumnEdgeModifier = Modifier
+                                    .focusRequester(escape)
+                                    .then(if (showBackToTop)
+                                        Modifier.focusProperties { right = backToTopFocusRequester }
+                                    else Modifier),
                                 modifier = Modifier
                                     .padding(
                                         start = 24.dp,
@@ -588,22 +699,8 @@ fun HomeScreen(
             }
         }
 
-        // 设置入口悬浮在右上角而不是跟在标题旁边：冷启动焦点落在"继续观看"会把标题滚出屏幕，
-        // 跟着滚走的入口等于没有入口；片库翻到深处也还能直接进设置页
-        if (!state.isInitializing && !state.isLoading && state.errorMessage == null) {
-            SettingsChip(
-                onClick = onOpenSettings,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 20.dp, end = 24.dp)
-                    .focusRequester(settingsFocusRequester)
-                    .then(bannerEdgeMod)
-                    .then(focusMod("settings"))
-            )
-        }
-
         // 右下角悬浮，避开顶部提示条；回顶后焦点交回续播第一张卡，别让它落在即将消失的按钮上
-        // 本按钮只在轮播格被回收后才出现，因此绝不声明指向 bannerFocusRequester 的焦点边
+        // 悬浮件不在几何搜索候选里，进出都只能自己接：入口由每行最后一张卡的 right 边挂，出口见下面 onPreviewKeyEvent
         if (showBackToTop) {
             BackToTopButton(
                 onClick = {
@@ -617,12 +714,48 @@ fun HomeScreen(
                     .align(Alignment.BottomEnd)
                     .padding(end = 32.dp, bottom = 40.dp)
                     .focusRequester(backToTopFocusRequester)
+                    // 【左】离开回顶按钮，落回进按钮那一行的最右一张卡。
+                    // 悬浮件不在几何搜索的候选里，所以这条出口只能自己接管按键；
+                    // 算不出行号（焦点键是页头项/已失效）或那一行没备好 requester 时返回 false 交回默认分发，
+                    // 绝不吞键——吞了用户会觉得遥控器坏了
+                    .onPreviewKeyEvent { event ->
+                        if (event.key != Key.DirectionLeft || event.type != KeyEventType.KeyDown)
+                            return@onPreviewKeyEvent false
+                        val snapshot = viewModel.uiState.value
+                        val rowIndex = HomeGrid.focusKeyToRowIndex(
+                            viewModel.lastFocusedKey,
+                            snapshot.allVideos
+                        )
+                        val escape = rowIndex?.let { rowEscapeRequesters[it] }
+                        if (escape == null) return@onPreviewKeyEvent false
+                        homeScope.launch {
+                            if (runCatching { escape.requestFocus() }.isSuccess) {
+                                Log.d(TAG_FOCUS, "backToTop→grid row=$rowIndex 直达")
+                                return@launch
+                            }
+                            // 那一行已被 Lazy 回收，requester 没挂载（requestFocus 抛 IllegalStateException）：
+                            // 先把该行滚进视口让它重新挂载，再要一次
+                            val headerCount = HomeGrid.headerItemCount(
+                                hasOfflineNotice = !snapshot.isOnline,
+                                hasContinueWatch = snapshot.continueWatch.isNotEmpty(),
+                                hasGrid = snapshot.allVideos.isNotEmpty()
+                            )
+                            homeListState.scrollToItem(HomeGrid.rowItemIndex(headerCount, rowIndex))
+                            delay(FOCUS_LAND_CHECK_MS)
+                            val second = runCatching { escape.requestFocus() }
+                            Log.d(
+                                TAG_FOCUS,
+                                "backToTop→grid row=$rowIndex 滚后${if (second.isSuccess) "命中" else "仍失败"}"
+                            )
+                        }
+                        true
+                    }
             )
         }
     }
 }
 
-/** 首页右上角设置入口 */
+/** 首页设置入口（跟在标题那一格里，随页面滚动） */
 @Composable
 private fun SettingsChip(onClick: () -> Unit, modifier: Modifier = Modifier) {
     var focused by remember { mutableStateOf(false) }
@@ -679,14 +812,9 @@ private fun FeaturedBanner(
     focused: Boolean,
     onFocusChange: (Boolean) -> Unit,
     bannerFocusMod: Modifier = Modifier,
-    bannerFocusRequester: FocusRequester? = null,
-    upFocusRequester: FocusRequester? = null,
     modifier: Modifier = Modifier
 ) {
     if (videos.isEmpty()) return
-    // 焦点实际落在页内容的 clickable 上，接边只挂外层节点按"上"是没反应的，两层都要挂
-    val upEdge = if (upFocusRequester != null)
-        Modifier.focusProperties { up = upFocusRequester } else Modifier
     var widthPx by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
     val currentPage =
@@ -697,11 +825,6 @@ private fun FeaturedBanner(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(280.dp)
-                .then(
-                    if (bannerFocusRequester != null)
-                        Modifier.focusRequester(bannerFocusRequester) else Modifier
-                )
-                .then(upEdge)
                 .then(bannerFocusMod)
                 .clip(RoundedCornerShape(16.dp))
                 .onFocusChanged { onFocusChange(it.hasFocus) }
@@ -720,7 +843,6 @@ private fun FeaturedBanner(
                         modifier = Modifier
                             .width(pageWidth)
                             .fillMaxHeight()
-                            .then(upEdge)
                             .clickable { onVideoClick(video.id) }
                     ) {
                         // 竖版海报直接 Crop 会被裁成中间一条；改为暗化 Crop 铺底 + Fit 完整海报居中
@@ -804,10 +926,11 @@ private fun ContinueWatchRow(
     firstCardFocusRequester: FocusRequester? = null,
     firstCardForceHighlight: Boolean = false,
     focusMod: (String) -> Modifier = { Modifier },
-    hScrollState: ScrollState? = null
+    hScrollState: ScrollState? = null,
+    modifier: Modifier = Modifier
 ) {
     val localScrollState = rememberScrollState()
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(modifier = modifier.fillMaxWidth()) {
         Text(
             text = "继续观看",
             style = MaterialTheme.typography.headlineSmall,
@@ -854,6 +977,7 @@ private fun VideoGridRow(
     onVideoClick: (VideoBriefDto) -> Unit,
     focusMod: (String) -> Modifier = { Modifier },
     lastColumnEdgeModifier: Modifier = Modifier,
+    firstCardEdgeModifier: Modifier = Modifier,
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -868,7 +992,11 @@ private fun VideoGridRow(
                     onClick = { onVideoClick(video) },
                     modifier = Modifier
                         .weight(1f)
-                        .then(if (colIndex == HomeGrid.COLUMNS - 1) lastColumnEdgeModifier else Modifier)
+                        // 第一列单独接一条：最新入库栏按【下】要落进网格，落点就是首行首张
+                        .then(if (colIndex == 0) firstCardEdgeModifier else Modifier)
+                        // 挂在本行**实际存在的最后一张**卡上，不是写死第 4 列：末行不满四张时，
+                        // 最右边那张才是"按右进回顶、按左回网格"的那一格（回顶按钮就在它右边）
+                        .then(if (colIndex == videos.size - 1) lastColumnEdgeModifier else Modifier)
                         .then(focusMod("grid-${video.id}"))
                 )
             } else {

@@ -1,0 +1,6 @@
+round=R6 device=emulator-5554 model=25060RK16C android=9
+boot_id=03d4bd70-bf7c-493a-9df5-90079952867a
+pid=30880
+apk_md5_device=f9b88a94833dae9a5264bc6024af9ec3 versionName=0.4.70-offline（非交付包 6d7339ce）
+focus=  mCurrentFocus=Window{2ec9c24 u0 com.redtv.tv/com.redtv.tv.MainActivity}
+start_frame=2026-10-18 15:55:46

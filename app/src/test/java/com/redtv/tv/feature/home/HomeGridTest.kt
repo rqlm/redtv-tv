@@ -130,4 +130,73 @@ class HomeGridTest {
         // id=4 在五元素列表里位次 3，按 3 列算落在第 1 行 → item = headerCount + 1
         assertEquals(6 + 1, HomeGrid.focusKeyToRowItem("grid-${five[3].id}", five, headerCount = 6, columns = 3))
     }
+
+    @Test
+    fun `行下标从0起算不含页头`() {
+        val all = videos(9)
+        // 与 focusKeyToRowItem 的唯一区别：这里返回「第几行」，页头多厚都不参与
+        assertEquals(0, HomeGrid.focusKeyToRowIndex("grid-1000", all))
+        assertEquals(0, HomeGrid.focusKeyToRowIndex("grid-1003", all))
+        assertEquals(1, HomeGrid.focusKeyToRowIndex("grid-1004", all))
+        assertEquals(2, HomeGrid.focusKeyToRowIndex("grid-1008", all))
+    }
+
+    @Test
+    fun `行下标只认grid前缀的网格键`() {
+        val all = videos(9)
+        assertNull(HomeGrid.focusKeyToRowIndex(null, all))
+        assertNull(HomeGrid.focusKeyToRowIndex("banner", all))
+        assertNull(HomeGrid.focusKeyToRowIndex("resume-1004", all))
+        assertNull(HomeGrid.focusKeyToRowIndex("latest-1004", all))
+        assertNull(HomeGrid.focusKeyToRowIndex("settings", all))
+        assertNull(HomeGrid.focusKeyToRowIndex("grid-abc", all))
+        assertNull(HomeGrid.focusKeyToRowIndex("grid-", all))
+        // 无前缀纯数字键不许当成网格行
+        assertNull(HomeGrid.focusKeyToRowIndex("1004", all))
+        // 片库里查不到的 id（静默刷新后位次没了）返回空
+        assertNull(HomeGrid.focusKeyToRowIndex("grid-77777", all))
+    }
+
+    @Test
+    fun `行下标重复id取第一个命中`() {
+        val dup = listOf(
+            VideoBriefDto(id = 5L, title = "第一部"),
+            VideoBriefDto(id = 9L, title = "夹在中间"),
+            VideoBriefDto(id = 7L, title = "占位"),
+            VideoBriefDto(id = 8L, title = "占位"),
+            VideoBriefDto(id = 5L, title = "第二部同名id")
+        )
+        // 取第一个命中 → 第 0 行；若误取最后一个命中（下标 4）会算成第 1 行
+        assertEquals(0, HomeGrid.focusKeyToRowIndex("grid-5", dup))
+    }
+
+    @Test
+    fun `行下标列数可覆盖`() {
+        // videos(5, idBase=1L) → id 1..5 依次占列表位次 0..4
+        val five = videos(5, idBase = 1L)
+        // 1 列：位次即行号
+        assertEquals(0, HomeGrid.focusKeyToRowIndex("grid-1", five, columns = 1))
+        assertEquals(3, HomeGrid.focusKeyToRowIndex("grid-4", five, columns = 1))
+        // 3 列：位次 0..2 在第一行，位次 3 起进第二行
+        assertEquals(0, HomeGrid.focusKeyToRowIndex("grid-1", five, columns = 3))
+        assertEquals(0, HomeGrid.focusKeyToRowIndex("grid-3", five, columns = 3))
+        assertEquals(1, HomeGrid.focusKeyToRowIndex("grid-4", five, columns = 3))
+    }
+
+    @Test
+    fun `行下标加上页头就是item下标`() {
+        val all = videos(37)
+        all.forEachIndexed { index, video ->
+            val rowIndex = HomeGrid.focusKeyToRowIndex("grid-${video.id}", all)
+            assertEquals(
+                HomeGrid.rowItemIndex(6, index / HomeGrid.COLUMNS),
+                HomeGrid.rowItemIndex(6, rowIndex!!)
+            )
+            // 两个函数不许各算一套：item 口径始终 = 页头 + 行口径
+            assertEquals(
+                HomeGrid.focusKeyToRowItem("grid-${video.id}", all, headerCount = 6),
+                HomeGrid.rowItemIndex(6, rowIndex)
+            )
+        }
+    }
 }

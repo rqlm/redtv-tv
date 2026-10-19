@@ -1,0 +1,3 @@
+--------- beginning of main
+10-18 06:58:39.078 11860 11860 D HomeFocus: attempt#1 touch=false viewFocused=true winFocused=true shown=true req=IllegalStateException target=resume-1072
+10-18 06:58:39.945 11860 11860 D HomeFocus: 冷启动聚焦续播卡 成功（第 2 次，等窗口焦点 0ms）

@@ -1,0 +1,59 @@
+# NAV-1 r1 详情页→主页要按两次返回：根因取证轮
+
+- 日期：2026-10-18 17:07–17:14（本机钟）
+- 设备：雷电 emulator-5554（≡192.168.1.52:5555），Android 9，机型 25060RK16C，
+  boot_id `03d4bd70-bf7c-493a-9df5-90079952867a`
+- 包：versionName `0.4.70-offline` / versionCode 74，在装 base.apk md5
+  `f9b88a94833dae9a5264bc6024af9ec3`（= 工作树含未提交 Q1–Q5 的那次构建，非交付包 `6d7339ce…`）
+- 起手：`am force-stop` + `am start` 冷启动，logcat 起手清空；仪器 `step.sh`（每键一帧三件套）
+  + 本轮新写 `tap.sh` / `tap-text.sh`（点卡片进页用 tap，与焦点无关：本轮数的是"BACK 按几次才回首页"，
+  冷启动焦点落点是另一桩未了的缺陷，不能污染读数）
+- 屏型判据（`screen-kind.sh`，只用各屏独有文案）：player=「遥控器：确定＝暂停/播放」，
+  detail=`text="选集"`，home=`text="继续观看"` 或「按【确定】开始观看」
+
+## 读数（三次路径，逐键独立帧）
+
+| 路径 | 操作 | 帧 | 屏型 |
+|---|---|---|---|
+| A 对照 | 冷启动首页 → 点轮播卡进详情 | a1_detail | detail |
+| | ×1 BACK | a2_back1 | **home（1 次即回）** |
+| B 详情→播放→退 | 首页 → 点轮播卡 | b1_detail | detail |
+| | 点大按钮进播放器 | b2_player | player |
+| | ×1 BACK | b3_back1 | detail |
+| | ×2 BACK | b4_back2 | **detail（还是详情页！）** |
+| | ×3 BACK | b5_back3 | home |
+| C 续播直进 | 首页 → 点继续观看卡（不带 fromDetail） | c1_player | player |
+| | ×1 BACK | c2_back1 | detail |
+| | ×2 BACK | c3_back2 | **home（2 次即回）** |
+| | ×3 BACK | c4_back3 | other（已退出我们的 task，护栏当场止键） |
+
+B 的 b3 与 b4 是**同一屏**：`b3_back1.xml`/`b4_back2.xml` md5 同为 `67849ad79dcd1533e2a49db22394d559`，
+两张截图 md5 同为 `f1fed63b44008bb3da1bda253e84fda7`，且与 `b1_detail.xml`、`c2_back1.xml` 同一 md5
+（都是《小戏骨系列我要当红军》详情页）。⇒ B 路径退到详情后，栈里还有第二格一模一样的详情。
+
+## 根因（静态链路 + 库源码 + 设备行为三处对上）
+
+1. 接线把布尔查询写成 `1`：`ui/AppNav.kt:73` `val query = "?fromDetail=1"`。
+2. `NavType.BoolType.parseValue` 只认 `"true"`/`"false"`，别的值**抛 IllegalArgumentException**
+   ——证据：gradle 缓存里的 `navigation-common-2.7.7-sources.jar`，`androidx/navigation/NavType.kt:535-546`
+   （2.7.7 没有 `CompatibleBoolType`，"1" 不在接受表内）。
+3. 查询参数解析的外层把这条异常**吞成"这个参数不要了"**：
+   `navigation-common-2.7.7-sources.jar`，`androidx/navigation/NavDeepLink.kt:322-326`
+   （注释原文 "we will exclude that particular parameter from the argument bundle"）。
+   参数被剔 ⇒ 声明处的 `defaultValue = false` 生效 ⇒ `AppNav.kt:100` 读到 `fromDetail=false`。
+4. 于是从详情页进播放器再返回，走的不是 `Pop` 而是 `OpenDetail`：
+   `popBackStack()` 弹掉播放器后，栈里**原有那格详情还在**，紧接着 `navigate("detail/$id")` 又压一格
+   ⇒ 栈 = 首页→详情→详情 ⇒ 详情页要按两次 BACK 才回首页。
+5. 反证：C 路径（真正没有 fromDetail 的那条）栈 = 首页→详情，2 次 BACK 即回首页，
+   说明 `OpenDetail` 分支本身没错，多出来的那格详情正是"下面本来就有一格详情"时压上去的。
+
+## 对本轮之前验收口径的更正
+
+Q1 的设备轮只认"BACK 之后落在了详情页"——`Pop` 与 `OpenDetail` 两条分支都能满足这条判据，
+所以 DEF-Q1 当时被判 PASS 是**假绿**：落地数没错（详情页确实到了），但缺陷在下一跳的栈深上才显形。
+本轮起，播放器返回的验收判据改为两条一起看：①落在同一部片的详情页；②从那一屏起 1 次 BACK 到首页。
+
+## 待修（下一轮验证）
+
+`AppNav.kt:73` 的 `fromDetail=1` 改 `fromDetail=true`，并把路由串构造抽成纯函数 + JVM 断言，
+防"1"再被写回去。预期复绿读数：B 路径 = 详情→播放→BACK(详情)→BACK(首页)，2 次。

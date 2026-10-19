@@ -1,0 +1,63 @@
+# NAV-1 r2 复绿轮：详情页→首页只需一次返回
+
+- 日期：2026-10-18 19:13–19:36（本机钟）
+- 设备：雷电 emulator-5554（≡192.168.1.52:5555）/ Android 9 / 机型 25060RK16C /
+  boot_id 03d4bd70-bf7c-493a-9df5-90079952867a（19:29 重读，与 r1 是同一次开机）
+- 在装包：versionName 0.4.70-offline、versionCode 74（本轮不打版，号不动）；
+  内容 = 工作树未提交态（HEAD 8226267 + 未提交的 NAV-1 / CW-1 / ENDW-1 / DEF-Q2A / DEF-Q2B 改动）
+  - app-release.apk md5 165b41462b4fd5acf098aec77a31ce1d，8,136,549 B，19:13 构建
+  - 装机核对：19:29 从设备 pull 回 base.apk，md5 与本机 apk 逐字节相同
+    （exec-out 通道会把二进制转成 CRLF，那条通道的 md5 不作证据）
+  - flags 为 HAS_CODE ALLOW_CLEAR_USER_DATA、无 DEBUGGABLE ⇒ 这台装的是 release 包，
+    debug 产物 install -r 装不上；只能用 assembleRelease 产物同签名覆盖装
+    （未卸载、未 pm clear，片库与历史数据原样保留）
+- 起手：logcat -c → am force-stop → am start 冷启动，等 7 秒
+- 仪器：.test/qa-nav1/key.sh（一键一帧三件套 + HomeFocus 分段日志）、tap.sh、tap-text.sh、screen-kind.sh
+  进页一律用 tap 不用方向键：本轮数的是「退到详情页之后还要按几次才回首页」，与焦点落点无关
+
+## 读数（5 条独立片源，逐键独立帧）
+
+| 路径 | 片 | 帧序列 | 读数 |
+|---|---|---|---|
+| B 详情→播放→退 | 绝境铸剑 | b1_detail → b2_player → b2_back1 → b3_back2 | BACK#1 = **detail**（xml md5 d7ce65f4e7be5b6140310fa96dea49fc，与 b1_detail 逐字节相同）；BACK#2 = **home**（e3e7dfdb64e0a432cbe498c40d8c2437）⇒ 从详情页 1 次回首页 |
+| C 续播卡直进播放器 | 小戏骨系列我要当红军 | c0_home → c1_player → c2_back1 → c3_back2 → c4_back3 | BACK#1 = 播放器 OSD 收起级（14 个节点文案全空，只剩 exo_content_frame / exo_overlay / exo_subtitles）；BACK#2 = **detail**（67849ad79dcd1533e2a49db22394d559，与 r1 各详情帧同一 md5 = 同一片同一屏）；BACK#3 = **home** ⇒ 从详情页 1 次 |
+| D 对照：不进播放器 | 奋勇向前 | d0_home → d1_detail → d2_back1 | BACK#1 = **home** ⇒ 原本就 1 次，未回归 |
+| E 详情→播放（无干净线路） | 伟大远征 | e1_detail → e2_player → e3_back1 → e4_back2 → e5_back3 | BACK#1 = 播放失败页（文案「所有线路都无法播放，请稍后重试或按返回键更换线路」）；BACK#2 = **detail**；BACK#3 = **home** ⇒ 从详情页 1 次 |
+| F 同 B 形态、OSD 未收起时起手 | 春的长征 | f1_detail → f2_player → f3_back1 → f4_back2 → f5_back3 | BACK#1 = OSD 收起级；BACK#2 = **detail**；BACK#3 = **home** ⇒ 从详情页 1 次 |
+
+## 与 r1 的 A/B（同一台、同一次开机、同一套键序，只换包）
+
+| 指标 | r1（旧包 f9b88a94…） | r2（新包 165b4146…） |
+|---|---|---|
+| 详情页 → 首页所需 BACK | **2**（B 路径 b3_back1 与 b4_back2 是同一屏：xml md5 皆 67849ad7…、截图 md5 皆 f1fed63b…，栈里多压了一格详情） | **1**（B/C/D/E/F 五片各一次） |
+| 播放器第一次 BACK 落点 | detail（B、C 两条） | detail（B）；OSD 还挂着时先收 OSD（C、F），错误页时直接退（E） |
+| 轮播卡 → 详情 → 首页 | 1 | 1（D 路径，对照组未动） |
+
+## 落地数
+
+「详情页 → 首页 = 1 次 BACK」本轮 **5/5**（五条独立片源各落一次，含一条不进播放器的对照）；
+r1 同一指标在 B 路径落 0（要按 2 次）。
+
+## 读数口径的坑（诚实标注，别当成栈深回归）
+
+播放器是两段式 BACK（P1 定的行为）：OSD 还在显示时，第一次 BACK 只收起 OSD、仍留在播放器里。
+所以「从播放器数到首页」会是 2 次或 3 次，取决于按下第一键时 OSD 是否已自动隐藏——这不是栈深属性。
+本轮把稳定指标钉在「从详情页那屏数到首页」，并在每条路径保留那一屏的成对帧（xml md5 相同即同一屏）。
+r1 的 C 路径 BACK#1 直接落 detail、r2 的 C 路径 BACK#1 落 OSD 收起级，就是这个时序差，不是行为变化。
+
+## 门禁（本轮 19:37–19:38 重跑，非缓存非增量）
+
+- :app:testDebugUnitTest --rerun --no-build-cache ⇒ **592 tests / 0 failures / 0 errors / 0 skipped**（65 份结果文件）
+  本轮相关五类：PlayerBackPlanTest 7、HomeFinishedFilterTest 9、ContinueWatchRulesTest 4、
+  SeriesEndProgressTest 4、HomeFocusRestoreTest 7，全绿
+- :app:lintRelease ⇒ **0 errors / 13 warnings**（报告 18:58:32，晚于最后一个改动文件 18:57:24，覆盖当前工作树）
+  warning 条数与记忆里「22 条基线」不一致，此处如实记：门禁口径是只看 error，warning 不去清
+
+## 判定
+
+NAV-1 复绿。修法一句话：路由查询串里 fromDetail 由 1 改成布尔字面量 true
+（navigation-compose 2.7.7 的 BoolType 只认 true/false，NavDeepLink 把解析异常吞成「这个参数不要」，
+defaultValue=false 静默生效 ⇒ 详情-originated 的播放器走了 OpenDetail 分支多压一格详情）；
+并把路由串构造抽成纯函数 PlayerBackPlan.playerRoute，用 JVM 断言钉住，防止 1 被写回去。
+
+本轮未打版、未提交、未 push、未动 tag。

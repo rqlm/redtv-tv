@@ -1,0 +1,7 @@
+--------- beginning of main
+10-18 05:46:42.406  3188  3188 D HomeFocus: railDown#1 目标=latest-1690 item=3 req=ok evented=true landed=true
+10-18 05:46:48.031  3188  3188 D HomeFocus: railDown#1 目标=grid-1623 item=5 req=IllegalStateException evented=false landed=false
+10-18 05:46:48.234  3188  3188 D HomeFocus: railDown#2 目标=grid-1623 item=5 req=ok evented=true landed=true
+10-18 05:51:10.879  3188  3188 D HomeFocus: backToTop→grid row=3 直达
+10-18 05:51:38.334  3188  3188 D HomeFocus: backToTop→grid row=3 直达
+10-18 05:54:38.510  3188  3188 D HomeFocus: restore 结束 landed=true attempts=1 key=resume-1565 req=ok

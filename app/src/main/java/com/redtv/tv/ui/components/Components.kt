@@ -151,7 +151,9 @@ fun SectionTitle(title: String, modifier: Modifier = Modifier) {
 
 /** 首页一个板块：标题 + 横向卡片列表。title=null 时不渲染标题行（设置页自己已有板块标题）
  *  [hScrollState] 由调用方持有：首页整页 Lazy 化后这一行滚出视口会被卸载，内部 remember 复位，
- *  横向走到第 3 屏再回顶就回到第 1 屏。传 null 时按今天的本地状态走（设置页等调用点行为不变） */
+ *  横向走到第 3 屏再回顶就回到第 1 屏。传 null 时按今天的本地状态走（设置页等调用点行为不变）
+ *  [firstCardModifier] 只挂在这一栏第一张卡上：首页要靠它把上一条【下】的落点要到手
+ *  [modifier] 挂在整块（含标题）外面：首页用它接管这一栏的【下】 */
 @Composable
 fun SectionRow(
     title: String?,
@@ -159,6 +161,7 @@ fun SectionRow(
     onVideoClick: (VideoBriefDto) -> Unit,
     modifier: Modifier = Modifier,
     cardModifier: (VideoBriefDto) -> Modifier = { Modifier },
+    firstCardModifier: Modifier = Modifier,
     hScrollState: ScrollState? = null
 ) {
     if (videos.isEmpty()) return
@@ -172,13 +175,14 @@ fun SectionRow(
                 .padding(horizontal = 24.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            videos.forEach { video ->
+            videos.forEachIndexed { index, video ->
                 // 横向列表中卡片宽度不受约束，给固定宽让海报宽高比生效
                 VideoCard(
                     video = video,
                     onClick = { onVideoClick(video) },
                     modifier = Modifier
                         .width(180.dp)
+                        .then(if (index == 0) firstCardModifier else Modifier)
                         .then(cardModifier(video))
                 )
             }

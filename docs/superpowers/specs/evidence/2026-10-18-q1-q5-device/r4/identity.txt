@@ -1,0 +1,4 @@
+# R4 redtv_atv emulator-5556 Android14 model=AOSP TV on x86
+boot_id=9feb9f7e-60c5-4f23-adda-f32a7e1546da
+installed_apk_md5=f9b88a94833dae9a5264bc6024af9ec3
+version=    versionName=0.4.70-offline

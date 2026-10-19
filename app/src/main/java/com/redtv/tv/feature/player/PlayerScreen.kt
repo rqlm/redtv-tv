@@ -60,6 +60,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.ui.PlayerView
+import com.redtv.tv.core.data.WatchProgressRules
 import com.redtv.tv.core.player.HlsAdSkimmer
 import com.redtv.tv.core.spider.CollectScheduler
 import com.redtv.tv.core.spider.PlaybackGate
@@ -232,7 +233,8 @@ fun PlayerScreen(
     /**
      * 退出与切后台时的落库守卫：只看 everReady——这一集到底有没有真正播过。
      * 拿瞬时的 isPlaying/READY 守这道门，等于"卡在缓冲里退出＝刚才那几分钟白看"，
-     * 而弱线播着播着就进缓冲正是本片的常态。已播完的不报：位置已是片尾，存成续播点进去就结束。
+     * 而弱线播着播着就进缓冲正是本片的常态。已播完的不报：片尾那一条 100% 的进度已由
+     * onPlaybackStateChanged 里的补写负责，这里再报只是把同一个位置重写一遍。
      */
     fun reportOnExit() {
         if (everReady && player.playbackState != Player.STATE_ENDED) reportWatched()
@@ -289,7 +291,16 @@ fun PlayerScreen(
             override fun onPlaybackStateChanged(playbackState: Int) {
                 buffering = playbackState == Player.STATE_BUFFERING
                 PlaybackGate.onBuffering(buffering)
-                if (playbackState == Player.STATE_ENDED && !viewModel.onNextEpisode()) seriesEnded = true
+                if (playbackState == Player.STATE_ENDED && !viewModel.onNextEpisode()) {
+                    seriesEnded = true
+                    // 看到片尾即算看完：补落一条 100% 的进度。不写的话这一部到底算不算看完，
+                    // 全凭周期上报有没有恰好撞过 85%——而退出路径（reportOnExit）是刻意跳过 ENDED 的。
+                    WatchProgressRules.endOfSeriesPoint(
+                        (player.duration.coerceAtLeast(0L) / 1000).toInt()
+                    )?.let { (positionSec, durationSec) ->
+                        viewModel.reportProgress(positionSec, durationSec)
+                    }
+                }
                 if (playbackState == Player.STATE_READY) {
                     everReady = true
                     durationMs = player.duration.coerceAtLeast(0L)

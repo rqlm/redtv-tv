@@ -1,0 +1,16 @@
+--------- beginning of system
+--------- beginning of main
+10-18 19:14:53.144  2107  2107 D HomeFocus: attempt#1 touch=true viewFocused=true winFocused=true shown=true req=IllegalStateException target=resume-1727
+10-18 19:14:53.790  2107  2107 D HomeFocus: attempt#2 touch=true viewFocused=true winFocused=true shown=true req=ok target=resume-1727
+10-18 19:14:54.411  2107  2107 D HomeFocus: attempt#3 touch=true viewFocused=true winFocused=true shown=true req=ok target=resume-1727
+10-18 19:14:55.032  2107  2107 D HomeFocus: attempt#4 touch=true viewFocused=true winFocused=true shown=true req=ok target=resume-1727
+10-18 19:14:55.653  2107  2107 D HomeFocus: attempt#5 touch=true viewFocused=true winFocused=true shown=true req=ok target=resume-1727
+10-18 19:14:56.274  2107  2107 D HomeFocus: attempt#6 touch=true viewFocused=true winFocused=true shown=true req=ok target=resume-1727
+10-18 19:14:56.895  2107  2107 D HomeFocus: attempt#7 touch=true viewFocused=true winFocused=true shown=true req=ok target=resume-1727
+10-18 19:14:57.516  2107  2107 D HomeFocus: attempt#8 touch=true viewFocused=true winFocused=true shown=true req=ok target=resume-1727
+10-18 19:14:58.137  2107  2107 D HomeFocus: attempt#9 touch=true viewFocused=true winFocused=true shown=true req=ok target=resume-1727
+10-18 19:14:58.758  2107  2107 D HomeFocus: attempt#10 touch=true viewFocused=true winFocused=true shown=true req=ok target=resume-1727
+10-18 19:14:59.379  2107  2107 D HomeFocus: attempt#11 touch=true viewFocused=true winFocused=true shown=true req=ok target=resume-1727
+10-18 19:15:00.002  2107  2107 D HomeFocus: attempt#12 touch=true viewFocused=true winFocused=true shown=true req=ok target=resume-1727
+10-18 19:15:00.622  2107  2107 D HomeFocus: attempt#13 touch=true viewFocused=true winFocused=true shown=true req=ok target=resume-1727
+10-18 19:15:01.263  2107  2107 D HomeFocus: 冷启动聚焦续播卡 成功（第 14 次，等窗口焦点 0ms）

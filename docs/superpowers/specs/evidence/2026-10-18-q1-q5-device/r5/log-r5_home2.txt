@@ -1,0 +1,9 @@
+--------- beginning of main
+10-18 07:41:53.929 11860 11860 D HomeFocus: restore#1 viewFocused=true winFocused=true touch=false req=IllegalStateException evented=false target=null key=latest-1692
+10-18 07:41:54.557 11860 11860 D HomeFocus: restore#2 viewFocused=true winFocused=true touch=false req=IllegalStateException evented=false target=null key=latest-1692
+10-18 07:41:55.183 11860 11860 D HomeFocus: restore#3 viewFocused=true winFocused=true touch=false req=IllegalStateException evented=false target=null key=latest-1692
+10-18 07:41:55.810 11860 11860 D HomeFocus: restore#4 viewFocused=true winFocused=true touch=false req=IllegalStateException evented=false target=null key=latest-1692
+10-18 07:41:56.433 11860 11860 D HomeFocus: restore#5 viewFocused=true winFocused=true touch=false req=IllegalStateException evented=false target=null key=latest-1692
+10-18 07:41:57.059 11860 11860 D HomeFocus: restore#6 viewFocused=true winFocused=true touch=false req=IllegalStateException evented=false target=null key=latest-1692
+10-18 07:41:57.684 11860 11860 D HomeFocus: restore#7 viewFocused=true winFocused=true touch=false req=IllegalStateException evented=false target=null key=latest-1692
+10-18 07:41:58.312 11860 11860 D HomeFocus: restore#8 viewFocused=true winFocused=true touch=false req=IllegalStateException evented=false target=null key=latest-1692

@@ -36,6 +36,15 @@ internal object HomeGrid {
 
     fun rowItemIndex(headerCount: Int, rowIndex: Int): Int = headerCount + rowIndex
 
+    /**
+     * 「最新入库」那一格在 LazyColumn 里的下标。
+     *
+     * 它前面依次是：可选的断网提示条、app 标题、轮播、可选的继续观看栏。标题与轮播是恒在项，
+     * 空数据也照样发射 item（见 [headerItemCount] 的口径），所以只有另外两项要现算。
+     */
+    fun latestItemIndex(hasOfflineNotice: Boolean, hasContinueWatch: Boolean): Int =
+        2 + (if (hasOfflineNotice) 1 else 0) + (if (hasContinueWatch) 1 else 0)
+
     /** 第 rowIndex 行的卡片；末行可以不满 COLUMNS 张，起点越界返回空表 */
     fun rowSlice(videos: List<VideoBriefDto>, rowIndex: Int, columns: Int = COLUMNS): List<VideoBriefDto> =
         videos.drop(rowIndex * columns).take(columns)
@@ -52,10 +61,22 @@ internal object HomeGrid {
         headerCount: Int,
         columns: Int = COLUMNS
     ): Int? {
+        val rowIndex = focusKeyToRowIndex(key, videos, columns) ?: return null
+        return rowItemIndex(headerCount, rowIndex)
+    }
+
+    /**
+     * 焦点键 → 该卡所在的**行下标**（从 0 起，不含页头）；null 表示这张键不在网格行上。
+     *
+     * 与 [focusKeyToRowItem] 区分开是为了给悬浮件的焦点出口用：回顶按钮按【左】要交给
+     * 「当前这一行最后一列」那张卡的 FocusRequester，而 requester 是按行号存进表里的，
+     * 掺进页头厚度的 item 下标当键用会在可选块（断网条/续播/网格标题）增减时错位。
+     */
+    fun focusKeyToRowIndex(key: String?, videos: List<VideoBriefDto>, columns: Int = COLUMNS): Int? {
         if (key == null || !key.startsWith(GRID_PREFIX)) return null
         val id = key.removePrefix(GRID_PREFIX).toLongOrNull() ?: return null
         val index = videos.indexOfFirst { it.id == id }
         if (index < 0) return null
-        return rowItemIndex(headerCount, index / columns)
+        return index / columns
     }
 }

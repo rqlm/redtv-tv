@@ -1,0 +1,46 @@
+# R2 雷电 emulator-5554 Android9 boot_id=03d4bd70-bf7c-493a-9df5-90079952867a apk=f9b88a94833dae9a5264bc6024af9ec3
+## 已看完 3 部（设置页 q2_fin6.xml）：塬上风云 / 盾神 / 弹孔；首页表头 q2_d2.xml：全部影视 (1298部)；改动前同机同库：1301部
+10-18 12:51:11.846 28893 28893 D HomeFocus: railDown#1 目标=latest-1780 item=3 req=ok evented=true landed=true
+10-18 12:51:31.867 28893 28893 D HomeFocus: railDown#1 目标=grid-1348 item=5 req=IllegalStateException evented=false landed=false
+10-18 12:51:31.991 28893 28893 D HomeFocus: railDown#2 目标=grid-1348 item=5 req=ok evented=true landed=true
+10-18 12:52:13.927 28893 28893 D HomeFocus: backToTop→grid row=2 直达
+10-18 12:52:44.675 28893 28893 D HomeFocus: backToTop→grid row=5 直达
+10-18 12:55:53.465 28893 28893 D HomeFocus: restore 结束 landed=true attempts=1 key=resume-1567 req=ok
+10-18 12:56:13.231 28893 28893 D HomeFocus: railDown#1 目标=latest-1780 item=3 req=IllegalStateException evented=false landed=false
+10-18 12:56:13.365 28893 28893 D HomeFocus: railDown#2 目标=latest-1780 item=3 req=ok evented=true landed=true
+10-18 12:56:17.044 28893 28893 D HomeFocus: railDown#1 目标=grid-1348 item=5 req=ok evented=true landed=true
+10-18 12:56:35.112 28893 28893 D HomeFocus: restore 结束 landed=true attempts=1 key=grid-1348 req=ok
+10-18 12:57:35.877 28893 28893 D HomeFocus: restore 结束 landed=true attempts=1 key=settings req=ok
+10-18 12:59:19.740 28893 28893 D HomeFocus: restore 结束 landed=true attempts=1 key=settings req=ok
+
+## 落地数（本轮，日志侧）
+- Q1 播放器【返回】落详情页：1 次 —— 12:53:54 q1_top 进入播放器（青春烈火 第22集·共36集）→ 12:54:20 q1_player → 12:54:33 q1_back1 FOCUS=「继续播放 第22集」（仍在详情页）
+- Q2 已看完退出首页两栏：1 次，且**两栏齐证**（题名命中法，见下）
+- Q3 横向栏按【下】落下一栏：4 次 railDown landed=true
+  （12:51:11 latest-1780、12:51:31.991 grid-1348、12:56:13.365 latest-1780、12:56:17.044 grid-1348；
+   12:56:13.231 railDown#1 latest-1780 req=IllegalStateException 是同一次按键的首拍空转，第 2 拍即 req=ok）
+- Q4 回顶按钮按【左】：2 次 —— 判据按实现口径（HomeScreen.kt:693「落回进按钮那一行的**最右一张卡**」），看焦点是否落到该行 col4 卡
+  ① 12:52:10 q4_left1 FOCUS=「功勋2007 33集」节点 bounds=[1427,387][1891,1080]（宽 464=一张卡、恰为最右列，子树含「回到顶部」）
+     ↔ 日志 12:52:13.927 backToTop→grid row=2 直达
+  ② 12:52:41 q4_left3 FOCUS=「烽火笔墨 30集」bounds=[1427,387][1891,1080]（同最右列）
+     ↔ 日志 12:52:44.675 backToTop→grid row=5 直达
+- 旁证（不计落地）：12:52:14 q4_left2 FOCUS=「冰山上的来客 2012 30集」bounds=[961,387][1425,1080]=col3
+  ⇒ 落到最右卡后再按【左】，走的是默认几何分发、行内左移一列，说明 Q4 的出口没有吞掉后续按键
+- ⚠ 本条初稿曾误记为"落到左邻列"，与实现口径不符，已按代码注释与 bounds 列位改判为"该行最右一张卡"
+- Q5 设置按钮随页滚动：2 次 —— 12:57:35.877 与 12:59:19.740 restore 结束 landed=true attempts=1 key=settings req=ok
+  旁证 12:53:48 q1_r6 与 12:51:36 q4_d6（下翻后焦点仍在网格行内，设置未被钉死在屏外）
+
+## Q2 两栏齐证（题名命中数，本机被试剧目=塬上风云/盾神/弹孔）
+| 帧 | 时刻 | 栏目 | 命中 |
+|---|---|---|---|
+| q2_home1.xml | 12:55:50 | 继续观看@y516 | 0 |
+| q2_g2.xml | 12:57:32 | 继续观看@y721 | 0 |
+| q2_d1.xml | 12:56:10 | 最新入库@y35 + 全部影视 | 0 |
+| q2_d2.xml | 12:56:13 | 全部影视 (1298部)@y341 | 0 |
+| q2_det.xml | 12:56:31 | 详情页 | 1（《弹孔》） |
+⇒ 退出的是首页两栏；详情页仍可直达 ⇒ 不是下架，负向对照有效。
+设置页佐证：q2_fin6.xml 13:01:18 展开「已看完」分组，焦点=《塬上风云》。
+
+## 缺件与作废
+- 三件套缺件 3 帧：q2_fin5 q2_s0 q2_s1（手工补拍，不计落地数）
+- 12:57:11 q2_set1 dump 出 FOCUS none，但同刻日志无异常 ⇒ 再次说明 FOCUS none 不能单独作判据

@@ -1,0 +1,3 @@
+--------- beginning of main
+10-18 06:43:56.205 10338 10338 D HomeFocus: 冷启动聚焦续播卡 成功（第 1 次，等窗口焦点 0ms）
+10-18 06:48:06.769 10338 10338 D HomeFocus: restore 结束 landed=true attempts=1 key=resume-1565 req=ok

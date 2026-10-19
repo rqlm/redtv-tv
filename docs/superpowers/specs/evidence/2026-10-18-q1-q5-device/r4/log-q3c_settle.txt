@@ -1,0 +1,6 @@
+--------- beginning of main
+10-18 06:58:39.078 11860 11860 D HomeFocus: attempt#1 touch=false viewFocused=true winFocused=true shown=true req=IllegalStateException target=resume-1072
+10-18 06:58:39.945 11860 11860 D HomeFocus: 冷启动聚焦续播卡 成功（第 2 次，等窗口焦点 0ms）
+10-18 07:00:32.446 11860 11860 D HomeFocus: railDown#1 目标=latest-1692 item=3 req=ok evented=true landed=true
+10-18 07:00:51.608 11860 11860 D HomeFocus: railDown#1 目标=grid-1623 item=5 req=IllegalStateException evented=false landed=false
+10-18 07:00:51.789 11860 11860 D HomeFocus: railDown#2 目标=grid-1623 item=5 req=ok evented=true landed=true

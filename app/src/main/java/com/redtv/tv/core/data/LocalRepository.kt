@@ -92,13 +92,24 @@ class LocalRepository(
         }
 
         val progresses = db.progressDao().getRecent(deviceId, WatchProgressRules.CONTINUE_WATCH_SCAN)
-        HomeScreenDto(
-            featured = featured.map { it.toDto() },
-            latest = latest.map { it.toDto() },
-            continueWatch = toProgressItems(progresses).toContinueWatch(),
-            allVideos = catalogBriefs()
+        // 看完的退出首页三栏：判完的要扫全量进度，不能只看续播那一窗（看完的剧往往早就看完了）
+        val watched = db.progressDao().getAllForDevice(deviceId).watchPointsByVideo()
+        // 三栏只在这一个入口过滤，"某一栏漏过"由 HomeFinishedFilterTest 逐栏钉住
+        WatchProgressRules.hideFinishedInHome(
+            HomeScreenDto(
+                featured = featured.map { it.toDto() },
+                latest = latest.map { it.toDto() },
+                continueWatch = WatchProgressRules.continueWatch(toProgressItems(progresses)),
+                allVideos = catalogBriefs()
+            ),
+            watched
         )
     }
+
+    /** videoId → 判"看完"要用的那三个数；同一条片只有本设备一行进度（UNIQUE(device_id, video_id)） */
+    private fun List<com.redtv.tv.core.data.local.WatchProgressEntity>.watchPointsByVideo():
+        Map<Long, WatchProgressRules.WatchPoint> =
+        associate { it.videoId to WatchProgressRules.WatchPoint(it.episodeIndex, it.positionSec, it.durationSec) }
 
     /** 网格表头显示的就是这个列表的长度，一旦触顶表头会比真实片库少——静默吞片不可接受，触顶必须喊出来 */
     private suspend fun catalogBriefs(): List<VideoBriefDto> {
@@ -134,10 +145,6 @@ class LocalRepository(
             }
         }
     }
-
-    /** 首页那一栏：看完的不展示（它们改由设置页「已看完」列出来），并且只留最近 20 部 */
-    private fun List<ProgressItemDto>.toContinueWatch(): List<ProgressItemDto> =
-        filterNot { it.finished }.take(WatchProgressRules.CONTINUE_WATCH_LIMIT)
 
     // ---- 详情数据 ----
     suspend fun getDetail(videoId: Long): Result<VideoDetailDto> = ioResult("getDetail") {
@@ -406,7 +413,7 @@ class LocalRepository(
         flow {
             emitAll(
                 db.progressDao().getRecentFlow(deviceId, WatchProgressRules.CONTINUE_WATCH_SCAN)
-                    .map { toProgressItems(it).toContinueWatch() }
+                    .map { WatchProgressRules.continueWatch(toProgressItems(it)) }
             )
         }.flowOn(Dispatchers.IO)
 

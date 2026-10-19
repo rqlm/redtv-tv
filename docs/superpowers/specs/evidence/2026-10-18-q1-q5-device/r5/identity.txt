@@ -1,0 +1,6 @@
+round=R5 device=emulator-5556 model=AOSP TV on x86 android=14
+boot_id=9feb9f7e-60c5-4f23-adda-f32a7e1546da
+pid=11860
+apk_md5_device=f9b88a94833dae9a5264bc6024af9ec3 versionName=0.4.70-offline（非交付包 6d7339ce）
+focus=mCurrentFocus=Window{7f9652d u0 com.redtv.tv/com.redtv.tv.MainActivity}
+start_frame=2026-10-18 15:40:42

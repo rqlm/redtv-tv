@@ -1,0 +1,29 @@
+# R1 雷电 emulator-5554（==192.168.1.52:5555）Android9 boot_id=03d4bd70-bf7c-493a-9df5-90079952867a
+# 被试包 md5=f9b88a94833dae9a5264bc6024af9ec3（= 本机 12:40 构建的工作树：v0.4.70-offline/vc74 版本号 + **未提交的 Q1-Q5 改动**；
+#   非交付包 redtv-tv-v0.4.70-offline.apk md5=6d7339ced3dbd3e99a991b265bca8ee5）
+# 判定同机的依据：本轮 logcat pid=28893 与 R2（已当场写 identity 头）同一进程连续，两轮之间未重装、未重启应用
+# 本轮只做 Q3（横向栏按【下】）；帧 d00 + q3_d01..d04 + q3_u01..u06，共 11 xml / 10 帧三件套齐全
+# 缺件 1 帧：`d00` 有 `.xml` 与 `.png`（mtime 12:43），**只缺 `.time`**（手工起手件，未走 step.sh 故未落时刻戳）
+#   —— 本行初稿写成"d00 无 .time/.png"，2026-10-18 16:16 逐件 `ls` 复核对不上，已按实况更正
+
+## Q3 横向栏按【下】落到下一栏 —— 落地 2 次
+- 12:44:47.273 railDown#1 目标=latest-1780 item=3 req=ok evented=true landed=true
+- 12:44:52.381 railDown#2 目标=grid-1348 item=5 req=ok evented=true landed=true
+  （12:44:52.199 同一按键的 railDown#1 req=IllegalStateException evented=false landed=false 是首拍节点未挂载的空拍，第二拍即命中）
+- 12:43:23.495 attempt#1 req=IllegalStateException target=resume-1567 → 12:43:24.164 冷启动聚焦续播卡 成功（第 2 次）
+  （冷启动抢焦第一拍失败、第二拍成功，属 FOCUS-4 已知兜底行为，不计入 Q3 落地数）
+
+## 帧侧对照（同一台、同一个包、间隔 ≤16s 的两次 railDown）
+- 12:44:43 q3_d01 FOCUS none —— 与日志 railDown#1(12:44:47 landed=true) 相邻，属"最新入库行未组合"的过渡帧；
+  这条 dump 也说明 **FOCUS none 不能单独作判据**（r4 的 q3b_railDown 同样 landed=true 却 dump FOCUS none）
+- 12:44:48 q3_d02 FOCUS=「女子军魂 32集」bounds=[29,0][493,714] —— 与 12:44:47.273 railDown#1 目标=latest-1780 item=3 同一时间窗
+- 12:44:53 q3_d03 FOCUS=「九个弹孔 29集」bounds=[29,387][493,1080]；12:44:56 q3_d04 FOCUS=「孔繁森 3集」同 bounds
+  ⇒ 网格内部逐行走位、列位保持在最左列，与摸底轮"落第 4 列"的现象不同
+- 反向：12:45:44 q3_u01 → 12:46:20 q3_u06 FOCUS=「设置」[1734,0][1882,87]（一路按【上】回到顶栏设置，属旁证不计 Q5）
+
+## 对照：本轮之前的摸底（同机、探针包 md5=02746f2826edab8d254d50d5c19edb6d）
+见 ../2026-10-18-q3-q4-focus/README.md —— 修复前【下】会在横向行里"横着走到行尾"（d01→第5张、d03→第6张），
+本轮 landed=true 的两拍落点为 latest-1780（item=3）与 grid-1348（item=5），即"落到下一栏"，与摸底现象相反。
+
+## 未覆盖项
+Q1 / Q2 / Q4 / Q5 本轮未做（按分工留给 R2 与 redtv_atv 两轮），不在此处记账。

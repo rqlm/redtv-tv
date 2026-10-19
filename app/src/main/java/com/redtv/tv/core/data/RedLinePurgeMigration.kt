@@ -135,6 +135,12 @@ import kotlinx.coroutines.withContext
  * title/year/dedup_key（Kotlin 按 normTitle 实算，繁简归一；null 年 dk 尾段为空）+ red_theme=1 +
  * status=0 + deleted=1，其余列留空。老设备不受影响（仍由本迁移对真实行打标），
  * 覆盖边界=仅本批 258（不含既有清退批）；换年复活的兜底同③，走采后复查页人工重审。
+ *
+ * v21 是用户 2026-10-19 点名的 1 部《穿书末世我靠系统囤货逆袭第四季》(2026)：
+ * 形态与 v16 完全同型（设备自采的网文短剧，预置库逐条查无此行，靠来源自报"抗战"过闸），
+ * 所以只加 PURGES 一条、不动 asset。拒采依据换成体裁词"穿书 / 末世 / 囤货"，
+ * 三词在五处语料（活条目标题、活条目简介、豆瓣双片单片名、总表片名、总表简介）全部零命中，
+ * 连坐实况由 RedLineWordCollateralTest 逐词钉；同批核过而没收的两个候选见 VideoNormalizer 注释。
  */
 object RedLinePurgeMigration {
 
@@ -143,7 +149,7 @@ object RedLinePurgeMigration {
     private const val KEY_DONE = "purged_version"
 
     /** 口径变了就 +1，让已经跑过的设备再来一轮（重跑幂等：退的已退、回的已回、改过号的第二次不再改） */
-    private const val VERSION = 20
+    private const val VERSION = 21
 
     /** year=null 表示库里这行本就没有年份（v20 批里的 5 条），匹配走 IFNULL 哨兵 */
     internal data class Entry(val title: String, val year: String?)
@@ -370,7 +376,14 @@ object RedLinePurgeMigration {
         Entry("蓝军出击网络版", "2020"),  // #1747 原并入 #1231，目标同批被裁 → 改道直退；同简介
         Entry("历史转折中的邓小平", null),  // #1749 原并入 #1490，目标同批被裁 → 改道直退；同名+同简介
         Entry("号手就位网络版", "2021"),  // #1758 原并入 #1485，目标同批被裁 → 改道直退；同简介
-        Entry("反恐特战队之猎影", null)  // #1770 原并入 #1284，目标同批被裁 → 改道直退；同名+同简介
+        Entry("反恐特战队之猎影", null),  // #1770 原并入 #1284，目标同批被裁 → 改道直退；同名+同简介
+
+        /* v21：用户 2026-10-19 原话"穿书末世我靠系统囤货逆袭第四季 清退"。与 v16 三部同型——
+         * 自动采集爬上来的网文短剧，靠来源自报"抗战"过了分类器，行只存在于设备自采库，
+         * 预置片库没有这一行，所以 asset 侧无可改，全靠本迁移认领设备行。
+         * 剧名不进标题黑名单（v10/v16 的教训：同族标题换一套说辞就会重新上架，抄整名拦不住下一部），
+         * 拦后续靠 NEGATIVE_TITLE 的体裁词"穿书 / 末世 / 囤货" */
+        Entry("穿书末世我靠系统囤货逆袭第四季", "2026")
     )
 
     /** v1 误退、按总表简介证据捞回：敌人实体词与战争年代主线都在。v19 又进 3 部——用户放行的连坐条目 */

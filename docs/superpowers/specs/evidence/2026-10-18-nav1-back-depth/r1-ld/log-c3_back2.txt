@@ -1,0 +1,32 @@
+--------- beginning of system
+--------- beginning of main
+10-18 17:07:39.166  1037  1037 D HomeFocus: attempt#1 touch=false viewFocused=true winFocused=true shown=true req=IllegalStateException target=resume-1388
+10-18 17:07:39.818  1037  1037 D HomeFocus: 冷启动聚焦续播卡 成功（第 2 次，等窗口焦点 0ms）
+10-18 17:08:14.003  1037  1037 D HomeFocus: restore#1 viewFocused=true winFocused=true touch=true req=ok evented=false target=null key=resume-1388
+10-18 17:08:14.635  1037  1037 D HomeFocus: restore#2 viewFocused=true winFocused=true touch=true req=ok evented=false target=null key=resume-1388
+10-18 17:08:15.255  1037  1037 D HomeFocus: restore#3 viewFocused=true winFocused=true touch=true req=ok evented=false target=null key=resume-1388
+10-18 17:08:15.876  1037  1037 D HomeFocus: restore#4 viewFocused=true winFocused=true touch=true req=ok evented=false target=null key=resume-1388
+10-18 17:08:16.497  1037  1037 D HomeFocus: restore#5 viewFocused=true winFocused=true touch=true req=ok evented=false target=null key=resume-1388
+10-18 17:08:17.117  1037  1037 D HomeFocus: restore#6 viewFocused=true winFocused=true touch=true req=ok evented=false target=null key=resume-1388
+10-18 17:08:17.738  1037  1037 D HomeFocus: restore#7 viewFocused=true winFocused=true touch=true req=ok evented=false target=null key=resume-1388
+10-18 17:08:18.359  1037  1037 D HomeFocus: restore#8 viewFocused=true winFocused=true touch=true req=ok evented=false target=null key=resume-1388
+10-18 17:08:18.979  1037  1037 D HomeFocus: restore#9 viewFocused=true winFocused=true touch=true req=ok evented=false target=null key=resume-1388
+10-18 17:08:19.600  1037  1037 D HomeFocus: restore#10 viewFocused=true winFocused=true touch=true req=ok evented=false target=null key=resume-1388
+10-18 17:08:20.101  1037  1037 D HomeFocus: restore 结束 landed=false attempts=10 key=resume-1388 req=ok
+10-18 17:10:32.751  1037  1037 D HomeFocus: restore#1 viewFocused=true winFocused=true touch=true req=ok evented=false target=null key=resume-1388
+10-18 17:10:33.378  1037  1037 D HomeFocus: restore#2 viewFocused=true winFocused=true touch=true req=ok evented=false target=null key=resume-1388
+10-18 17:10:33.999  1037  1037 D HomeFocus: restore#3 viewFocused=true winFocused=true touch=true req=ok evented=false target=null key=resume-1388
+10-18 17:10:34.619  1037  1037 D HomeFocus: restore#4 viewFocused=true winFocused=true touch=true req=ok evented=false target=null key=resume-1388
+10-18 17:10:35.240  1037  1037 D HomeFocus: restore#5 viewFocused=true winFocused=true touch=true req=ok evented=false target=null key=resume-1388
+10-18 17:10:35.861  1037  1037 D HomeFocus: restore#6 viewFocused=true winFocused=true touch=true req=ok evented=false target=null key=resume-1388
+10-18 17:10:36.482  1037  1037 D HomeFocus: restore#7 viewFocused=true winFocused=true touch=true req=ok evented=false target=null key=resume-1388
+10-18 17:10:37.102  1037  1037 D HomeFocus: restore#8 viewFocused=true winFocused=true touch=true req=ok evented=false target=null key=resume-1388
+10-18 17:10:37.723  1037  1037 D HomeFocus: restore#9 viewFocused=true winFocused=true touch=true req=ok evented=false target=null key=resume-1388
+10-18 17:10:38.343  1037  1037 D HomeFocus: restore#10 viewFocused=true winFocused=true touch=true req=ok evented=false target=null key=resume-1388
+10-18 17:10:38.844  1037  1037 D HomeFocus: restore 结束 landed=false attempts=10 key=resume-1388 req=ok
+10-18 17:13:40.056  1037  1037 D HomeFocus: restore#1 viewFocused=true winFocused=true touch=true req=ok evented=false target=null key=resume-1388
+10-18 17:13:40.686  1037  1037 D HomeFocus: restore#2 viewFocused=true winFocused=true touch=true req=ok evented=false target=null key=resume-1388
+10-18 17:13:41.306  1037  1037 D HomeFocus: restore#3 viewFocused=true winFocused=true touch=true req=ok evented=false target=null key=resume-1388
+10-18 17:13:41.927  1037  1037 D HomeFocus: restore#4 viewFocused=true winFocused=true touch=true req=ok evented=false target=null key=resume-1388
+10-18 17:13:42.548  1037  1037 D HomeFocus: restore#5 viewFocused=true winFocused=true touch=true req=ok evented=false target=null key=resume-1388
+10-18 17:13:43.169  1037  1037 D HomeFocus: restore#6 viewFocused=true winFocused=true touch=true req=ok evented=false target=null key=resume-1388

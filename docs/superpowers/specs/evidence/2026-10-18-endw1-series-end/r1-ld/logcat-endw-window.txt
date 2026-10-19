@@ -1,0 +1,74 @@
+10-18 21:06:25.917  8190  8190 I appproc : app_process main with argv: /system/bin com.android.commands.input.Input keyevent 23 
+10-18 21:06:25.917  8190  8190 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-18 21:06:25.919  8190  8190 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-18 21:06:25.927  8190  8190 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-18 21:06:25.933  8190  8190 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-18 21:06:25.946  8190  8190 I app_process: The ClassLoaderContext is a special shared library.
+10-18 21:06:25.946  8190  8190 W app_process: Could not create mount namespace.
+10-18 21:06:25.946  8190  8190 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-18 21:06:25.946  8190  8190 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-18 21:06:25.946  8190  8190 D nativebridge: call UnloadNativeBridge! state=2
+10-18 21:06:25.954  8190  8190 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+10-18 21:06:25.954  8190  8190 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_DPAD_CENTER, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=131960997, downTime=131960997, deviceId=-1, source=0x101 }
+10-18 21:06:25.963  8190  8190 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_DPAD_CENTER, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=131960997, downTime=131960997, deviceId=-1, source=0x101 }
+10-18 21:06:25.967  1443 10949 D audio_hw_hal: raw_start_output_stream, stream=0xf5e1b000, sampleRate=48000, channel=2, bps=16, bufSize=4096
+10-18 21:06:25.974  8190  8190 D AndroidRuntime: Shutting down VM
+10-18 21:06:26.719  1464  1592 D AudioFlinger: mixer(0xf3483640) throttle end: throttle time(20)
+10-18 21:06:29.744  1611  1694 I InputReader: Reconfiguring input devices.  changes=0x00000010
+10-18 21:06:29.746  1611  1611 I Telecom : DefaultDialerCache: Refreshing default dialer for user 0: now null: DDC.oR@AKI
+10-18 21:06:29.782  1611  1624 W Searchables: No global search activity found
+10-18 21:06:29.784  1611  1618 W System  : A resource failed to call close. 
+10-18 21:06:29.784  1611  1618 I chatty  : uid=1000(system) FinalizerDaemon identical 19 lines
+10-18 21:06:29.789  1611  1624 W VoiceInteractionManagerService: no available voice interaction services found for user 0
+10-18 21:06:29.798  1903  1903 D CarrierSvcBindHelper: No carrier app for: 0
+10-18 21:06:30.121  2156  2156 I Launcher: Deferring update until onResume
+10-18 21:06:30.157  1611  1887 W BackupManagerService: dataChanged but no participant pkg='com.android.launcher3' uid=10036
+10-18 21:06:32.309  1482  1502 E storaged: getDiskStats failed with result NOT_SUPPORTED and size 0
+10-18 21:06:30.158  2156  2156 I chatty  : uid=10036(com.android.launcher3) identical 1 line
+10-18 21:06:30.158  2156  2156 I Launcher: Deferring update until onResume
+10-18 21:06:50.298  2914  6342 D AudioTrack: stop() called with 1083392 frames delivered
+10-18 21:06:50.306  8206  8206 I appproc : app_process main with argv: /system/bin com.android.commands.uiautomator.Launcher dump /sdcard/w.xml 
+10-18 21:06:50.306  8206  8206 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-18 21:06:50.308  8206  8206 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-18 21:06:50.315  8206  8206 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-18 21:06:50.320  8206  8206 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-18 21:06:50.335  8206  8206 I app_process: The ClassLoaderContext is a special shared library.
+10-18 21:06:50.335  8206  8206 W app_process: Could not create mount namespace.
+10-18 21:06:50.335  8206  8206 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-18 21:06:50.336  8206  8206 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-18 21:06:50.336  8206  8206 D nativebridge: call UnloadNativeBridge! state=2
+10-18 21:06:50.345  8206  8206 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+10-18 21:06:50.350  1611  1611 V SettingsProvider: Notifying for 0: content://settings/secure/accessibility_enabled
+10-18 21:06:50.614  2914  2914 W View    : requestLayout() improperly called by k1.d3{9b2890e V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-18 21:06:51.722  8206  8206 W AccessibilityNodeInfoDumper: Fetch time: 4ms
+10-18 21:06:51.722  1611 11794 W WindowManager: removeWindowToken: Attempted to remove non-existing token: android.os.Binder@54711c1
+10-18 21:06:51.723  1611  1611 V SettingsProvider: Notifying for 0: content://settings/secure/accessibility_enabled
+10-18 21:06:51.733  8206  8206 D AndroidRuntime: Shutting down VM
+10-18 21:06:51.906  8224  8224 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-18 21:06:51.906  8224  8224 D vndksupport: Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-18 21:06:51.911  8224  8224 I         : fastpipe: Connect success
+10-18 21:06:51.914  8224  8224 I         : fastpipe: Connect success
+10-18 21:06:51.914  8224  8224 D HostConnection: HostRPC::connect sucess: app=screencap, pid=8224, tid=8224, this=0x763893ee4540
+10-18 21:06:51.915  8224  8224 D HostConnection: queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-18 21:06:53.564  1443  1443 D audio_hw_hal: log_func, out_standby
+10-18 21:06:53.564  1443  1443 D audio_hw_hal: raw_close_output_stream, dev=0xf5e18000, stream =0xf5e1b000
+10-18 21:06:53.608  2914  2914 W View    : requestLayout() improperly called by k1.d3{9b2890e V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-18 21:06:53.960  1611  1618 W System  : A resource failed to call close. 
+10-18 21:06:53.960  1611  1618 I chatty  : uid=1000(system) FinalizerDaemon identical 19 lines
+10-18 21:06:53.961  1611  1618 W System  : A resource failed to call close. 
+10-18 21:06:54.397  2914  8229 I         : fastpipe: Connect success
+10-18 21:06:54.398  2914  8229 D HostConnection: HostRPC::connect sucess: app=com.redtv.tv, pid=2914, tid=8229, this=0x763870e5e500
+10-18 21:06:54.398  2914  8229 D HostConnection: queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:com.redtv.tv
+10-18 21:06:54.420  2914  8229 D EGL_emulation: eglCreateContext: 0x763870ec26c0: maj 3 min 1 rcv 4
+10-18 21:06:54.441  2914  8229 E EGL_emulation: eglQueryContext 32c0  EGL_BAD_ATTRIBUTE
+10-18 21:06:54.441  2914  8229 E EGL_emulation: tid 8229: eglQueryContext(2069): error 0x3004 (EGL_BAD_ATTRIBUTE)
+10-18 21:06:54.442  2914  6351 D SurfaceUtils: connecting to surface 0x76387a14d010, reason connectToSurface
+10-18 21:06:54.442  2914  6351 I MediaCodec: [OMX.google.h264.decoder] setting surface generation to 2983942
+10-18 21:06:54.442  2914  6351 D SurfaceUtils: disconnecting from surface 0x76387a14d010, reason connectToSurface(reconnect)
+10-18 21:06:54.443  2914  2914 I ExoPlayerImpl: Release 8af3b1c [AndroidXMedia3/1.2.1] [marlin, 25060RK16C, REDMI, 28] [media3.common, media3.exoplayer, media3.decoder, media3.ui, media3.datasource, media3.extractor, media3.exoplayer.hls]
+10-18 21:06:54.449  1484  1882 D LDDec   : ~LDDec deinit 0xf5211cd0 0
+10-18 21:06:54.449  2914  6351 D SurfaceUtils: disconnecting from surface 0x76387a14d010, reason disconnectFromSurface
+10-18 21:06:54.461  2914  6351 I         : fastpipe: close connect
+10-18 21:06:54.467  2914  2914 W View    : requestLayout() improperly called by k1.d3{9b2890e V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-18 21:06:54.478  2914  8229 I         : fastpipe: close connect
+10-18 21:07:00.019  1454  1544 D EmuHWC2 : sent 162 syncs in 61s
