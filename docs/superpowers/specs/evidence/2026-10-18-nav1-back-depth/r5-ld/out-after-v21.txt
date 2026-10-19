@@ -1,0 +1,17 @@
+exported_at_device=redtv-20261019-1202.db
+pulled_via=adb exec-out cat (no CRLF mangling)
+bytes=89120768
+4cd2e34d2836b5c0718a2a40fef7b090 *after-v21.db
+d3ea6e44e1c71b6448db650a910d3883 *before-purge17.db
+
+--- after census (2026-10-19 12:06:16) ---
+TOTAL=1769
+ALIVE=1301
+TOMB=468
+CS_ROWS=0
+CS_MS4=0
+PROG=32
+
+--- room_master_table identity (schema hash, same before/after => v21 is data-only migration) ---
+before-purge17.db: 42|7fe84cbbd3f6579c068e17ffbd56e4c2
+after-v21.db: 42|7fe84cbbd3f6579c068e17ffbd56e4c2

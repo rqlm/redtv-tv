@@ -1,0 +1,11 @@
+date=2026-10-19 11:23:32
+serial_seen=emulator-5554
+sdk=28
+model=25060RK16C
+boot_id=03d4bd70-bf7c-493a-9df5-90079952867a
+apk_path=
+device_apk_md5=d41d8cd98f00b204e9800998ecf8427e
+versionCode=    versionCode=74 minSdk=21 targetSdk=34
+pid=18019
+apk_path=/data/app/com.redtv.tv-oIY-QUBViD_Tt4zXzbH-Hw==/base.apk
+device_apk_md5=7524ad851e4dfbda1c3678f45facc4f8

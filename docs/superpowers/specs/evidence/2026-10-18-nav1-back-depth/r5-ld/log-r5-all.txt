@@ -1,0 +1,15 @@
+10-19 11:41:35.936 24671 24671 D HomeFocus: restore 结束 landed=true attempts=1 key=banner req=ok
+10-19 11:42:06.353 24671 24671 D HomeFocus: restore 结束 landed=true attempts=1 key=resume-1294 req=ok
+10-19 11:42:42.432 24671 24671 D HomeFocus: restore 结束 landed=true attempts=1 key=resume-1780 req=ok
+10-19 11:43:08.858 24671 24671 D HomeFocus: restore#1 目标卡不在页上，停止 key=latest-1778
+10-19 11:43:08.858 24671 24671 D HomeFocus: restore 结束 landed=false attempts=1 key=latest-1778 req=IllegalStateException
+10-19 11:43:36.523 24671 24671 D HomeFocus: restore 结束 landed=true attempts=1 key=grid-1154 req=ok
+10-19 11:44:06.976 24671 24671 D HomeFocus: restore 结束 landed=true attempts=1 key=grid-1455 req=ok
+10-19 11:44:39.739 24671 24671 D HomeFocus: restore 结束 landed=true attempts=1 key=grid-1696 req=ok
+10-19 11:45:17.415 24671 24671 D HomeFocus: restore 结束 landed=true attempts=1 key=grid-1629 req=ok
+10-19 11:46:39.502 24671 24671 D HomeFocus: restore 结束 landed=true attempts=1 key=grid-1696 req=ok
+10-19 11:47:07.388 24671 24671 D HomeFocus: restore 结束 landed=true attempts=1 key=grid-1550 req=ok
+10-19 11:47:37.884 24671 24671 D HomeFocus: restore 结束 landed=true attempts=1 key=grid-1396 req=ok
+10-19 11:48:12.571 24671 24671 D HomeFocus: restore 结束 landed=true attempts=1 key=grid-1119 req=ok
+10-19 11:48:54.302 24671 24671 D HomeFocus: restore 结束 landed=true attempts=1 key=grid-548 req=ok
+10-19 11:49:44.456 24671 24671 D HomeFocus: restore 结束 landed=true attempts=1 key=grid-452 req=ok

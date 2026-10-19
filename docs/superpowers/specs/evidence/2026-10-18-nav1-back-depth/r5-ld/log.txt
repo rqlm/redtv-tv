@@ -1,0 +1,205 @@
+# r5-ld：DEF-Q2A 焦点恢复逃逸分支设备轮（项 3 补证）＋ PURGE-17 前后库普查（项 7 附带）
+
+轮次标签：**r5-ld**（本 spec 目录下第五轮，只跑项 3；项 7 的设备侧库读数顺带在同一台机器上取）。
+
+## 一、身份（版本 × 机型 × 轮次）
+
+| 项 | 读数 | 出处 |
+|---|---|---|
+| 版本 | `0.4.71-offline` / versionCode **75** | `identity-after-install.txt`（设备侧 `dumpsys package` 读出） |
+| APK md5 | `4d98c92cc5c013083190d1398437c8a5`（宿主 == 设备，两条一致） | `identity-after-install.txt` 的 `host_apk_md5` / `device_apk_md5_fixed` |
+| 机型 | 雷电模拟器，`ro.build.version.sdk=28`（Android 9），model `25060RK16C` | 同上 |
+| 串口 | `emulator-5554`，与 `192.168.1.52:5555` 是同一台 LD 实例（**不是** `emulator-5556`=atv，atv 读数按用户裁定作废） | 同上 |
+| 开机纪元 | `boot_id=03d4bd70-bf7c-493a-9df5-90079952867a`，与 r3/r4 同一纪元 → **全程未重启** | 两份 identity 文件 |
+| 进程 | 装机前 pid 18019（旧包 7524ad85…），装机后 pid **24671** 并贯穿 11:35–11:50 整轮 | `pidof` 每批走位收尾都打，`log-*.txt` 的 pid 过滤列全是 24671 |
+| 读数时间 | 2026-10-19 11:23 起机核对 → 11:33 装包 → 11:35–11:50 走位 → 12:02 导出库 | 各文件首行 `date=` |
+
+⚠️ **装机前那次 md5 首测失败，两行原样留在 `identity-before.txt` 里**：
+`apk_path=` 空 ＋ `device_apk_md5=d41d8cd98f00b204e9800998ecf8427e`（空串的 md5）。
+根因是 Android 9 的 shell 不展开通配符 `/data/app/*/base.apk`，不是包不对。
+改用 `pm path` 取路径再算，才得到上面那两条一致的值（见 `android-emulator-tv` 记忆）。
+
+## 二、判据与读数口径
+
+被测行为（`HomeScreen.kt` 的返回首页焦点恢复自旋循环，2026-10-19 版）：
+每次"从详情/播放页回到首页"应当**要么一次就落地、要么一次就逃逸**，绝不再空转到第 10 轮。
+纯函数判据 `HomeFocusRestore.decide(...)` 的六个出口（Landed / Yielded / KeyCleared / CardGone / NeverComposed / Retry）
+在 JVM 侧由 `HomeFocusRestoreTest` 7 条钉住；**本设备轮钉的是它在真机上的表现**，靠 `HomeFocus` tag 的日志：
+
+- 正面落地：`restore 结束 landed=true attempts=1 …`
+- 逃逸：`restore#1 目标卡不在页上，停止 key=…` / `让位于` / `键已清空，停止` / `连续N 轮组合不出来，停止`
+- 空转（缺陷本体）：`restore#2 … restore#10` 这类逐轮行 ＋ `attempts>1`
+
+**去重口径**：分段 `logcat -d` 互相重叠，直接相加会虚增。所以把 20 份 `log-<轮>.txt`（另加 `log-r5-all.txt`，共 21 份）合成
+`homefocus-dedup.txt`（`cat log-*.txt | sort -u`，整行含毫秒时间戳，同一条只留一份，得 21 行），下面所有计数都取自它。
+
+## 三、普查结果（v0.4.71 × 雷电 Android 9 × r5-ld）
+
+| 计数项 | 值 |
+|---|---|
+| 焦点恢复事件（`restore 结束` 行数） | **17** |
+| 第 1 轮就落地（`landed=true attempts=1`） | **16** |
+| 逃逸分支触发（`landed=false` 且有逃逸行） | **1**（CardGone） |
+| `attempts>1`（空转） | **0** |
+| `attempts=10`（旧缺陷跑满十轮） | **0** |
+| 逐轮自旋行（含 `viewFocused=` 的 `restore#N`） | **0**（一次都没进第二轮） |
+| `让位于`（用户自己动了遥控器） | 0 |
+| `键已清空，停止`（回顶按钮清了键） | 0 |
+| `组合不出来，停止`（NeverComposed） | **0 —— 设备侧仍未覆盖，见第五节** |
+
+按口径写全：**v0.4.71-offline × 雷电(Android 9) × r5-ld × 落地 16/17，另 1 次按预期走 CardGone 逃逸，0 次空转**。
+
+### 17 个事件逐条（键 ＋ 时间 ＋ 走位）
+
+走位脚本三份都在本目录：`walk.sh`（第 1 批，**有缺陷**，见第六节）、`walk2.sh`（R1–R8）、`walk3.sh`（S1–S6）。
+每批的统一动作是：先回首页 → 连按 15 次【上】归位 → 按本圈键序走到目标卡 → 【确定】进详情/播放 → 循环【返回】直到首页标志出现 → 收 HomeFocus 日志 ＋ 截图。
+
+| # | 时间 | key | attempts | req | 走位来源 | 键序 |
+|---|---|---|---|---|---|---|
+| 1 | 11:36:09.745 | latest-1768 | 1 | ok | walk.sh A1 | 下·右·右 |
+| 2 | 11:37:22.936 | grid-1106 | 1 | ok | walk.sh C1 | 下×4 |
+| 3 | 11:37:36.787 | grid-1115 | 1 | ok | walk.sh C2 | 下×6 |
+| 4 | 11:41:35.936 | **banner** | 1 | ok | walk2 R1 | 下 |
+| 5 | 11:42:06.353 | resume-1294 | 1 | ok | walk2 R2 | 下·下 |
+| 6 | 11:42:42.432 | resume-1780 | 1 | ok | walk2 R3 | 下·下·右 |
+| 7 | 11:43:08.858 | **latest-1778** | 1 | **IllegalStateException** | walk2 R4 | 下×3 |
+| 8 | 11:43:36.523 | grid-1154 | 1 | ok | walk2 R5 | 下×4 |
+| 9 | 11:44:06.976 | grid-1455 | 1 | ok | walk2 R6 | 下×6 |
+| 10 | 11:44:39.739 | grid-1696 | 1 | ok | walk2 R7 | 下×8 |
+| 11 | 11:45:17.415 | grid-1629 | 1 | ok | walk2 R8 | 下×12 |
+| 12 | 11:46:39.502 | grid-1696 | 1 | ok | walk3 S1 | 下×8（与 #10 同键序，重复性对照） |
+| 13 | 11:47:07.388 | grid-1550 | 1 | ok | walk3 S2 | 下×18 |
+| 14 | 11:47:37.884 | grid-1396 | 1 | ok | walk3 S3 | 下×30 |
+| 15 | 11:48:12.571 | grid-1119 | 1 | ok | walk3 S4 | 下×50 |
+| 16 | 11:48:54.302 | grid-548 | 1 | ok | walk3 S5 | 下×80·右 |
+| 17 | 11:49:44.456 | grid-452 | 1 | ok | walk3 S6 | 下×120 |
+
+三类键都跑到了：**banner（轮播）× 1、resume-\*（继续观看栏）× 2、latest-\*（最新入库栏）× 2、grid-\*（网格卡）× 12**；
+网格最深走到下×120 那张（`grid-452`），依然在第一轮落地。
+
+### 唯一的逃逸：#7 就是本项要的那个行为
+
+同一毫秒两行：
+
+```
+10-19 11:43:08.858 … restore#1 目标卡不在页上，停止 key=latest-1778
+10-19 11:43:08.858 … restore 结束 landed=false attempts=1 key=latest-1778 req=IllegalStateException
+```
+
+`latest-*` 是横向栏的键，`HomeGrid.focusKeyToRowItem()` 只对 `grid-` 前缀且仍在 `allVideos` 里的 id 给行号，
+所以 `target=null` → **CardGone 在第一轮就把循环收掉了**。
+修复前的同一场景会走到第 10 轮（每轮 `FOCUS_LAND_CHECK_MS`＋`FOCUS_RETRY_MS`，合计 ≈6 秒空转）才打 `attempts=10 landed=false`。
+本事件读数 `attempts=1` ＋ **0 条逐轮自旋行**，就是这条差异的设备侧证据。
+
+### 负向对照（拆掉被验逻辑，看读数会不会变红）
+
+设备侧不做假对照不合规。本轮的对照不靠改包重跑，靠**同一次开机里的两个方向**：
+
+- 正向：16 个 `landed=true attempts=1`（焦点确实落上，正面事件来自 `onFocusEvent` 的 `hasFocus`，`focusEventTick` 只在报来时前进）；
+- 反向参照：`railDown` 那三行（同一份日志里，Q3 横向栏按【下】的探针）——
+  `11:37:12.914 railDown#1 目标=grid-1154 item=5 req=IllegalStateException evented=false landed=false`
+  紧接 `11:37:13.096 railDown#2 … req=ok evented=true landed=true`。
+  它证明 **`req=IllegalStateException` 在这台机器上是真会发生的**（焦点请求者当时没挂上），
+  不是我把 CardGone 的 `req` 读错；而 `req=ok` 的那 16 次也确实带着 `landed=true`。
+  也就是说：判据的两个方向在同一台机器、同一份日志里各有实例，不是恒真断言。
+
+JVM 侧的显式变异（把 `decide` 的 CardGone/NeverComposed 短路掉，看断言变红）已在项 3 的代码任务里做完，
+记在 `HomeFocusRestoreTest` 7 条与本 spec 主文件的口径里，本轮不重复。
+
+## 四、截图与帧
+
+- 21 张带时间戳 PNG ＋ 81 张 `uiautomator` 帧仍在**工作树外的取证目录**
+  `redtv-tv/.test/qa-ld-r5/`（`.test/` 未入库）。命名 `shots-<轮>_back.png` = 那一轮回到首页后的画面。
+  **PNG 是否入库还欠用户一个裁决**（r1/r2 那批 278 张、388 MB 已被从提交里摘出来等这个裁决），所以本轮不擅自把它们塞进 git。
+- **重复 md5 一对，已解释、不是"按键没落地"**：`shots-R7_back.png` 与 `shots-S1_back.png` 同为
+  `23f495c01abbd5fd7b9318694741f743`。R7（walk2 下×8）与 S1（walk3 下×8）是同一键序重跑，
+  两条日志各自的 key 都是 `grid-1696`、都是 `attempts=1 landed=true`，画面本来就应当一模一样 —— 这一对反而是**重复性对照**。
+- `shots-C1_back.png` 只有 10 KB：那一帧是播放器黑屏（见第六节 Q1 副作用），不是空文件。
+- 本轮截图后没有再读焦点环几何，所以项 3 的落地判定只由日志承担，截图只作旁证。
+
+## 五、NeverComposed：设备侧仍未覆盖（诚实记账）
+
+`NeverComposed` 需要"网格键 ＋ 连续两轮 `FocusRequester.requestFocus()` 抛 IllegalStateException"。
+代码上它几乎不可自然命中：请求者只在 `viewModel.lastFocusedKey == key && resumeFocusDone` 时挂在那张卡上
+（`HomeScreen.kt:442`），而 `scrollToItem` 之后一帧就把那一行组合出来了 —— 17 个事件里
+逐轮自旋行为 0，说明没有任何一次进入第二轮。
+
+本轮试过但没打通的路：下×120 走到最深行（`grid-452`）依然第一轮落地；
+`banner` / `resume-*` / `latest-*` 三类非网格键全部走 Landed 或 CardGone，不会进 `NeverComposed`。
+
+**所以这一支按"设备侧未覆盖"记账，不写成已验证。** 留一条命令的取证口（下次想让它在设备上显形时用）：
+
+```bash
+# 装机后：把焦点恢复的落地检查窗压到 0ms（FOCUS_LAND_CHECK_MS=0）、
+# 并在 restore 循环第一次迭代前强制 scrollToItem 后不等待，
+# 用临时 debuggable 变体包跑 walk3.sh S6（下×120）——
+# 只有"目标行还没组合出来就要焦点"才可能连续两轮 req 失败，日志会出现
+# `restore#N 连续2 轮组合不出来，停止 target=…`
+adb -s emulator-5554 logcat -c && adb -s emulator-5554 shell input keyevent KEYCODE_DPAD_UP  # 归位后按 walk3.sh 走
+```
+
+需要用户放行才能做（要出临时变体包，属"另开一版"），本轮没做。
+
+## 六、本轮踩到的仪器坑（都影响过读数，逐条记牢）
+
+1. **`walk.sh` 第 1 批六轮里有四轮收不到 restore 事件**——不是焦点恢复没跑，是脚本按 1 次【返回】就当回首页。
+   Q1 改完之后**播放器【返回】落详情页**，回首页要两次，于是那次 `shots-C1_back.png` 拍到的还是播放器黑屏。
+   修法是 `walk2/walk3` 的 `to_home()`：循环 dump 首页标志（继续观看/最新入库/全部影视/回到顶部）＋【返回】，最多 5 次。
+   第 1 批的 6 轮只有 3 轮真正回到首页并产生事件（#1/#2/#3），其余三轮（A2/B1/C3）的截图与空日志已如实留在目录里，不计进 17。
+2. `uiautomator dump /dev/stdout` 只给 37 字节（只有那行 "dumped to"）→ 必须先 dump 到 `/sdcard/wd.xml` 再 `adb pull`。
+3. `adb shell md5sum /data/app/*/base.apk` 的通配符在 Android 9 不展开；且不加 `MSYS_NO_PATHCONV=1` 时 git-bash 会把
+   `/data/app/…` 改写成 `C:/Users/…/bin/git/data/app/…` → "No such file"。
+4. **`adb shell input tap` 在雷电上完全无效**（`input touchscreen tap` 同样无效，logcat 无任何点击痕迹，
+   文件列表零变化）：这台 LD 没有触屏设备。只能用 `keyevent`。
+5. 设置页右栏的 `uiautomator` 帧经常**一个 `focused="true"` 节点都不报**，落点只能靠 `bounds` 反推；
+   从右栏按【右】或按【下】会跳到顶部的"‹ 返回"（`[42,42][203,126]`），一旦【确定】就直接回首页 —— 本轮就误按过一次，
+   无副作用（只是离开设置页）。
+6. `PRAGMA user_version` 在两份库里都是 2，Room 的 schema 版本不看这个；`room_master_table` 只有
+   `42|7fe84cbbd3f6579c068e17ffbd56e4c2`（identity hash）—— 两份相同，说明 v21 是**只改数据不改表**的迁移，
+   别把它当"迁移版本读数"引用。
+
+## 七、附带读数：PURGE-17（项 7）的设备侧库普查
+
+项 7 的口径本来就是"设备行由 `VERSION` 21 开机认领，预置库无此行、asset 未动"。本轮在同一台机器上把
+**装机前的库**（11:31，旧包 74）与**跑完 v21 之后的库**（12:02，新包 75）各导出一次并逐条数了。
+通道只有一条：设置 → 片库备份 → 现在导出 → `/sdcard/redtv/redtv-YYYYMMDD-HHMM.db` → `adb exec-out cat`（不能用 `adb shell >`，CRLF 会毁二进制）。
+
+| 读数 | 装机前 `before-purge17.db`（11:31） | 跑完 v21 `after-v21.db`（12:02） |
+|---|---|---|
+| 文件 | md5 `d3ea6e44e1c71b6448db650a910d3883`，88,997,888 B | md5 `4cd2e34d2836b5c0718a2a40fef7b090`，89,120,768 B |
+| `tb_video` 总行 | 1769 | 1769 |
+| 活（`deleted=0`） | 1301 | **1301** |
+| 墓碑（`deleted=1`） | 468 | **468** |
+| `title LIKE '%穿书%'` | **0 行** | **0 行** |
+| `title LIKE '%囤货%'` | 未查（装机后补查） | **0 行** |
+| `tb_watch_progress` | 32 | 32 |
+| Room identity hash | `42|7fe84cbb…` | 同左（未变） |
+
+SQL 原文见 `q.sql`（前）与 `q2.sql`（后），输出见 `out-before.txt` / `out-after-v21.txt`。
+
+**结论（照实说）**：
+
+- v21 迁移在这台设备上**确实执行过一次**：`11:33:49.597 pid 24671` 打出
+  `红线清退迁移完成(v21)：本轮回退 0 部…本轮清退 0 部…表内共 182 退 / 11 回`。
+  ⚠️ **这一行是当场从 `logcat -d` 读到的，没有落盘**：日志缓冲区在 12:04 前就滚出去了
+  （现在 `logcat -d` 只剩 964 行、HomeFocus 仅 1 行），本目录里**没有它的副本**。所以它按"当场读数、不可复核"记账，
+  不当作项 7 的落地数。
+- 它**命中 0 行**，因为《穿书末世我靠系统囤货逆袭第四季》**本来就不在这台机器的库里**（前后两次导出的
+  `穿书` 都是 0 行，`囤货` 也是 0 行）。CJK 通道当时做了对照：同一条 SQL 用 `女子` 能命中 3 行，
+  证明 0 不是编码/参数问题（这个对照是在 `out-before.txt` 之前的一次试验里做的，试验库未留档，
+  故只作"我读过 3 行"的当场说明）。
+- 净效果：**前后计数一模一样（1769/1301/468/32）** —— v21 没有多清退、也没有误回退任何一行。
+  这就是项 7 在设备侧能取到的最强读数：**一次空操作 ＋ 零副作用**，而不是"清退成功"的正向证据。
+  真正的正向证据在预置库与迁移代码那一侧（`purge17-v21.md`，JVM 49＋9＋10 条、三轮变异各变红）。
+
+## 八、本目录文件清单
+
+| 文件 | 内容 |
+|---|---|
+| `identity-before.txt` / `identity-after-install.txt` | 装机前后身份（含那两条失败的 md5 行，未删） |
+| `homefocus-dedup.txt` | **普查用的唯一真源**：21 份分段日志去重后的 21 行 HomeFocus |
+| `log-<轮>.txt`（A1–C3、R1–R8、S1–S6、r5-all） | 各轮原始分段日志（互相重叠，故必须去重再数） |
+| `walk.sh` / `walk2.sh` / `walk3.sh` | 三批走位脚本（第 1 批的缺陷写在第六节 1） |
+| `q.sql` / `out-before.txt` / `q2.sql` / `out-after-v21.txt` | 前后两次库普查的 SQL 原文与输出 |
+| `export-list-before.txt` / `-mid.txt` / `-after-key2.txt` | 设备 `/sdcard/redtv/` 三次点名，新增那份 = `redtv-20261019-1202.db`（＋ `-shm`/`-wal` 副写） |
+| 两份 `.db`（89 MB 各） | **不入库**，留在 `.test/qa-ld-r5/`；本文件表格里的计数就是它们的读数 |

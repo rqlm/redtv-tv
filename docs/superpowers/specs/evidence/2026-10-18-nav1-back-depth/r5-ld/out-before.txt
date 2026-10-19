@@ -1,0 +1,8 @@
+TOTAL=1769
+ALIVE=1301
+TOMB=468
+CS_ROWS=0
+Parse error near line 6: no such column: value
+  SELECT 'DBVER=' || (SELECT value FROM pragma_user_version);
+               error here ---^
+PROG=32

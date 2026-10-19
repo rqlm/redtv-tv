@@ -1,0 +1,13 @@
+date=2026-10-19 11:33:32
+serial_seen=emulator-5554
+sdk=28
+model=25060RK16C
+boot_id=03d4bd70-bf7c-493a-9df5-90079952867a
+versionCode=versionCode=75minSdk=21targetSdk=34
+versionName=versionName=0.4.71-offline
+apk_path=/data/app/com.redtv.tv-0ja_ZNGujlRwN1s4MEcqPg==/base.apk
+device_apk_md5=
+host_apk_md5=4d98c92cc5c013083190d1398437c8a5
+pid=24671
+focus=  mCurrentFocus=Window{b824628 u0 com.redtv.tv/com.redtv.tv.MainActivity}
+device_apk_md5_fixed=4d98c92cc5c013083190d1398437c8a5

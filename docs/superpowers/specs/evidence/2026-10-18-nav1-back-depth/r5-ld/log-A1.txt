@@ -1,0 +1,5 @@
+10-19 11:35:33.983 24671 24671 D HomeFocus: railDown#1 目标=latest-1778 item=3 req=ok evented=true landed=true
+10-19 11:36:09.745 24671 24671 D HomeFocus: restore 结束 landed=true attempts=1 key=latest-1768 req=ok
+10-19 11:37:12.914 24671 24671 D HomeFocus: railDown#1 目标=grid-1154 item=5 req=IllegalStateException evented=false landed=false
+10-19 11:37:13.096 24671 24671 D HomeFocus: railDown#2 目标=grid-1154 item=5 req=ok evented=true landed=true
+10-19 11:37:22.936 24671 24671 D HomeFocus: restore 结束 landed=true attempts=1 key=grid-1106 req=ok

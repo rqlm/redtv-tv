@@ -1,0 +1,16 @@
+/sdcard/redtv/redtv-20261009-2005.db
+/sdcard/redtv/redtv-20261011-1511.db
+/sdcard/redtv/redtv-20261011-1519.db
+/sdcard/redtv/redtv-20261011-1832.db
+/sdcard/redtv/redtv-20261011-1910.db
+/sdcard/redtv/redtv-20261011-1918.db
+/sdcard/redtv/redtv-20261011-2033.db
+/sdcard/redtv/redtv-20261011-2038.db
+/sdcard/redtv/redtv-20261011-2039.db
+/sdcard/redtv/redtv-20261011-2047.db
+/sdcard/redtv/redtv-20261012-0128.db
+/sdcard/redtv/redtv-20261012-1351.db
+/sdcard/redtv/redtv-20261012-1354.db
+/sdcard/redtv/redtv-20261014-1858.db
+/sdcard/redtv/redtv-20261014-1910.db
+/sdcard/redtv/redtv-20261018-1100.db
