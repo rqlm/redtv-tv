@@ -170,6 +170,7 @@ fun PlayerScreen(
     var pendingSeekMs by remember { mutableStateOf<Long?>(null) }
     // 源站拼进流里的中插广告时间窗（毫秒），空表表示没探到或本条不是 HLS
     var adWindows by remember { mutableStateOf<List<LongRange>>(emptyList()) }
+    val adSkipped = remember { mutableSetOf<LongRange>() }
     val focusRequester = remember { FocusRequester() }
 
     fun poke() {
@@ -403,6 +404,7 @@ fun PlayerScreen(
     // 中插广告时间窗：错开首帧再后台解析播放表（广告最早也在第 6 分钟，不赶时间，也别跟起播抢带宽）
     LaunchedEffect(state.streamUrl) {
         adWindows = emptyList()
+        adSkipped.clear()
         val url = state.streamUrl ?: return@LaunchedEffect
         delay(2_000)
         val windows = withContext(Dispatchers.IO) { HlsAdSkimmer.fetchAdWindowsMs(url) }
@@ -415,8 +417,10 @@ fun PlayerScreen(
         while (isActive) {
             delay(500)
             val pos = player.currentPosition.coerceAtLeast(0L)
-            adWindows.firstOrNull { pos in it }?.let { win ->
-                player.seekTo(win.last + 200)
+            val isPlaying = player.isPlaying
+            AdSkipGuard.decide(pos, isPlaying, adWindows, adSkipped)?.let { win ->
+                player.seekTo(win.last + AdSkipGuard.LAND_OFFSET_MS)
+                adSkipped.add(win)
                 Log.i(HlsAdSkimmer.TAG, "跳过中插广告 ${win.first / 1000}-${win.last / 1000}s")
             }
             positionMs = player.currentPosition.coerceAtLeast(0L)
