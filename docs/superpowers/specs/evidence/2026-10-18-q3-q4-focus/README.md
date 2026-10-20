@@ -1,9 +1,11 @@
 # Q3 / Q4 首页焦点落点取证（2026-10-18，雷电，探针包）
 
+> **取证路径口径（2026-10-19 校正）**：本文 `../.test/…` 指**工作区根** `ae672c2c/.test/`（本仓库上一级，不入库），`.test/…` 指仓库内 `redtv-tv/.test/`。下面引用的回滚包在前者，`probe_r1`/`probe_r2` 轮次目录在后者。
+
 **仪器**：`emulator-5554` == `192.168.1.52:5555`（同一台雷电，boot_id `03d4bd70-bf7c-493a-9df5-90079952867a`，Android 9，model 25060RK16C）
 **被试包**：探针包 md5 `02746f2826edab8d254d50d5c19edb6d` ＝ HEAD `8226267`（v0.4.70-offline / vc74，干净包 md5 `6d7339ced3dbd3e99a991b265bca8ee5`）**只加两条日志**：
 `HomeScreen.kt` 的 `focusMod` 里 `Log.d(TAG_FOCUS,"PROBE focus-> $key")`、`BackToTopButton` 上 `.onFocusEvent{…backToTop}`。除日志外零改动。
-**装机方式**：`adb install -r`（覆盖安装，数据不动）。装前已核：今天 11:00 的片库备份 `archive/library_backups_20261018/redtv-20261018-1100.db` md5 逐字节等于设备导出件；回滚包留 `.test/qa-20261016-bug2/apk-d111a1cd-release.apk`。
+**装机方式**：`adb install -r`（覆盖安装，数据不动）。装前已核：今天 11:00 的片库备份 `archive/library_backups_20261018/redtv-20261018-1100.db` md5 逐字节等于设备导出件；回滚包留 `../.test/qa-20261016-bug2/apk-d111a1cd-release.apk`。
 **读法**：每次按键后 `logcat -d -v threadtime -s HomeFocus:V` 取**最后一条 PROBE**＝焦点真正落在哪张卡（键名前缀 `resume-`/`latest-`/`grid-`/`settings`/`backToTop`），配一张带时间戳截图。PROBE 计数不涨＝这次按键什么都没发生。
 **全程只按方向键，不按【确定】/【返回】，不改任何数据。**
 

@@ -1,5 +1,7 @@
 # BUG-2 首页网格 Dalvik 底座 实施计划
 
+> **取证路径口径（2026-10-19 校正）**：本文 `../.test/…` 指**工作区根** `ae672c2c/.test/`（本仓库上一级，不入库），`.test/…` 指仓库内 `redtv-tv/.test/`；本计划执行时（2026-10-16）的现场产物落在前者。命令块里的绝对路径按当时字面保留，未改写；文中"要创建"的脚本、预写的落盘文件名若按规划名找不到，不代表当时没跑：实际执行的证据件落在 `../.test/qa-20261016-bug2-t7/`（512 个文件），`impl1/SUMMARY.txt` 第 6 行注明"证据件全部在该目录"，命名按轮次段号走——R3 底座轨迹实为 `t7R4-I-trail.txt`，不是 `impl1/bug2_impl1_trail.txt`。`impl1/walk.sh` 盘上不存在，且 2026-10-19 的清理清单里没有它的记录，所以不是清理删的。
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 把首页在 192MB Dalvik 上限上的常驻底座从 **55.5MB 压到 ≤12MB**——整页从「一个非懒 `Column + verticalScroll`、876 张卡全组合」改为「一个 `LazyColumn`、只组合视口内项」，并把返回首页的焦点恢复改成**先滚后聚焦**。
@@ -1122,7 +1124,7 @@ git -c user.name=redtv-dev -c user.email=dev@redtv.local commit -am "chore(home)
 
 ## Task 7：雷电设备轮（Android 9 / API 28）— 第一轮
 
-**Files:** 取证落 `../../.test/qa-20261016-bug2/impl1/`（外层工作区，不在 git 仓库内）
+**Files:** 取证落 `../.test/qa-20261016-bug2/impl1/`（外层工作区，不在 git 仓库内）
 
 **前置认知**（memory + spec）：`adb` 每条命令都要重 export PATH；雷电 IP 会漂，`192.168.1.52:5555` 只是上次实测值；`input keyevent 20` 是把焦点树从触摸模式踢出来的那个键（DPAD_DOWN 才是 20，`KEYCODE_DOWN` 非法）；release/debug 包不可 run-as，**唯一堆仪器是 `dumpsys meminfo`**，Android 9 的列序 `$8=HeapAlloc $7=HeapSize $3=Pss`（`trail.sh` 已按此写好）；`logcat -c` 起手 + 分段 `logcat -d`，后台重定向会静默停止增长。
 
@@ -1167,7 +1169,7 @@ bash "C:/Users/Administrator/Documents/Qoder/2026-09-19/ae672c2c/.test/qa-202610
 
 - [ ] **Step 4：走位脚本先落盘（memory：固定次数按键走位须按当期结构算，不许命令行凭手感）**
 
-网格是 4 列 ⇒ **同一列内从第 r 行走第 k 行 = `k` 次 DPAD_DOWN（20）**；页头（提示条/标题/轮播/继续观看/最新入库）会吃掉进门后的前几拍，所以每一段走位前后都要用 `uiautomator dump` 读 focused 节点校准，并把校准结果写进脚本输出。创建 `.test/qa-20261016-bug2/impl1/walk.sh`：
+网格是 4 列 ⇒ **同一列内从第 r 行走第 k 行 = `k` 次 DPAD_DOWN（20）**；页头（提示条/标题/轮播/继续观看/最新入库）会吃掉进门后的前几拍，所以每一段走位前后都要用 `uiautomator dump` 读 focused 节点校准，并把校准结果写进脚本输出。创建 `../.test/qa-20261016-bug2/impl1/walk.sh`：
 
 ```bash
 #!/bin/bash
@@ -1252,7 +1254,7 @@ echo "ROUND=impl1-ld version=<versionName> device=雷电/API28 round=1 floorKB=<
 
 ## Task 8：`redtv_atv` 模拟器设备轮（Android 14）— 第二轮
 
-**Files:** 取证落 `.test/qa-20261016-bug2/impl2/`
+**Files:** 取证落 `../.test/qa-20261016-bug2/impl2/`
 
 R6 要求两台不同 API 级别各一轮（memory #17：同一段焦点代码在 Android 14 一直对、Android 9 悬空）。
 
@@ -1339,6 +1341,8 @@ adb -s "$D" shell md5sum /data/app/…/base.apk   # 路径当场读，或用 dum
 - [ ] **Step 3：工单收口 + 交回用户**
 
 `#314` 标 completed；`#318`（每次往返净留 2.4–3.2MB）保持 pending，并附本轮采到的「每次往返净留」实测数。**打版走 R7：只在用户当场放行时才 bump versionName**。
+
+> 【2026-10-19 更正，执行计划本身不动】`#318` 已结案：雷电同进程 16 轮播放往返 + 6 轮不开播对照实测**每轮净留 Dalvik +9.8KB / PSS +114~159KB**，「2.4–3.2MB/次」是短窗把"开一次播放器常驻 ~9.8MB"均摊出的假斜率。证据与未证明点见 `docs/superpowers/specs/evidence/2026-10-19-bug2-slope/README.md`。
 
 ---
 
