@@ -63,6 +63,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalView
@@ -159,6 +160,11 @@ fun HomeScreen(
     // "lastFocusedKey == 这张卡 且 resumeFocusDone" 时才挂上去，落点卡未必满足条件
     val latestFirstFocusRequester = remember { FocusRequester() }
     val gridFirstFocusRequester = remember { FocusRequester() }
+    // 回顶那一下要把焦点交给续播行「当前完整可见」那一张（#361），单一个第一张的请求器不够用，逐张备好。
+    // 继续观看最多 20 条（HIST-3），这张表有上限，不像网格行那样按片库线性涨
+    val resumeCardRequesters = remember { HashMap<Int, FocusRequester>() }
+    // 一格步长（卡宽 + 卡间距，px）由续播行量完报上来；没量到之前回顶照旧交第一张（等价改造前行为）
+    var resumeCardStride by remember { mutableIntStateOf(0) }
     // 冷启动资格在首页每次进入组合的那一刻定死（此刻 lastFocusedKey 为空 = 用户还没在首页聚焦过任何卡片）。
     // 不能等到 effect 里现读：用户看完一集回到首页时 continueWatch 由空变非空、抢焦分支又会触发，
     // 与下面的"恢复离开前焦点"两条请求互相打架，焦点落哪取决于谁晚 500ms。
@@ -608,7 +614,13 @@ fun HomeScreen(
                             ContinueWatchRow(
                                 items = state.continueWatch,
                                 onResume = onResumeWatch,
-                                firstCardFocusRequester = resumeFocusRequester,
+                                // 每张卡各备一个请求器：回顶那一下要按横向滚动位挑「当前完整可见那张」（#361）。
+                                // 第 0 张仍交回 resumeFocusRequester，冷启动那条分支一个字不动
+                                cardRequesterAt = { index ->
+                                    if (index == 0) resumeFocusRequester
+                                    else resumeCardRequesters.getOrPut(index) { FocusRequester() }
+                                },
+                                onCardStride = { resumeCardStride = it },
                                 // 焦点还没落上来的那一段，这张卡自己按聚焦态画：老人一进首页就看得见"按确定就是它"
                                 firstCardForceHighlight = viewModel.coldStartHighlight,
                                 focusMod = focusMod,
@@ -707,7 +719,23 @@ fun HomeScreen(
                     homeScope.launch {
                         viewModel.lastFocusedKey = null
                         homeListState.animateScrollToItem(0, 0)
-                        runCatching { resumeFocusRequester.requestFocus() }
+                        // 焦点交给「当前完整可见那张」而不是第一张：第一张这时在视口左侧外，焦点系统
+                        // 会对它做 bringIntoView，整条继续观看行被拖回第 1 张（R5③ 补测：改造前后两包
+                        // 同现＝存量缺口，#361）。第 0 张仍走 resumeFocusRequester，冷启动那条分支不动
+                        val count = viewModel.uiState.value.continueWatch.size
+                        val index =
+                            HomeBackToTopFocus.visibleIndex(resumeHScroll.value, resumeCardStride, count)
+                        val requester = if (index == 0) resumeFocusRequester
+                        else resumeCardRequesters[index] ?: resumeFocusRequester
+                        delay(FOCUS_LAND_CHECK_MS)
+                        if (!composeView.isFocused) composeView.requestFocus()
+                        val req = runCatching { requester.requestFocus() }
+                        Log.d(
+                            TAG_FOCUS,
+                            "回顶聚焦 idx=" + index + "/" + count +
+                                " scroll=" + resumeHScroll.value + " stride=" + resumeCardStride +
+                                " req=" + (if (req.isSuccess) "ok" else req.exceptionOrNull()?.javaClass?.simpleName)
+                        )
                     }
                 },
                 modifier = Modifier
@@ -919,17 +947,30 @@ private fun FeaturedBanner(
     }
 }
 
+/** 继续观看一格的卡间距：Row 的 spacedBy 与报给调用方的步长换算共用这一个数，别写两遍 */
+private val ResumeCardSpacing = 16.dp
+
 @Composable
 private fun ContinueWatchRow(
     items: List<ProgressItemDto>,
     onResume: (videoId: Long, episodeIndex: Int, positionSec: Int) -> Unit,
-    firstCardFocusRequester: FocusRequester? = null,
+    /** 第 index 张卡的焦点请求器：回顶时按横向滚动位挑其中一张（#361），冷启动只用到第 0 张 */
+    cardRequesterAt: (Int) -> FocusRequester?,
+    /** 量出一格步长（卡宽 + 卡间距，px）后报给调用方，换算「当前可见那张」要用 */
+    onCardStride: (Int) -> Unit,
     firstCardForceHighlight: Boolean = false,
     focusMod: (String) -> Modifier = { Modifier },
     hScrollState: ScrollState? = null,
     modifier: Modifier = Modifier
 ) {
     val localScrollState = rememberScrollState()
+    // 一格步长 = 量出来的卡宽 + 卡间距。卡宽不写第二遍：卡片改宽度时这里跟着动。
+    // 调用方拿它把横向滚动位换算成「当前完整可见那张」的下标（#361）
+    var cardWidthPx by remember { mutableIntStateOf(0) }
+    val spacingPx = with(LocalDensity.current) { ResumeCardSpacing.roundToPx() }
+    LaunchedEffect(cardWidthPx, spacingPx) {
+        if (cardWidthPx > 0) onCardStride(cardWidthPx + spacingPx)
+    }
     Column(modifier = modifier.fillMaxWidth()) {
         Text(
             text = "继续观看",
@@ -942,9 +983,10 @@ private fun ContinueWatchRow(
             modifier = Modifier
                 .horizontalScroll(hScrollState ?: localScrollState)
                 .padding(horizontal = 24.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
+            horizontalArrangement = Arrangement.spacedBy(ResumeCardSpacing)
         ) {
             items.forEachIndexed { index, item ->
+                val cardRequester = cardRequesterAt(index)
                 VideoCard(
                     video = VideoBriefDto(
                         id = item.videoId,
@@ -957,8 +999,11 @@ private fun ContinueWatchRow(
                     modifier = Modifier
                         .width(180.dp)
                         .then(
-                            if (index == 0 && firstCardFocusRequester != null)
-                                Modifier.focusRequester(firstCardFocusRequester)
+                            if (index == 0) Modifier.onSizeChanged { cardWidthPx = it.width }
+                            else Modifier
+                        )
+                        .then(
+                            if (cardRequester != null) Modifier.focusRequester(cardRequester)
                             else Modifier
                         )
                         .then(focusMod("resume-${item.videoId}"))

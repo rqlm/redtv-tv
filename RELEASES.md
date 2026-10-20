@@ -1,5 +1,7 @@
 # 简单点 发布说明
 
+> **取证路径口径（2026-10-19 校正）**：本文早期条目的现场产物实际落在**工作区根**（本仓库上一级 `ae672c2c/`）的 `.test/`，原先写成仓库相对路径所以点不开，现已统一加一层为 `../.test/`。仓库内另有同名 `.test/`，装的是 2026-10-18 之后各轮取证（`qa-ld-r3/r4/r5`、`qa-q1-q5`、`qa-q3-q5`、`qa-endw1`、`qa-nav1`），那部分从仓库根直接可解析，不加 `../`。
+
 ## BUG-2 首页整页 LazyColumn 改造（2026-10-12~10-18；已打版 **v0.4.70-offline** / versionCode 74，**未 push**）
 
 工单 #314。老盒子（雷电 Android 9）首页网格下翻到底 OOM，判别实验定根因＝整页常驻组合
@@ -23,7 +25,7 @@
 - **APK 字节**：交付包 `d111a1cd598b434fce69816566ad0a68` **8,133,199 B**，相对 v0.4.69 基线（8,114,535 B）**+18,664 B**。
 - **负向对照（PASS 必配拆被验逻辑）**：只摘 `scrollToItem` 常规往返**不显形**（仍 3/3 绿）；
   两条载体（视口保位 + `scrollToItem`）同时摘才红（1/1 红，`req=IllegalStateException`）；装回即复绿 3/3。
-  ⇒ 焦点恢复确为通路，不是死代码。证据 `.test/qa-20261016-bug2-t7/`（`t9-*.txt`）+ `.test/qa-20261016-bug2/impl1/negative-control.txt`。
+  ⇒ 焦点恢复确为通路，不是死代码。证据 `../.test/qa-20261016-bug2-t7/`（`t9-*.txt`）+ `../.test/qa-20261016-bug2/impl1/negative-control.txt`。
 - **单测**：59 套件 545 例全绿（`HomeGridTest` 15 例）；`lintVitalRelease` 通过；`assembleRelease` 通过。
 - **BUG-3（本分支自引入回归的自纠）**：轮播格被回收后悬浮件仍声明指向它的焦点边 → 焦点几何搜索命中已回收节点崩溃，
   加挂载闸门修复（`e865472`）。
@@ -36,7 +38,7 @@
 ### 放行门裁定结果（2026-10-17 对拍 → 2026-10-18 用户裁定「按这个来」）
 
 对拍口径：同一台雷电（`emulator-5554`），OLD＝v0.4.69 交付包 `8cdc50fd`、NEW＝BUG-2 包 `d111a1cd`，
-同仪器、同路由、同判据，每包每仪器 2 rep，全程只 `install -r`。仪器与日志 `.test/qa-20261017-banner-ab/`。
+同仪器、同路由、同判据，每包每仪器 2 rep，全程只 `install -r`。仪器与日志 `../.test/qa-20261017-banner-ab/`。
 **裁定出处**：用户 2026-10-18 原话「按这个来」，语境＝采纳本轮报告给出的三条处置（第 2 条选 A、第 1/3 条按建议办）。
 
 1. **Ruling H（轮播载体换掉）——已追认，不改码**。
@@ -61,9 +63,39 @@
    机制：两包回顶都执行「焦点交回续播第一张卡」（OLD `:441` / NEW `:613` 同一句 `resumeFocusRequester.requestFocus()`），
    焦点复位的 bringIntoView 把行拉回第 1 张。⇒ 要做成得改动顶后的焦点复位策略本身，
    而那条口径已被冷启动续播焦点验收钉死（FOCUS-2/4/6 三轮），**另开工单单独取证，不动本分支**。
+   → 2026-10-20 结案：工单 #361 已修，交付包 2/2 红 vs 修复包 2/2 绿取证完毕，见下面「未打版 #361」段
+   与 `docs/superpowers/specs/evidence/2026-10-20-r361-backtotop-hscroll/`。
 4. 与 spec 的四处实现口径偏差见 spec 末尾「实现口径勘误」附节（不改用户批准过的正文）。
 5. **打版状态**：2026-10-17 用户裁定「现在不打版」已被 2026-10-18 的「执行 bump 和 tag」推翻——
    本版已打为 `0.4.70-offline` / versionCode 74，详见下面 v0.4.70 段。**仍未 push**（沿用 2026-10-15 裁定：不再同步 GitHub）。
+
+## 未打版：首页「回到顶部」不再把继续观看行拖回第一张（工单 #361，2026-10-19~20，**等你放行才打版**）
+
+上面放行门第 3 条转出的存量缺口。根因不在滚动位（横向 `ScrollState` 早已提到页面层，回顶根本不碰它），
+而在回顶那一下的**焦点落点**：焦点交给续播行第 0 张，那张此时在视口左侧外 → 焦点系统对它做 `bringIntoView`
+→ 整条横向行被拖回 0。改法只有一句：焦点交给**当前完整可见的那一张**，`bringIntoView` 变成空操作，行位自保。
+
+- **改动**：新增纯函数 `HomeBackToTopFocus.visibleIndex(scrollPx, stridePx, count)`（半步上跳过半露那张、钳在最后一张、
+  量不到步长时退回第 0 张＝与改造前逐字一致）+ 7 例单测；接线在 `HomeScreen.kt:165-167/619-623/727-737/951-1002`——
+  逐张备 `FocusRequester`（第 0 张仍交回 `resumeFocusRequester`，**冷启动那条分支一个字不动**），卡宽由 `onSizeChanged` 量、
+  步长＝卡宽 + `ResumeCardSpacing(16.dp)` 报回页面层；回顶那一下多打一行 `回顶聚焦 idx=/count scroll= stride= req=`。
+- **设备轮（雷电 Android 9，model 25060RK16C，每轮起手 `identity.txt` 认 md5）**：
+  交付包 `4d98c92c` **2/2 红**（r4neg/r5neg `VERDICT RESET`：before 首格 `看到第10集@0` → after `看到第1集@33`）；
+  修复包 `a00d79ac` **2/2 绿**（r6fix/r7fix `VERDICT KEEP`，日志 `回顶聚焦 idx=2/8 scroll=486 stride=343 req=ok`，
+  红轮里这行根本不存在）。四轮 FATAL 均 0，按 pid 过滤的 logcat 338/338/548/530 行。
+  **判据换过一次**：初版比徽章 x 偏移串会被聚焦描边那约 8 px 抖动骗到，r1neg/r2neg 两轮 ABORT、r3neg 那条 `RESET` 全作废
+  ⇒ 定稿比**题名有序序列**，并要求「行确实横向滚过」作前置，不成立就 `exit 1` 停机。
+- **变异对照**：`visibleIndex` 改恒 `0` ⇒ `7 tests completed, 4 failed`（红的正是 4 条「该给第几张」；余 3 条本就期望 0，
+  是「只许这三种起手退回旧行为」的守卫）；复原 `md5=16cd963f…` 逐字节相同、重跑复绿。
+- **验证（2026-10-20 实跑）**：`:app:testDebugUnitTest` 66 套件 **601 例 / 0 失败 / 0 错误 / 0 跳过**（本次为上表数字重跑，非缓存：`2 executed, 23 up-to-date`）；
+  `:app:lintRelease` BUILD SUCCESSFUL，**0 error / 13 warning**（指向本仓源码 10 条，无一条落在本次改动的两个文件里；
+  spec C-6 记的 12 条是 10-16 那次的数）。修复包与源码同步：`find app/src tools -type f -newer …/app-release.apk | grep -v /build/` 空。
+- **一次事故，记在这儿**：装修复包时我把 `adb install -r` 与 `pm clear` 写进了同一条命令，`pm clear` 清掉了设备上的
+  观看进度/历史与设备侧设置，且当时**没有可恢复备份**（10-09 那份归档早于此后所有采集与 258 条裁决）——踩了「绝不 `pm clear`
+  一台有数据的设备」这条红线。善后按你批准的路线 1：逐条播放重建继续观看到 8 张卡 → 跑完 r6/r7 → **只 `install -r`** 装回交付包
+  `4d98c92cc5c013083190d1398437c8a5`（versionCode 75）并复认，续播行签名可读、崩溃 0。教训：清数据必须先导出、验回读，再单独一步做。
+- **未做的事**：没打版（versionName 仍 `0.4.71-offline`、versionCode 仍 75）、没 push、没动 AGENTS.md；
+  ATV 侧未取证（10-19 起只用雷电）；「首帧极早期点回顶、步长还没量到」那一路理论上仍会拖行，未单独量。
 
 ## v0.4.71-offline（2026-10-19，versionCode 75）
 
@@ -455,7 +487,7 @@ release 包 8,059,175 字节（**+935 B**），md5 `8a40f03d0deea80d35a7f52a25c8
 | **同次开机第二次启动**（`touch=false`） | v0.4.65 × 雷电 Android 9 | 1/1 | `成功（第 2 次）`，`focused=1` 落在第一格，**兜底未启动** |
 | **冷启动** | v0.4.65 × emulator-5554 ATV 14 | 1/1 | `成功（第 3 次）`，`focused=1`，全缓冲区里"改走【确定】兜底"计数 **0**（健康路径上兜底根本没挂过） |
 
-装机方式是两台都 `adb install -r` **覆盖升级**，片库/进度/接口全留（雷电继续观看仍是《抗联敢死队之红雪》第3集等 5 张卡）。取证存档：`.test/logs/v65-ld9-boot1-192_168_15_6_5555-113833/`（`logcat.txt` / `focus.txt` / `ui.xml` / `home.png` / `osd.png` / `home2.png`）与 `.test/logs/v65-atv5554-*/`。
+装机方式是两台都 `adb install -r` **覆盖升级**，片库/进度/接口全留（雷电继续观看仍是《抗联敢死队之红雪》第3集等 5 张卡）。取证存档：`../.test/logs/v65-ld9-boot1-192_168_15_6_5555-113833/`（`logcat.txt` / `focus.txt` / `ui.xml` / `home.png` / `osd.png` / `home2.png`）与 `../.test/logs/v65-atv5554-*/`。
 
 **验收口径的缺口，说在前面**：开机首启这一格在雷电上是**确定性失败**（`touch=true` 必现），所以上表 1/1 不是"碰巧没测到坏"，而是"坏场景只此一种、已按到"。但**"落地数"我只在真机上各跑了 1 轮**——按我自己记下的纪律，这不足以称"多轮稳定"。要加密度就在雷电上重复 `adb reboot` 若干轮，脚本 `/c/tmp/focus-round.sh` 现成（已补：WLAN adb 重启后自动重新 `adb connect`）。
 
@@ -539,7 +571,7 @@ release 包 8,042,356 字节（**+64 B**），md5 `c0736239019fafd60d308f52d0c5e
 
 - **雷电 192.168.15.6:5555（Android 9 / API 28）**：v0.4.62 → v0.4.63，数据全留。迁移日志见上；设置页「关于」显示 `0.4.63-offline`，「片库数据 15.2 MB」「影视接口 5 个」不变。`FATAL EXCEPTION`/`syntax error`/`SQLiteLog` 计数 **0**。
 - **emulator-5554（Android 14 / API 34）**：v16 跑完是**全零 no-op**（清退 0、回退 0、痕迹 0），说明这三条确实只在雷电那台上。崩溃计数 **0**。
-- 日志与成对截图：`.test/logs/p16-before-192_168_15_6_5555-*.{png,xml}`（升级前：待查 3 部 + 复查页两条正文）、`p16-after-192_168_15_6_5555-*`（升级后：无待查 + "自上次复查以来没有新增条目"）、`p16-after-雷电-redlinepurge.log`、`p16-after-5554-redlinepurge.log`。
+- 日志与成对截图：`../.test/logs/p16-before-192_168_15_6_5555-*.{png,xml}`（升级前：待查 3 部 + 复查页两条正文）、`p16-after-192_168_15_6_5555-*`（升级后：无待查 + "自上次复查以来没有新增条目"）、`p16-after-雷电-redlinepurge.log`、`p16-after-5554-redlinepurge.log`。
 
 ### 一次误操作，记在这儿
 
@@ -584,7 +616,7 @@ Android 14 模拟器上，输入框按【确定】调出软键盘后，【上/�
 ### 测试
 
 - 267 条 JVM 单测全绿（0 失败），`assembleRelease` + `lintRelease` BUILD SUCCESSFUL，lint 0 error / 20 warning（基线未动）。
-- 取证脚本 `.test/key_shot.sh`（逐步按键 + 成对截图 + uiautomator dump + 焦点节点 bounds 进日志）。日志：`v62-emulator-5554.log`（首轮）、`v62b-emulator-5554.log`（键盘取证轮）、`v62b-192_168_15_6_5555.log`（雷电），同名 `.png`/`.xml` 逐步骤存档，两台 logcat 全文存档 `v62b-*-logcat.txt`。`FATAL EXCEPTION` **0**、ANR **0**。
+- 取证脚本 `../.test/key_shot.sh`（逐步按键 + 成对截图 + uiautomator dump + 焦点节点 bounds 进日志）。日志：`v62-emulator-5554.log`（首轮）、`v62b-emulator-5554.log`（键盘取证轮）、`v62b-192_168_15_6_5555.log`（雷电），同名 `.png`/`.xml` 逐步骤存档，两台 logcat 全文存档 `v62b-*-logcat.txt`。`FATAL EXCEPTION` **0**、ANR **0**。
 
 ### 装机取证（两台都是 `adb install -r` 覆盖升级，versionCode=66）
 
@@ -620,7 +652,7 @@ release 包 8,035,910 字节（**−590 B**），md5 `80c455ca74b31289189918e6ad
 
 **写测试踩到的坑（值得记下）**：`advanceUntilIdle()` 不只是把排队的任务跑完，它会把**虚拟时间一路推到所有延迟任务结束**——所以arm之后紧跟着一个 `advanceUntilIdle()`，30 秒的确认窗口被"立即等完了"，待确认态自己变回收回，三条断言同时挂。凡是断言"某个延迟窗口还没到期"的测试，arm 之后**不能** `advanceUntilIdle()`，要过期就显式 `advanceTimeBy(WINDOW + 1)`。
 
-### 装机取证（两台，日志在 `.test/logs/`）
+### 装机取证（两台，日志在 `../.test/logs/`）
 
 v0.4.61 已 `adb install -r` 覆盖升级到雷电 Android 9（`confirm61-ld9-20261007-191939.log`）与 emulator-5554（`confirm61-5554-20261007-192139.log`），`dumpsys package` 均 `versionCode=65`：
 
@@ -695,16 +727,16 @@ UI 手动清退按设计**绕过 `SpiderWriteGate`**（那个闸门只管采集�
 
 设备库取不出来（release 非 debuggable、`run-as` 不可用、`allowBackup="false"` 连 `adb backup` 都没门），所以拆成两条线：
 
-- **离线行级**（`.test/review_sql_probe.cjs` 跑 asset 库工作区副本，日志 `.test/logs/review-sql-probe-20261007-171513.log`）：清退《永不掉队》(id 1091) 前后 —— 视频行 `{deleted:0,status:1}` → `{deleted:1,status:0}`、`dedup_key="永不掉队|2026"` 原样保留、该条目残留活线路 20→**0**、全库活条目 879→**878**、活线路 54587→**54567**、墓碑带 `dedup_key` 208→209，守卫 `deleted=1 却 status=1` 的行 = **0**。
-- **Android 14（emulator-5554）** `.test/logs/rev59purge-5554-20261007-171543.log`：
+- **离线行级**（`../.test/review_sql_probe.cjs` 跑 asset 库工作区副本，日志 `../.test/logs/review-sql-probe-20261007-171513.log`）：清退《永不掉队》(id 1091) 前后 —— 视频行 `{deleted:0,status:1}` → `{deleted:1,status:0}`、`dedup_key="永不掉队|2026"` 原样保留、该条目残留活线路 20→**0**、全库活条目 879→**878**、活线路 54587→**54567**、墓碑带 `dedup_key` 208→209，守卫 `deleted=1 却 status=1` 的行 = **0**。
+- **Android 14（emulator-5554）** `../.test/logs/rev59purge-5554-20261007-171543.log`：
   `I/DoubanDoulist: 豆瓣片单索引就绪：1146 个片名` → `I/Review: 复查清退 videoId=1091，线路 -90` → `I/Review: 复查游标推到 1791190622264`。页面上那张卡片点完即消失，反馈文案「"永不掉队"已清退：90 条线路一起下架，采集端不会再采回它」，BACK 回设置页 ON_RESUME 自动刷新成「采后复查 … 无待查」。截图 `-0home` 到 `-9back-settings` 共 10 张成对留档。
   ⚠️ **这台验证机为取证真清退了《永不掉队》(2026)**：设备库比 asset 少这一部（该机自采过它，名下 90 条线路，比离线副本里的 20 条多），后续在这台机上"首页仍 879"一类判据须按 **−1** 读。asset 交付库未受影响。
-- **Android 9（雷电 192.168.15.6:5555）** `.test/logs/rev59-ld9-20261007-172248.*`：设置页「采集复查 / 采后复查 … **待查 2 部**」，进页面两条真自采条目（《群星闪耀时》2024·34集·68线路·火狐·入库 2026-10-06 16:50；《征途2026》24集·168线路·百度·16:49），两条都判"无豆瓣证据"标红，`DoubanDoulist: 豆瓣片单索引就绪：1146 个片名` 同样就绪。**这台没点清退**——两部都是正当红色剧，且设备侧清退不可逆，取证到渲染 + 焦点落地即止。
+- **Android 9（雷电 192.168.15.6:5555）** `../.test/logs/rev59-ld9-20261007-172248.*`：设置页「采集复查 / 采后复查 … **待查 2 部**」，进页面两条真自采条目（《群星闪耀时》2024·34集·68线路·火狐·入库 2026-10-06 16:50；《征途2026》24集·168线路·百度·16:49），两条都判"无豆瓣证据"标红，`DoubanDoulist: 豆瓣片单索引就绪：1146 个片名` 同样就绪。**这台没点清退**——两部都是正当红色剧，且设备侧清退不可逆，取证到渲染 + 焦点落地即止。
 
 ### 两个踩坑留档
 
 - **D-pad 焦点在 Android 9 上不能靠截图猜**：设置页返回后焦点无可见金框、滚动位置又不随焦点单调移动，连猜两次都错（第三次误开了「添加影视接口」，没填没存直接 BACK）。可靠做法是 `uiautomator dump` 读 `focused="true"` 那个节点，再和相邻 `text` + `bounds` 对齐——复查页那条就是靠 `bounds="[42,651][1878,766]"` 确认落在「清退这一部」上才敢收手。
-- **为取设备库临时给 release 加过 `isDebuggable = true`**：`run-as` 照样被拦，flag 白加。已还原，且还原后重打 `assembleRelease` 的产物 md5 **逐字节回到** `3d87ace3feb703fa22c29aa2be7721dc` —— 反证归档包从来不含该 flag。临时探针包 `.test/redtv-v0.4.59-probe.apk` 已删（它没装过任何设备）。交付包不得带 `debuggable`。
+- **为取设备库临时给 release 加过 `isDebuggable = true`**：`run-as` 照样被拦，flag 白加。已还原，且还原后重打 `assembleRelease` 的产物 md5 **逐字节回到** `3d87ace3feb703fa22c29aa2be7721dc` —— 反证归档包从来不含该 flag。临时探针包 `../.test/redtv-v0.4.59-probe.apk` 已删（它没装过任何设备）。交付包不得带 `debuggable`。
 
 回归：**262 个 JVM 单测全绿**（新增 `ReviewViewModelTest` 8 项 + `SettingsViewModelTest` 待查计数用例；修掉一处测试自身口径错误——把 CSV 表头当脏行喂 `merge`，实现层分不出，改测试不改实现），`lintRelease` 维持 0 error / 20 warning 基线，未跑 `connectedAndroidTest`（会卸载唯一片库）。
 
@@ -741,17 +773,17 @@ release 包 8,028,186 字节（**+5,462 B**），md5 `cf0aa8bf667d92be2e2ad0d280
 
 ### 取证（两台设备，覆盖升级未卸载）
 
-`android.util.Log` 未被 R8 剥离（`proguard-rules.pro` 无 log 规则），release 包可直接 logcat 取证。每轮独立 log + 成对截图存 `.test/logs/`：
+`android.util.Log` 未被 R8 剥离（`proguard-rules.pro` 无 log 规则），release 包可直接 logcat 取证。每轮独立 log + 成对截图存 `../.test/logs/`：
 
-- **Android 14（emulator-5554）** `.test/logs/spd3-5554-20261007-161931.log`：
+- **Android 14（emulator-5554）** `../.test/logs/spd3-5554-20261007-161931.log`：
   `D/LineSpeed: 《征途》测速完成：5#lzm3u8=104KB/s, 3#ffm3u8=99KB/s, 1#dbm3u8=86KB/s, 2#hhm3u8=64KB/s, 4#dyttm3u8=59KB/s, 5#liangzi=5KB/s, 3#feifan=1KB/s, 4#dytt=0KB/s, 2#hhyun=0KB/s`
   —— 两条 0 字节死线（dytt/hhyun）正是老逻辑里排在最前的那类。
-- **Android 9（雷电 192.168.15.6:5555）** `.test/logs/spd2-a9-20261007-162354.log`：
+- **Android 9（雷电 192.168.15.6:5555）** `../.test/logs/spd2-a9-20261007-162354.log`：
   `D/LineSpeed: 《抗倭英雄戚继光》测速完成：3#ffm3u8=141KB/s, 5#lzm3u8=110KB/s, 4#dyttm3u8=109KB/s, 2#hhm3u8=55KB/s, 3#feifan=0KB/s, 2#hhyun=0KB/s, 4#dytt=0KB/s`，同轮另有一行 `W/LineSpeed: 测速读播放表异常: timeout`（按 0 字节计，整轮不失败）。
-- **写库真的落地**：两台都是"重进详情页后 chips 顺序 = 上一轮测速名次"，赢家占选中（`.test/logs/spd4-5554-20261007-162035-2reorder.png`、`spd2-a9-…-3reorder.png`）。设备库 release 包取不出来（非 debuggable、`run-as` 不可用），所以用"顺序变了"反证 `setWeight` 写进去了。
+- **写库真的落地**：两台都是"重进详情页后 chips 顺序 = 上一轮测速名次"，赢家占选中（`../.test/logs/spd4-5554-20261007-162035-2reorder.png`、`spd2-a9-…-3reorder.png`）。设备库 release 包取不出来（非 debuggable、`run-as` 不可用），所以用"顺序变了"反证 `setWeight` 写进去了。
 - **12h 节流**：同一部第二次进入详情页，logcat 里 0 条 LineSpeed 行。
 - **采集未被触发**：日志只有 ART 的 `CollectorTypeCC GC` 假阳性，首页仍「全部影视 (879部)」。
-- 第一轮取证 0 条日志，两条根因留档防重踩：① 首页"继续观看"卡片 CENTER 是直接进播放器，压根到不了详情页；② 到的那条《功勋》在预置库里 hhyun 48 行全是 `deleted=1`，活线路只剩 1 条，`detail.lines.size < 2` 正常跳过。新增探针 `.test/speed_lines_check.cjs`（按片名查活线路分组数与首集候选权重）用来事前挑对目标。
+- 第一轮取证 0 条日志，两条根因留档防重踩：① 首页"继续观看"卡片 CENTER 是直接进播放器，压根到不了详情页；② 到的那条《功勋》在预置库里 hhyun 48 行全是 `deleted=1`，活线路只剩 1 条，`detail.lines.size < 2` 正常跳过。新增探针 `../.test/speed_lines_check.cjs`（按片名查活线路分组数与首集候选权重）用来事前挑对目标。
 
 回归：**247 个 JVM 单测全绿**（新增 `LineSpeedTest` 8 项 + `DetailViewModelTest` 6 项测速路径用例；`DetailViewModel` 构造函数开出 `speedTester` 注入位，原有用例在 `setup()` 加 `shouldSpeedTest returns false` 默认桩，不进测速分支），`lintRelease` 维持 0 error / 20 warning 基线，未跑 `connectedAndroidTest`（会卸载唯一片库）。
 
@@ -781,12 +813,12 @@ release 包 8,022,724 字节（**−117 B**），md5 `75199da8757f3628b78bd0661a
 
 ### 取证
 
-- **离线库一致性**（`.test/purge15_verify.cjs`，Electron-as-node 只读新进程）：墓碑与 128 条线路 `update_time` 同源；已退视频名下活线路 **0**、悬空线路 **0**；`deleted=1 且 status<>0` **0**；`pragma integrity_check = ok`；活 879 / 墓碑 208 / 活线路 54587。
+- **离线库一致性**（`../.test/purge15_verify.cjs`，Electron-as-node 只读新进程）：墓碑与 128 条线路 `update_time` 同源；已退视频名下活线路 **0**、悬空线路 **0**；`deleted=1 且 status<>0` **0**；`pragma integrity_check = ok`；活 879 / 墓碑 208 / 活线路 54587。
 - **Android 14（emulator-5554）+ Android 9（雷电 192.168.15.6:5555）双机覆盖升级**（`adb install -r`，未卸载）：两台都打出
   `红线清退迁移完成(v15)：本轮回退 0 部（线路 +0），本轮清退 1 部（线路 -128）；…清退条目名下的观看痕迹删 0 条；表内共 67 退 / 8 回`，
   `FATAL EXCEPTION` / `SQLiteLog` / `syntax error` 计数均为 0，`HomeFocus 冷启动聚焦续播卡 成功` 照旧。
-- **屏幕硬证据**：首页网格标题行显示 **「全部影视 (879部)」**（`.test/logs/hcnt-hdr-154223.png`）。
-- 日志与截图按新纪律成对留存：`.test/logs/atvpurge15-20261007-153016.*`、`a9purge15-20261007-153119.*`、`homecnt-20261007-153909.*` 及 `hcnt-*` 系列。新增探针 `.test/purge_probe.sh <serial> <tag>`（force-stop → 独立 logcat → 启动 → 顶栏+网格双截图 → 计数异常行）、`.test/home_count_probe.sh <serial> <tag>`（冷启动 → 逐步下移焦点 → 网格截图）。
+- **屏幕硬证据**：首页网格标题行显示 **「全部影视 (879部)」**（`../.test/logs/hcnt-hdr-154223.png`）。
+- 日志与截图按新纪律成对留存：`../.test/logs/atvpurge15-20261007-153016.*`、`a9purge15-20261007-153119.*`、`homecnt-20261007-153909.*` 及 `hcnt-*` 系列。新增探针 `../.test/purge_probe.sh <serial> <tag>`（force-stop → 独立 logcat → 启动 → 顶栏+网格双截图 → 计数异常行）、`../.test/home_count_probe.sh <serial> <tag>`（冷启动 → 逐步下移焦点 → 网格截图）。
 
 回归：233 个 JVM 单测全绿（含改后的 `RedLinePurgeMigrationTest`：`PURGES+RESTORES = 75` 断言、`中国远征军|2005` 加入 NOT_BLACKLISTED），`lintRelease` 维持 0 error / 20 warning 基线，未跑 `connectedAndroidTest`（会卸载唯一片库）。
 
@@ -814,7 +846,7 @@ release 包 8,022,841 字节（**+345 B**），md5 `c70592b2af276d4a4fc682e32ae7
 
 重试预算仍是 10 次 × 500ms。落地（或耗尽）打一行 `HomeFocus` 日志，改问题时一眼看得见焦点到底落没落。
 
-### 取证（两台设备，日志与截图成对存在 `.test/logs/`）
+### 取证（两台设备，日志与截图成对存在 `../.test/logs/`）
 
 - **修复前**：`a9probe-20261007-141943.*` —— 冷启动截图无金框，日志里 `Owner FocusChanged(true)` 迟到 36s；`a9-keyprobe-right-142116.png` —— 注入三次右键后焦点才出现在轮播上。
 - **修复后 · Android 9**：`a9v456-20261007-143444.*` —— 启动后 2.9s `冷启动聚焦续播卡 成功`，截图金框在《终极使命》"看到第4集"（最近一条历史）上；`a9return-20261007-143012-2entered.png` 按确定直接从第 4 集续播，`-3returned.png` 返回首页焦点回到同一张卡。
@@ -825,7 +857,7 @@ release 包 8,022,841 字节（**+345 B**），md5 `c70592b2af276d4a4fc682e32ae7
 
 ### 测试日志保留纪律（同轮新增）
 
-"测试时要保留运行日志"落成两个探针脚本，产物统一进 `.test/logs/`、命名 `tag-时间戳`、日志与截图成对：`.test/focus_probe.sh <serial> <tag>`（force-stop → 采 logcat → 启动 → 截图 → 注入方向键 → 再截图，并把 `dumpsys window` 的窗口焦点判据追加进同一份日志）、`.test/focus_return_probe.sh <serial> <tag>`（冷启动 → 确定进入 → 返回，三段截图验证焦点恢复）。
+"测试时要保留运行日志"落成两个探针脚本，产物统一进 `../.test/logs/`、命名 `tag-时间戳`、日志与截图成对：`../.test/focus_probe.sh <serial> <tag>`（force-stop → 采 logcat → 启动 → 截图 → 注入方向键 → 再截图，并把 `dumpsys window` 的窗口焦点判据追加进同一份日志）、`../.test/focus_return_probe.sh <serial> <tag>`（冷启动 → 确定进入 → 返回，三段截图验证焦点恢复）。
 
 ## 归档：redtv-server 退役（2026-10-05）
 
