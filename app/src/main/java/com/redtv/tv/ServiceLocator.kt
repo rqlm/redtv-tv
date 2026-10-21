@@ -2,16 +2,12 @@ package com.redtv.tv
 
 import android.content.Context
 import android.util.Log
-import com.redtv.tv.core.data.CategoryFixMigration
-import com.redtv.tv.core.data.CoverFixMigration
+import com.redtv.tv.core.data.CatalogMigrations
 import com.redtv.tv.core.data.DataInitializer
 import com.redtv.tv.core.data.LibraryBackup
-import com.redtv.tv.core.data.LibraryDedupMigration
 import com.redtv.tv.core.data.LibraryIntegrity
 import com.redtv.tv.core.data.LibraryRecovery
 import com.redtv.tv.core.data.LocalRepository
-import com.redtv.tv.core.data.RedLinePurgeMigration
-import com.redtv.tv.core.data.SiteRoleMigration
 import com.redtv.tv.core.spider.CollectScheduler
 import com.redtv.tv.core.util.NetworkMonitor
 import java.util.concurrent.atomic.AtomicBoolean
@@ -118,12 +114,11 @@ object ServiceLocator {
                 // 带半轮断点的立刻续跑；排在数据初始化之前也保证首启补种的这次排单不会被老工单的 KEEP 吃掉
                 runStage("采集调度迁移") { CollectScheduler.migrateBackoffIfNeeded(appContext) }
                 runStage("数据初始化") { DataInitializer.initialize(appContext) }
-                // 排在初始化之后：补种行已带名册 role，这里把库里全部存量行（含 asset 带来的旧行）统一标定
-                runStage("站点角色") { SiteRoleMigration.runIfNeeded(appContext) }
-                runStage("片库合并") { LibraryDedupMigration.runIfNeeded(appContext) }
-                runStage("红线清退") { RedLinePurgeMigration.runIfNeeded(appContext) }
-                runStage("分类校正") { CategoryFixMigration.runIfNeeded(appContext) }
-                runStage("封面替换") { CoverFixMigration.runIfNeeded(appContext) }
+                // 排在初始化之后：补种行已带名册 role，这里把库里全部存量行（含 asset 带来的旧行）统一标定。
+                // 清单是唯一来源（顺序即执行顺序），加迁移只改 CatalogMigrations，不用再动这里
+                CatalogMigrations.ALL.forEach { entry ->
+                    runStage(entry.label) { entry.run(appContext) }
+                }
                 _libraryReady.value = true
             } finally {
                 stagesRunning.set(false)

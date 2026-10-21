@@ -349,7 +349,7 @@ class LibraryBackup(private val context: Context) {
                 // 新库已落位，原库那份退路按约定由调用方删（删不掉也只是多留一份旧库，不是丢库）
                 File(target.parentFile, LibrarySwap.BEFORE_NAME).delete()
                 prefs().edit().remove(KEY_PENDING).apply()
-                // 换完库把五条开机迁移的 marker 抹掉，让它们在这份恢复来的库上补跑一遍——
+                // 换完库把开机迁移的 marker 抹掉，让它们在这份恢复来的库上补跑一遍——
                 // 与路线 A"卸载重装"后的语义一致（卸载本来就会清掉 marker）
                 resetMigrationMarkers()
                 // 进度跟着备份一起回来了，"片库坏过一场"这笔账就清了：横幅收掉、采集解禁。
@@ -358,7 +358,7 @@ class LibraryBackup(private val context: Context) {
                 Log.i(
                     TAG,
                     "片库恢复完成（耗时 ${System.currentTimeMillis() - startAt}ms）：" +
-                        "${target.name} ${target.length()} B，五条开机迁移待重跑"
+                        "${target.name} ${target.length()} B，${CatalogMigrations.ALL.size} 条开机迁移待重跑"
                 )
                 true
             }
@@ -422,11 +422,8 @@ class LibraryBackup(private val context: Context) {
     }
 
     private fun resetMigrationMarkers() {
-        LibraryDedupMigration.resetMarker(context)
-        RedLinePurgeMigration.resetMarker(context)
-        CategoryFixMigration.resetMarker(context)
-        CoverFixMigration.resetMarker(context)
-        SiteRoleMigration.resetMarker(context)
+        // 与执行侧共用同一份清单，顺序与条数都从 CatalogMigrations 派生
+        CatalogMigrations.ALL.forEach { it.reset(context) }
     }
 
     // ---- 落点与权限 ----
