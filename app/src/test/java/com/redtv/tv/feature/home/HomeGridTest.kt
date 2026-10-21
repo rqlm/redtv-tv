@@ -45,20 +45,36 @@ class HomeGridTest {
 
     @Test
     fun `页头开关从首页状态同一处组装`() {
-        assertEquals(
-            HomeHeaderFlags(hasOfflineNotice = false, hasContinueWatch = false, hasGrid = false),
-            HomeGrid.headerFlags(HomeUiState())
-        )
-        assertEquals(
-            HomeHeaderFlags(hasOfflineNotice = true, hasContinueWatch = true, hasGrid = true),
-            HomeGrid.headerFlags(
+        // 每态只让一个开关为真；hasContinueWatch/hasGrid 映射互换时这里必须变红（T4 审查 Minor-1）
+        listOf(
+            Triple(HomeUiState(), HomeHeaderFlags(false, false, false), "全空"),
+            Triple(
+                HomeUiState(isOnline = false),
+                HomeHeaderFlags(hasOfflineNotice = true, hasContinueWatch = false, hasGrid = false),
+                "仅断网"
+            ),
+            Triple(
+                HomeUiState(continueWatch = listOf(ProgressItemDto())),
+                HomeHeaderFlags(hasOfflineNotice = false, hasContinueWatch = true, hasGrid = false),
+                "仅续播"
+            ),
+            Triple(
+                HomeUiState(allVideos = videos(1)),
+                HomeHeaderFlags(hasOfflineNotice = false, hasContinueWatch = false, hasGrid = true),
+                "仅片库"
+            ),
+            Triple(
                 HomeUiState(
                     isOnline = false,
                     continueWatch = listOf(ProgressItemDto()),
                     allVideos = videos(1)
-                )
+                ),
+                HomeHeaderFlags(hasOfflineNotice = true, hasContinueWatch = true, hasGrid = true),
+                "三项全亮"
             )
-        )
+        ).forEach { (state, expected, label) ->
+            assertEquals(label, expected, HomeGrid.headerFlags(state))
+        }
     }
 
     @Test

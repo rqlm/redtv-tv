@@ -726,8 +726,9 @@ fun HomeScreen(
                             HomeBackToTopFocus.visibleIndex(resumeHScroll.value, resumeCardStride, count)
                         // 拿不到该下标的 requester 时不抢焦、只记一条 warn——与冷启动那条 resumeFocusRequester
                         // 分支刻意不同：冷启动是首帧卡片还没组合、用户正等着「按确定续播」，值得每 500ms 重试；
-                        // 回顶时目标卡是按横向滚动位算出来的老卡，requester 缺席只可能是步长过期或该卡刚被
-                        // Lazy 回收，重试只会再把用户正看的视口拖一次；而回落到第 0 张会重演 #361（行被拖回首张）
+                        // 这里返回 null 只可能是该下标从未登记/尚未组合（map 只 getOrPut，Lazy 回收只会让
+                        // requester 脱离、containsKey 仍为 true），重试只会再把用户正看的视口拖一次；
+                        // 而回落到第 0 张会重演 #361（行被拖回首张）
                         val requesterIndex = HomeBackToTopFocus.requestableIndex(
                             index = index,
                             hasPerCardRequester = resumeCardRequesters.containsKey(index)
