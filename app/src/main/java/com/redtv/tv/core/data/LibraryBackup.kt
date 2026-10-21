@@ -229,6 +229,17 @@ class LibraryBackup(private val context: Context) {
             .scalarText(LibraryBackupGate.IDENTITY_HASH_SQL)
     }.getOrNull()
 
+    /**
+     * 与 [currentIdentityHash] 同一个事实（本机库 `room_master_table` 里的指纹），但**不开 Room**。
+     * [applyPendingRestore] 跑在 Room 第一次开库之前：走 AppDatabase 会把库提前打开（还可能当场跑迁移），
+     * 换库之后那个连接仍绑在被改名的旧文件上——等于在活的连接下抽掉底。
+     */
+    private fun onDiskIdentityHash(): String? = runCatching {
+        val target = context.getDatabasePath(AppDatabase.DB_NAME)
+        if (!target.exists()) return@runCatching null
+        openReadwrite(target).use { it.scalarText(LibraryBackupGate.IDENTITY_HASH_SQL) }
+    }.getOrNull()
+
     /** 有没有已经排好、等重启生效的恢复：设置页据此决定要不要显示"重启完成恢复"那一行 */
     fun hasPendingRestore(): Boolean = prefs().getString(KEY_PENDING, null) != null
 
@@ -236,47 +247,96 @@ class LibraryBackup(private val context: Context) {
 
     /**
      * 必须在 Room 第一次开库之前同步调用（[com.redtv.tv.ServiceLocator.init] 的第一件事）。
-     * 先拷到 .restoring 再改名盖过去，中途任何一步失败，本机原库都还是完整的那一份，
-     * 待恢复标记也还在——下次开机自己重试。
+     *
+     * 暂存时那五道闸只管"暂存那一刻"；从暂存到下次开机之间，暂存件可能在盘上躺坏（断电、存储故障、
+     * 人为截断）。所以盖库前按**现在盘上的字节**再复检一遍（SQLite 头 / `PRAGMA integrity_check` /
+     * `identity_hash`），不通过就拒绝覆盖、一个字节都不动。
+     *
+     * 通过后原库只改名到 [LibrarySwap.BEFORE_NAME] 保留，不再 `delete()`：改名落位失败按原路复原，
+     * 新库落位成功才删这份退路。待恢复标记在拒绝/失败时保留，下次开机自己重试。
      */
     fun applyPendingRestore(): Boolean {
         val path = prefs().getString(KEY_PENDING, null) ?: return false
         val staged = File(path)
-        if (!staged.exists() || staged.length() <= 0L) {
+        if (!staged.exists()) {
             Log.e(TAG, "待恢复的暂存文件不见了，放弃本次恢复")
             prefs().edit().remove(KEY_PENDING).apply()
             return false
         }
         val target = context.getDatabasePath(AppDatabase.DB_NAME)
         val startAt = System.currentTimeMillis()
-        return runCatching {
-            target.parentFile?.mkdirs()
-            val preparing = File("${target.path}.restoring")
-            staged.copyTo(preparing, overwrite = true)
-            if (target.exists() && !target.delete()) throw IOException("旧库文件删不掉")
-            if (!preparing.renameTo(target)) throw IOException("换库文件失败")
-            // 旧的 WAL/SHM 一定要删：留着它们，SQLite 会把上一份库的尾帧接到这份新库上
-            File("${target.path}-wal").delete()
-            File("${target.path}-shm").delete()
-            staged.delete()
-            prefs().edit().remove(KEY_PENDING).apply()
-            // 换完库把五条开机迁移的 marker 抹掉，让它们在这份恢复来的库上补跑一遍——
-            // 与路线 A"卸载重装"后的语义一致（卸载本来就会清掉 marker）
-            resetMigrationMarkers()
-            // 进度跟着备份一起回来了，"片库坏过一场"这笔账就清了：横幅收掉、采集解禁。
-            // 放在这里而不是设置页的按键上——恢复真正生效是在下一次开库前，那一刻才算处置完
-            LibraryRecovery.acknowledge(context)
-            Log.i(
-                TAG,
-                "片库恢复完成（耗时 ${System.currentTimeMillis() - startAt}ms）：" +
-                    "${target.name} ${target.length()} B，五条开机迁移待重跑"
-            )
-            true
-        }.getOrElse {
-            Log.e(TAG, "片库恢复失败，保留标记等下次开机重试", it)
-            runCatching { File("${target.path}.restoring").delete() }
-            false
+        return when (val outcome = LibrarySwap.swap(staged, target, ::recheckStagedForRestore)) {
+            is LibrarySwap.Result.Swapped -> {
+                // 旧的 WAL/SHM 一定要删：留着它们，SQLite 会把上一份库的尾帧接到这份新库上
+                File("${target.path}-wal").delete()
+                File("${target.path}-shm").delete()
+                // 暂存件的回读可能留下 -shm/-wal，跟着主文件一起收走
+                staged.delete()
+                File("${staged.path}-wal").delete()
+                File("${staged.path}-shm").delete()
+                // 新库已落位，原库那份退路按约定由调用方删（删不掉也只是多留一份旧库，不是丢库）
+                File(target.parentFile, LibrarySwap.BEFORE_NAME).delete()
+                prefs().edit().remove(KEY_PENDING).apply()
+                // 换完库把五条开机迁移的 marker 抹掉，让它们在这份恢复来的库上补跑一遍——
+                // 与路线 A"卸载重装"后的语义一致（卸载本来就会清掉 marker）
+                resetMigrationMarkers()
+                // 进度跟着备份一起回来了，"片库坏过一场"这笔账就清了：横幅收掉、采集解禁。
+                // 放在这里而不是设置页的按键上——恢复真正生效是在下一次开库前，那一刻才算处置完
+                LibraryRecovery.acknowledge(context)
+                Log.i(
+                    TAG,
+                    "片库恢复完成（耗时 ${System.currentTimeMillis() - startAt}ms）：" +
+                        "${target.name} ${target.length()} B，五条开机迁移待重跑"
+                )
+                true
+            }
+
+            is LibrarySwap.Result.Refused -> {
+                Log.e(TAG, "片库恢复被拒绝：${outcome.why}；保留标记，下次开机重新复检")
+                runCatching { File("${target.path}.restoring").delete() }
+                false
+            }
+
+            is LibrarySwap.Result.Failed -> {
+                Log.e(TAG, "片库恢复失败：${outcome.why}；保留标记，下次开机重试")
+                runCatching { File("${target.path}.restoring").delete() }
+                false
+            }
         }
+    }
+
+    /**
+     * 盖库前的内容级复检。暂存时跑过的五道闸在这里按"现在盘上的字节"重跑：
+     * 前 16 字节是不是 SQLite → 开库跑 `PRAGMA integrity_check` → `room_master_table.identity_hash`
+     * 与**本机库**是否一致（对不上时 Room 会崩在换库之后的开库那一刻，那时已经不可逆）。
+     *
+     * 坏库在 Android `SQLiteDatabase` 上表现为开库/查表当场抛异常，不是返回一行非 ok，
+     * 所以整段必须 `runCatching`：抛异常与 false 同等拒绝——拒绝只是这次不换库，异常穿出去会打死启动路径。
+     */
+    private fun recheckStagedForRestore(staged: File): Boolean = runCatching {
+        if (!hasSqliteHeader(staged)) {
+            Log.e(TAG, "恢复前复检拒绝：暂存库没有 SQLite 文件头")
+            return@runCatching false
+        }
+        val expected = onDiskIdentityHash()
+        openReadonly(staged).use { db ->
+            val integrity = db.scalarText("PRAGMA integrity_check")
+            val hash = db.scalarText(LibraryBackupGate.IDENTITY_HASH_SQL)
+            val verdict = LibraryBackupGate.restoreVerdict(
+                filePresent = staged.exists(),
+                canRead = staged.canRead(),
+                sqliteHeaderOk = true,
+                integrityOk = integrity == "ok",
+                schemaHashOk = expected != null && hash == expected
+            )
+            if (verdict != RestoreVerdict.OK) {
+                Log.e(TAG, "恢复前复检拒绝：$verdict（integrity=$integrity）")
+            }
+            verdict == RestoreVerdict.OK
+        }
+    }.getOrElse {
+        Log.e(TAG, "恢复前复检抛异常，按拒绝处理", it)
+        false
     }
 
     private fun resetMigrationMarkers() {
