@@ -241,9 +241,14 @@ fun PlayerScreen(
         if (everReady && player.playbackState != Player.STATE_ENDED) reportWatched()
     }
 
-    // 两段式返回：先呼出控制层，再退出（主流TV端约定）
+    // 两段式返回：先收起控制层，再退出（主流TV端约定）。判据与 OSD 渲染守卫共用：
+    // 错误页/加载中/下架页没有可见控制层，第一键必须直接退出，不能空转一次。
     BackHandler {
-        if (controlsVisible) controlsVisible = false else onBack()
+        if (PlayerBackPlan.osdShown(controlsVisible, state.streamUrl, state.errorMessage)) {
+            controlsVisible = false
+        } else {
+            onBack()
+        }
     }
 
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
@@ -544,7 +549,7 @@ fun PlayerScreen(
             modifier = Modifier.fillMaxSize()
         )
 
-        if (controlsVisible && state.streamUrl != null && state.errorMessage == null) {
+        if (PlayerBackPlan.osdShown(controlsVisible, state.streamUrl, state.errorMessage)) {
             // 顶部：片名 + 集数
             Row(
                 modifier = Modifier

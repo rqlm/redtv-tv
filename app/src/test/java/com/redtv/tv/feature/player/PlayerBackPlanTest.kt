@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 /**
  * Q1「从继续观看卡片进播放器，返回要落回这一部的详情页」。
@@ -81,4 +82,96 @@ class PlayerBackPlanTest {
             route
         )
     }
+
+    // --- 严重②：错误页/加载中/下架页的第一键【返回】不再空转 -------------------
+
+    /**
+     * BackHandler 本体在 composable 里，JVM 单测只能按同一条判据复演它的二选一：
+     * OSD 真的在画面上 → 第一键只藏控制层；OSD 没显示 → 第一键必须直接走 onBack。
+     */
+    private fun firstBack(osdShown: Boolean): String =
+        if (osdShown) "隐藏控制层" else "onBack"
+
+    @Test
+    fun `控制层可见且有流无错时 OSD 才算真的显示`() {
+        assertTrue(
+            PlayerBackPlan.osdShown(
+                controlsVisible = true,
+                streamUrl = "https://example.com/a.m3u8",
+                errorMessage = null
+            )
+        )
+    }
+
+    @Test
+    fun `正常播放页 OSD 显示时第一键只藏控制层`() {
+        val osdShown = PlayerBackPlan.osdShown(
+            controlsVisible = true,
+            streamUrl = "https://example.com/a.m3u8",
+            errorMessage = null
+        )
+        assertTrue(osdShown)
+        assertEquals("隐藏控制层", firstBack(osdShown))
+    }
+
+    @Test
+    fun `错误页的 OSD 不显示 第一键必须直接 onBack`() {
+        val osdShown = PlayerBackPlan.osdShown(
+            controlsVisible = true,
+            streamUrl = "https://example.com/a.m3u8",
+            errorMessage = "所有线路都无法播放"
+        )
+        assertFalse("错误页盖住了 OSD，没有可收的控制层", osdShown)
+        assertEquals("onBack", firstBack(osdShown))
+    }
+
+    @Test
+    fun `加载中或下架页没有流 第一键必须直接 onBack`() {
+        val osdShown = PlayerBackPlan.osdShown(
+            controlsVisible = true,
+            streamUrl = null,
+            errorMessage = null
+        )
+        assertFalse("加载中/下架页拿不到流，OSD 不会渲染", osdShown)
+        assertEquals("onBack", firstBack(osdShown))
+    }
+
+    @Test
+    fun `控制层已经隐藏时第一键必须直接 onBack`() {
+        val osdShown = PlayerBackPlan.osdShown(
+            controlsVisible = false,
+            streamUrl = "https://example.com/a.m3u8",
+            errorMessage = null
+        )
+        assertFalse(osdShown)
+        assertEquals("onBack", firstBack(osdShown))
+    }
+
+    @Test
+    fun `BACK 判定与 OSD 渲染守卫共用同一个 osdShown 条件`() {
+        // 这条是本修复的本体：两处必须调用同一条判据，各写一份等价表达式下次漂移就会回来。
+        // 组合体没有 JVM 测试基建（全局约束 8），所以这里对出货源码做结构守卫。
+        val source = playerScreenSource().replace(Regex("\\s+"), " ")
+        val call = "PlayerBackPlan.osdShown(controlsVisible, state.streamUrl, state.errorMessage)"
+        assertEquals(
+            "BackHandler 与 OSD 渲染守卫必须共用同一条判据",
+            2,
+            Regex(Regex.escape(call)).findAll(source).toList().size
+        )
+        assertTrue(
+            "BackHandler 必须是「OSD 在显示→收起；否则→直接 onBack」",
+            source.contains("BackHandler { if ($call) { controlsVisible = false } else { onBack() } }")
+        )
+        assertFalse(
+            "PlayerScreen 里不许再留旧的三条件硬写",
+            source.contains("controlsVisible && state.streamUrl != null && state.errorMessage == null")
+        )
+    }
+
+    private fun playerScreenSource(): String =
+        listOf(
+            "src/main/java/com/redtv/tv/feature/player/PlayerScreen.kt",
+            "app/src/main/java/com/redtv/tv/feature/player/PlayerScreen.kt"
+        ).map { File(it) }.firstOrNull { it.isFile }?.readText(Charsets.UTF_8)
+            ?: error("找不到 PlayerScreen.kt——结构守卫失效（测试须从 app 模块或仓库根跑）")
 }

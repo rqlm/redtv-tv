@@ -47,4 +47,12 @@ internal object PlayerBackPlan {
      */
     fun decide(videoId: Long, fromDetail: Boolean): PlayerBackTarget =
         if (fromDetail) PlayerBackTarget.Pop else PlayerBackTarget.OpenDetail(videoId)
+
+    /**
+     * OSD 这一刻是不是真的画在屏幕上。按【返回】的判定与 OSD 的渲染守卫共用这一条：
+     * 错误页/加载中/下架页里 controlsVisible 即使是 true，也没有可收的控制层，
+     * 第一键必须直接走 onBack，不能让用户盲按第二次。
+     */
+    fun osdShown(controlsVisible: Boolean, streamUrl: String?, errorMessage: String?): Boolean =
+        controlsVisible && streamUrl != null && errorMessage == null
 }
