@@ -431,16 +431,18 @@ class LocalRepository(
      * 保存即止，不触发采集（用户口径"存下来，不自动采集"）：新地址要等下一轮播放稳定期的定时采集才生效。
      *
      * 返回 null 表示已写入，否则是给老人看的那句拒收原因。tb_source_site 没有唯一索引，
-     * 查重靠 check-then-insert——这页只有一个人用、采集也不写这张表，撞车的窗口窄到不值得上事务。
+     * 查重靠 check-then-insert——读与写收进同一事务，两个入口并发时不会各读各的、各插一行。
      */
     suspend fun addSourceSite(name: String, apiUrl: String): String? = withContext(Dispatchers.IO) {
-        val existing = db.sourceSiteDao().getAllActive().map { it.apiUrl }
-        SourceSiteRules.validate(name, apiUrl, existing.toSet())?.let { return@withContext it }
-        val rowId = db.sourceSiteDao().insert(
-            SourceSiteEntity(name = name.trim(), apiUrl = apiUrl.trim())
-        )
-        // autoGenerate 主键下 IGNORE 几乎不会命中，真命中了说明地址已经落过两行，说清楚比静默成功好
-        if (rowId <= 0) "这个地址已经添加过了" else null
+        db.withTransaction {
+            val existing = db.sourceSiteDao().getAllActive().map { it.apiUrl }
+            SourceSiteRules.validate(name, apiUrl, existing.toSet())?.let { return@withTransaction it }
+            val rowId = db.sourceSiteDao().insert(
+                SourceSiteEntity(name = name.trim(), apiUrl = apiUrl.trim())
+            )
+            // autoGenerate 主键下 IGNORE 几乎不会命中，真命中了说明地址已经落过两行，说清楚比静默成功好
+            if (rowId <= 0) "这个地址已经添加过了" else null
+        }
     }
 
     // ---- 设置页：存储 ----

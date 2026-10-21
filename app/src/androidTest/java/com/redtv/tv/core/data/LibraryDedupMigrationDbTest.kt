@@ -8,6 +8,7 @@ import com.redtv.tv.core.data.local.AppDatabase
 import com.redtv.tv.core.data.local.PlayLineEntity
 import com.redtv.tv.core.data.local.VideoEntity
 import com.redtv.tv.core.data.local.WatchProgressEntity
+import com.redtv.tv.core.data.local.seedProgress
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -73,7 +74,7 @@ class LibraryDedupMigrationDbTest {
         val loser = video("刀客家族的女人", "2014")
         lines(keeper, 3, "ffm3u8", 4)
         lines(loser, 4, "dyttm3u8", 4)
-        db.progressDao().upsert(
+        db.seedProgress(
             WatchProgressEntity(deviceId = "dev-a", videoId = loser, episodeIndex = 3, positionSec = 120, updateTime = 1L)
         )
 
@@ -140,9 +141,9 @@ class LibraryDedupMigrationDbTest {
         val loser = video("血色迷雾", "2009")
         lines(keeper, 3, "ffm3u8", 2)
         lines(loser, 4, "dyttm3u8", 2)
-        db.progressDao().upsert(WatchProgressEntity(deviceId = "dev-a", videoId = keeper, episodeIndex = 1, positionSec = 10, updateTime = 1L))
-        db.progressDao().upsert(WatchProgressEntity(deviceId = "dev-a", videoId = loser, episodeIndex = 2, positionSec = 999, updateTime = 2L))
-        db.progressDao().upsert(WatchProgressEntity(deviceId = "dev-b", videoId = loser, episodeIndex = 2, positionSec = 30, updateTime = 3L))
+        db.seedProgress(WatchProgressEntity(deviceId = "dev-a", videoId = keeper, episodeIndex = 1, positionSec = 10, updateTime = 1L))
+        db.seedProgress(WatchProgressEntity(deviceId = "dev-a", videoId = loser, episodeIndex = 2, positionSec = 999, updateTime = 2L))
+        db.seedProgress(WatchProgressEntity(deviceId = "dev-b", videoId = loser, episodeIndex = 2, positionSec = 30, updateTime = 3L))
 
         LibraryDedupMigration.merge(db)
 

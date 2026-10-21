@@ -209,11 +209,13 @@ class BlockedRowsSqlTest {
         assertTrue("countBlockedRows 缺 status=0", daoSource.contains("SELECT COUNT(*) FROM tb_video WHERE deleted = 0 AND status = 0"))
         assertTrue("放行 UPDATE 漂移", daoSource.contains("SET status = 1, update_time = :now WHERE id = :id AND deleted = 0 AND status = 0"))
         assertTrue("getActiveIdsByTitleYear 缺 status=1（清退普查会把拦停行写成墓碑）",
-            daoSource.contains("SELECT id FROM tb_video WHERE title = :title AND IFNULL(year, '##NULL##') = IFNULL(:year, '##NULL##') AND deleted = 0 AND status = 1"))
+            daoSource.contains("SELECT id FROM tb_video WHERE title = :title AND year IS :year AND deleted = 0 AND status = 1"))
         assertTrue("getActiveTitleRows 缺 status=1（赛事清扫普查同上）",
             daoSource.contains("SELECT id, title FROM tb_video WHERE deleted = 0 AND status = 1"))
         assertTrue("getActiveSingleEpisodeIds 缺 status=1（单集形态清扫同上）",
             daoSource.contains("SELECT v.id FROM tb_video v WHERE v.deleted = 0 AND v.status = 1"))
+        assertTrue("deleteProgressOfPurged 口径漂移（墓碑 deleted=1 与拦停 status=0 都算清退态）",
+            daoSource.contains("DELETE FROM tb_watch_progress WHERE video_id IN (SELECT id FROM tb_video WHERE deleted = 1 OR status = 0)"))
     }
 
     /**

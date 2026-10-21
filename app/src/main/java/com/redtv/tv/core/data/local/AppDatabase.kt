@@ -27,7 +27,8 @@ abstract class AppDatabase : RoomDatabase() {
 
     companion object {
         /**
-         * 预置片库（975 部已审红色内容 + 105 条红线墓碑，已做过一次三项两同存量合并）。
+         * 预置片库（共 1345 行：活 879 + 墓碑 466；活条目已审红色，墓碑含 v20 批的合成墓碑，已做过存量合并）。
+         * 数字口径出处：记忆 `project-red-theme-baseline` 的 v20 段。
          * 无 root 的真机推不进 run-as，首启空库又会触发在线采集，所以只能随 APK 分发。
          * 该文件的 room_master_table.identity_hash 必须与编译出的 schema 一致。
          *

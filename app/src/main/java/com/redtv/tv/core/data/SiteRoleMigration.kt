@@ -82,12 +82,9 @@ object SiteRoleMigration {
      * 停用行不参与播放，标了无副作用，将来用户重新启用时角色已经是对的。
      */
     suspend fun applyRoles(db: AppDatabase): Int {
-        val targets = BACKUP_URLS.mapTo(HashSet()) { it.trim().lowercase() }
         var updated = 0
         db.withTransaction {
-            val ids = db.sourceSiteDao().getAll()
-                .filter { it.apiUrl.trim().lowercase() in targets && it.role != 1 }
-                .map { it.id }
+            val ids = selectBackupIds(db.sourceSiteDao().getAll())
             if (ids.isNotEmpty()) updated = db.sourceSiteDao().markAsBackup(ids)
         }
         return updated

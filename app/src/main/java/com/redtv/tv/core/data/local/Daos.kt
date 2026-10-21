@@ -4,6 +4,12 @@ import androidx.room.*
 import kotlinx.coroutines.flow.Flow
 
 /**
+ * 按标题+年份定位一行的参数键（清退、校正、换封面共用）。
+ * year=null 是库里"本就没有年份"的合法值：SQL 统一用 `IS` 做 NULL 安全比较，不能用 `=`。
+ */
+data class TitleYear(val title: String, val year: String?)
+
+/**
  * 首页卡片投影：集数 = 单条线路的最大集序号（同一部剧在多源多线路各有完整一套，不能按总行数计）
  */
 data class VideoBriefRow(
@@ -184,15 +190,15 @@ interface VideoDao {
     @Query("UPDATE tb_video SET deleted = 1, status = 0, update_time = :now WHERE id = :id")
     suspend fun markTombstone(id: Long, now: Long): Int
 
-    /** 分类校正用：老设备的 id 未必与 asset 库一致，按标题+年份定位；NULL 匹配走 IFNULL 哨兵（见 PlayLineDao 的 Room 截断坑） */
-    @Query("UPDATE tb_video SET category = :category, update_time = :now WHERE title = :title AND IFNULL(year, '##NULL##') = IFNULL(:year, '##NULL##') AND deleted = 0")
+    /** 分类校正用：老设备的 id 未必与 asset 库一致，按标题+年份定位；NULL 匹配走 SQL 的 IS（NULL 安全比较） */
+    @Query("UPDATE tb_video SET category = :category, update_time = :now WHERE title = :title AND year IS :year AND deleted = 0")
     suspend fun updateCategoryByTitleYear(title: String, year: String?, category: String, now: Long = System.currentTimeMillis()): Int
 
     /**
      * 换封面用，同样按标题+年份定位。刻意不动 update_time：首页排序认的是 create_time，
      * 而墓碑回滚是按 video.update_time 认领线路的，这里蹭一下时间戳就会把那条口径搅浑。
      */
-    @Query("UPDATE tb_video SET cover_url = :cover WHERE title = :title AND IFNULL(year, '##NULL##') = IFNULL(:year, '##NULL##') AND deleted = 0")
+    @Query("UPDATE tb_video SET cover_url = :cover WHERE title = :title AND year IS :year AND deleted = 0")
     suspend fun updateCoverByTitleYear(title: String, year: String?, cover: String): Int
 
     /**
@@ -200,7 +206,7 @@ interface VideoDao {
      * `status = 1` 是 MOD-1 之后加的：拦停行也是 `deleted = 0`，不隔开就会被开机普查写成墓碑，
      * 而拦停的原话是「可查、可一键复活」。
      */
-    @Query("SELECT id FROM tb_video WHERE title = :title AND IFNULL(year, '##NULL##') = IFNULL(:year, '##NULL##') AND deleted = 0 AND status = 1")
+    @Query("SELECT id FROM tb_video WHERE title = :title AND year IS :year AND deleted = 0 AND status = 1")
     suspend fun getActiveIdsByTitleYear(title: String, year: String?): List<Long>
 
     /**
@@ -231,7 +237,7 @@ interface VideoDao {
         AND IFNULL(CAST(v.year AS INTEGER), 0) < :cutoffYear""")
     suspend fun getActiveSingleEpisodeIds(cutoffYear: Int): List<Long>
 
-    @Query("SELECT id, update_time FROM tb_video WHERE title = :title AND IFNULL(year, '##NULL##') = IFNULL(:year, '##NULL##') AND deleted = 1")
+    @Query("SELECT id, update_time FROM tb_video WHERE title = :title AND year IS :year AND deleted = 1")
     suspend fun getTombstonesByTitleYear(title: String, year: String?): List<VideoTombstoneRow>
 
     @Query("UPDATE tb_video SET deleted = 0, status = 1, update_time = :now WHERE id = :id")
@@ -307,13 +313,13 @@ interface PlayLineDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(line: PlayLineEntity): Long
 
-    /** Room 会把 UPDATE 语句里的 (col=:p OR (col IS NULL AND :p IS NULL)) 保护子句静默截断成 col=:p，
-     *  故 NULL 匹配必须走 IFNULL 哨兵值（SQLite 的 = 永远匹配不了 NULL） */
-    @Query("UPDATE tb_play_line SET weight = weight + :delta, update_time = :now WHERE video_id = :videoId AND source_site_id = :siteId AND IFNULL(line_name, '##NULL##') = IFNULL(:lineName, '##NULL##')")
+    /** `line_name IS :lineName` 是 SQLite 的 NULL 安全比较：lineName=null 时只命中库里该列也为 NULL 的行。
+     *  不能写 `line_name = :lineName`——NULL 与任何值（含 NULL）用 = 比较都不成立 */
+    @Query("UPDATE tb_play_line SET weight = weight + :delta, update_time = :now WHERE video_id = :videoId AND source_site_id = :siteId AND line_name IS :lineName")
     suspend fun updateWeight(videoId: Long, siteId: Long, lineName: String?, delta: Int, now: Long = System.currentTimeMillis()): Int
 
     /** 测速写权用绝对值（见 LineSpeed.weights）：只碰活线路，墓碑行名下的线路不该被任何按 video 维度的批量写复活 */
-    @Query("UPDATE tb_play_line SET weight = :weight, update_time = :now WHERE video_id = :videoId AND source_site_id = :siteId AND IFNULL(line_name, '##NULL##') = IFNULL(:lineName, '##NULL##') AND deleted = 0")
+    @Query("UPDATE tb_play_line SET weight = :weight, update_time = :now WHERE video_id = :videoId AND source_site_id = :siteId AND line_name IS :lineName AND deleted = 0")
     suspend fun setWeight(videoId: Long, siteId: Long, lineName: String?, weight: Int, now: Long = System.currentTimeMillis()): Int
 
     /** 幂等采集用：某视频在某源某线路下已入库的集序号 */
@@ -337,7 +343,7 @@ interface PlayLineDao {
     /** 同一个 LIKE 口径的逐行版：改号前用它确认这一块的每一行是不是范围名 */
     @Query("""SELECT id, episode_index, episode_name FROM tb_play_line
         WHERE deleted = 0 AND video_id = :videoId AND source_site_id = :siteId
-            AND IFNULL(line_name, '##NULL##') = IFNULL(:lineName, '##NULL##')
+            AND line_name IS :lineName
         ORDER BY episode_index ASC""")
     suspend fun getActiveBlockRows(videoId: Long, siteId: Long, lineName: String?): List<LineBlockRow>
 
@@ -392,9 +398,6 @@ interface WatchProgressDao {
     /** 设置页「已看完」要翻得到全部历史，不像首页那样只取最近若干条 */
     @Query("SELECT * FROM tb_watch_progress WHERE device_id = :deviceId ORDER BY update_time DESC")
     suspend fun getAllForDevice(deviceId: String): List<WatchProgressEntity>
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsert(progress: WatchProgressEntity)
 
     /**
      * 播放进度上报专用：命中 UNIQUE(device_id, video_id) 时只有不比现有行更旧的才覆盖。
@@ -463,8 +466,9 @@ interface WatchProgressDao {
     suspend fun reassignVideo(loser: Long, keeper: Long): Int
 
     /**
-     * 清退即清痕迹：进度行挂在墓碑条目上就再也显示不出来、也点不回去（读路径 getBriefByIds
-     * 带 status=1 AND deleted=0），留着只是脏数据。活条目的进度一行都不碰。
+     * 清退即清痕迹：墓碑（deleted=1）与拦停（status=0）都算清退态——这两种条目在读路径
+     * （getBriefByIds 带 status=1 AND deleted=0）上都显示不出来、也点不回去，进度留着只是脏数据。
+     * 活条目的进度一行都不碰。
      */
     @Query("DELETE FROM tb_watch_progress WHERE video_id IN (SELECT id FROM tb_video WHERE deleted = 1 OR status = 0)")
     suspend fun deleteProgressOfPurged(): Int
@@ -478,10 +482,6 @@ interface SourceSiteDao {
     /** 备用源名单：详情页排线路时要按「非备用在前」分两段，源表就十几行，一次读进内存够了 */
     @Query("SELECT id FROM tb_source_site WHERE role = 1")
     suspend fun getBackupIds(): List<Long>
-
-    /** 设置页查重：tb_source_site 没有唯一索引，重复地址只能靠这里挡 */
-    @Query("SELECT COUNT(*) FROM tb_source_site WHERE api_url = :apiUrl")
-    suspend fun countByUrl(apiUrl: String): Int
 
     /**
      * 补种判缺用：全表地址，不按 status 过滤——用户停用过的源行还在（status=0），

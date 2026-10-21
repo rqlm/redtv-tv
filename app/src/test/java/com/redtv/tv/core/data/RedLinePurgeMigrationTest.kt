@@ -1,5 +1,6 @@
 package com.redtv.tv.core.data
 
+import com.redtv.tv.core.data.local.TitleYear
 import com.redtv.tv.core.spider.VideoNormalizer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -8,7 +9,7 @@ import org.junit.Test
 /** 清退/回滚表是手抄进代码的裁决结果，抄错就会在开机时静默删掉或捞回一部片 */
 class RedLinePurgeMigrationTest {
 
-    private fun key(entry: RedLinePurgeMigration.Entry) = "${entry.title}|${entry.year}"
+    private fun key(entry: TitleYear) = "${entry.title}|${entry.year}"
 
     @Test
     fun `两张表各自无重复键`() {

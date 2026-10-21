@@ -9,6 +9,7 @@ import com.redtv.tv.core.data.local.PlayLineEntity
 import com.redtv.tv.core.data.local.SourceSiteEntity
 import com.redtv.tv.core.data.local.VideoEntity
 import com.redtv.tv.core.data.local.WatchProgressEntity
+import com.redtv.tv.core.data.local.seedProgress
 import com.redtv.tv.core.spider.CmsVideoItem
 import com.redtv.tv.core.spider.CollectorService
 import com.redtv.tv.core.spider.findDuplicate
@@ -204,9 +205,9 @@ class LocalDataDbTest {
     @Test
     fun 进度upsert按设备隔离_同设备覆写() = runTest {
         val v = video("长征")
-        db.progressDao().upsert(WatchProgressEntity(deviceId = devA, videoId = v, episodeIndex = 1, positionSec = 10, updateTime = 1L))
-        db.progressDao().upsert(WatchProgressEntity(deviceId = devA, videoId = v, episodeIndex = 2, positionSec = 20, updateTime = 2L))
-        db.progressDao().upsert(WatchProgressEntity(deviceId = devB, videoId = v, episodeIndex = 5, positionSec = 50, updateTime = 3L))
+        db.seedProgress(WatchProgressEntity(deviceId = devA, videoId = v, episodeIndex = 1, positionSec = 10, updateTime = 1L))
+        db.seedProgress(WatchProgressEntity(deviceId = devA, videoId = v, episodeIndex = 2, positionSec = 20, updateTime = 2L))
+        db.seedProgress(WatchProgressEntity(deviceId = devB, videoId = v, episodeIndex = 5, positionSec = 50, updateTime = 3L))
 
         val a = db.progressDao().getProgress(devA, v)!!
         assertEquals(2, a.episodeIndex)
@@ -222,7 +223,7 @@ class LocalDataDbTest {
         val flow = db.progressDao().getRecentFlow(devA, 12)
         assertEquals(0, flow.first().size)
         val v = video("百团大战")
-        db.progressDao().upsert(WatchProgressEntity(deviceId = devA, videoId = v, episodeIndex = 1, updateTime = 1L))
+        db.seedProgress(WatchProgressEntity(deviceId = devA, videoId = v, episodeIndex = 1, updateTime = 1L))
         assertEquals(1, flow.first().size)
     }
 
@@ -331,7 +332,7 @@ class LocalDataDbTest {
         val v1 = video("上甘岭", createTime = 2L)
         val v2 = video("亮剑", createTime = 1L, deleted = 1)
         repo().reportProgress(v1, episodeIndex = 2, positionSec = 30, durationSec = 100, lineKey = null)
-        db.progressDao().upsert(WatchProgressEntity(deviceId = devA, videoId = v2, episodeIndex = 1, updateTime = 9L))
+        db.seedProgress(WatchProgressEntity(deviceId = devA, videoId = v2, episodeIndex = 1, updateTime = 9L))
 
         val home = repo().getHomeScreen().getOrThrow()
         // 无 target 片单 → featured 回落 latest 前 12；latest 按 create_time 降序且过滤软删

@@ -1,6 +1,7 @@
 package com.redtv.tv.core.data
 
 import android.content.Context
+import androidx.room.withTransaction
 import com.redtv.tv.core.data.local.AppDatabase
 import com.redtv.tv.core.data.local.SourceSiteEntity
 import kotlinx.coroutines.Dispatchers
@@ -100,10 +101,13 @@ object DataInitializer {
         val existingSources = db.sourceSiteDao().getAllActive()
         android.util.Log.d("DataInitializer", "现有活跃源数量: ${existingSources.size}")
 
-        val seeded = missingSources(db.sourceSiteDao().getAllApiUrls())
-        if (seeded.isNotEmpty()) {
-            android.util.Log.i("DataInitializer", "补种内置源 ${seeded.size} 个: ${seeded.joinToString("、") { it.name }}")
-            db.sourceSiteDao().insertAll(seeded)
+        /* 判缺与补种同一事务：tb_source_site 没有唯一索引，读与写之间被设置页插一行就会补出重复地址 */
+        db.withTransaction {
+            val seeded = missingSources(db.sourceSiteDao().getAllApiUrls())
+            if (seeded.isNotEmpty()) {
+                android.util.Log.i("DataInitializer", "补种内置源 ${seeded.size} 个: ${seeded.joinToString("、") { it.name }}")
+                db.sourceSiteDao().insertAll(seeded)
+            }
         }
 
         val videoCount = db.videoDao().countActive()
