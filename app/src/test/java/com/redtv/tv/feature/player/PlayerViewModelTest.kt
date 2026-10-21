@@ -240,7 +240,7 @@ class PlayerViewModelTest {
         assertEquals(detailFailMsg, vm.uiState.value.errorMessage)
         coVerify(exactly = 0) { repo.requestPlay(any(), any(), any()) }
         // 同上：reportScope 走真 IO 线程，advanceUntilIdle 排不到，exactly = 0 也不等待；
-        // 这条只证明同步路径没发报，不证明稍后不发（已知口径限制，见报告七·③）
+        // 这条只证明同步路径没发报，不证明稍后不发（彻底覆盖要给 ViewModel 注入可测 dispatcher）
         coVerify(exactly = 0) { repo.reportLineFail(any(), any()) }
     }
 
