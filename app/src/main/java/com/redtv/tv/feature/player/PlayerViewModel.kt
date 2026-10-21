@@ -42,6 +42,10 @@ class PlayerViewModel(
     /** 详情是否读到过：false 时 play() 要先补读一次，否则错误页【重试】永远对着空线路发牌 */
     private var detailLoaded = false
 
+    /** 补读详情是否已在进行：门控分支期间 errorMessage 不清空（要等 playOnCurrentLine），错误页会一直挂着，
+     *  而遥控器【确定】没有节流——连按会各自 launch 一个 fetchDetail，重复烧本地读并重复发牌 */
+    private var detailFetching = false
+
     /** 上报活在独立 IO scope 里（不随 viewModelScope 取消），退出/切后台的最后一报不丢；
      *  协程请求结束自然收尾，无长驻任务即无泄漏 */
     private val reportScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -106,8 +110,18 @@ class PlayerViewModel(
         if (!detailLoaded) {
             // 错误页【重试】与遥控器【确定】的唯一入口：详情从没读到过就先重读一次
             // （断网恢复后这条路要真能起播），读失败时 fetchDetail 自己置错误态、不起播
+            if (detailFetching) return
+            // 置位必须在 launch 之前、同步做：main 调度器不是 immediate，第二个按键进来时
+            // 协程还没跑过，只在体内置位的话守卫形同虚设
+            detailFetching = true
             viewModelScope.launch {
-                if (fetchDetail()) playOnCurrentLine(episodeIndex, resumeSec)
+                try {
+                    if (fetchDetail()) playOnCurrentLine(episodeIndex, resumeSec)
+                } finally {
+                    // 读失败时错误页仍在，复位后下一次【确定】还能再试；
+                    // 不能借 isLoading 做这个守卫——那会把错误页顶成"正在为您找片源…"，UI 就变了
+                    detailFetching = false
+                }
             }
             return
         }

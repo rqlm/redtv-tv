@@ -175,6 +175,9 @@ class PlayerViewModelTest {
         assertTrue(s.lines.isEmpty())
         // ③ 一次都不发牌、一次都不降权上报
         coVerify(exactly = 0) { repo.requestPlay(any(), any(), any()) }
+        // reportLineFail 走 reportScope 的真 IO 线程（r3 已裁定），advanceUntilIdle 排不到它；
+        // 实测 mockk 对 exactly = 0 加了 timeout 也不会等（迟到的调用照样漏），
+        // 所以本断言只证明"同步路径没发报"，不证明"稍后也不发"——已知口径限制
         coVerify(exactly = 0) { repo.reportLineFail(any(), any()) }
         // 失败首屏也只读一次详情：init 里"没读到就不起播"这条守卫挡掉重复读
         coVerify(exactly = 1) { repo.getDetail(100) }
@@ -236,7 +239,60 @@ class PlayerViewModelTest {
 
         assertEquals(detailFailMsg, vm.uiState.value.errorMessage)
         coVerify(exactly = 0) { repo.requestPlay(any(), any(), any()) }
+        // 同上：reportScope 走真 IO 线程，advanceUntilIdle 排不到，exactly = 0 也不等待；
+        // 这条只证明同步路径没发报，不证明稍后不发（已知口径限制，见报告七·③）
         coVerify(exactly = 0) { repo.reportLineFail(any(), any()) }
+    }
+
+    /**
+     * 在线 + 网络类异常这一臂在 ViewModel 层原先零守卫：把 `classify` 换成「只分在线/离线」
+     * （丢掉异常类型分类）全套用例仍绿，而在线超时会被说成"影片信息读取失败"。
+     * 断网用例③命中的是 `!isOnline` 首臂，护不到这里，所以这条单独钉。
+     */
+    @Test
+    fun `详情读取超时且在线时报网络超时文案而非读片失败文案`() = runTest(testDispatcher) {
+        coEvery { repo.getDetail(100) } returns Result.failure(SocketTimeoutException("timeout"))
+        coEvery { repo.requestPlay(any(), any(), any()) } returns Result.failure(Exception("这条根本不该被调用"))
+        coEvery { repo.reportLineFail(any(), any()) } returns Result.success(Unit)
+
+        val vm = newVm()
+        advanceUntilIdle()
+
+        // @Before 默认在线：超时异常必须命中 ErrorClassifier 的 SocketTimeoutException 臂，而不是 fallback
+        assertEquals("网络响应超时，请稍后重试", vm.uiState.value.errorMessage)
+        assertNotEquals(detailFailMsg, vm.uiState.value.errorMessage)
+        assertNotEquals(ErrorClassifier.OFFLINE_MSG, vm.uiState.value.errorMessage)
+        coVerify(exactly = 0) { repo.requestPlay(any(), any(), any()) }
+    }
+
+    /**
+     * 门控分支期间 errorMessage 不被清空（要等 playOnCurrentLine 才清），错误页判据正是它；
+     * 【确定】无节流，连按会各自 launch 一个 fetchDetail ⇒ 重复补读 + 重复发牌。
+     */
+    @Test
+    fun `详情没读到过时连按两次确定只补读一次详情只发一次牌`() = runTest(testDispatcher) {
+        coEvery { repo.getDetail(100) } returnsMany listOf(
+            Result.failure(Exception("db down")), Result.success(detail)
+        )
+        coEvery { repo.requestPlay(any(), any(), any()) } returns Result.failure(Exception("这条根本不该被调用"))
+        coEvery { repo.requestPlay(100, 1, "2#线路B") } returns Result.success(playInfo("https://b/1.m3u8", "2#线路B"))
+        coEvery { repo.reportLineFail(any(), any()) } returns Result.success(Unit)
+
+        val vm = newVm()
+        advanceUntilIdle()
+        // 详情从没读到过（detailLoaded 仍为 false），错误页挂在屏上
+        assertEquals(detailFailMsg, vm.uiState.value.errorMessage)
+
+        // 用户连按两次【确定】：两次 play() 都在同一同步帧里发出去
+        vm.play(1)
+        vm.play(1)
+        advanceUntilIdle()
+
+        // init 一次 + 门控补读一次 = 2；重入守卫拆掉就是 3（第三次落在 returnsMany 末值上）
+        coVerify(exactly = 2) { repo.getDetail(100) }
+        coVerify(exactly = 1) { repo.requestPlay(any(), any(), any()) }
+        assertEquals("https://b/1.m3u8", vm.uiState.value.streamUrl)
+        assertNull(vm.uiState.value.errorMessage)
     }
 
     @Test
