@@ -69,12 +69,30 @@ internal object LibrarySwap {
             // 原库已从 target 挪走：必须按原路改回来，否则这次失败会把本机库弄丢
             val restored = hadTarget && runCatching { before.renameTo(target) }.getOrDefault(false)
             preparing.delete()
-            return Result.Failed(
-                if (restored) "新库改名落位失败，原库已复原"
-                else "新库改名落位失败，原库留在 ${before.path}"
-            )
+            val why = when {
+                restored -> "新库改名落位失败，原库已复原"
+                !hadTarget -> "新库改名落位失败，本机库原先不存在"
+                else -> "新库改名落位失败，原库留在 ${before.path}"
+            }
+            return Result.Failed(why)
         }
         return Result.Swapped
+    }
+
+    /**
+     * 两次改名之间进程死亡的现场复原。
+     *
+     * [swap] 的顺序是 `target → before`，再把新库 `preparing → target`。若进程恰好死在两次改名
+     * 之间，盘上就是"target 缺失、原库停在 before"。这一步必须在 Room 开库前做：否则 Room 会当
+     * 本机没有片库、另铺一份预置库，原库就永远 stranded 在 before 上。
+     *
+     * target 已存在（没中断过）或 before 不存在（没有可复原的东西）时都不动，返回 false。
+     */
+    fun recoverOrphanedBefore(target: File, beforeName: String = BEFORE_NAME): Boolean {
+        if (target.exists()) return false
+        val before = File(target.parentFile, beforeName)
+        if (!before.exists()) return false
+        return before.renameTo(target)
     }
 
     /** 照 [LibrarySelfCheck.copyAside] 的口径：先 sync 再量长度。断电时副本还在页缓存里等于没复制 */

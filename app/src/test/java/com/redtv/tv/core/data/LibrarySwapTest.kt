@@ -3,6 +3,7 @@ package com.redtv.tv.core.data
 import com.redtv.tv.core.data.LibrarySwap.Result
 import java.io.File
 import java.io.FileOutputStream
+import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -103,14 +104,61 @@ class LibrarySwapTest {
         assertFalse(".restoring 不能残留", restoring(target).exists())
     }
 
+    @Test
+    fun `上次改名后中断，原库能从 before 改回来`() {
+        val (_, target) = pair("orphan-recover")
+        val original = bytes("两次改名之间被杀时留在 before 的原库")
+        before(target).writeBytes(original)
+
+        val recovered = LibrarySwap.recoverOrphanedBefore(target)
+
+        assertTrue("target 缺失且 before 在盘上，必须复原", recovered)
+        assertArrayEquals("改回来的必须是原库逐字节", original, target.readBytes())
+        assertFalse("复原之后 before 不能还留着", before(target).exists())
+    }
+
+    @Test
+    fun `target 还在时不做复原`() {
+        val (_, target) = pair("orphan-noop")
+        val current = bytes("target 还完整活着")
+        target.writeBytes(current)
+        before(target).writeBytes(bytes("上一次换库留下的退路"))
+
+        val recovered = LibrarySwap.recoverOrphanedBefore(target)
+
+        assertFalse("target 已存在时不许动", recovered)
+        assertArrayEquals("target 一个字节都不能变", current, target.readBytes())
+        assertTrue("before 也不许顺手删掉", before(target).exists())
+    }
+
+    @Test
+    fun `before 不存在时什么也不做`() {
+        val (_, target) = pair("orphan-none")
+
+        val recovered = LibrarySwap.recoverOrphanedBefore(target)
+
+        assertFalse("没有 before 就没有可复原的东西", recovered)
+        assertFalse("不能凭空创建 target", target.exists())
+        assertFalse("before 本就不存在", before(target).exists())
+    }
+
+    private val tempDirs = mutableListOf<File>()
+
     private fun pair(tag: String): Pair<File, File> {
         val dir = File(System.getProperty("java.io.tmpdir"), "redtv-swap-$tag-${System.nanoTime()}")
         assertTrue(dir.mkdirs())
-        dir.deleteOnExit()
+        tempDirs += dir
         val staged = File(dir, "redtv-restore-staging.db").apply { deleteOnExit() }
         val target = File(dir, "redtv.db").apply { deleteOnExit() }
         // 目标库的父目录必须先存在：真机上是 databases/，由 Room 建好
         return staged to target
+    }
+
+    @After
+    fun cleanUp() {
+        // 用例③会在 before 这个名字上建目录；只靠 deleteOnExit 收不干净，每个用例自己的目录自己删
+        tempDirs.forEach { runCatching { it.deleteRecursively() } }
+        tempDirs.clear()
     }
 
     private fun restoring(target: File): File = File("${target.path}.restoring")

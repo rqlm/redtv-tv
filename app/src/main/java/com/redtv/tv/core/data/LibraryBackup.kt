@@ -258,12 +258,25 @@ class LibraryBackup(private val context: Context) {
     fun applyPendingRestore(): Boolean {
         val path = prefs().getString(KEY_PENDING, null) ?: return false
         val staged = File(path)
+        val target = context.getDatabasePath(AppDatabase.DB_NAME)
+        // 上次换库若死在两次改名之间（target 已挪走、新库还没落位），必须先把原库改回来。
+        // 顺序不能挪到 staged.exists() 之后：暂存件也丢了的时候，原库仍然得回到本机。
+        if (LibrarySwap.recoverOrphanedBefore(target)) {
+            Log.w(TAG, "上次换库在两次改名之间中断，已把原库从 ${LibrarySwap.BEFORE_NAME} 改回")
+        }
         if (!staged.exists()) {
             Log.e(TAG, "待恢复的暂存文件不见了，放弃本次恢复")
             prefs().edit().remove(KEY_PENDING).apply()
             return false
         }
-        val target = context.getDatabasePath(AppDatabase.DB_NAME)
+        if (staged.length() == 0L) {
+            // 空文件永远过不了内容复检；留着标记只会每次开机重试，设置页"待重启恢复"常驻
+            Log.e(TAG, "空暂存件不可能恢复成功，清标记")
+            File("${staged.path}-wal").delete()
+            File("${staged.path}-shm").delete()
+            prefs().edit().remove(KEY_PENDING).apply()
+            return false
+        }
         val startAt = System.currentTimeMillis()
         return when (val outcome = LibrarySwap.swap(staged, target, ::recheckStagedForRestore)) {
             is LibrarySwap.Result.Swapped -> {
@@ -294,12 +307,17 @@ class LibraryBackup(private val context: Context) {
             is LibrarySwap.Result.Refused -> {
                 Log.e(TAG, "片库恢复被拒绝：${outcome.why}；保留标记，下次开机重新复检")
                 runCatching { File("${target.path}.restoring").delete() }
+                // 只读打开暂存库可能在旁边留下 -wal/-shm，拒绝时一并收走
+                File("${staged.path}-wal").delete()
+                File("${staged.path}-shm").delete()
                 false
             }
 
             is LibrarySwap.Result.Failed -> {
                 Log.e(TAG, "片库恢复失败：${outcome.why}；保留标记，下次开机重试")
                 runCatching { File("${target.path}.restoring").delete() }
+                File("${staged.path}-wal").delete()
+                File("${staged.path}-shm").delete()
                 false
             }
         }
@@ -319,6 +337,11 @@ class LibraryBackup(private val context: Context) {
             return@runCatching false
         }
         val expected = onDiskIdentityHash()
+        if (expected == null) {
+            // 本机库不存在/打不开时"指纹对不上"这句话是错的：必须单独记，免得负向轮归错因
+            Log.e(TAG, "恢复前复检拒绝：本机库指纹读不到（本机库不存在或打不开），无法确认 schema")
+            return@runCatching false
+        }
         openReadonly(staged).use { db ->
             val integrity = db.scalarText("PRAGMA integrity_check")
             val hash = db.scalarText(LibraryBackupGate.IDENTITY_HASH_SQL)
@@ -327,7 +350,7 @@ class LibraryBackup(private val context: Context) {
                 canRead = staged.canRead(),
                 sqliteHeaderOk = true,
                 integrityOk = integrity == "ok",
-                schemaHashOk = expected != null && hash == expected
+                schemaHashOk = hash == expected
             )
             if (verdict != RestoreVerdict.OK) {
                 Log.e(TAG, "恢复前复检拒绝：$verdict（integrity=$integrity）")
@@ -409,14 +432,19 @@ class LibraryBackup(private val context: Context) {
     // 外来文件用平台 SQLiteDatabase 直开：androidx 的 FrameworkSQLiteDatabase.wrap 是内部 API，
     // 而走 SupportSQLiteOpenHelper 会把 user_version 改写成回调里那个版本号，Room 之后开库就判成版本漂移。
 
+    // 必须挂空实现的 errorHandler：3 参重载会回落 DefaultDatabaseErrorHandler，
+    // 它在 PRAGMA integrity_check 撞到 corrupt 时会直接删掉数据库文件——坏暂存件会在
+    // 复检途中被销毁（第二次开机就变成"暂存文件不见了"），本机库也会在留证之前被删。
     private fun openReadonly(file: File): SQLiteDatabase = SQLiteDatabase.openDatabase(
         file.path, null,
-        SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS
+        SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
+        LibraryIntegrity.NO_DELETION_HANDLER
     )
 
     private fun openReadwrite(file: File): SQLiteDatabase = SQLiteDatabase.openDatabase(
         file.path, null,
-        SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.NO_LOCALIZED_COLLATORS
+        SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
+        LibraryIntegrity.NO_DELETION_HANDLER
     )
 
     /**

@@ -74,8 +74,10 @@ object LibraryIntegrity {
      * `PRAGMA integrity_check → Corruption reported → deleting the database file → 残骸文件已经不见了`，
      * 复制留证还没来得及跑，带进度的残骸就已经没了——④ 要防的事差点由 ④ 自己干出来。
      * 换成空实现后坏库的查询只抛异常，被 runCatching 收成"读不到"，文件保持原样。
+     *
+     * 同一处理器也供 [LibraryBackup] 的恢复前复检与备份列表打开复用：那些只读探针同样不该删文件。
      */
-    private val NO_DELETION_HANDLER = DatabaseErrorHandler {
+    internal val NO_DELETION_HANDLER = DatabaseErrorHandler {
         // 删库不是体检该做的事：这里连日志都不打，同一件事由调用方按判定结果统一喊
     }
 
