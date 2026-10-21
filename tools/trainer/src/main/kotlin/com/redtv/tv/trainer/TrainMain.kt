@@ -2,7 +2,6 @@ package com.redtv.tv.trainer
 
 import com.redtv.tv.core.spider.FilterModel
 import java.io.File
-import java.security.MessageDigest
 import java.util.Locale
 
 /**
@@ -79,17 +78,12 @@ fun main(args: Array<String>) {
     println("report=$PATH_REPORT")
 }
 
-private const val PATH_MODEL = "app/src/main/assets/filter_model.txt"
 private const val PATH_CORPUS = TrainingCorpus.PATH_OUT
 private const val PATH_REPORT = "docs/superpowers/specs/evidence/2026-10-13-mod1/backtest.md"
 
 /** 手维护的裁决文件：本文件生成的报告只引用它、绝不写它 */
 private const val PATH_RULINGS = "docs/superpowers/specs/evidence/2026-10-13-mod1/rulings.md"
 private const val MAX_MODEL_BYTES = 128 * 1024
-
-/** 十六进制与小数都钉死 Locale.US：默认 Locale 变了会让 md5 对不上、报表写成没法核对的 0,99 */
-private fun md5(bytes: ByteArray): String =
-    MessageDigest.getInstance("MD5").digest(bytes).joinToString("") { String.format(Locale.US, "%02x", it) }
 
 private fun f2(v: Double): String = String.format(Locale.US, "%.2f", v)
 private fun f4(v: Double): String = String.format(Locale.US, "%.4f", v)

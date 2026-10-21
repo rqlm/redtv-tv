@@ -509,7 +509,7 @@ fun PlayerScreen(
             when (FirstReportPlan.action(firstTick, player.isPlaying)) {
                 FirstReportPlan.Action.REPORT -> reportWatched()
                 FirstReportPlan.Action.WARN_BUFFERING ->
-                    Log.w(STALL_TAG, "首报5秒未出画面：本集暂无进度留痕（判据 isPlaying=false，未起播与暂停同判）")
+                    Log.w(STALL_TAG, "首报5秒未在播：本集暂无进度留痕（判据 isPlaying=false，未起播与暂停同判）")
                 FirstReportPlan.Action.SKIP -> Unit
             }
             firstTick = false

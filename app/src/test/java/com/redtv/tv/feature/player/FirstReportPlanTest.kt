@@ -15,7 +15,7 @@ class FirstReportPlanTest {
     }
 
     @Test
-    fun `首拍仍在缓冲就当场警告`() {
+    fun `首拍不在播就当场警告`() {
         assertEquals(
             FirstReportPlan.Action.WARN_BUFFERING,
             FirstReportPlan.action(isFirstTick = true, playing = false)
@@ -28,7 +28,7 @@ class FirstReportPlanTest {
     }
 
     @Test
-    fun `非首拍仍在缓冲才静默跳过`() {
+    fun `非首拍不在播才静默跳过`() {
         assertEquals(FirstReportPlan.Action.SKIP, FirstReportPlan.action(isFirstTick = false, playing = false))
     }
 }

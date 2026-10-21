@@ -504,44 +504,84 @@ class LibraryBackup(private val context: Context) {
     )
 
     /**
-     * 把 WAL 尾帧压回主库文件再拷走；只拷主文件会拿到一份缺最近写入的库。
-     * 结果行 (busy, log, checkpointed) 必须过 [LibraryBackupGate.checkpointComplete]：
-     * 库被读事务占着时它不抛错、返回 busy=1，静默拷走就是丢帧现场
+     * 两套 SQLite 包装（androidx [SupportSQLiteDatabase] / 平台 [SQLiteDatabase]）共用的取行原语。
+     *
+     * 收单动机（BK-6 历史现场）：`checkpointVerified`/`scalar`/`scalarText` 此前在两套包装里各写一遍，
+     * 尤其 checkpoint 的 `(busy, log, checkpointed)` 判读被抄了两遍——任一侧改动就会让另一侧静默漂移。
+     * 判据唯一来源仍是 [LibraryBackupGate.checkpointComplete]，这里把它收敛到 [RowProbe.checkpointVerified]
+     * 一处默认实现；两个适配器只供各自的 query/rawQuery 差异，不再各写一遍判读。
      */
-    private fun SupportSQLiteDatabase.checkpointVerified(): Boolean = runCatching {
-        query("PRAGMA wal_checkpoint(TRUNCATE)").use { c ->
-            c.moveToFirst() &&
-                LibraryBackupGate.checkpointComplete(c.getInt(0), c.getInt(1), c.getInt(2))
-        }
-    }.getOrDefault(false)
+    private interface RowProbe {
+        fun scalarInt(sql: String, vararg args: String): Int
+        fun scalarText(sql: String): String?
+
+        /** 读结果行的整数列（wal_checkpoint 的 busy/log/checkpointed）；无行返回 null */
+        fun firstRowInts(sql: String): IntArray?
+
+        /**
+         * 把 WAL 尾帧压回主库文件再拷走；只拷主文件会拿到一份缺最近写入的库。
+         * 库被读事务占着时 PRAGMA 不抛错、返回 busy=1，结果行必须过 [LibraryBackupGate.checkpointComplete]：
+         * 判读只此一份，异常或读不到行一律按"未并成"处理。
+         */
+        fun checkpointVerified(): Boolean = runCatching {
+            val row = firstRowInts("PRAGMA wal_checkpoint(TRUNCATE)")
+            row != null && row.size >= 3 &&
+                LibraryBackupGate.checkpointComplete(row[0], row[1], row[2])
+        }.getOrDefault(false)
+    }
+
+    /** androidx SupportSQLiteDatabase 侧适配器：取行走 query(...) */
+    private class SupportRowProbe(private val db: SupportSQLiteDatabase) : RowProbe {
+        override fun scalarInt(sql: String, vararg args: String): Int =
+            db.query(sql, if (args.isEmpty()) emptyArray() else args).use {
+                if (it.moveToFirst()) it.getInt(0) else 0
+            }
+
+        override fun scalarText(sql: String): String? =
+            db.query(sql).use { if (it.moveToFirst()) it.getString(0) else null }
+
+        override fun firstRowInts(sql: String): IntArray? =
+            db.query(sql).use {
+                if (!it.moveToFirst()) null else IntArray(it.columnCount) { i -> it.getInt(i) }
+            }
+    }
+
+    /** 平台 SQLiteDatabase 侧适配器（暂存库那条路）：取行走 rawQuery(...) */
+    private class FrameworkRowProbe(private val db: SQLiteDatabase) : RowProbe {
+        override fun scalarInt(sql: String, vararg args: String): Int =
+            db.rawQuery(sql, if (args.isEmpty()) null else args).use {
+                if (it.moveToFirst()) it.getInt(0) else 0
+            }
+
+        override fun scalarText(sql: String): String? =
+            db.rawQuery(sql, null).use { if (it.moveToFirst()) it.getString(0) else null }
+
+        override fun firstRowInts(sql: String): IntArray? =
+            db.rawQuery(sql, null).use {
+                if (!it.moveToFirst()) null else IntArray(it.columnCount) { i -> it.getInt(i) }
+            }
+    }
+
+    // 下面这组成员扩展函数保持原有调用点（db.scalar / db.scalarText / db.checkpointVerified）逐字不变，
+    // 只是各自把取行交给对应适配器；判读已收进 RowProbe.checkpointVerified，这里不再重复。
+    private fun SupportSQLiteDatabase.checkpointVerified(): Boolean = SupportRowProbe(this).checkpointVerified()
 
     private fun SupportSQLiteDatabase.scalar(sql: String, vararg args: String): Int =
-        query(sql, if (args.isEmpty()) emptyArray() else args).use {
-            if (it.moveToFirst()) it.getInt(0) else 0
-        }
+        SupportRowProbe(this).scalarInt(sql, *args)
 
-    private fun SupportSQLiteDatabase.scalarText(sql: String): String? =
-        query(sql).use { if (it.moveToFirst()) it.getString(0) else null }
+    private fun SupportSQLiteDatabase.scalarText(sql: String): String? = SupportRowProbe(this).scalarText(sql)
 
     private fun SQLiteDatabase.scalar(sql: String, vararg args: String): Int =
-        rawQuery(sql, if (args.isEmpty()) null else args).use {
-            if (it.moveToFirst()) it.getInt(0) else 0
-        }
+        FrameworkRowProbe(this).scalarInt(sql, *args)
 
-    private fun SQLiteDatabase.scalarText(sql: String): String? =
-        rawQuery(sql, null).use { if (it.moveToFirst()) it.getString(0) else null }
+    private fun SQLiteDatabase.scalarText(sql: String): String? = FrameworkRowProbe(this).scalarText(sql)
 
+    // updateRetag 不成对、不在收单范围，仍直接走 execSQL
     private fun SQLiteDatabase.updateRetag(localDeviceId: String) {
         execSQL(LibraryBackupGate.RETAG_PROGRESS_SQL, arrayOf(localDeviceId, localDeviceId))
     }
 
-    /** 同一条水位线校验，走平台 SQLiteDatabase（暂存库那条路） */
-    private fun SQLiteDatabase.checkpointVerified(): Boolean = runCatching {
-        rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { c ->
-            c.moveToFirst() &&
-                LibraryBackupGate.checkpointComplete(c.getInt(0), c.getInt(1), c.getInt(2))
-        }
-    }.getOrDefault(false)
+    private fun SQLiteDatabase.checkpointVerified(): Boolean = FrameworkRowProbe(this).checkpointVerified()
 
     /** 不靠"打开会抛异常"来判类型：前 16 字节就是 SQLite 的魔数 */
     private fun hasSqliteHeader(file: File): Boolean = runCatching {

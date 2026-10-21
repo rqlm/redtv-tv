@@ -76,17 +76,7 @@ class PlayerViewModel(
         if (detail == null) {
             // 非下架类失败：错误发生在"读详情"这一步。文案走同一套分类（断网仍优先于异常类型），
             // 换线用尽那句留不到这里；同时摘流并一次牌都不发——连降权上报也不发，这条线一次都没真试过播
-            _uiState.update {
-                it.copy(
-                    isLoading = false,
-                    streamUrl = null,
-                    errorMessage = ErrorClassifier.classify(
-                        result.exceptionOrNull(),
-                        NetworkMonitor.currentOnline(),
-                        "影片信息读取失败，请稍后重试或返回重新选片"
-                    )
-                )
-            }
+            abandonWith(result.exceptionOrNull(), "影片信息读取失败，请稍后重试或返回重新选片")
             return false
         }
         detailLoaded = true
@@ -102,6 +92,25 @@ class PlayerViewModel(
             )
         }
         return true
+    }
+
+    /**
+     * 错误态落地只此一份：置 isLoading=false、摘流（最后一条判死了必须摘——留着旧流，弱网下它可能缓过来继续播，
+     * 错误页就压在正常画面上；摘了流，UI 的 streamUrl==null 守卫也能挡住后续重复判死）、按同一套分类出 errorMessage。
+     * 两处调用只差要分类的异常与兜底文案：读详情失败传该次异常（断网仍优先于异常类型），线路全部判死传 null、留那句换线指引。
+     */
+    private fun abandonWith(error: Throwable?, fallback: String) {
+        _uiState.update {
+            it.copy(
+                isLoading = false,
+                streamUrl = null,
+                errorMessage = ErrorClassifier.classify(
+                    error,
+                    NetworkMonitor.currentOnline(),
+                    fallback
+                )
+            )
+        }
     }
 
     /** 用户主动起播/切集/重试：失败线路记录清零，每条线路都再给一次机会 */
@@ -207,19 +216,7 @@ class PlayerViewModel(
             line.episodes.any { it.episodeIndex == episodeIndex }
         }
         if (next == null) {
-            _uiState.update {
-                it.copy(
-                    isLoading = false,
-                    // 最后一条也判死了就得把流摘掉：留着它，旧流可能在弱网下缓过来继续播，
-                    // 错误页就压在正常画面上了；摘了流，UI 的 streamUrl==null 守卫也能挡住后续重复判死
-                    streamUrl = null,
-                    errorMessage = ErrorClassifier.classify(
-                        null,
-                        NetworkMonitor.currentOnline(),
-                        "所有线路都无法播放，请稍后重试或按返回键更换线路"
-                    )
-                )
-            }
+            abandonWith(null, "所有线路都无法播放，请稍后重试或按返回键更换线路")
             return false
         }
         val lineNo = s.lines.indexOf(next) + 1

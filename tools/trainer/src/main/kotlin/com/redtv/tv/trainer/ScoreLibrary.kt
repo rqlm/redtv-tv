@@ -2,7 +2,6 @@ package com.redtv.tv.trainer
 
 import com.redtv.tv.core.spider.FilterModel
 import java.io.File
-import java.security.MessageDigest
 import java.util.Locale
 
 /** 库里的一条待打分条目（只取打分要用的四列） */
@@ -164,15 +163,10 @@ fun main(args: Array<String>) {
     println("tsv=${tsv.path}")
 }
 
-private const val PATH_MODEL = "app/src/main/assets/filter_model.txt"
-
 private fun arg(args: Array<String>, name: String): String? =
     args.indexOfFirst { it == name }.takeIf { it >= 0 && it + 1 < args.size }?.let { args[it + 1] }
 
 private fun f4(v: Double): String = String.format(Locale.US, "%.4f", v)
-
-private fun md5(bytes: ByteArray): String =
-    MessageDigest.getInstance("MD5").digest(bytes).joinToString("") { String.format(Locale.US, "%02x", it) }
 
 /**
  * 和 [TrainingCorpus.readLiveTitles] 同一个理由：**先复制到临时目录再开**。
