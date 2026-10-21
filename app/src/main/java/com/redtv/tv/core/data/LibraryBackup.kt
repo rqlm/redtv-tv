@@ -12,6 +12,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.redtv.tv.DeviceId
 import com.redtv.tv.core.data.LibraryBackupGate.RestoreVerdict
 import com.redtv.tv.core.data.local.AppDatabase
+import com.redtv.tv.core.spider.SpiderWriteGate
 import java.io.File
 import java.io.IOException
 import java.text.SimpleDateFormat
@@ -72,45 +73,103 @@ class LibraryBackup(private val context: Context) {
     // ---- 导出 ----
 
     suspend fun export(): Export = withContext(Dispatchers.IO) {
-        if (needsRuntimePermission() && !hasStoragePermission()) return@withContext Export.NeedsPermission
-        val dbFile = context.getDatabasePath(AppDatabase.DB_NAME)
-        if (!dbFile.exists() || dbFile.length() <= 0L) {
+        // 导出和采集/回填读的是同一份库：拿不到写闸就按"片库还没准备好"回绝，绝不并发拷一份正在被写的库。
+        // 闸必须在最外层拿、在 finally 里放：这条路径上提前 return 与异常都有好几条，漏一条就永久占死写闸
+        if (!SpiderWriteGate.tryEnter()) {
             return@withContext Export.Failed(Failure.LIBRARY_NOT_READY)
         }
-        val target = candidateVolumes().firstOrNull { probeWritable(it.dir) }
-            ?: return@withContext Export.Failed(Failure.NO_TARGET)
-        val stamp = STAMP.format(Date())
-        val outcome = runCatching {
-            val db = AppDatabase.getDatabase(context).openHelper.writableDatabase
-            // 反复试到水位线全部并回主文件为止：库被读事务占着时 checkpoint 返回 busy=1 而不是抛错，
-            // 先前的版本不读结果行，拷出来的备份就静默缺最近的写入（U 盘交到下一台机器时没人看得出）。
-            // 试不成宁可整单失败——一份缺帧的"备份"比没有备份更危险
-            var merged = false
-            for (attempt in 1..CHECKPOINT_ATTEMPTS) {
-                if (db.checkpointVerified()) {
-                    merged = true
-                    break
+        try {
+            if (needsRuntimePermission() && !hasStoragePermission()) {
+                return@withContext Export.NeedsPermission
+            }
+            val dbFile = context.getDatabasePath(AppDatabase.DB_NAME)
+            if (!dbFile.exists() || dbFile.length() <= 0L) {
+                return@withContext Export.Failed(Failure.LIBRARY_NOT_READY)
+            }
+            val target = candidateVolumes().firstOrNull { probeWritable(it.dir) }
+                ?: return@withContext Export.Failed(Failure.NO_TARGET)
+            val stamp = STAMP.format(Date())
+            val outcome = runCatching {
+                val db = AppDatabase.getDatabase(context).openHelper.writableDatabase
+                // 反复试到水位线全部并回主文件为止：库被读事务占着时 checkpoint 返回 busy=1 而不是抛错，
+                // 先前的版本不读结果行，拷出来的备份就静默缺最近的写入（U 盘交到下一台机器时没人看得出）。
+                // 试不成宁可整单失败——一份缺帧的"备份"比没有备份更危险
+                var merged = false
+                for (attempt in 1..CHECKPOINT_ATTEMPTS) {
+                    if (db.checkpointVerified()) {
+                        merged = true
+                        break
+                    }
+                    if (attempt < CHECKPOINT_ATTEMPTS) Thread.sleep(CHECKPOINT_RETRY_DELAY_MS)
                 }
-                if (attempt < CHECKPOINT_ATTEMPTS) Thread.sleep(CHECKPOINT_RETRY_DELAY_MS)
+                if (!merged) throw IOException("WAL 未并回主文件，放弃本次导出")
+                val dest = File(target.dir, LibraryBackupGate.fileName(stamp))
+                // 先写 .part 再改名：拷到一半断电/U 盘被拔，留下的是一份残缺文件却顶着一个合法文件名，
+                // 下次会被当成可用的备份恢复
+                val part = File(target.dir, "${dest.name}.part")
+                dbFile.copyTo(part, overwrite = true)
+                if (dest.exists()) dest.delete()
+                if (!part.renameTo(dest)) throw IOException("备份改名失败")
+                // 改名成功只说明"拷完了"，不说明"拷贝期间源库没被并发改写"。对 U 盘上的成品当场
+                // 跑一遍恢复侧同样的内容级复检；不过就改名留痕，绝不把一份看起来合法的坏备份交出去
+                val verdict = verifyExported(dest)
+                Log.i(TAG, "导出件自验：verdict=$verdict file=${dest.name}")
+                if (verdict != RestoreVerdict.OK) {
+                    val rejected = File(target.dir, "${dest.name}.rejected")
+                    // 改名不是删除：.rejected 不进恢复列表（stampOf 整串匹配），但证据留在盘上可查
+                    val renamed = runCatching { dest.renameTo(rejected) }.getOrDefault(false)
+                    if (!renamed) {
+                        Log.e(TAG, "导出件自验未通过且改名失败，保留原文件：${dest.path}")
+                    }
+                    throw IOException("导出件自验未通过：$verdict")
+                }
+                db.scalar(LibraryBackupGate.LIVE_COUNT_SQL) to
+                    db.scalar(LibraryBackupGate.PROGRESS_COUNT_SQL)
             }
-            if (!merged) throw IOException("WAL 未并回主文件，放弃本次导出")
-            val dest = File(target.dir, LibraryBackupGate.fileName(stamp))
-            // 先写 .part 再改名：拷到一半断电/U 盘被拔，留下的是一份残缺文件却顶着一个合法文件名，
-            // 下次会被当成可用的备份恢复
-            val part = File(target.dir, "${dest.name}.part")
-            dbFile.copyTo(part, overwrite = true)
-            if (dest.exists()) dest.delete()
-            if (!part.renameTo(dest)) throw IOException("备份改名失败")
-            db.scalar(LibraryBackupGate.LIVE_COUNT_SQL) to
-                db.scalar(LibraryBackupGate.PROGRESS_COUNT_SQL)
+            outcome.fold(
+                onSuccess = { (live, progress) -> Export.Saved(target, stamp, live, progress) },
+                onFailure = {
+                    Log.e(TAG, "导出片库失败", it)
+                    Export.Failed(Failure.IO_ERROR)
+                }
+            )
+        } finally {
+            SpiderWriteGate.leave()
         }
-        outcome.fold(
-            onSuccess = { (live, progress) -> Export.Saved(target, stamp, live, progress) },
-            onFailure = {
-                Log.e(TAG, "导出片库失败", it)
-                Export.Failed(Failure.IO_ERROR)
-            }
-        )
+    }
+
+    /**
+     * 导出件当场自验：`.part` → 正式名只防"拷到一半"，防不了源库在拷贝过程中被并发 checkpoint/写坏。
+     * 对 **U 盘上的成品**重跑恢复侧同样的内容级探针：SQLite 头 → `PRAGMA integrity_check`
+     * → `identity_hash` 与本机库一致。坏库在 Android `SQLiteDatabase` 上是开库/查表当场抛异常，
+     * 所以整段必须 `runCatching`：异常与 false 同等判不合格（[RestoreVerdict.CORRUPT]），
+     * 由调用方改名 `.rejected` 留痕。
+     */
+    private fun verifyExported(file: File): RestoreVerdict = runCatching {
+        if (!hasSqliteHeader(file)) {
+            return@runCatching LibraryBackupGate.restoreVerdict(
+                filePresent = file.exists(),
+                canRead = file.canRead(),
+                sqliteHeaderOk = false,
+                integrityOk = false,
+                schemaHashOk = false
+            )
+        }
+        val expected = onDiskIdentityHash()
+        openReadonly(file).use { db ->
+            val integrity = db.scalarText("PRAGMA integrity_check")
+            val hash = db.scalarText(LibraryBackupGate.IDENTITY_HASH_SQL)
+            LibraryBackupGate.restoreVerdict(
+                filePresent = file.exists(),
+                canRead = file.canRead(),
+                sqliteHeaderOk = true,
+                integrityOk = integrity == "ok",
+                schemaHashOk = expected != null && hash == expected
+            )
+        }
+    }.getOrElse {
+        Log.e(TAG, "导出件自验抛异常，按损坏处理", it)
+        RestoreVerdict.CORRUPT
     }
 
     // ---- 列表 ----

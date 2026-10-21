@@ -27,6 +27,22 @@ class LibraryBackupGateTest {
     }
 
     @Test
+    fun `自验不合格的导出件改名后不进恢复列表`() {
+        // 自验不过的成品改名成 "<原名>.rejected" 留在盘上供取证；正则整串匹配，
+        // 后缀一变就不再是"可恢复备份"，既不会被 listBackups 列出，也不会被误当成一份可用备份
+        assertNull(LibraryBackupGate.stampOf("redtv-20261020-1530.db.rejected"))
+    }
+
+    @Test
+    fun `正常导出件仍能取出时刻（反向对照）`() {
+        // 防上一条因为文件名规则整体坏掉（比如 stampOf 恒返回 null）而假绿
+        assertEquals(
+            "20261020-1530",
+            LibraryBackupGate.stampOf(LibraryBackupGate.fileName("20261020-1530"))
+        )
+    }
+
+    @Test
     fun `展示用时刻补分隔符`() {
         assertEquals("2026-10-09 19:30", LibraryBackupGate.readableStamp("20261009-1930"))
     }
