@@ -10,8 +10,10 @@ import org.junit.Test
  *
  * 续播点的取值同样受这道门约束：看门狗调用 failLine 前必须先对 player.currentPosition 做
  * coerceAtLeast(0L)。播放器报错后（以及未起播的 IDLE 态）currentPosition 可能是 C.TIME_UNSET
- * （Long.MIN_VALUE + 1），直接 /1000 得到极大负数，续播点会被冲成 0，重试就从片头开始。
- * 这一行抽不出纯函数（判据只有"别小于 0"），只能在调用点夹一次。
+ * （Long.MIN_VALUE + 1）。不夹的后果不是归零——JVM 实算（jshell）：
+ * -9223372036854775807 /1000 朝零截断得 -9223372036854775，再 toInt() 只留低 32 位，
+ * 翻成正的 1511828489，于是 resumeSec > 0 成立，seekTo 把位置甩到四十多年后的片尾。
+ * 这一行抽不出纯函数（判据只有「别小于 0」），只能在调用点夹一次。
  */
 class AbandonGuardTest {
 

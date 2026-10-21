@@ -324,7 +324,7 @@ fun PlayerScreen(
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                // 报错后 currentPosition 可能是 TIME_UNSET（负数极大值），不夹一下续播点会被冲成 0
+                // 报错后 currentPosition 可能是 TIME_UNSET；不夹一下，/1000 再 toInt() 会翻成正的 1511828489，续播点直接甩到片尾
                 failLine("播放器报错 ${error.errorCodeName}", (player.currentPosition.coerceAtLeast(0L) / 1000).toInt())
             }
         }
@@ -509,7 +509,7 @@ fun PlayerScreen(
             when (FirstReportPlan.action(firstTick, player.isPlaying)) {
                 FirstReportPlan.Action.REPORT -> reportWatched()
                 FirstReportPlan.Action.WARN_BUFFERING ->
-                    Log.w(STALL_TAG, "首报5秒仍在缓冲：本集暂无进度留痕（弱线首帧可能 8–24s）")
+                    Log.w(STALL_TAG, "首报5秒未出画面：本集暂无进度留痕（判据 isPlaying=false，未起播与暂停同判）")
                 FirstReportPlan.Action.SKIP -> Unit
             }
             firstTick = false

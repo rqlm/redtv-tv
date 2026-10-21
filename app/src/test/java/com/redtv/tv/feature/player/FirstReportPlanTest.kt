@@ -4,8 +4,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * 首报留痕的动作表：起播 5 秒这一拍如果还在缓冲，要当场记一行 warn（弱线首帧实测 8–24s），
- * 不能像原先那样静默跳过、再等满 15 秒。
+ * 首报留痕的动作表：起播 5 秒这一拍如果不在播（playing=false），要当场记一行 warn，
+ * 不能像原先那样静默跳过、再等满 15 秒。判据只到「不在播」，不到「一定在缓冲」。
  */
 class FirstReportPlanTest {
 
