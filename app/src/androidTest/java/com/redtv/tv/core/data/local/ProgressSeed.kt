@@ -11,6 +11,7 @@ import kotlinx.coroutines.withContext
  * `id` 是自增主键，交给 SQLite 生成。
  */
 internal suspend fun AppDatabase.seedProgress(progress: WatchProgressEntity): Unit = withContext(Dispatchers.IO) {
+    // 列清单须与 WatchProgressEntity 的列名/顺序保持同步：手写 SQL 不经 Room 校验，实体加列时这里要跟着改
     openHelper.writableDatabase.execSQL(
         "INSERT OR REPLACE INTO tb_watch_progress " +
             "(device_id, video_id, episode_index, position_sec, duration_sec, line_key, update_time) " +

@@ -4,7 +4,8 @@ import androidx.room.*
 import kotlinx.coroutines.flow.Flow
 
 /**
- * 按标题+年份定位一行的参数键（清退、校正、换封面共用）。
+ * 清退清单的一条条目键（`RedLinePurgeMigration.PURGES`）。当前仅作数据载体：
+ * Room 2.6.1 不支持把 POJO 展开成 `:key.title`/`:key.year` 查询参数，DAO 仍走标量参数。
  * year=null 是库里"本就没有年份"的合法值：SQL 统一用 `IS` 做 NULL 安全比较，不能用 `=`。
  */
 data class TitleYear(val title: String, val year: String?)
@@ -323,7 +324,7 @@ interface PlayLineDao {
     suspend fun setWeight(videoId: Long, siteId: Long, lineName: String?, weight: Int, now: Long = System.currentTimeMillis()): Int
 
     /** 幂等采集用：某视频在某源某线路下已入库的集序号 */
-    @Query("SELECT episode_index FROM tb_play_line WHERE video_id = :videoId AND source_site_id = :siteId AND deleted = 0 AND (line_name = :lineName OR (line_name IS NULL AND :lineName IS NULL))")
+    @Query("SELECT episode_index FROM tb_play_line WHERE video_id = :videoId AND source_site_id = :siteId AND deleted = 0 AND line_name IS :lineName")
     suspend fun getExistingEpisodeIndexes(videoId: Long, siteId: Long, lineName: String?): List<Int>
 
     /** 形态判定用：该条目活线路的最大集序号（<=1 即电影形态） */
