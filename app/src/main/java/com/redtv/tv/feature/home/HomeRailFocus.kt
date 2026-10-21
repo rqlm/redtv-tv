@@ -51,9 +51,11 @@ internal object HomeRailFocus {
                 // 与 HomeGrid 同源算，别在这里另写一遍页头厚度
                 scrollToItem = HomeGrid.rowItemIndex(
                     headerCount = HomeGrid.headerItemCount(
-                        hasOfflineNotice = hasOfflineNotice,
-                        hasContinueWatch = hasContinueWatch,
-                        hasGrid = true
+                        HomeHeaderFlags(
+                            hasOfflineNotice = hasOfflineNotice,
+                            hasContinueWatch = hasContinueWatch,
+                            hasGrid = true
+                        )
                     ),
                     rowIndex = 0
                 ),

@@ -26,4 +26,15 @@ internal object HomeBackToTopFocus {
         val first = if (scrollPx % stridePx == 0) leftmost else leftmost + 1
         return first.coerceIn(0, count - 1)
     }
+
+    /**
+     * 回顶那一下该向第几张卡要焦点；返回 null 表示**该下标的 requester 没备好，不动作**。
+     *
+     * 下标 0 恒可要：它走页面层常备的 `resumeFocusRequester`（冷启动那条分支），不等卡片登记。
+     * 其余下标依赖该卡被组合时登记的逐卡 requester——拿不到时绝不能回落到第 0 张：
+     * 那正是 #361 里 bringIntoView 把续播行拖回首张的路径。调用方改为只记一条 warn，
+     * 让"静默复发"变成"可观测的不动作"。
+     */
+    fun requestableIndex(index: Int, hasPerCardRequester: Boolean): Int? =
+        if (index == 0 || hasPerCardRequester) index else null
 }

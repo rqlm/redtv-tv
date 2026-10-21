@@ -3,6 +3,18 @@ package com.redtv.tv.feature.home
 import com.redtv.tv.core.data.VideoBriefDto
 
 /**
+ * 首页页头三个可选项的开关：断网提示条、继续观看栏、「全部影视 (N部)」标题。
+ *
+ * 收成数据类是为了让调用点从同一个 state 快照一次性组装（见 [HomeGrid.headerFlags]），
+ * 不再各自重算 `!isOnline` / `isNotEmpty()` 三连。
+ */
+internal data class HomeHeaderFlags(
+    val hasOfflineNotice: Boolean,
+    val hasContinueWatch: Boolean,
+    val hasGrid: Boolean
+)
+
+/**
  * 首页网格的「行 ↔ LazyColumn item 下标」定位逻辑。
  *
  * 做成纯函数是为了让"深层卡返回后该滚到第几项"这条判据能在 JVM 里离线回放：
@@ -25,10 +37,17 @@ internal object HomeGrid {
      * 下面所有行下标整体偏移一格）。可选三项：断网提示条、继续观看、"全部影视 (N部)"标题，
      * 后两者为空时整块不发射，所以必须按当期数据现算。
      */
-    fun headerItemCount(hasOfflineNotice: Boolean, hasContinueWatch: Boolean, hasGrid: Boolean): Int =
-        3 + (if (hasOfflineNotice) 1 else 0) +
-            (if (hasContinueWatch) 1 else 0) +
-            (if (hasGrid) 1 else 0)
+    fun headerItemCount(flags: HomeHeaderFlags): Int =
+        3 + (if (flags.hasOfflineNotice) 1 else 0) +
+            (if (flags.hasContinueWatch) 1 else 0) +
+            (if (flags.hasGrid) 1 else 0)
+
+    /** 从首页状态一次性组装页头开关：调用点只认这一个入口，别在别处重算三个布尔 */
+    fun headerFlags(state: HomeUiState): HomeHeaderFlags = HomeHeaderFlags(
+        hasOfflineNotice = !state.isOnline,
+        hasContinueWatch = state.continueWatch.isNotEmpty(),
+        hasGrid = state.allVideos.isNotEmpty()
+    )
 
     /** 总行数 = 卡片数向上取整；空片库 0 行（此时标题与行都不发射） */
     fun gridRowCount(total: Int, columns: Int = COLUMNS): Int =

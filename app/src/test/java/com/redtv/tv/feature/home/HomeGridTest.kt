@@ -1,5 +1,6 @@
 package com.redtv.tv.feature.home
 
+import com.redtv.tv.core.data.ProgressItemDto
 import com.redtv.tv.core.data.VideoBriefDto
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -13,17 +14,51 @@ class HomeGridTest {
 
     @Test
     fun `只有恒在三项时页头是3`() {
-        assertEquals(3, HomeGrid.headerItemCount(hasOfflineNotice = false, hasContinueWatch = false, hasGrid = false))
+        assertEquals(3, HomeGrid.headerItemCount(HomeHeaderFlags(false, false, false)))
     }
 
     @Test
     fun `断网加续播加网格时页头是6`() {
-        assertEquals(6, HomeGrid.headerItemCount(hasOfflineNotice = true, hasContinueWatch = true, hasGrid = true))
+        assertEquals(6, HomeGrid.headerItemCount(HomeHeaderFlags(true, true, true)))
     }
 
     @Test
     fun `空片库不占网格标题那一项`() {
-        assertEquals(5, HomeGrid.headerItemCount(hasOfflineNotice = true, hasContinueWatch = true, hasGrid = false))
+        assertEquals(5, HomeGrid.headerItemCount(HomeHeaderFlags(true, true, false)))
+    }
+
+    @Test
+    fun `页头计数覆盖三开关的全部八种组合`() {
+        mapOf(
+            HomeHeaderFlags(false, false, false) to 3,
+            HomeHeaderFlags(true, false, false) to 4,
+            HomeHeaderFlags(false, true, false) to 4,
+            HomeHeaderFlags(false, false, true) to 4,
+            HomeHeaderFlags(true, true, false) to 5,
+            HomeHeaderFlags(true, false, true) to 5,
+            HomeHeaderFlags(false, true, true) to 5,
+            HomeHeaderFlags(true, true, true) to 6
+        ).forEach { (flags, expected) ->
+            assertEquals("$flags", expected, HomeGrid.headerItemCount(flags))
+        }
+    }
+
+    @Test
+    fun `页头开关从首页状态同一处组装`() {
+        assertEquals(
+            HomeHeaderFlags(hasOfflineNotice = false, hasContinueWatch = false, hasGrid = false),
+            HomeGrid.headerFlags(HomeUiState())
+        )
+        assertEquals(
+            HomeHeaderFlags(hasOfflineNotice = true, hasContinueWatch = true, hasGrid = true),
+            HomeGrid.headerFlags(
+                HomeUiState(
+                    isOnline = false,
+                    continueWatch = listOf(ProgressItemDto()),
+                    allVideos = videos(1)
+                )
+            )
+        )
     }
 
     @Test

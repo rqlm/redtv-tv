@@ -1,6 +1,7 @@
 package com.redtv.tv.feature.home
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
@@ -64,5 +65,23 @@ class HomeBackToTopFocusTest {
     fun `滚过之后焦点绝不再交给第一张`() {
         val landed = HomeBackToTopFocus.visibleIndex(scrollPx = 6200, stridePx = stride, count = 20)
         assertEquals(7, landed)
+    }
+
+    @Test
+    fun `第0张恒可请求，不依赖逐卡requester`() {
+        // 第 0 张走页面层常备的 resumeFocusRequester（冷启动那条分支），它不等卡片登记
+        assertEquals(0, HomeBackToTopFocus.requestableIndex(index = 0, hasPerCardRequester = false))
+        assertEquals(0, HomeBackToTopFocus.requestableIndex(index = 0, hasPerCardRequester = true))
+    }
+
+    @Test
+    fun `目标卡没备好requester时不动作，绝不回落第0张`() {
+        // 回归闸：旧实现这里回落到 resumeFocusRequester，会把续播行拖回第 1 张（#361）
+        assertNull(HomeBackToTopFocus.requestableIndex(index = 5, hasPerCardRequester = false))
+    }
+
+    @Test
+    fun `目标卡备好requester时按原下标请求`() {
+        assertEquals(7, HomeBackToTopFocus.requestableIndex(index = 7, hasPerCardRequester = true))
     }
 }

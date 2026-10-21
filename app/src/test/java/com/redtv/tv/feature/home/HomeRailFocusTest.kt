@@ -121,9 +121,11 @@ class HomeRailFocusTest {
                 hasContinueWatch = resume
             )
             val headerCount = HomeGrid.headerItemCount(
-                hasOfflineNotice = offline,
-                hasContinueWatch = resume,
-                hasGrid = true
+                HomeHeaderFlags(
+                    hasOfflineNotice = offline,
+                    hasContinueWatch = resume,
+                    hasGrid = true
+                )
             )
             // 两个函数不许各算一套：网格首行的 item 下标只能有一个来源
             assertEquals(HomeGrid.rowItemIndex(headerCount, 0), landing?.scrollToItem)

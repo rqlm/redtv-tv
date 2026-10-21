@@ -259,7 +259,7 @@ fun HomeScreen(
                     break
                 }
                 val targetKey = viewModel.uiState.value.continueWatch.firstOrNull()
-                    ?.let { "resume-${it.videoId}" }
+                    ?.let { HomeRailFocus.RESUME_PREFIX + it.videoId }
                 if (targetKey == null) {
                     stoppedBy = "继续观看变空"
                     break
@@ -347,11 +347,7 @@ fun HomeScreen(
             // 每轮从 VM 现算页头项数与目标行：继续观看栏会在往返途中出现/消失、静默刷新会换掉 allVideos，
             // 槽位随之平移，用进门时快照的 headerCount 会滚错行
             val snapshot = viewModel.uiState.value
-            val headerCount = HomeGrid.headerItemCount(
-                hasOfflineNotice = !snapshot.isOnline,
-                hasContinueWatch = snapshot.continueWatch.isNotEmpty(),
-                hasGrid = snapshot.allVideos.isNotEmpty()
-            )
+            val headerCount = HomeGrid.headerItemCount(HomeGrid.headerFlags(snapshot))
             val target = HomeGrid.focusKeyToRowItem(key, snapshot.allVideos, headerCount)
             // 双载体之二：常规往返时上面那个视口保位已把目标行组合出来，摘掉这条也不显形（T9-M1 实证绿）；
             // 目标行真被回收时 requestFocus 会抛 IllegalStateException，全靠这条救回（T9-M2 两条同时摘才见红）。
@@ -488,19 +484,22 @@ fun HomeScreen(
     // 两条横向行的【下】由这里接管（取证 2026-10-18-q3-q4-focus：栏内卡片高度不等、下一节又尚未
     // 被 LazyColumn 组合时，几何【下】会退到同一行里底边最低的那张，用户因此走不出这一栏）。
     // 算不出落点（下一栏是空的、或焦点根本不在栏里）就返回 false 交回默认分发，绝不吞键。
-    val railDownMod = Modifier.onPreviewKeyEvent { event ->
-        if (event.key != Key.DirectionDown || event.type != KeyEventType.KeyDown)
-            return@onPreviewKeyEvent false
-        val snapshot = viewModel.uiState.value
-        val landing = HomeRailFocus.landing(
-            key = viewModel.lastFocusedKey,
-            latest = snapshot.latest,
-            allVideos = snapshot.allVideos,
-            hasOfflineNotice = !snapshot.isOnline,
-            hasContinueWatch = snapshot.continueWatch.isNotEmpty()
-        ) ?: return@onPreviewKeyEvent false
-        homeScope.launch { landOnRail(landing) }
-        true
+    // 必须 remember：否则每次重组都新建 Modifier，两个行容器的入参永不相等、跟着整页重组
+    val railDownMod = remember(viewModel) {
+        Modifier.onPreviewKeyEvent { event ->
+            if (event.key != Key.DirectionDown || event.type != KeyEventType.KeyDown)
+                return@onPreviewKeyEvent false
+            val snapshot = viewModel.uiState.value
+            val landing = HomeRailFocus.landing(
+                key = viewModel.lastFocusedKey,
+                latest = snapshot.latest,
+                allVideos = snapshot.allVideos,
+                hasOfflineNotice = !snapshot.isOnline,
+                hasContinueWatch = snapshot.continueWatch.isNotEmpty()
+            ) ?: return@onPreviewKeyEvent false
+            homeScope.launch { landOnRail(landing) }
+            true
+        }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -635,7 +634,7 @@ fun HomeScreen(
                             title = "最新入库",
                             videos = state.latest,
                             onVideoClick = { onVideoClick(it.id) },
-                            cardModifier = { focusMod("latest-${it.id}") },
+                            cardModifier = { focusMod(HomeRailFocus.LATEST_PREFIX + it.id) },
                             firstCardModifier = Modifier.focusRequester(latestFirstFocusRequester),
                             hScrollState = latestHScroll,
                             modifier = railDownMod
@@ -725,8 +724,20 @@ fun HomeScreen(
                         val count = viewModel.uiState.value.continueWatch.size
                         val index =
                             HomeBackToTopFocus.visibleIndex(resumeHScroll.value, resumeCardStride, count)
-                        val requester = if (index == 0) resumeFocusRequester
-                        else resumeCardRequesters[index] ?: resumeFocusRequester
+                        // 拿不到该下标的 requester 时不抢焦、只记一条 warn——与冷启动那条 resumeFocusRequester
+                        // 分支刻意不同：冷启动是首帧卡片还没组合、用户正等着「按确定续播」，值得每 500ms 重试；
+                        // 回顶时目标卡是按横向滚动位算出来的老卡，requester 缺席只可能是步长过期或该卡刚被
+                        // Lazy 回收，重试只会再把用户正看的视口拖一次；而回落到第 0 张会重演 #361（行被拖回首张）
+                        val requesterIndex = HomeBackToTopFocus.requestableIndex(
+                            index = index,
+                            hasPerCardRequester = resumeCardRequesters.containsKey(index)
+                        )
+                        if (requesterIndex == null) {
+                            Log.w(TAG_FOCUS, "回顶聚焦 目标卡未组合 idx=$index count=$count")
+                            return@launch
+                        }
+                        val requester = if (requesterIndex == 0) resumeFocusRequester
+                        else resumeCardRequesters.getValue(requesterIndex)
                         delay(FOCUS_LAND_CHECK_MS)
                         if (!composeView.isFocused) composeView.requestFocus()
                         val req = runCatching { requester.requestFocus() }
@@ -763,11 +774,7 @@ fun HomeScreen(
                             }
                             // 那一行已被 Lazy 回收，requester 没挂载（requestFocus 抛 IllegalStateException）：
                             // 先把该行滚进视口让它重新挂载，再要一次
-                            val headerCount = HomeGrid.headerItemCount(
-                                hasOfflineNotice = !snapshot.isOnline,
-                                hasContinueWatch = snapshot.continueWatch.isNotEmpty(),
-                                hasGrid = snapshot.allVideos.isNotEmpty()
-                            )
+                            val headerCount = HomeGrid.headerItemCount(HomeGrid.headerFlags(snapshot))
                             homeListState.scrollToItem(HomeGrid.rowItemIndex(headerCount, rowIndex))
                             delay(FOCUS_LAND_CHECK_MS)
                             val second = runCatching { escape.requestFocus() }
@@ -1006,7 +1013,7 @@ private fun ContinueWatchRow(
                             if (cardRequester != null) Modifier.focusRequester(cardRequester)
                             else Modifier
                         )
-                        .then(focusMod("resume-${item.videoId}"))
+                        .then(focusMod(HomeRailFocus.RESUME_PREFIX + item.videoId))
                 )
             }
         }
@@ -1042,7 +1049,7 @@ private fun VideoGridRow(
                         // 挂在本行**实际存在的最后一张**卡上，不是写死第 4 列：末行不满四张时，
                         // 最右边那张才是"按右进回顶、按左回网格"的那一格（回顶按钮就在它右边）
                         .then(if (colIndex == videos.size - 1) lastColumnEdgeModifier else Modifier)
-                        .then(focusMod("grid-${video.id}"))
+                        .then(focusMod(HomeGrid.GRID_PREFIX + video.id))
                 )
             } else {
                 // 空单元格占位，保持等宽
