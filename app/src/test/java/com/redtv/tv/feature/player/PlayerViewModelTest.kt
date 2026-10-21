@@ -15,6 +15,7 @@ import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
 import io.mockk.verify
+import java.net.SocketTimeoutException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -25,6 +26,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -47,6 +49,12 @@ class PlayerViewModelTest {
 
     private fun playInfo(url: String, lineKey: String) =
         LocalRepository.PlayUrlInfo(url, 1, "第1集", lineKey)
+
+    /** 详情没读到时的正确文案（T8）：要说清失败发生在"读详情"这一步 */
+    private val detailFailMsg = "影片信息读取失败，请稍后重试或返回重新选片"
+
+    /** 换线用尽那句（T8 之前的错位落点）：详情读取失败绝不能落到它上面 */
+    private val allLinesDeadMsg = "所有线路都无法播放，请稍后重试或按返回键更换线路"
 
     @Before
     fun setup() {
@@ -140,6 +148,95 @@ class PlayerViewModelTest {
         // 下架条目逐条试线必然全败，一次都不该发牌
         coVerify(exactly = 0) { repo.requestPlay(any(), any(), any()) }
         assertEquals("亮剑", ServiceLocator.videoGoneNotice.value)
+    }
+
+    /**
+     * T8：getDetail 非下架类失败原先被静默吞掉——空线路列表照样起播，
+     * 一发牌就失败、换线候选为空，最后落一句"所有线路都无法播放"，把真正失败的那一步盖掉。
+     */
+    @Test
+    fun `详情读取失败时报可见错误且一次都不发牌`() = runTest(testDispatcher) {
+        coEvery { repo.getDetail(100) } returns Result.failure(Exception("db down"))
+        // 全部留着桩：修前的错误路径要能干净地跑到断言上，而不是撞出 MockKException
+        coEvery { repo.requestPlay(any(), any(), any()) } returns Result.failure(Exception("这条根本不该被调用"))
+        coEvery { repo.reportLineFail(any(), any()) } returns Result.success(Unit)
+
+        val vm = newVm()
+        advanceUntilIdle()
+
+        val s = vm.uiState.value
+        // ① 可见错误态（不是"空线路列表继续走播放"）
+        assertEquals(detailFailMsg, s.errorMessage)
+        // ② 不是换线用尽那句
+        assertNotEquals(allLinesDeadMsg, s.errorMessage)
+        assertTrue(s.videoGone.not())
+        assertTrue(!s.isLoading)
+        assertNull(s.streamUrl)
+        assertTrue(s.lines.isEmpty())
+        // ③ 一次都不发牌、一次都不降权上报
+        coVerify(exactly = 0) { repo.requestPlay(any(), any(), any()) }
+        coVerify(exactly = 0) { repo.reportLineFail(any(), any()) }
+        // 失败首屏也只读一次详情：init 里"没读到就不起播"这条守卫挡掉重复读
+        coVerify(exactly = 1) { repo.getDetail(100) }
+    }
+
+    /** 错误页【重试】只有一个入口 play()：详情没读到过就必须重读一次，否则重试永远对着空线路发牌 */
+    @Test
+    fun `详情读取失败后重试会重新取详情并正常起播`() = runTest(testDispatcher) {
+        coEvery { repo.getDetail(100) } returnsMany listOf(
+            Result.failure(Exception("db down")), Result.success(detail)
+        )
+        coEvery { repo.requestPlay(any(), any(), any()) } returns Result.failure(Exception("这条根本不该被调用"))
+        coEvery { repo.requestPlay(100, 1, "2#线路B") } returns Result.success(playInfo("https://b/1.m3u8", "2#线路B"))
+        coEvery { repo.reportLineFail(any(), any()) } returns Result.success(Unit)
+
+        val vm = newVm()
+        advanceUntilIdle()
+
+        assertEquals(detailFailMsg, vm.uiState.value.errorMessage)
+        // ④ 首屏一次都没发牌
+        coVerify(exactly = 0) { repo.requestPlay(any(), any(), any()) }
+
+        vm.play(1)   // 用户按【确定】/屏幕【重试】
+        advanceUntilIdle()
+
+        val s = vm.uiState.value
+        coVerify(exactly = 2) { repo.getDetail(100) }
+        assertEquals(2, s.lines.size)
+        assertEquals("https://b/1.m3u8", s.streamUrl)
+        assertNull(s.errorMessage)
+        coVerify(exactly = 1) { repo.requestPlay(100, 1, "2#线路B") }
+    }
+
+    /** 断网仍要优先于异常类型（与 ERR-OVERLAY 既有口径一致），别把拔网线说成读详情失败 */
+    @Test
+    fun `断网时详情读取失败仍报断网文案且不发牌`() = runTest(testDispatcher) {
+        coEvery { repo.getDetail(100) } returns Result.failure(SocketTimeoutException("offline"))
+        coEvery { repo.requestPlay(any(), any(), any()) } returns Result.failure(Exception("这条根本不该被调用"))
+        coEvery { repo.reportLineFail(any(), any()) } returns Result.success(Unit)
+        every { NetworkMonitor.currentOnline() } returns false
+
+        val vm = newVm()
+        advanceUntilIdle()
+
+        assertEquals(ErrorClassifier.OFFLINE_MSG, vm.uiState.value.errorMessage)
+        assertNotEquals(detailFailMsg, vm.uiState.value.errorMessage)
+        coVerify(exactly = 0) { repo.requestPlay(any(), any(), any()) }
+    }
+
+    /** 导航显式带了 lineKey 时，原先发牌失败会走 switchToNextLine 的降权上报——那条线一次都没真试过播 */
+    @Test
+    fun `详情读取失败不对导航线路发降权上报`() = runTest(testDispatcher) {
+        coEvery { repo.getDetail(100) } returns Result.failure(Exception("db down"))
+        coEvery { repo.requestPlay(any(), any(), any()) } returns Result.failure(Exception("这条根本不该被调用"))
+        coEvery { repo.reportLineFail(any(), any()) } returns Result.success(Unit)
+
+        val vm = newVm(lineKey = "1#线路A")
+        advanceUntilIdle()
+
+        assertEquals(detailFailMsg, vm.uiState.value.errorMessage)
+        coVerify(exactly = 0) { repo.requestPlay(any(), any(), any()) }
+        coVerify(exactly = 0) { repo.reportLineFail(any(), any()) }
     }
 
     @Test

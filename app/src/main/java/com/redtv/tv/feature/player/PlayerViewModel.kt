@@ -39,6 +39,9 @@ class PlayerViewModel(
     /** 本集内已确认不可播的线路，自动换源时跳过 */
     private val failedLines = mutableSetOf<String>()
 
+    /** 详情是否读到过：false 时 play() 要先补读一次，否则错误页【重试】永远对着空线路发牌 */
+    private var detailLoaded = false
+
     /** 上报活在独立 IO scope 里（不随 viewModelScope 取消），退出/切后台的最后一报不丢；
      *  协程请求结束自然收尾，无长驻任务即无泄漏 */
     private val reportScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -46,35 +49,68 @@ class PlayerViewModel(
     init {
         viewModelScope.launch {
             // 先拿详情定线路（导航显式选择的优先，其次上次记忆的），再发牌起播
-            val result = repository.getDetail(videoId)
-            if (result.exceptionOrNull() is VideoGoneException) {
-                // 首页渲染之后条目才被打成墓碑（"继续观看"卡片是直接进播放器的）：
-                // 线路列表注定为空，逐条试线和"重试"都救不回来，说清去向退回首页
-                val title = repository.getTitle(videoId)
-                _uiState.update { it.copy(isLoading = false, videoGone = true, goneTitle = title) }
-                ServiceLocator.notifyVideoGone(title)
-                return@launch
-            }
-            result.onSuccess { detail ->
-                val preferred = _uiState.value.lineKey ?: detail.resumeLineKey
-                val line = detail.lines.firstOrNull { it.lineKey == preferred }
-                    ?: detail.lines.firstOrNull()
-                _uiState.update {
-                    it.copy(
-                        title = detail.title,
-                        lines = detail.lines,
-                        lineKey = line?.lineKey ?: it.lineKey,
-                        episodes = line?.episodes ?: it.episodes
-                    )
-                }
-            }
-            play(episodeIndex, resumeSec)
+            // 详情没读到（下架除外，它自己走下架页）就不起播：空线路下发牌必败，
+            // 换线候选又是空，最后只会落一句"所有线路都无法播放"，把真正失败的"读详情"盖掉
+            if (fetchDetail()) play(episodeIndex, resumeSec)
         }
+    }
+
+    /** 读详情并定线。返回 false = 这次没拿到可播详情（下架走下架页，其他失败置错误态），调用方不得起播 */
+    private suspend fun fetchDetail(): Boolean {
+        // videoId 只是构造参数不是属性，成员函数里只能从状态取（与 playOnCurrentLine 同一口径）
+        val id = _uiState.value.videoId
+        val result = repository.getDetail(id)
+        if (result.exceptionOrNull() is VideoGoneException) {
+            // 首页渲染之后条目才被打成墓碑（"继续观看"卡片是直接进播放器的）：
+            // 线路列表注定为空，逐条试线和"重试"都救不回来，说清去向退回首页
+            val title = repository.getTitle(id)
+            _uiState.update { it.copy(isLoading = false, videoGone = true, goneTitle = title) }
+            ServiceLocator.notifyVideoGone(title)
+            return false
+        }
+        val detail = result.getOrNull()
+        if (detail == null) {
+            // 非下架类失败：错误发生在"读详情"这一步。文案走同一套分类（断网仍优先于异常类型），
+            // 换线用尽那句留不到这里；同时摘流并一次牌都不发——连降权上报也不发，这条线一次都没真试过播
+            _uiState.update {
+                it.copy(
+                    isLoading = false,
+                    streamUrl = null,
+                    errorMessage = ErrorClassifier.classify(
+                        result.exceptionOrNull(),
+                        NetworkMonitor.currentOnline(),
+                        "影片信息读取失败，请稍后重试或返回重新选片"
+                    )
+                )
+            }
+            return false
+        }
+        detailLoaded = true
+        val preferred = _uiState.value.lineKey ?: detail.resumeLineKey
+        val line = detail.lines.firstOrNull { it.lineKey == preferred }
+            ?: detail.lines.firstOrNull()
+        _uiState.update {
+            it.copy(
+                title = detail.title,
+                lines = detail.lines,
+                lineKey = line?.lineKey ?: it.lineKey,
+                episodes = line?.episodes ?: it.episodes
+            )
+        }
+        return true
     }
 
     /** 用户主动起播/切集/重试：失败线路记录清零，每条线路都再给一次机会 */
     fun play(episodeIndex: Int, resumeSec: Int = 0) {
         failedLines.clear()
+        if (!detailLoaded) {
+            // 错误页【重试】与遥控器【确定】的唯一入口：详情从没读到过就先重读一次
+            // （断网恢复后这条路要真能起播），读失败时 fetchDetail 自己置错误态、不起播
+            viewModelScope.launch {
+                if (fetchDetail()) playOnCurrentLine(episodeIndex, resumeSec)
+            }
+            return
+        }
         playOnCurrentLine(episodeIndex, resumeSec)
     }
 
