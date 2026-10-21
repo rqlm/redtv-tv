@@ -7,6 +7,11 @@ import org.junit.Test
 /**
  * 判死前复核：播放器此刻其实还活着，就不许把这条线烧掉。
  * 误烧累积到全部线路，就会在正常画面上盖一层"所有线路都无法播放"。
+ *
+ * 续播点的取值同样受这道门约束：看门狗调用 failLine 前必须先对 player.currentPosition 做
+ * coerceAtLeast(0L)。播放器报错后（以及未起播的 IDLE 态）currentPosition 可能是 C.TIME_UNSET
+ * （Long.MIN_VALUE + 1），直接 /1000 得到极大负数，续播点会被冲成 0，重试就从片头开始。
+ * 这一行抽不出纯函数（判据只有"别小于 0"），只能在调用点夹一次。
  */
 class AbandonGuardTest {
 

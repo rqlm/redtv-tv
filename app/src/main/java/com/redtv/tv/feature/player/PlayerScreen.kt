@@ -185,9 +185,19 @@ fun PlayerScreen(
         poke()
     }
 
+    /**
+     * 错误页的重试只有这一个出口：遥控器【确定】与屏幕上的「重试」按钮都走这里。
+     * 两条路各写一份迟早会漂移（比如只补了一边的 poke）。
+     */
+    fun retryOnce() {
+        viewModel.play(state.episodeIndex, state.resumeSec)
+        poke()
+    }
+
     fun togglePlay() {
         if (state.errorMessage != null) {
-            viewModel.play(state.episodeIndex, state.resumeSec)
+            retryOnce()
+            return
         } else if (player.isPlaying) {
             player.pause()
             userPaused = true
@@ -346,7 +356,7 @@ fun PlayerScreen(
                 if (stalledSec >= STALL_SWITCH_SEC || cumStallSec >= STALL_CUM_SWITCH_SEC) {
                     val reason = "连续${stalledSec}s 窗口累计${cumStallSec}s " +
                         "本集缓冲${episodeCount + 1}次 累计卡顿${totalStallSec}s"
-                    if (!failLine(reason, (player.currentPosition / 1000).toInt())) {
+                    if (!failLine(reason, (player.currentPosition.coerceAtLeast(0L) / 1000).toInt())) {
                         // 复核发现已经缓回来了：这条线还活着，继续盯，别把它换掉
                         stalledSec = 0
                         continue
@@ -494,8 +504,15 @@ fun PlayerScreen(
     LaunchedEffect(state.streamUrl, state.episodeIndex) {
         if (state.streamUrl == null) return@LaunchedEffect
         delay(FIRST_REPORT_MS)
+        var firstTick = true
         while (isActive) {
-            if (player.isPlaying) reportWatched()
+            when (FirstReportPlan.action(firstTick, player.isPlaying)) {
+                FirstReportPlan.Action.REPORT -> reportWatched()
+                FirstReportPlan.Action.WARN_BUFFERING ->
+                    Log.w(STALL_TAG, "首报5秒仍在缓冲：本集暂无进度留痕（弱线首帧可能 8–24s）")
+                FirstReportPlan.Action.SKIP -> Unit
+            }
+            firstTick = false
             delay(REPORT_INTERVAL_MS)
         }
     }
@@ -717,7 +734,7 @@ fun PlayerScreen(
                         color = Color.White.copy(alpha = 0.85f)
                     )
                     Spacer(Modifier.height(16.dp))
-                    BigButton(text = "重试", onClick = { viewModel.play(state.episodeIndex, state.resumeSec) })
+                    BigButton(text = "重试", onClick = { retryOnce() })
                 }
             }
         } else if (state.isLoading) {
