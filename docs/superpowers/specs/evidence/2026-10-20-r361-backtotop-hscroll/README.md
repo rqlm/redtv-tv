@@ -57,6 +57,8 @@ bash ./gradlew --offline :app:testDebugUnitTest --tests "*HomeBackToTopFocusTest
 红的正是 4 条"该给第几张"的用例；剩下 3 条（没量出步长 / 空行 / 未横向滚动）本来就期望 0，变异天然满足——它们的存在是为了证明**退回旧行为的路径只许出现在这三种起手**，不是漏网。
 复原核对：`cp` 回原件后 `md5sum` ＝ `16cd963f7b06ba2b3f7cbced84e372be`（与变异前逐字节相同），聚焦重跑 `BUILD SUCCESSFUL`。
 
+**数字判据的规范出处（2026-10-22 补，工单口径不再自证）**：`scrollPx / stridePx` 整步取商、非整步 +1、结果钳在 `0..count-1`、量不到步长或空行回 0 这四条，权威定义在 `app/src/main/java/com/redtv/tv/feature/home/HomeBackToTopFocus.kt` 的 `visibleIndex` KDoc，可执行定义在 `HomeBackToTopFocusTest`（`停在整步上时左边缘那张本来就完整可见` / `停在半步上时跳过半露那张，取第一张完整可见的` / `滚到行尾时钳在最后一张，绝不返回一个没有卡的下标` / `没量出卡片步长时不猜，回第 0 张（与改造前逐字一致）`）。本 README 是取证件、工单 #361 是入口，两处都不再充当判据出处；要改判据，代码 KDoc、测试、本段三处一起改。
+
 ## 四、事故：我把设备上的观看进度清了（记在这儿，不藏）
 
 装修复包时执行了 `adb install -r … && adb shell "pm clear com.redtv.tv"`——**`pm clear` 是明令禁止的动作**（红线：没有验证过的备份，绝不卸载或 `pm clear` 一台有数据的设备），且当时**没有可恢复备份**（设备上没导出过；2026-10-09 那份归档早于此后所有采集与 258 条裁决，铺回去等于倒退）。后果＝观看进度/历史与设备侧设置全丢，继续观看行空了。

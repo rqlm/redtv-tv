@@ -18,6 +18,11 @@ internal object HomeBackToTopFocus {
      * @param count 该行卡片张数
      * @return 要聚焦的下标，恒在 0..count-1 内；量不到步长或行是空的下 0
      *         （下 0 就是改造前的行为，用户没横向滚过时两条路本来重合）
+     *
+     * 这四条（整步取商、非整步 +1、钳在 0..count-1、量不到步长或空行回 0）的规范出处就是本函数
+     * + HomeBackToTopFocusTest，工单 #361 只是入口、不作判据出处；
+     * 设备侧读数与"判据为什么换代"见
+     * docs/superpowers/specs/evidence/2026-10-20-r361-backtotop-hscroll/README.md（一、二节）。
      */
     fun visibleIndex(scrollPx: Int, stridePx: Int, count: Int): Int {
         if (count <= 0 || stridePx <= 0) return 0

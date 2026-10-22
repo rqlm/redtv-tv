@@ -56,7 +56,7 @@
 ## 5. 质量门禁
 
 - JVM 单测 **327 条全绿 / 0 失败**（`SettingsViewModelTest` 23 条，含本轮新增 2 条；`LibraryBackupGateTest` 8 条）。
-- `lintRelease` **0 error / 22 warning**。新增的 2 条 warning 都是路线 D 的必然项：`ApplySharedPref`（来自必须 `commit()`）和 `StaticFieldLeak`（静态 `LibraryBackup` 持 application context）。**门禁只看 error**，这两条是有意保留的，别去清。
+- `lintRelease` **0 error**；warning 数以每次实跑报告为准，**不做基线、不为清零去动**（2026-10-22 按 R-3 裁定把这里写死的条数删掉）。路线 D 自己带来两条必然项：`ApplySharedPref`（来自必须 `commit()`）和 `StaticFieldLeak`（静态 `LibraryBackup` 持 application context），这两条是有意保留的，别去清。
 - `assembleRelease` 8,075,572 B（相对 v0.4.66 归档 +94 B）；新包已 `install -r` 回两台并抽查 5554 首页完好。
 
 ## 6. 改动面（工作区，未提交）

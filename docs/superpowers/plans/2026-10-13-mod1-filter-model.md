@@ -758,6 +758,12 @@ class TrainingCorpusTest {
 }
 ```
 
+**2026-10-22 教材锚点更正**：上面这段代码转录的是 10-13 那版教材，原样保留不删；并池 D 36 条人工裁决之后，
+盘上 `tools/trainer/src/test/kotlin/com/redtv/tv/trainer/TrainingCorpusTest.kt` 的钉值已挪为
+层② **32**（21+11，`:235`）、层① **178**（84+94，`:236`）、总数 **210**（`:140,166,237`），
+`lean` 那条的差值也跟着从 24 变 **32**（`:244`）；该文件 `@Test` 条数从本计划预期的 10 涨到 **16**。
+执行者以当期实跑为准，照抄 24/172/196 会把自己钉死在已过期的数字上。
+
 - [ ] **Step 2: 跑到失败**
 
 Run: `bash ./gradlew --offline :tools:trainer:test`
@@ -1444,6 +1450,8 @@ Expected: `LearnerTest` 6 条 + `TrainingCorpusTest` 10 条 + `SharedSourceTest`
 bash ./gradlew --offline :tools:trainer:train 2>&1 | tee docs/superpowers/specs/evidence/2026-10-13-mod1/train-run.log
 ```
 Expected: 打印 `textbook=含层② pos=871 neg=196 features=…` 与模型 md5；三件产物落盘。
+**2026-10-22 更正**：教材并池 D 36 条之后这一行的实际读数是 `neg=210`（`196` 是本计划写作时那版教材的史实，保留不删）——
+执行者照抄 `196` 会把自己钉死在一个已过的数字上，**这一行 Expected 只定"打印这三个字段"的形状，数值一律以当期实跑为准**。
 **必须检查** `train-run.log` 与 `backtest.md` 里的数字是这一次跑出来的，不许沿用任何记忆值。
 
 - [ ] **Step 6: 层② 的裁决（按 spec 第 6 节，不预设）**
@@ -1462,6 +1470,9 @@ bash ./gradlew --offline :tools:trainer:train --args="--drop-layer2" \
 
 Run: `ls -l app/src/main/assets/filter_model.txt && md5sum app/src/main/assets/filter_model.txt`
 Expected: ≤ 131072 B；spec 的 27 KB 量级预期若差得远（例如 >100 KB）在报告里说明原因（`max_features` 截断点），不要偷偷调小参数。
+**2026-10-22 补一句**：这一条已经触发过——随包模型实测 **46,011 B**（`9c2b178b06425d4f10a924eb8eeae58e`，1517 行），
+距 27 KB 量级 1.66 倍、距 131072 B 预算占 35%，原因（`max_features=1500` 触顶 + 中文片段实际 ~30 B/行）写在
+`docs/superpowers/specs/evidence/2026-10-13-mod1/rulings.md` 第 5 节；参数一个没调。
 
 - [ ] **Step 8: 提交（模型 + 派生表 + 报告三件一起，明文可 diff）**
 
@@ -2807,9 +2818,10 @@ git -c user.name=redtv-dev -c user.email=dev@redtv.local commit -m "feat(mod1): 
 
 另外三条**不是缺陷、是口径**，写在这里免得审查轮当成漏改：
 
-- **Ruling U（拦停总数的唯一来源）**：页面上任何"拦停几条"的数字只能来自 `BlockedPageDto.total`（即 `Daos.countBlockedRows()`，`Daos.kt:271`），**绝不读 WorkData 里 T9 那个 `"blocked"` 键**——Ruling S 已钉死它是"本段"口径、跨段不结转，拿来当总数就是谎话。ViewModel 本来也只走 `repository`，这条是防止后人"顺手"从采集结果里取数。
+- **Ruling U（拦停总数的唯一来源）**：页面上任何"拦停几条"的数字只能来自 `BlockedPageDto.total`（即 `Daos.countBlockedRows()`），**绝不读 WorkData 里 T9 那个 `"blocked"` 键**——Ruling S 已钉死它是"本段"口径、跨段不结转，拿来当总数就是谎话。ViewModel 本来也只走 `repository`，这条是防止后人"顺手"从采集结果里取数。
 - **Ruling V（"立刻能播"与"N条线路"的口径）**：拦停行留着的线路是**写入且未删**的（`getBlockedRows` 子查询数 `l.deleted = 0`），从没有过探活结果——整机对**所有**条目都不保证首播成功（没有探活 worker，靠播放失败换线）。所以「放行这一部（放回片库，立刻能播）」= 恢复成普通活条目、与其他片子同命运，不是"保证第一集能放"。文案保持不变（UI 不变硬约束），口径写在这里备查；T9 那句 `newLines` 是"写入的线路数"同一脉络。
-- **Ruling W（两条旧风险当场结案）**：① `Daos.kt:461` 的 `deleteProgressOfPurged()` 谓词带 `OR status = 0`，会在任何一次清退时连带抹掉拦停行的观看进度——但拦停行**根本不可能有进度行**：全站读路径只有 `getById`（`Daos.kt:150`）与首页三处卡片查询（`:134`、`:140`、`:147`）喂 UI，全带 `status = 1`，本仓库没有本地库搜索读路径（`search` 只有 `CmsFetcher.kt:52` 那条源站搜索）——进不去详情页就播不了，也就不会写进度。放行后它 `status = 1`，永久脱离该谓词。② 拦停行不进判重合并池（`getActiveForDedup` 带 `status = 1`），T8 的 `BlockedRowsSqlTest.kt:146-148` 已经把它钉成测试；**放行后**它进池、有可能被 `pickKeeper` 判为败方墓碑化，那是"放行＝当普通条目对待"的正确后果（重复行本就该合，口径见 DEDUP-FIX 裁定），不是放行失效。两条都不需要改代码。
+- **Ruling W（两条旧风险当场结案）**：① `WatchProgressDao.deleteProgressOfPurged()` 谓词带 `OR status = 0`，会在任何一次清退时连带抹掉拦停行的观看进度——但拦停行**根本不可能有进度行**：全站读路径只有 `VideoDao.getById` 与首页三处卡片查询（`getCatalogBrief` / `getLatestBrief` / `getBriefByIds`）喂 UI，全带 `status = 1`，本仓库没有本地库搜索读路径（`search` 只有 `CmsFetcher.search()` 那条源站搜索）——进不去详情页就播不了，也就不会写进度。放行后它 `status = 1`，永久脱离该谓词。② 拦停行不进判重合并池（`getActiveForDedup` 带 `status = 1`），T8 的 `BlockedRowsSqlTest` 用例 `拦停行仍在拒回采名单里` 已经把它钉成测试；**放行后**它进池、有可能被 `pickKeeper` 判为败方墓碑化，那是"放行＝当普通条目对待"的正确后果（重复行本就该合，口径见 DEDUP-FIX 裁定），不是放行失效。两条都不需要改代码。
+  **①的结案理由后来被改写了一句（2026-10-22 核）**：`deleteProgressOfPurged` 现在的 KDoc 不再靠"拦停行不可能有进度行"这条腿，而是明确把 `status = 0` 与 `deleted = 1` 并列为清退态——「这两种条目在读路径上都显示不出来、也点不回去，进度留着只是脏数据」。结论（不需要改代码）不变，依据从"够不着"变成"够着也该清"。
 
 **审查轮落地（2026-10-14 14:5x，控制器；双轴审查两轴全过，无严重项、无遗漏、无范围蔓延）**：
 
@@ -2916,7 +2928,17 @@ Expected: 干净收尾。**不 `push`、不打 tag、不 bump 版本**；`labels
 - **FIX-②（放行不许把 0 行说成成功）**：`releaseBlocked` 返回 `Result<Boolean>`（`changed > 0`），`ReviewViewModel.release` 改三态文案：真改了行才说"已放行"，命中 0 行说"未放行：它已不在拦停分区里，片库没动"，异常才说"放行失败"。有牙证据：抹掉 0 行分支 ⇒ `放行改了 0 行时不许说已放行` 红。
 - **FIX-③（开机普查不得吃掉拦停行）**：`getActiveIdsByTitleYear` / `getActiveTitleRows` / `getActiveSingleEpisodeIds` 三条清退普查加 `AND status = 1`。拦停行也是 `deleted = 0`，不隔开就会被写成墓碑，直接推翻裁定 3 的「可查、可一键复活」。`countActiveSeriesWithTitle` **刻意不加**（它数"同名是否已有活行"，拦停行确实占着这个名字），该例外由 `BlockedRowsSqlTest` 的例外声明守卫钉住。
 - **FIX-④（曲线补满分档 + 阈值注释说真话 + 报告去死方括号）**：`TrainMain.reachable` 改为 `0.50…1.00` **含满分档**，`thresholds() = reachable + DISABLED_THRESHOLD`。原注释"sigmoid 到不了 1"是错的；报告里的字面 `[validateShipped]` 会被渲染成坏 markdown 链接，一并改。两处变异：从曲线里删掉 1.00 ⇒ `阈值曲线覆盖到满分档，只有出厂值不可达` 红；闸门文案改回方括号 ⇒ `报告里提到出货闸门但不留 markdown 死方括号` 红。改完**显式重跑 `train`** 重生成 `backtest.md`，两次运行逐字节收敛（模型 `7f4a6ecc…` 不变、报告 `6708bec7…`）。
+  **2026-10-22 补一句**：这两个 md5 只属于"负 196"那版教材；并池 D 36 条重训后的收敛值换成模型
+  `9c2b178b…`、报告 `1201354d…`（仍是"连跑两次逐字节相同"这个性质，不是复现坏了）。按 md5 验收只核
+  `filter_model.txt` 与 `mod1_corpus.tsv`，`backtest.md` 第 7 节是状态相关的。见 `rulings.md` 第 4 节。
 - **Ruling AB（本轮新发现，交用户裁、我不代签）：`block_threshold = 1.00` 在两个口径上读数不同。** 训练器语料（871 条正样本）上 1.00 误杀 **0**、但只拦下 31/196 = **15.8%** 负样本；出包门那份 3520 行名单上有 **2 部题名打到恰好 1.0**（《来不及说我爱你》《铁甲舰上的男人们》，来自 `douban_doulist_108592425.csv` 与 `douban_synopsis.tsv`，共占 4 行；预置片库里没有它们的任何行——已用 `platform-tools/sqlite3.exe` 查副本库确认）。所以**"1.00 零误杀"是教材的性质，不是阈值的性质**。`rulings.md` 第 1 节原先那句"阶段二在当前参数下无行可选"据此收窄为"0.50–0.99 无行可选；1.00 是唯一在教材口径上零误杀的可达档，出包门口径上不是"，并把"取不取 1.00"列成待裁项（代价：只拦 15.8% 负样本，且永远采不到那 2 部）。测试只负责把两边读数都钉住，不许替用户签字。
+  **2026-10-22 两处更正**（本条是 10-14 那一轮的史实记录，原文不删）：
+  ① 「31/196 = 15.8%」随教材并池 D 36 条变成 **34/210 = 16.2%**（`backtest.md` 第 2 节 1.00 行）；
+  ② 「预置片库里没有它们的任何行」**是假的**——那 2 部各有一行**墓碑**在 `redtv.db` 里
+  （`来不及说我爱你|2024` / `来不及说我爱你|2010` / `铁甲舰上的男人们|2015`，均 `status=0 deleted=1`，
+  由 `RedLinePurgeMigration.kt` 的 `clearToTombstone` 写入）。当时的"查无此名"是**仪器错**：
+  中文条件经 git-bash argv 传给 `sqlite3.exe` 会被 CP_ACP 转码，`WHERE title='中文名'` 恒回 0 行。
+  查 CJK 必须把 SQL 落成 UTF-8 文件再用 `<` 重定向。`rulings.md` 第 1 节已按此更正。
 - **Ruling AC（FIX-⑤：空权重不得报「就位」）**：`FilterModelSource.load` 按 `weights.isEmpty()` 分叉——空模型走 `Log.w`（"不拦停也不排序，复查页等于没装"），有权重才 `Log.i`"就位：特征 N 条"。RED 时它正是无条件喊 `过滤模型就位：特征 0 条，阈值 1.01`。新 `FilterModelSourceTest` 3 条（空权重 / 有权重 / 读失败），四条变异各变红：`if (false)` ⇒ 空权重条红；`Log.w`→`Log.i` ⇒ warn 计数红；info 去掉条数 ⇒ 就位文案红；有权重分支多打一条 warn ⇒ 报警计数红。复原后两个文件 md5 与变异前逐字节相同。
 - **本轮回归口径**：`:app:testReleaseUnitTest` **56 类 / 518 条 / 0 失败**，`:tools:trainer:test` **4 类 / 36 条 / 0 失败**（都带 `--rerun`，不吃 UP-TO-DATE 缓存），`lintRelease` **0 error**。`app/src/main/assets/filter_model.txt` **一个字节都没改**（md5 `7f4a6ecc2e2bed80f4b64e4026f5272d`；`git diff --ignore-cr-at-eol` 为空 ⇒ `git status` 那个 ` M` 是 autocrlf 幻影，不入提交）；`assets/` 无 `-wal/-shm` 残留。**未 push、未打 tag、未 bump 版本。**
 

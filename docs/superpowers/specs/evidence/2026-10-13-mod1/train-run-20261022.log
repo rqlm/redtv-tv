@@ -1,0 +1,22 @@
+> 说明：本文件是 2026-10-22 那次 `bash ./gradlew --offline :tools:trainer:train`（完整版＝含层②，随包出货）的 stdout 原样 tee 之后，再按 Gradle 控制台层的 cp936 → UTF-8 转码存盘（ASCII 部分逐字未变，中文行才需要转）；子 JVM 已钉 -Dfile.encoding=UTF-8，工件字节本身是 UTF-8。
+> 教材＝10-22 并池 D 36 条人工裁决后的那一版（正 871 / 负 210 = 层① 178 + 层② 32）；产出模型 md5 `9c2b178b06425d4f10a924eb8eeae58e`、46011 B——与盘上随包件逐字节相同。
+> 本文件是**紧接退让版对照之后连跑两次的第二次**：两次 stdout 逐字节相同（转码前的原始字节 md5 `f4d06b63514e…`），
+> 但两次生成的 `backtest.md` 不同——第 7 节「与上一版差异」是状态相关的：第一次对的是盘上那份退让版
+> （`3a828caa…`，所以印「新增/移除若干片」，报告 md5 `61d39b588da72601a494b93f646c455f`），
+> 第二次对的是第一次自己写出的完整版（印「新增 0 片，移除 0 片」，报告 md5 收敛回 `1201354d8794f413e490cf84f056ab12`，
+> 与 10-22 早先重训那一轮相同）。**验收只核模型与派生表的 md5，别拿报告整份 md5 当复现性判据。**
+
+> Task :tools:trainer:checkKotlinGradlePluginConfigurationErrors
+> Task :tools:trainer:compileKotlin UP-TO-DATE
+> Task :tools:trainer:compileJava NO-SOURCE
+> Task :tools:trainer:processResources NO-SOURCE
+> Task :tools:trainer:classes UP-TO-DATE
+
+> Task :tools:trainer:train
+textbook=含层② pos=871 neg=210 features=1500
+model=app/src/main/assets/filter_model.txt bytes=46011 md5=9c2b178b06425d4f10a924eb8eeae58e
+corpus=app/src/test/resources/mod1_corpus.tsv
+report=docs/superpowers/specs/evidence/2026-10-13-mod1/backtest.md
+
+BUILD SUCCESSFUL in 1s
+3 actionable tasks: 2 executed, 1 up-to-date

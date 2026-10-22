@@ -49,10 +49,10 @@
 正负两侧简介可得率是 99% vs 0%。任何简介特征学到的第一条权重都是"有简介=红、没简介=非红"——那是数据结构的假象而不是题材信号，而采集端大量条目本就不带简介，等于给它们判死刑。简介侧的红色信号继续由现有 `VideoNormalizer.DESC_PATTERNS` 承担，模型不碰。
 
 **约束②　教材只收"内容判死"，形态 / 重复判死一律不进。**
-`VideoNormalizer.kt:154-163`（v17 防回采注释）已把 208 条墓碑逐条过三道形态闸门，并点名 `长征1996 / 地道战 / 地雷战 / 英雄虎胆` 是"只因电影形态被退的经典红色片"。通用"墓碑同名即拒"会把这些永久锁死，同理把它们当非红教材就是教模型去杀红色老电影。甄别**复用同一套 v17 判据，不另写第二套口径**。
+`core/spider/VideoNormalizer.kt` 里 `TITLE_BLACKLIST` 那段标着「v17 防回采」的注释已把 208 条墓碑逐条过三道形态闸门，并点名 `长征1996 / 地道战 / 地雷战 / 英雄虎胆` 是"只因电影形态被退的经典红色片"。通用"墓碑同名即拒"会把这些永久锁死，同理把它们当非红教材就是教模型去杀红色老电影。甄别**复用同一套 v17 判据，不另写第二套口径**。
 
 **约束③　词表与裁决互相打脸，是模型的增量所在，也是最危险的连坐区。**
-`VideoNormalizer.kt:38`（军旅）与 `:39-40`（年代）里硬编码的收片关键词，有 12 个正出现在你逐条判死的 23 部片子上。这 23 部今天只靠"标题+年份"的墓碑挡着，而"源站换个年份回带同一部就会作为新行复活"是代码注释里写明的既往事实（`VideoNormalizer.kt:135-136`）。同一个"五星红旗"也是《横空出世》那一类的收片理由——所以这批负样本能不能进教材**不预设结论，由第 7 节的零误杀回测裁决**。
+`core/spider/VideoNormalizer.kt` 里 `DESC_PATTERNS` 的「军旅」与「年代」两项硬编码的收片关键词，有 12 个正出现在你逐条判死的 23 部片子上。这 23 部今天只靠"标题+年份"的墓碑挡着，而"源站换个年份回带同一部就会作为新行复活"是代码注释里写明的既往事实（同文件 `TITLE_BLACKLIST` 里标着「守卫测试补漏」的那段注释，点名 川岛芳子/螳螂/猎人 已实测发生过）。同一个"五星红旗"也是《横空出世》那一类的收片理由——所以这批负样本能不能进教材**不预设结论，由第 7 节的零误杀回测裁决**。
 
 ---
 
@@ -73,7 +73,7 @@
 【回路】复查页逐条清退/放行 → 设置页「片库备份」导出库（U 盘）→ 电脑重训 → 覆盖升级装机
 ```
 
-`createFromAsset` 只在设备库文件不存在时才拷片库（`AppDatabase.kt:48`），所以**片库只对新装生效、模型随覆盖升级换新**：这条回路不需要重装、不需要网络。
+`createFromAsset` 只在设备库文件不存在时才拷片库（`core/data/local/AppDatabase.kt` 里 builder 的 `.createFromAsset(DB_NAME)`），所以**片库只对新装生效、模型随覆盖升级换新**：这条回路不需要重装、不需要网络。
 
 ---
 
@@ -85,7 +85,11 @@
 - **可解释**：`topReason` = 命中特征里权重最高的那一片（2~4 字中文片段），页面直接显示"因为题名里有『总裁』"。
 - **训练配置**（写在训练器顶部一个 config 块里，实际取值回写进模型文件头部，作为复现依据）：
   `ngram=2,3,4`、`alpha=0.5`、`min_support=1`、`max_features=1500`。
-- **文件体积**：1500 行 × 约 18 字节 ≈ **27 KB**，加上头部字段远小于 128 KB 预算。
+- **文件体积**：本节原文写「1500 行 × 约 18 字节 ≈ **27 KB**，加上头部字段远小于 128 KB 预算」——
+  **2026-10-22 更正**：18 字节/行是按纯 ASCII 估的下界，实际片段是中文，随包模型实测 **46011 B / 1517 行**
+  （头部 17 行 481 B，1500 行权重 45530 B ⇒ 平均 **30.4 B/行**），是 27 KB 量级的 1.66 倍。
+  **预算 131072 B 仍在范围内**（占 35%），超的只是"量级"这一句估算；差额来源与出路记在
+  `evidence/2026-10-13-mod1/rulings.md` 第 5 节（要回 27 KB 只能降 `max_features` 或去注释段，属参数裁决）。
 - **模型文件格式**（明文、可 diff、可人工审，与 258 条裁决表同风格。下例只定字段名与顺序，`corpus_*` / 权重数值以训练器实跑回写为准）：
 
 ```
@@ -151,8 +155,9 @@ block_threshold=1.01        # 出厂恒为关闭值（>1.0）；开启阶段二�
 
 ### 8.1 阶段一（本版开启）
 
-1. `LocalRepository` 懒加载读 `assets/filter_model.txt`（一次，约 27 KB，解析毫秒级），对每条复查项算 `notRedScore` + `topReason`（接线点 `LocalRepository.kt:288` 的 `ReviewRow.toReviewDto()`）。
-2. `ReviewViewModel.load()` 现在的 `sortedByDescending { it.needsAttention }`（`ReviewViewModel.kt:47`）改为 `(notRedScore, needsAttention)` 双键排序。**只挪位置，一条不删**：待查数、游标口径、一键清退、"本次复查已完成"的二次确认（30 s 窗口）全部原样。
+1. `LocalRepository` 懒加载读 `assets/filter_model.txt`（一次，实测 46011 B——本句原写「约 27 KB」，
+   2026-10-22 按随包模型实测更正，见第 6 节体积那条；解析仍是毫秒级），对每条复查项算 `notRedScore` + `topReason`（接线点 `LocalRepository.kt` 的 `ReviewRow.toReviewDto()`）。
+2. `ReviewViewModel.load()` 原来的 `sortedByDescending { it.needsAttention }` 已改为 `(notRedScore, needsAttention)` **双键排序**（现符号：`ReviewViewModel.kt` 的 `sortedWith(compareByDescending { notRedScore }.thenByDescending { needsAttention })`，由 `ReviewViewModelTest` 的用例 `模型分数高的排在最前` 钉住）。**只挪位置，一条不删**：待查数、游标口径、一键清退、"本次复查已完成"的二次确认（30 s 窗口）全部原样。
 3. `ReviewScreen.kt` 每行加一枚角标"疑似非红 78%"与理由词，沿用 FILTER-F4a"长标题只标不拒"的先例：**只标不拒，不参与任何入库判定**。
 
 ### 8.2 阶段二（代码就位、默认不拦）：拦停 = `status=0` 且 `deleted=0`
@@ -161,21 +166,21 @@ block_threshold=1.01        # 出厂恒为关闭值（>1.0）；开启阶段二�
 
 | 现成口径 | 出处 | 收益 |
 |---|---|---|
-| 首页 / 详情 / 网格 / 计数一律 `v.status = 1 AND v.deleted = 0` | `Daos.kt:120/126/133/136/143` | 老人那边零泄漏 |
-| 线路统计只看 `l.deleted = 0`，不看 `video.status` | `Daos.kt:232-233` | 拦停行保留线路，**放行即能播**，不用回源补线 |
-| `findDedupCandidates` 不带任何 deleted/status 过滤 | `Daos.kt:159-160`（注释：含墓碑行，命中即永久拒绝） | 拦停行天然留在判重池，源站换年份回带同一部会先被判重拒掉——白送一层防回采 |
+| 首页 / 详情 / 网格 / 计数一律 `v.status = 1 AND v.deleted = 0` | `core/data/local/Daos.kt` 的 `VideoDao`：`getCatalogBrief` / `getLatestBrief` / `getBriefByIds` / `getById` / `countActive` 五条查询同一口径 | 老人那边零泄漏 |
+| 线路统计只看 `l.deleted = 0`，不看 `video.status` | 同文件里 `getReviewRows` / `getBlockedRows` 的 `line_count` 子查询（`FROM tb_play_line l WHERE l.video_id = v.id AND l.deleted = 0`） | 拦停行保留线路，**放行即能播**，不用回源补线 |
+| `findDedupCandidates` 不带任何 deleted/status 过滤 | `VideoDao.findDedupCandidates`（注释：含墓碑行，命中即永久拒绝） | 拦停行天然留在判重池，源站换年份回带同一部会先被判重拒掉——白送一层防回采 |
 
-- 写入点：`CollectorService.kt:337-338` 的 `videoDao().insert(VideoEntity(...))`，`status` 由 `FilterModel` 决定；仍走 `SpiderWriteGate`（唯一写闸，既定纪律）。
-- **`TargetBackfillService.kt:222-223` 不挂拦停闸门**：片单驱动回填的条目本身来自人工整理的红色目标清单，模型在这里只有误杀风险、没有收益。阶段一的排序会照常显示这些条目，人看得见。
+- 写入点：`core/spider/CollectorService.kt` 里 `videoDao().insert(VideoEntity(...))` 那一处，`status` 由 `FilterModel` 决定——判定收在 `CollectorService` companion object 的 `decideStatus()`（纯函数，测试类 `CollectorFilterGateTest` 钉它），配额常量同处 `BLOCK_QUOTA_PER_ROUND`；仍走 `SpiderWriteGate`（唯一写闸，既定纪律）。
+- **`TargetBackfillService` 不挂拦停闸门**：片单驱动回填的条目本身来自人工整理的红色目标清单，模型在这里只有误杀风险、没有收益。阶段一的排序会照常显示这些条目，人看得见。
 
 ### 8.3 复查页分两区 + 一键放行
 
-- 现队列查询与设置页计数只判 `deleted = 0`（`Daos.kt:235`、`:244`），拦停行会混进"待查 N 部" → 两处都加 `v.status = 1`。
-- 新增"模型拦截"分区查询：`WHERE deleted = 0 AND status = 0 ORDER BY create_time DESC LIMIT`。**这一区不跟随复查游标**——否则"留痕可查"是空话：一按"本次复查已完成"，被拦的片子就再也找不着了。
-- 放行 = 新增一条 DAO，与既有 `restoreFromTombstone`（`Daos.kt:215`）同型：
+- 现队列查询与设置页计数原本只判 `deleted = 0`，拦停行会混进"待查 N 部" → 两处都已加上 `v.status = 1`：`core/data/local/Daos.kt` 的 `getReviewRows`（队列）与 `countReviewRows`（设置页那一行计数），推游标的 `maxActiveCreateTime` 同口径。钉在 `BlockedRowsSqlTest` 的 `拦停行不进复查队列也不计数也不推游标`，谓词本身由 `Daos 源码里的谓词与本测试一致` 防漂移。
+- "模型拦截"分区查询已落地为 `getBlockedRows` / `countBlockedRows`：`WHERE deleted = 0 AND status = 0 ORDER BY create_time DESC LIMIT`，两分区共用的 `line_count` 子查询由 `两分区的线路数子查询逐字相同` 钉成逐字一段，DTO 列的一致性由 `BlockedPartitionDtoConsistencyTest` 钉。**这一区不跟随复查游标**——否则"留痕可查"是空话：一按"本次复查已完成"，被拦的片子就再也找不着了。
+- 放行 DAO 已落地为 `releaseBlocked`，与既有 `restoreFromTombstone` 同型：
   `UPDATE tb_video SET status = 1, update_time = :now WHERE id = :id AND deleted = 0 AND status = 0`。
-  **一键、无二次确认**——零误杀承诺的兑现路径必须比清退还顺。
-- `normalizeTombstoneStatus`（`Daos.kt:222`）口径不变：它只动 `deleted = 1` 的行，碰不到拦停态。
+  **一键、无二次确认**——零误杀承诺的兑现路径必须比清退还顺。"第二次点只改 0 行"的幂等与"放行后线路一条没少"一起钉在 `放行只改状态，线路一直都在`。
+- `normalizeTombstoneStatus`（同文件，`UPDATE tb_video SET status = 0 WHERE deleted = 1 AND status = 1`）口径不变：它只动 `deleted = 1` 的行，碰不到拦停态。
 
 ### 8.4 两道护栏
 
@@ -184,10 +189,12 @@ block_threshold=1.01        # 出厂恒为关闭值（>1.0）；开启阶段二�
 
 ### 8.5 合并迁移的硬前提（阶段二开启前必须先堵）
 
-`getActiveForDedup()` / `getAllDedupKeys()` 只过滤 `deleted = 0`（`Daos.kt:163-167`），`pickKeeper` 再从同组里挑保留方（`LibraryDedupMigration.kt:248`、`:296-304`）。库里一旦出现"`status=0` 但 `deleted=0`"的行，它就可能被选成 keeper，真红剧被并进去后墓碑化 → **首页看不见的静默丢片**。
+合并迁移读入的 `getActiveForDedup()` 原本只过滤 `deleted = 0`，`pickKeeper` 再从同组里挑保留方、`mergeOne` 把落败方墓碑化（三处都在 `core/data/LibraryDedupMigration.kt`，池子取自 `db.videoDao().getActiveForDedup()`）。库里一旦出现"`status=0` 但 `deleted=0`"的行，它就可能被选成 keeper，真红剧被并进去后墓碑化 → **首页看不见的静默丢片**。
 （这不是假想：v0.4.69 设备侧记录里，auto-group 就抢在点名批次之前把《谢文东第三季》并进了《风云再起》，导致 v20 报 110 而非 111。）
 
-处置：auto-group 的输入加 `v.status = 1`。今天这条是个 no-op（第 3 节实测该形态 0 行），不可能改动既有行为，只在模型真开始拦停后起作用。点名表 `Alias` 一侧不动——人工裁定的保留方仍是权威（`LibraryDedupMigration.kt:32`、`:238`）。
+处置已落地：auto-group 的输入 `getActiveForDedup` 带上了 `status = 1`。今天这条是个 no-op（第 3 节实测该形态 0 行），不可能改动既有行为，只在模型真开始拦停后起作用。点名表一侧不动——`Alias` / `ALIASES` 里人工裁定的保留方仍是权威。
+
+有意留下的例外，写进守卫而不是留给口头解释：`getAllDedupKeys()`（`TargetBackfillService` 用它压住已知题名）与形态闸门用的 `countActiveSeriesWithTitle()`（唯一调用方 `VideoDedup.kt`）**都不加** `status` 过滤——拦停行照样占住自己的判重键，同名新条目依旧拒收，这正是 §8.2 说的"白送一层防回采"。谁在那两条 @Query 里补 `status`，`BlockedRowsSqlTest` 的 `拦停行仍在拒回采名单里` 与 `形态闸门那条查询有意不带 status 过滤` 当场变红。
 
 ---
 
@@ -213,18 +220,18 @@ block_threshold=1.01        # 出厂恒为关闭值（>1.0）；开启阶段二�
 | 文件 | 改动 |
 |---|---|
 | `core/spider/FilterModel.kt`（新建，与 FilterFeatures 同包） | 加载模型文件、`score(title)`、`topReason(title)` |
-| `core/data/Dtos.kt:96` `ReviewItemDto` | 加 `notRedScore: Double`、`topReason: String?`、`blocked: Boolean` |
-| `core/data/LocalRepository.kt:288` | 算分接线；新增拦停分区/放行调用 |
-| `core/data/local/Daos.kt` | 队列查询与计数加 `status = 1`（:235/:244）；新增分区查询；新增放行 UPDATE；`getActiveForDedup` 加 `status = 1` |
-| `core/spider/CollectorService.kt:337` | 入库 `status` 由模型决定 + 单轮配额 |
-| `feature/settings/ReviewViewModel.kt:47` | 双键排序 + 分区状态 |
+| `core/data/Dtos.kt` 的 `ReviewItemDto` | 加 `notRedScore: Double`、`topReason: String?`、`blocked: Boolean`（拦停分区另有 `BlockedItemDto`） |
+| `core/data/LocalRepository.kt` | 算分接线（`ReviewRow.toReviewDto()`）；拦停分区读取与 `releaseBlocked()` 调用 |
+| `core/data/local/Daos.kt` | 队列查询与计数加 `status = 1`（`getReviewRows` / `countReviewRows` / `maxActiveCreateTime`）；新增 `getBlockedRows` / `countBlockedRows` 分区查询；新增 `releaseBlocked` 放行 UPDATE；`getActiveForDedup` 加 `status = 1`。谓词漂移由 `BlockedRowsSqlTest` 的 `Daos 源码里的谓词与本测试一致` 拦住 |
+| `core/spider/CollectorService.kt` | 入库 `status` 由模型决定（`decideStatus`）+ 单轮配额 `BLOCK_QUOTA_PER_ROUND` |
+| `feature/settings/ReviewViewModel.kt` | 双键排序（`sortedWith(compareByDescending { notRedScore }.thenByDescending { needsAttention })`）+ 分区状态（`blocked` / `blockedTotal`）+ 放行动作，钉在 `ReviewViewModelTest` |
 | `feature/settings/ReviewScreen.kt` | 角标 + "模型拦截"分区 + 放行按钮 |
 
 ---
 
 ## 10. 交付边界
 
-- 模型走 assets，随**覆盖升级**换新（`AppDatabase.kt:48`）。
+- 模型走 assets，随**覆盖升级**换新（`core/data/local/AppDatabase.kt` 的 `.createFromAsset(DB_NAME)`）。
 - **体积豁免（用户 2026-10-12 已给）**：模型 ≤128 KB + 新增 Kotlin 代码，APK 相对 v0.4.69 的 8,114,535 B 会涨。这属于新功能，不在「体积只减不增」的优化轨口径内；打版时在 `RELEASES.md` 报增量。
 - **UI 豁免**：只动复查页（运维用的那一页）——角标、分区、放行按钮。首页 / 详情 / 播放器 / 设置页外观一律不变。
 - 不 `push`、不打 tag、不 bump 版本号，除非用户明确放行；提交用 `git -c user.name=redtv-dev -c user.email=dev@redtv.local`。
