@@ -5,8 +5,9 @@ import com.redtv.tv.core.data.VideoBriefDto
 /**
  * 首页页头三个可选项的开关：断网提示条、继续观看栏、「全部影视 (N部)」标题。
  *
- * 收成数据类是为了让调用点从同一个 state 快照一次性组装（见 [HomeGrid.headerFlags]），
- * 不再各自重算 `!isOnline` / `isNotEmpty()` 三连。
+ * 收成数据类是为了让"页头厚度"这条算术只有一个取值口径（见 [HomeGrid.headerFlags]）。
+ * 已知的一处例外：[HomeRailFocus.landing] 从参数里收这两个布尔，并在网格分支内联 `hasGrid = true`——
+ * 那条分支的前置条件本身就是 `allVideos.isNotEmpty()`，与 [HomeGrid.headerFlags] 的取值等价，不是第二套口径。
  */
 internal data class HomeHeaderFlags(
     val hasOfflineNotice: Boolean,
@@ -42,7 +43,10 @@ internal object HomeGrid {
             (if (flags.hasContinueWatch) 1 else 0) +
             (if (flags.hasGrid) 1 else 0)
 
-    /** 从首页状态一次性组装页头开关：调用点只认这一个入口，别在别处重算三个布尔 */
+    /**
+     * 从首页状态组装页头开关——把"三个布尔各自怎么来"这条算式收在一处。
+     * 唯一的第二处组装点是 [HomeRailFocus.landing]（见 [HomeHeaderFlags] 的说明），新增模块时要同时核对那里。
+     */
     fun headerFlags(state: HomeUiState): HomeHeaderFlags = HomeHeaderFlags(
         hasOfflineNotice = !state.isOnline,
         hasContinueWatch = state.continueWatch.isNotEmpty(),

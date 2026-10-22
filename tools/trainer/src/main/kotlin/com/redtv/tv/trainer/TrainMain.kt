@@ -75,6 +75,15 @@ fun main(args: Array<String>) {
     println("textbook=${if (dropLayer2) "不含层②" else "含层②"} pos=${pos.size} neg=${neg.size} features=${shipped.size}")
     println("model=$PATH_MODEL bytes=${bytes.size} md5=${md5(bytes)}")
     println("corpus=$PATH_CORPUS")
+    val vetoReport = TrainingCorpus.keepVetoHitReport()
+    val vetoHits = vetoReport.filter { it.second > 0 }
+    println("keep-veto keeps=${vetoReport.size} purgeHits=${vetoHits.size}")
+    for ((ruling, hits) in vetoHits) {
+        println("keep-veto 命中：${ruling.title}|${ruling.year} 撤销 #purges 同名同年负样本 ${hits} 行")
+    }
+    if (vetoHits.isEmpty()) {
+        println("keep-veto 一条都没命中：机制本轮空转，先核对 keep 的题名与年份")
+    }
     println("report=$PATH_REPORT")
 }
 

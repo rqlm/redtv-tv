@@ -163,6 +163,26 @@ object TrainingCorpus {
         return negatives.filterNot { it.source.startsWith(SOURCE_PURGE) && vetoKey(it.title, it.year) in keys }
     }
 
+    /**
+     * 取证口：数一遍每条 keep 否决到底命中了几行 `#purges` 快照。
+     *
+     * [applyKeepVeto] 本身只过滤，一条 keep 若因题名/年份打错而谁都没命中，结果与"没这条裁决"完全一样——
+     * 静默无效。所以重训时把命中数打出来，让"这次到底撤掉了哪几行"有命令行痕迹。
+     *
+     * 不能对"每条 keep 至少命中 1 行"下断言：keep 同时是 [FilterModelRulingBatchTest] 的回测断言集，
+     * 今日 47 条里 46 条在快照里根本没有同名同年行（2026-10-22 实测只有《海棠依旧》2004 命中），
+     * 那样的 0 命中是设计使然，不是空转。真正的逐条空转由模型侧钉住：撤掉《海棠依旧》那条负样本后
+     * 它的分数必须落回 0.5（`FilterModelRulingBatchTest`），keep 写错年份那条门当场变红。
+     * 本函数只做 stdout 留痕，不改过滤结果：正样本/负样本的字节都不因这句话而变。
+     */
+    fun keepVetoHitReport(): List<Pair<Ruling, Int>> {
+        val labelText = File(PATH_LABELS).readText()
+        val purges = purgeRulings(File(PATH_RULING).readText())
+        return keepRulings(labelText).map { k ->
+            k to purges.count { vetoKey(it.title, it.year) == vetoKey(k.title, k.year) }
+        }
+    }
+
     /** 折叠键 = 归一标题 + 层：只合"同一个名字的重复裁决"，不同年份的不同作品不并成一条 */
     fun fold(rulings: List<Ruling>): List<CorpusRow> {
         val out = LinkedHashMap<String, CorpusRow>()

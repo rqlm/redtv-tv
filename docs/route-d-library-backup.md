@@ -45,17 +45,19 @@
 
 1. **真 U 盘一次都没插过。** 候选落点里 `getExternalFilesDirs(null).drop(1)` 的非空分支、标签「U 盘」/「U 盘（应用目录）」、`probeWritable` 在可插拔卷上的行为，全都没有实测过。跨机那一轮是靠 `adb push` 把备份放进卷根**模拟**的——代码路径共用了，"盘能被发现"这件事没被证明。志愿者现场插盘能不能列出条目，仍是纸面推定。
 2. **卡片修复只算 1 台 × 1 轮。** 复验在雷电 / Android 9 上跑了一轮就过了。Android 14 上 `needsRuntimePermission()` 返回 false，这条路径根本不出现，所以不是"多机型确认"。按本项目的验收线（版本 × 机型 × 轮次 × 落地数，一次成功不算修好），它还不够"根治"的级别——需要真机 Android 9 及以下再跑。
-3. **identity_hash 闸门只验过同版本之间。** 两台互相搬的都是 v0.4.66 的库，指纹自然一致。"拿旧版本包 / 别的 App 的库来覆盖会不会被正确拒掉"只有 `LibraryBackupGateTest` 钉住判断函数（8 条），**没有真库证据**。
+3. **identity_hash 闸门只验过同版本之间。** 两台互相搬的都是 v0.4.66 的库，指纹自然一致。"拿旧版本包 / 别的 App 的库来覆盖会不会被正确拒掉"只有 `LibraryBackupGateTest` 钉住判断函数（条数以该文件每次实跑为准），**没有真库证据**。
 4. **故障注入没做过。** 拷一半断电、暂存文件被人删掉、`.restoring` 改名失败这三条，代码里是"保留标记等下次开机重试 / 放弃本次恢复"的设计，没有实测触发过。
 5. **恢复没有撞上"采集正在跑"的时刻。** 设计上"开库前替换"就是为了避开这个，但没有在采集 worker 活跃时发起过恢复来验证。
 6. **`portable = false`（应用目录随卸载一起删）是语义声明，未在设备上验证。** 也不该验——那台设备手上只有一份库。
 7. **装机面只有两台测试机，真机 0 台。** 测试机的库可以从 PC 重建；真盒子不行。
 8. **包体只测了同一台机上的净增**（+94 B），没有测过"装了带路线 D 的包之后存储清理页的占用口径"是否仍对得上。
 9. ~~**导出侧并发**（拷贝过程中采集继续提交、自动 checkpoint 回写主文件）~~ **已裁定（2026-10-20，R-1=C）**：导出持 `SpiderWriteGate` 写闸，且对 U 盘成品当场内容级复检；不过则改名 `.rejected` 留痕、不进恢复列表（见 §3）。恢复侧第 5 条的"采集正在跑"仍无设备证据。
+10. **"本机指纹读不到"被归成"指纹对不上"。** 暂存校验（`validateAndRetag`）与导出件自验（`verifyExported`）都把 `expected == null`（本机库不存在/打不开）和 `hash != expected` 折成同一个 `schemaHashOk = false`。恢复向导会把它显示成「版本对不上」，`SettingsScreen` 的文案还替用户猜了原因（"不是同一个 App，或版本太老"）；导出侧只落一条 `verdict=SCHEMA_MISMATCH` 日志。换库前复检那一处已经单独记了「本机库指纹读不到」（`recheckStagedForRestore`），这两处没有。正常路径上本机库一定存在，但真出现"本机库不存在/打不开"时，归因会指错方向。登记为缺口，未改。
+11. **列表侧会留下 `-wal` / `-shm`，且刻意不清。** 列表要为每条备份只读开库数活部数，开完旁边会多两份旁挂文件。删除"自己开库开出来的、却不是自己生成的主文件旁边"的旁挂文件，等于替用户丢尾帧（有人整目录手抄过活设备库），所以列表侧不清理，只由导出侧的 `dropOwnSidecars` 收自己刚产出的成品。代价：翻几次列表后盘上会多出两份暂挂文件；它们会不会被别的工具误当数据，没有实测。
 
 ## 5. 质量门禁
 
-- JVM 单测 **327 条全绿 / 0 失败**（`SettingsViewModelTest` 23 条，含本轮新增 2 条；`LibraryBackupGateTest` 8 条）。
+- 验证当时（2026-10-09）JVM 单测 **327 条全绿 / 0 失败**（`SettingsViewModelTest` 23 条，含本轮新增 2 条；`LibraryBackupGateTest` 当时 8 条）。总数每批都在长，**引用时以该次实跑为准**，别把 327 当现行基线。
 - `lintRelease` **0 error**；warning 数以每次实跑报告为准，**不做基线、不为清零去动**（2026-10-22 按 R-3 裁定把这里写死的条数删掉）。路线 D 自己带来两条必然项：`ApplySharedPref`（来自必须 `commit()`）和 `StaticFieldLeak`（静态 `LibraryBackup` 持 application context），这两条是有意保留的，别去清。
 - `assembleRelease` 8,075,572 B（相对 v0.4.66 归档 +94 B）；新包已 `install -r` 回两台并抽查 5554 首页完好。
 
@@ -63,7 +65,7 @@
 
 9 个文件改动 +768/−20，3 个新文件：
 
-- 新增 `core/data/LibraryBackup.kt`（394 行，存储本体：导出/扫描/暂存/开库前替换）、`core/data/LibraryBackupGate.kt`（75 行，不依赖 Android 的判断：文件名、五道闸、改写 SQL、计数 SQL）、`LibraryBackupGateTest.kt`（96 行）。
+- 新增 `core/data/LibraryBackup.kt`（394 行，存储本体：导出/扫描/暂存/开库前替换）、`core/data/LibraryBackupGate.kt`（75 行，不依赖 Android 的判断：文件名、五道闸、改写 SQL、计数 SQL）、`LibraryBackupGateTest.kt`（96 行）。**行数是落地当时（2026-10-10）的快照，之后随修复轮增长，现以文件为准。**
 - `AndroidManifest.xml`：两条存储权限 + `maxSdkVersion="28"`。
 - `ServiceLocator.kt`：静态 `backup` + `init` 第一件事同步 `applyPendingRestore()`。
 - 四条迁移各加 `resetMarker(context)`（路线 D 当时的清单；现清单与顺序以 `CatalogMigrations.ALL` 为准）。

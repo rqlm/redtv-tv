@@ -156,7 +156,7 @@ class LibraryBackup(private val context: Context) {
             )
         }
         val expected = onDiskIdentityHash()
-        openReadonly(file).use { db ->
+        val verdict = openReadonly(file).use { db ->
             val integrity = db.scalarText("PRAGMA integrity_check")
             val hash = db.scalarText(LibraryBackupGate.IDENTITY_HASH_SQL)
             LibraryBackupGate.restoreVerdict(
@@ -167,9 +167,25 @@ class LibraryBackup(private val context: Context) {
                 schemaHashOk = expected != null && hash == expected
             )
         }
+        dropOwnSidecars(file)
+        verdict
     }.getOrElse {
         Log.e(TAG, "导出件自验抛异常，按损坏处理", it)
+        dropOwnSidecars(file)
         RestoreVerdict.CORRUPT
+    }
+
+    /**
+     * 只读打开 WAL 库会在旁边留下 `-wal`/`-shm`。这两份是**我们自己开库开出来的**暂挂文件，不是备份内容
+     * （导出前已 checkpoint 并只拷主文件），与恢复侧同一口径当场收走——U 盘是要交到下一台机器手上的。
+     *
+     * 只对刚由本次导出生成的成品调用：盘上来历不明的同名旁挂文件（有人整目录手抄过活的设备库）一律不碰，
+     * 那里面可能带着那次拷贝之后真正的新写入，删了等于替用户丢数据。列表侧 [inspect] 因此刻意不清理，
+     * 见 `docs/route-d-library-backup.md` §4 的第 11 条。
+     */
+    private fun dropOwnSidecars(file: File) {
+        File("${file.path}-wal").delete()
+        File("${file.path}-shm").delete()
     }
 
     // ---- 列表 ----
@@ -191,7 +207,13 @@ class LibraryBackup(private val context: Context) {
             .onFailure { Log.w(TAG, "读备份目录失败：${dir.path}", it) }
             .getOrDefault(emptyList())
 
-    /** 列每一条都要开一次库数活部数，所以只读打开、只跑两条 COUNT，不做 integrity_check（那是恢复时才做的） */
+    /**
+     * 列每一条都要开一次库数活部数，所以只读打开、只跑两条 COUNT，不做 integrity_check（那是恢复时才做的）。
+     *
+     * 刻意**不**在这里清 `-wal`/`-shm`（与 [dropOwnSidecars] 的口径不同）：列表面对的是盘上任意一份同名文件，
+     * 旁挂文件可能是别人整目录手抄来的、里面带着真尾帧，删它等于替用户丢数据；代价只是每次翻列表都可能
+     * 在盘上多留两份暂挂文件，登记为缺口（`docs/route-d-library-backup.md` §4 第 11 条）。
+     */
     private fun inspect(file: File, volume: Volume): Entry {
         val stamp = LibraryBackupGate.stampOf(file.name)
             ?: return Entry(file, "", volume, 0, 0, RestoreVerdict.NO_FILE)
@@ -297,7 +319,8 @@ class LibraryBackup(private val context: Context) {
         val target = context.getDatabasePath(AppDatabase.DB_NAME)
         if (!target.exists()) return@runCatching null
         openReadwrite(target).use { it.scalarText(LibraryBackupGate.IDENTITY_HASH_SQL) }
-    }.getOrNull()
+    }.onFailure { Log.w(TAG, "本机库指纹读取抛异常，调用方按'读不到'处理：${context.getDatabasePath(AppDatabase.DB_NAME).path}", it) }
+        .getOrNull()
 
     /** 有没有已经排好、等重启生效的恢复：设置页据此决定要不要显示"重启完成恢复"那一行 */
     fun hasPendingRestore(): Boolean = prefs().getString(KEY_PENDING, null) != null

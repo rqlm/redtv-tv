@@ -235,7 +235,7 @@ block_threshold=1.01        # 出厂恒为关闭值（>1.0）；开启阶段二�
 - **体积豁免（用户 2026-10-12 已给）**：模型 ≤128 KB + 新增 Kotlin 代码，APK 相对 v0.4.69 的 8,114,535 B 会涨。这属于新功能，不在「体积只减不增」的优化轨口径内；打版时在 `RELEASES.md` 报增量。
 - **UI 豁免**：只动复查页（运维用的那一页）——角标、分区、放行按钮。首页 / 详情 / 播放器 / 设置页外观一律不变。
 - 不 `push`、不打 tag、不 bump 版本号，除非用户明确放行；提交用 `git -c user.name=redtv-dev -c user.email=dev@redtv.local`。
-- 构建钉 Gradle 8.7 + JDK17；`lintRelease` 只看 error（22 warning 是基线）。
+- 构建钉 Gradle 8.7 + JDK17；`lintRelease` 只看 error；warning 数以每次实跑为准，不设基线、不为清零去动（用户 2026-10-20 R-3）。
 
 ---
 

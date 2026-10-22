@@ -48,7 +48,9 @@ internal object HomeRailFocus {
 
             key.startsWith(LATEST_PREFIX) && allVideos.isNotEmpty() -> RailLanding(
                 target = RailTarget.Grid,
-                // 与 HomeGrid 同源算，别在这里另写一遍页头厚度
+                // [HomeGrid.headerFlags] 声明过的那唯一例外：标志在这里手搓，因为 landing() 只拿到当期两份列表。
+                // hasGrid 硬编码 true 与本分支的前置条件 `allVideos.isNotEmpty()` 同值，与 headerFlags 的
+                // `hasGrid = state.allVideos.isNotEmpty()` 等价——新增模块时两处都要核对。
                 scrollToItem = HomeGrid.rowItemIndex(
                     headerCount = HomeGrid.headerItemCount(
                         HomeHeaderFlags(

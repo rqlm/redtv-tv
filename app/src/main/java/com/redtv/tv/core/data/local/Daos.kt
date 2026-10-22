@@ -315,7 +315,12 @@ interface PlayLineDao {
     suspend fun insert(line: PlayLineEntity): Long
 
     /** `line_name IS :lineName` 是 SQLite 的 NULL 安全比较：lineName=null 时只命中库里该列也为 NULL 的行。
-     *  不能写 `line_name = :lineName`——NULL 与任何值（含 NULL）用 = 比较都不成立 */
+     *  不能写 `line_name = :lineName`——NULL 与任何值（含 NULL）用 = 比较都不成立
+     *
+     *  有意**不带** `deleted = 0`（与下面 [setWeight] 相反）：这里是"用户刚在这条线路上播放失败"的单线降权，
+     *  写的是权重、不是 deleted 位，碰了墓碑行也不会把它复活；而候选读路径 [getCandidates] 一律 `deleted = 0`，
+     *  墓碑行名下的线路本来就进不了选线。加这道过滤只会让"同一部片墓碑行与活行的相对权重"不再连续，
+     *  属改行为不属收口径——要收也得先立任务裁。 */
     @Query("UPDATE tb_play_line SET weight = weight + :delta, update_time = :now WHERE video_id = :videoId AND source_site_id = :siteId AND line_name IS :lineName")
     suspend fun updateWeight(videoId: Long, siteId: Long, lineName: String?, delta: Int, now: Long = System.currentTimeMillis()): Int
 

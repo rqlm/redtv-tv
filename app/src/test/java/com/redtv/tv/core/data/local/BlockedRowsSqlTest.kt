@@ -55,27 +55,30 @@ class BlockedRowsSqlTest {
     }
 
     /** 探针行一律 ASCII 题名，绝不与库内 1345 行撞 dedup_key */
-    private fun insertProbe(tag: String, status: Int, deleted: Int, createTime: Long): Long {
+    private fun insertProbe(tag: String, status: Int, deleted: Int, createTime: Long, year: String? = null): Long {
         val title = "zz-probe-$tag"
         db.prepareStatement(
-            "INSERT INTO tb_video (title, dedup_key, red_theme, status, create_time, update_time, deleted) " +
-                "VALUES (?,?,?,?,?,?,?)"
+            "INSERT INTO tb_video (title, year, dedup_key, red_theme, status, create_time, update_time, deleted) " +
+                "VALUES (?,?,?,?,?,?,?,?)"
         ).use { ps ->
-            ps.setString(1, title); ps.setString(2, "$title|"); ps.setInt(3, 1)
-            ps.setInt(4, status); ps.setLong(5, createTime); ps.setLong(6, createTime)
-            ps.setInt(7, deleted); ps.executeUpdate()
+            ps.setString(1, title)
+            if (year == null) ps.setNull(2, java.sql.Types.VARCHAR) else ps.setString(2, year)
+            ps.setString(3, "$title|"); ps.setInt(4, 1)
+            ps.setInt(5, status); ps.setLong(6, createTime); ps.setLong(7, createTime)
+            ps.setInt(8, deleted); ps.executeUpdate()
         }
         db.prepareStatement("SELECT last_insert_rowid()").use { ps ->
             ps.executeQuery().let { r -> r.next(); return r.getLong(1) }
         }
     }
 
-    private fun insertLine(videoId: Long, index: Int) {
+    private fun insertLine(videoId: Long, index: Int, lineName: String? = "probe") {
         db.prepareStatement(
             "INSERT INTO tb_play_line (video_id, source_site_id, line_name, episode_index, episode_name, " +
                 "play_url, weight, create_time, update_time, deleted) VALUES (?,?,?,?,?,?,?,?,?,?)"
         ).use { ps ->
-            ps.setLong(1, videoId); ps.setLong(2, 1); ps.setString(3, "probe")
+            ps.setLong(1, videoId); ps.setLong(2, 1)
+            if (lineName == null) ps.setNull(3, java.sql.Types.VARCHAR) else ps.setString(3, lineName)
             ps.setInt(4, index); ps.setString(5, "第${index}集"); ps.setString(6, "https://probe/x.m3u8")
             ps.setInt(7, 0); ps.setLong(8, 0L); ps.setLong(9, 0L); ps.setInt(10, 0)
             ps.executeUpdate()
@@ -194,6 +197,77 @@ class BlockedRowsSqlTest {
     }
 
     /**
+     * `year IS :year` 是 SQLite 的 NULL 安全比较：传空年只命中空年行，传年份只命中该年行。
+     * 生产侧清退普查与墓碑定位（`getActiveIdsByTitleYear` 等）全靠它区分「同名不同年」，
+     * Room 只校验语法与列绑定、不校验匹配集，所以在这里真跑一遍。
+     * 负向对照是 `year = ?`：三值逻辑下它查空年恒零行——这正是本批把哨兵写法换成 IS 的理由，
+     * 也是有人写回 `=` 时这条会当场变红的原因。
+     */
+    @Test
+    fun `year IS 谓词：空年只命中空年，年份互不串门`() {
+        val nullYear = insertProbe("year-null", status = 1, deleted = 0, createTime = probeBase)
+        val y2021 = insertProbe("year-2021", status = 1, deleted = 0, createTime = probeBase, year = "2021")
+        val y2012 = insertProbe("year-2012", status = 1, deleted = 0, createTime = probeBase, year = "2012")
+
+        fun byIs(year: String?): List<Long> = db.prepareStatement(
+            "SELECT id FROM tb_video WHERE title LIKE 'zz-probe-year-%' AND year IS ? AND deleted = 0 AND status = 1 ORDER BY id"
+        ).use { ps ->
+            if (year == null) ps.setNull(1, java.sql.Types.VARCHAR) else ps.setString(1, year)
+            ps.executeQuery().let { r -> buildList { while (r.next()) add(r.getLong(1)) } }
+        }
+        fun byEq(year: String?): List<Long> = db.prepareStatement(
+            "SELECT id FROM tb_video WHERE title LIKE 'zz-probe-year-%' AND year = ? AND deleted = 0 AND status = 1 ORDER BY id"
+        ).use { ps ->
+            if (year == null) ps.setNull(1, java.sql.Types.VARCHAR) else ps.setString(1, year)
+            ps.executeQuery().let { r -> buildList { while (r.next()) add(r.getLong(1)) } }
+        }
+
+        assertEquals("传空年只该命中空年那行", listOf(nullYear), byIs(null))
+        assertEquals("年份 2021 只该命中 2021 那行", listOf(y2021), byIs("2021"))
+        assertEquals("年份 2012 只该命中 2012 那行", listOf(y2012), byIs("2012"))
+        assertFalse("同名不同年不得互相命中：查 2021 捎上了 2012", y2012 in byIs("2021"))
+
+        assertEquals("对照：`=` 查空年恒零行（三值逻辑），这就是生产谓词必须写 IS 的原因", emptyList<Long>(), byEq(null))
+        assertEquals("对照：非空年份上 `=` 与 IS 等价", listOf(y2021), byEq("2021"))
+    }
+
+    /**
+     * `line_name IS :lineName` 是 [Daos.setWeight] / [Daos.updateWeight] 的线路定位条件：
+     * 源站没给线路名的那条线路（NULL）只能被空值命中，不能被某个具体线路名捎带。
+     * 这里直接跑生产 UPDATE 的形状并读回权重——匹配集错了就是给别的线路改了权重。
+     */
+    @Test
+    fun `line_name IS 谓词：空线路名只被空值命中`() {
+        val video = insertProbe("line", status = 1, deleted = 0, createTime = probeBase)
+        insertLine(video, 1, lineName = null)
+        insertLine(video, 2, lineName = "probe-line")
+
+        fun bump(lineName: String?): Int = db.prepareStatement(
+            "UPDATE tb_play_line SET weight = weight + 5 WHERE video_id = ? AND source_site_id = 1 AND line_name IS ? AND deleted = 0"
+        ).use { ps ->
+            ps.setLong(1, video)
+            if (lineName == null) ps.setNull(2, java.sql.Types.VARCHAR) else ps.setString(2, lineName)
+            ps.executeUpdate()
+        }
+        fun weights(): List<Int> = db.prepareStatement(
+            "SELECT weight FROM tb_play_line WHERE video_id = $video ORDER BY episode_index"
+        ).use { ps -> ps.executeQuery().let { r -> buildList { while (r.next()) add(r.getInt(1)) } } }
+
+        assertEquals("空线路名只该改 1 行", 1, bump(null))
+        assertEquals("被改的必须是空名那条", listOf(5, 0), weights())
+        assertEquals("具体线路名只该改 1 行", 1, bump("probe-line"))
+        assertEquals("各自只涨自己的权重", listOf(5, 5), weights())
+        assertEquals(
+            "对照：`=` 查空线路名恒零行——写回 = 就会静默改不到源站没给名字的线路",
+            0,
+            db.prepareStatement(
+                "UPDATE tb_play_line SET weight = weight + 9 WHERE video_id = $video AND line_name = NULL"
+            ).use { it.executeUpdate() }
+        )
+        assertEquals("对照执行后权重不变", listOf(5, 5), weights())
+    }
+
+    /**
      * 漂移守卫：测试里的手写 SQL 与 Daos.kt 的 @Query 必须是同一段谓词，改一处就要在这里红。
      * 拦停语义（`deleted = 0 AND status = 0`）一旦从某条普查里掉出去，用户在复查页还没看到的条目
      * 就会被开机迁移静默写成墓碑。
@@ -216,6 +290,10 @@ class BlockedRowsSqlTest {
             daoSource.contains("SELECT v.id FROM tb_video v WHERE v.deleted = 0 AND v.status = 1"))
         assertTrue("deleteProgressOfPurged 口径漂移（墓碑 deleted=1 与拦停 status=0 都算清退态）",
             daoSource.contains("DELETE FROM tb_watch_progress WHERE video_id IN (SELECT id FROM tb_video WHERE deleted = 1 OR status = 0)"))
+        assertTrue("setWeight 的线路定位漂移（line_name 写回 = 会静默改不到空名线路）",
+            daoSource.contains("UPDATE tb_play_line SET weight = weight + :delta, update_time = :now WHERE video_id = :videoId AND source_site_id = :siteId AND line_name IS :lineName"))
+        assertTrue("updateWeight 的线路定位漂移",
+            daoSource.contains("UPDATE tb_play_line SET weight = :weight, update_time = :now WHERE video_id = :videoId AND source_site_id = :siteId AND line_name IS :lineName AND deleted = 0"))
     }
 
     /**

@@ -159,6 +159,21 @@
   `versionName` 仍 `0.4.71-offline` / versionCode 75——**版号在这一步完全没有区分力**，只有 md5 有。
 - **起机冒烟（单轮，不充当行为验收）**：`logcat -c` 起手 → 冷启动 pid 19343 → 384 行日志里 **crash 缓冲 `FATAL EXCEPTION` 0**、
   `DataInitializer: 数据库已有数据，跳过初始化`（现有活跃源 19）；截图 `C:\tmp\t11-smoke-20261022\launch.png`（md5 `29603c65…`）。
+- **收工后复审修复轮（2026-10-22 13:47–14:06，工作区未提交）**：标准轴第二次重写报告（`.superpowers/sdd/2026-10-20-review19-remediation/final-review-standards.md`）
+  **严重 0 / 建议 8 / 信息 9**；8 条建议逐条落了处置——导出成品自验后清自己开库留下的 `-wal`/`-shm`（`LibraryBackup.dropOwnSidecars`，列表侧按文档 §4-11 刻意不清）、
+  `onDiskIdentityHash` 失败补 `Log.w`、`BlockedRowsSqlTest` 补两条 `IS` 谓词真跑用例 + 两条 `line_name IS` 源码守卫、
+  `updateWeight`/`HomeGrid`/`HomeRailFocus`/`AdSkipGuard`/`PlayerViewModel` 的 KDoc 改实话、trainer 打 keep-veto 命中汇总、
+  `docs/route-d-library-backup.md` 四处陈旧数字、mod1 spec 的 warning 基线句删掉。信息 9 条只记录不修。
+  **现场重跑**（同一降堆参数）：`bash ./gradlew --offline assembleDebug :app:testDebugUnitTest --rerun :app:lintRelease --rerun`
+  → `BUILD SUCCESSFUL in 41s`，**65 actionable tasks: 3 executed / 62 up-to-date**；测试 XML 全量 mtime 14:05:30 ⇒
+  **JVM 73 套件 655 例 / 0 失败 / 0 错误 / 0 跳过**（比 11:01 那轮多 2 例＝本轮新增的两条 `IS` 用例）。
+  `:app:lintRelease --rerun` 只重跑生命周期任务（analyze/report 仍 UP-TO-DATE）⇒ 另跑
+  `:app:lintAnalyzeRelease --rerun :app:lintReportRelease --rerun :app:lintRelease --rerun`（`BUILD SUCCESSFUL in 40s`，4 executed / 20 up-to-date），
+  报告 mtime 14:06 ⇒ **lint 0 error / 13 warning**。
+  验证件重出：**8,141,785 B / md5 `d5495572aa247f3637ea31703b066b93`**（14:01:10，`assembleRelease` 9 executed / 37 up-to-date），相对 `7170152c…` **+106 B**；
+  包内 `classes.dex` 可搜到本轮新增日志字符串「本机库指纹读取抛异常」。`adb install -r` 后 `pm path` 为
+  `/data/app/com.redtv.tv-QcBDz9ldowjoqhn4InFRZw==/base.apk`，回读 md5 **`d5495572…`＝本机验证件**。
+  本轮改动只涉日志/KDoc/测试/文档与导出侧旁挂清理，**未重跑设备行为轮**；导出侧旁挂清理因此**没有设备观测证据**，登记为缺口。
 - **未做的事**：没 bump 版本、没进 `release/`、没 push、没打 tag；ATV 侧一律未取证（10-19 裁定作废读数）；
   本机 8 GB 内存跑 release 构建已不稳定（见上），下次打版前要么先释放常驻 JVM，要么沿用命令行降堆那两行。
 

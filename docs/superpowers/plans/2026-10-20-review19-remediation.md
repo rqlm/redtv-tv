@@ -45,6 +45,8 @@
 14. **汇报一律中文。**
 15. **R-4 已裁定 = 本轮不拆 `PlayerScreen`**（用户 10-20「按你推荐的来」）：不许为"行数/结构整洁"单开重构任务或设备轮；T1/T2/T7 只把各自那一条判据抽成纯函数，其余 608 行组合体原样保留。若执行中有人提议整拆，一律回本条裁定拒绝。
 
+> **2026-10-22 判据更正（S-1 追认，用户「按你的建议来」）**：GC2 的「`filter_model.txt` 不动」与 T9 的「模型 md5 不变」在**本计划实现轮当时**成立；批次终态另含独立重训工单 `9a6b872`（池 D 36 条裁决，2026-10-22 09:42），已把随包模型由 `7f4a6ecc…`（45,704 B）换为 `9c2b178b…`（46,011 B）。该重训经用户 10-22 明确追认并入本批；出厂阈值仍 1.01 恒关闭、`spider/` 判据代码零改动、清退集合与批次起点逐条相同 ⇒ 内容红线未变。历史原文保留不改。
+
 ---
 
 ## 文件结构（先定边界，再拆任务）
@@ -235,7 +237,7 @@
 
 对应 `r4-collect-build.md` 建议 2、1（建议 3 buildscript 依赖来源有注释留痕，维持现状）。
 
-- [ ] `tools/trainer`：`PATH_MODEL`（`TrainMain.kt:82` 与 `ScoreLibrary.kt:167` 各定义一次，值相同）与 `md5()`（`:91` / `:174` 两份实现）收进 `TrainerShared.kt`；trainer 侧测试跑 `:tools:trainer:test` 绿 + `train` 任务实跑输出与归档 `filter_model.txt` **md5 不变**（模型字节不许动，这是出包门的硬判据）。
+- [ ] `tools/trainer`：`PATH_MODEL`（`TrainMain.kt:82` 与 `ScoreLibrary.kt:167` 各定义一次，值相同）与 `md5()`（`:91` / `:174` 两份实现）收进 `TrainerShared.kt`；trainer 侧测试跑 `:tools:trainer:test` 绿 + `train` 任务实跑输出与归档 `filter_model.txt` **md5 不变**（模型字节不许动，这是出包门的硬判据）。**2026-10-22 追认更正**：这条门在 T9 收口（`12bed2f`）时成立；批次终态模型已由用户追认的独立工单 `9a6b872` 改为 `9c2b178b…`（46,011 B），T9 收单本身（两份 `PATH_MODEL`/`md5` 合一）不受影响。
 - [ ] `LibraryBackup.kt:367-401`：`SupportSQLiteDatabase` 与 `SQLiteDatabase` 两套 `checkpointVerified`/`scalar`/`scalarText` 成对复制（BK-6 就是这条链的历史现场）。收成一个 `interface RowProbe { fun scalarInt(sql: String, vararg args: String): Int; ... }` + 两个适配器，判据（`LibraryBackupGate.checkpointComplete`）保持唯一一份、不许复制。
 - [ ] `LibraryBackupGateTest` 现有用例保持绿；变异：把 `checkpointComplete` 调用改成"只看 busy"，守卫必须变红。
 - [ ] 提交。
@@ -252,7 +254,7 @@
 - [ ] **遗漏 8 — 三条播放器判据无 spec 出处**：FLOW-4「sniffHls 异常不再静默」在 `RELEASES.md`/`docs/` grep 零命中；"15 秒看门狗即换线"未定义探测耗时归属（实现把 sniff 排除在计时外）；"两段式 BACK 第一键要有可见效果"的前提在错误/加载态不成立（本计划 T2 修的正是第三条）。三条各补一条裁定行进 `RELEASES.md` 对应段落。
 - [ ] **遗漏 9 — #361 的数字判据没有独立 spec/plan 文档**：据实登记（整步 floor / 非整步 floor+1 / 钳制 / 量不到回 0），出处补一份 `docs/superpowers/specs/2026-10-20-r361-backtotop-criterion.md` 或直接在 `HomeBackToTopFocus.kt` KDoc + 证据 README 之间互相指认，不许再只靠工单口径自证。
 - [ ] **R-3 落地（遗漏 6）— lint 口径三份统一，不再写死数字**：今日全量实跑取证 = **0 error / 13 warning**（构成为 `ModifierParameter`×4、`StaticFieldLeak`×2、`GradleDependency`×2、`BatteryLife`×2、`ObsoleteLintCustomCheck`×1、`DataExtractionRules`×1、`ApplySharedPref`×1），而 `AGENTS.md:43` 写 22、`docs/route-d-library-backup.md:56` 写 22、BUG-2 spec 附录 C-6 写 12。改法（用户 10-20 放行改 `AGENTS.md`）：三处一律改成「`lintRelease` 只看 error 是否为 0；warning 数以每次实跑报告为准，不做基线、不为清零去动」，**删掉写死的 warning 数字**。改 `AGENTS.md` 只改这一行，别的一行不碰；**注意 `AGENTS.md` 在工作区根 `ae672c2c/`，不在 `redtv-tv` git 仓库内**（今日核对：`redtv-tv/AGENTS.md` 不存在），所以这处改动**不会进本计划的任何 commit**，改完单独向用户报一句"根目录 AGENTS.md 已改，仓库外"；改完把这一行 diff 单独给用户看一眼。
-- [ ] **R-2 落地 — 把「开拦停前的前置门」写进 `docs/superpowers/specs/evidence/2026-10-13-mod1/rulings.md`**：该文件 §2（`:44` 起）在 `:64-68` 列了三条出路（`min_support` 提 2 / 两侧分母同一个 N / 降 `max_features` 挤出 `0.3890` tied 段），但只是**记载**、没有约束力。新增一条硬门加在 §2 末尾（`:68` 之后，别插进 §1）：「阶段二把 `block_threshold` 从 1.01 往下调之前，必须先重跑 `:tools:trainer:train` 拿阈值曲线，逐条核对"只在正例出现的片段"（+0.3890 tied 段 108 行）把哪些非红线标题推过候选阈值；有则先处理再加阈值」。代码与模型 md5 一律不动（与 T9「模型 md5 不许变」一致）。**只加文档这一条，不做 B/C 的重训。**
+- [ ] **R-2 落地 — 把「开拦停前的前置门」写进 `docs/superpowers/specs/evidence/2026-10-13-mod1/rulings.md`**：该文件 §2（`:44` 起）在 `:64-68` 列了三条出路（`min_support` 提 2 / 两侧分母同一个 N / 降 `max_features` 挤出 `0.3890` tied 段），但只是**记载**、没有约束力。新增一条硬门加在 §2 末尾（`:68` 之后，别插进 §1）：「阶段二把 `block_threshold` 从 1.01 往下调之前，必须先重跑 `:tools:trainer:train` 拿阈值曲线，逐条核对"只在正例出现的片段"（+0.3890 tied 段 108 行）把哪些非红线标题推过候选阈值；有则先处理再加阈值」。代码与模型 md5 一律不动（与 T9「模型 md5 不许变」一致）。**只加文档这一条，不做 B/C 的重训。** **2026-10-22 追认更正**：本任务落地当时确实零代码、零模型改动；批次终态另含独立工单 `9a6b872`（方案 C，改教材重训，模型换为 `9c2b178b…`），经用户「按你的建议来」追认并入本批。这条前置门本身未改，出厂阈值仍 1.01 恒关闭。
 - [ ] 本计划文件与审查归档同批提交。
 
 ---
@@ -271,6 +273,7 @@
 ## 四条待裁 → 裁定登记（2026-10-20，用户原话「按你推荐的来」）
 
 **R-1 = C（导出侧持写闸 + 导出件当场自验）→ 落 T3b** ｜ **R-2 = A（只加开拦前置门，代码与模型 md5 不动）→ 落 T10** ｜ **R-3 = A（三份文档一律不写死 warning 数字）→ 落 T10，另改 `AGENTS.md:43` 一行（已获放行）** ｜ **R-4 = A（本轮不拆 `PlayerScreen`）→ 落 Global Constraints 15**。
+（**2026-10-22 追认更正**：R-2 的「代码与模型 md5 不动」指 T10 落地当时；批次终态另含用户追认的独立重训工单 `9a6b872`。）
 
 下面每条保留当时的取证与备选方案，是为了让"为什么选它"可复核；执行时**按上面已裁定的方案做，不再重开选项**。
 
@@ -285,6 +288,7 @@
   - 方案 B：现在改权重口径（独占片段打折/封顶）。代价=模型 md5 必变，与 T9「模型 md5 不许变」冲突，要重训 + 重跑三件验收 + 重钉 `FilterModelShippedTest`。
   - 方案 C：改公式不动、改教材（给独占片段在负例侧补覆盖使回到负底）。代价=重训重出包，且教材一动，连坐/留出验收全重跑。
   - **裁定 = A**；落地见 T10 的 R-2 条。B/C 留到真要调阈值那天（B/C 都要动模型 md5，与 T9 冲突）。
+    （**2026-10-22 追认更正**：B 未做；C 的「改教材重训」已由独立工单 `9a6b872` 执行并经用户追认并入本批，但**没有开拦**——阈值仍 1.01、`blockingEnabled=false`。）
 - **R-3 lint warning 基线三份口径矛盾 → 裁定 A**：`AGENTS.md:43`「22 warning 是基线，不去清」/ `route-d:56`「0 error / 22 warning」/ BUG-2 spec 附录 C-6「实跑 0 error / 12 warning，AGENTS.md 那行已过时」。**今日实跑取证**：`bash ./gradlew lintRelease --offline --rerun-tasks`（15:39 落报告，`lintAnalyzeRelease` 真跑非 UP-TO-DATE、BUILD 1m2s）= **0 error / 13 warning**，构成为 `ModifierParameter`×4、`StaticFieldLeak`×2、`GradleDependency`×2、`BatteryLife`×2、`ObsoleteLintCustomCheck`×1、`DataExtractionRules`×1、`ApplySharedPref`×1。注：`--rerun` 只重跑报告任务、分析任务被判 UP-TO-DATE（BUILD 1s），拿到的是上一份文件——钉数字必须用 `--rerun-tasks`。
   - 方案 A：三份都不写死数字，统一改成「lintRelease 只看 error；warning 数以每次实跑报告为准，不做基线、不清理」。**需用户放行改 `AGENTS.md`。**
   - 方案 B：把今天的 13 钉成新基线写进三份。代价=下次新增 Compose 文件即再漂，矛盾重埋一次。

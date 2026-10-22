@@ -95,9 +95,12 @@ class PlayerViewModel(
     }
 
     /**
-     * 错误态落地只此一份：置 isLoading=false、摘流（最后一条判死了必须摘——留着旧流，弱网下它可能缓过来继续播，
+     * 错误态落地的**唯一函数**：置 isLoading=false、摘流（最后一条判死了必须摘——留着旧流，弱网下它可能缓过来继续播，
      * 错误页就压在正常画面上；摘了流，UI 的 streamUrl==null 守卫也能挡住后续重复判死）、按同一套分类出 errorMessage。
      * 两处调用只差要分类的异常与兜底文案：读详情失败传该次异常（断网仍优先于异常类型），线路全部判死传 null、留那句换线指引。
+     * 注意 [onPlaybackFailed] 的断网分支**不经过这里**——它只置 isLoading 与 OFFLINE_MSG，不摘流；
+     * 画面上不会叠错误页，靠 `PlayerScreen.kt` 里 `state.errorMessage != null` 那一侧的 `player.stop()` 守卫（今日 :385）。
+     * 改这两处任一时都要一起核对，别把"只此一份"当成全类口径。
      */
     private fun abandonWith(error: Throwable?, fallback: String) {
         _uiState.update {
