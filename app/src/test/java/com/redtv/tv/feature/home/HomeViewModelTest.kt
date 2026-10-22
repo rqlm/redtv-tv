@@ -30,6 +30,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -50,11 +51,13 @@ class HomeViewModelTest {
     private val goneNoticeFlow = MutableStateFlow<String?>(null)
 
     private val featured = listOf(VideoBriefDto(id = 1, title = "亮剑", category = "抗战"))
+    // 「全部影视」在 DTO 里只剩目录 id，卡面由分页窗口按下标回表取——测试里就用 featured 那条的 id
+    private val catalogIds = featured.map { it.id }
     private val screenDto = HomeScreenDto(
         featured = featured,
         latest = featured,
         continueWatch = listOf(ProgressItemDto(videoId = 1, title = "亮剑")),
-        allVideos = featured
+        catalogIds = catalogIds
     )
 
     @Before
@@ -87,8 +90,17 @@ class HomeViewModelTest {
         assertFalse(s.isLoading)
         assertFalse(s.isInitializing)
         assertEquals(featured, s.featured)
-        assertEquals(featured, s.allVideos)
+        assertEquals(catalogIds, s.catalogIds)
         assertNull(s.errorMessage)
+    }
+
+    @Test
+    fun `分页流是属性不是每次现算`() = runTest(testDispatcher) {
+        val vm = HomeViewModel(repo)
+        // collectAsLazyPagingItems 内部是 remember(this)，以 flow 实例为键。
+        // 写成每次重组现算的表达式 → 每次重组都换新实例 → Paging 的内存缓存被打掉，
+        // 表现为回前台后滚动位置被拉回第 0 页（风险表 R2）
+        assertSame(vm.catalogPager, vm.catalogPager)
     }
 
     @Test
@@ -180,12 +192,12 @@ class HomeViewModelTest {
 
         val newer = listOf(VideoBriefDto(id = 2, title = "上甘岭", category = "抗美援朝"))
         coEvery { repo.getHomeScreen() } returns Result.success(
-            HomeScreenDto(featured = featured, latest = featured, allVideos = newer)
+            HomeScreenDto(featured = featured, latest = featured, catalogIds = newer.map { it.id })
         )
         vm.quietRefresh()
         advanceUntilIdle()
 
-        assertEquals(newer, vm.uiState.value.allVideos)
+        assertEquals(newer.map { it.id }, vm.uiState.value.catalogIds)
         assertNull(vm.uiState.value.errorMessage)
     }
 
@@ -203,7 +215,7 @@ class HomeViewModelTest {
 
         // 刷新返回的 continueWatch 是查询瞬间的旧快照（这里刻意留空），不得覆盖 Flow 的结果
         coEvery { repo.getHomeScreen() } returns Result.success(
-            HomeScreenDto(featured = featured, latest = featured, allVideos = featured)
+            HomeScreenDto(featured = featured, latest = featured, catalogIds = catalogIds)
         )
         vm.quietRefresh()
         advanceUntilIdle()
@@ -256,12 +268,12 @@ class HomeViewModelTest {
 
         // 门禁放行前一次库都不查：这一刻查到的卡片随时可能被后台清退成墓碑
         assertTrue(vm.uiState.value.isLoading)
-        assertEquals(emptyList<VideoBriefDto>(), vm.uiState.value.allVideos)
+        assertEquals(emptyList<Long>(), vm.uiState.value.catalogIds)
         coVerify(exactly = 0) { repo.getHomeScreen() }
 
         libraryReadyFlow.value = true
         advanceUntilIdle()
-        assertEquals(featured, vm.uiState.value.allVideos)
+        assertEquals(catalogIds, vm.uiState.value.catalogIds)
     }
 
     @Test
@@ -271,15 +283,17 @@ class HomeViewModelTest {
         advanceUntilIdle()
 
         // 8s 门禁到点放行：宁可短暂给出可能含下架卡片的画面，也不能让老人对着转圈
-        assertEquals(featured, vm.uiState.value.allVideos)
+        assertEquals(catalogIds, vm.uiState.value.catalogIds)
         assertTrue(vm.uiState.value.isLoading.not())
 
         // 放行之后迁移才跑完：补拉一次，把"用户停在首页不动、静默刷新也不触发"的窗口关掉
         val newer = listOf(VideoBriefDto(id = 2, title = "上甘岭", category = "抗美援朝"))
-        coEvery { repo.getHomeScreen() } returns Result.success(HomeScreenDto(featured = newer, allVideos = newer))
+        coEvery { repo.getHomeScreen() } returns Result.success(
+            HomeScreenDto(featured = newer, catalogIds = newer.map { it.id })
+        )
         libraryReadyFlow.value = true
         advanceUntilIdle()
-        assertEquals(newer, vm.uiState.value.allVideos)
+        assertEquals(newer.map { it.id }, vm.uiState.value.catalogIds)
     }
 
     @Test
@@ -361,7 +375,7 @@ class HomeViewModelTest {
 
         // 刷新返回的 continueWatch 是查询瞬间的旧快照（这里刻意留空）
         coEvery { repo.getHomeScreen() } returns Result.success(
-            HomeScreenDto(featured = featured, latest = featured, allVideos = featured)
+            HomeScreenDto(featured = featured, latest = featured, catalogIds = catalogIds)
         )
         vm.quietRefresh()
         advanceUntilIdle()
@@ -380,7 +394,7 @@ class HomeViewModelTest {
 
         // 为一次后台刷新掀掉老人正在看的界面，比"这一轮没刷到新片"严重得多
         assertNull(vm.uiState.value.errorMessage)
-        assertEquals(featured, vm.uiState.value.allVideos)
+        assertEquals(catalogIds, vm.uiState.value.catalogIds)
         assertFalse(vm.uiState.value.isLoading)
     }
 

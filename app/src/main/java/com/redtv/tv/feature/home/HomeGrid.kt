@@ -1,13 +1,11 @@
 package com.redtv.tv.feature.home
 
-import com.redtv.tv.core.data.VideoBriefDto
-
 /**
  * 首页页头三个可选项的开关：断网提示条、继续观看栏、「全部影视 (N部)」标题。
  *
  * 收成数据类是为了让"页头厚度"这条算术只有一个取值口径（见 [HomeGrid.headerFlags]）。
  * 已知的一处例外：[HomeRailFocus.landing] 从参数里收这两个布尔，并在网格分支内联 `hasGrid = true`——
- * 那条分支的前置条件本身就是 `allVideos.isNotEmpty()`，与 [HomeGrid.headerFlags] 的取值等价，不是第二套口径。
+ * 那条分支的前置条件本身就是 `catalogIds.isNotEmpty()`，与 [HomeGrid.headerFlags] 的取值等价，不是第二套口径。
  */
 internal data class HomeHeaderFlags(
     val hasOfflineNotice: Boolean,
@@ -50,10 +48,10 @@ internal object HomeGrid {
     fun headerFlags(state: HomeUiState): HomeHeaderFlags = HomeHeaderFlags(
         hasOfflineNotice = !state.isOnline,
         hasContinueWatch = state.continueWatch.isNotEmpty(),
-        hasGrid = state.allVideos.isNotEmpty()
+        hasGrid = state.catalogIds.isNotEmpty()
     )
 
-    /** 总行数 = 卡片数向上取整；空片库 0 行（此时标题与行都不发射） */
+    /** 总行数 = 目录条数向上取整；空片库 0 行（此时标题与行都不发射） */
     fun gridRowCount(total: Int, columns: Int = COLUMNS): Int =
         if (total <= 0) 0 else (total + columns - 1) / columns
 
@@ -68,23 +66,33 @@ internal object HomeGrid {
     fun latestItemIndex(hasOfflineNotice: Boolean, hasContinueWatch: Boolean): Int =
         2 + (if (hasOfflineNotice) 1 else 0) + (if (hasContinueWatch) 1 else 0)
 
-    /** 第 rowIndex 行的卡片；末行可以不满 COLUMNS 张，起点越界返回空表 */
-    fun rowSlice(videos: List<VideoBriefDto>, rowIndex: Int, columns: Int = COLUMNS): List<VideoBriefDto> =
-        videos.drop(rowIndex * columns).take(columns)
+    /** 第 rowIndex 行的卡片 id；末行可以不满 COLUMNS 张，起点越界返回空表 */
+    fun rowSlice(ids: List<Long>, rowIndex: Int, columns: Int = COLUMNS): List<Long> =
+        ids.drop(rowIndex * columns).take(columns)
+
+    /**
+     * 一行里的第 columnInRow 张卡，在**分页数据**里的全局下标。
+     *
+     * 这条算术必须只有一个来源：网格行的长度由 [rowSlice] 决定，而卡面是从 LazyPagingItems
+     * 按全局下标取的（`get(index)` 才会注册加载）。两处各算一套的话，页长一漂
+     * 就是"滚到第 N 行、显示的是第 M 行的片"，而且只在深处才显形。
+     */
+    fun cardIndex(rowIndex: Int, columnInRow: Int, columns: Int = COLUMNS): Int =
+        rowIndex * columns + columnInRow
 
     /**
      * 焦点键 → 该卡所在行的 item 下标；返回 null 表示「不必滚」（页头项、键已失效、或静默刷新后位次变了）。
      *
-     * 同 id 重复时取第一个命中——当前 `allVideos` 的 SQL 不保证 id 唯一，这里钉住取值口径，
+     * 同 id 重复时取第一个命中——目录键的 SQL 不保证 id 唯一（历史上有过重复行），这里钉住取值口径，
      * 免得滚到后一张重复行、焦点却落在前一张上。
      */
     fun focusKeyToRowItem(
         key: String?,
-        videos: List<VideoBriefDto>,
+        ids: List<Long>,
         headerCount: Int,
         columns: Int = COLUMNS
     ): Int? {
-        val rowIndex = focusKeyToRowIndex(key, videos, columns) ?: return null
+        val rowIndex = focusKeyToRowIndex(key, ids, columns) ?: return null
         return rowItemIndex(headerCount, rowIndex)
     }
 
@@ -95,10 +103,10 @@ internal object HomeGrid {
      * 「当前这一行最后一列」那张卡的 FocusRequester，而 requester 是按行号存进表里的，
      * 掺进页头厚度的 item 下标当键用会在可选块（断网条/续播/网格标题）增减时错位。
      */
-    fun focusKeyToRowIndex(key: String?, videos: List<VideoBriefDto>, columns: Int = COLUMNS): Int? {
+    fun focusKeyToRowIndex(key: String?, ids: List<Long>, columns: Int = COLUMNS): Int? {
         if (key == null || !key.startsWith(GRID_PREFIX)) return null
         val id = key.removePrefix(GRID_PREFIX).toLongOrNull() ?: return null
-        val index = videos.indexOfFirst { it.id == id }
+        val index = ids.indexOf(id)
         if (index < 0) return null
         return index / columns
     }

@@ -15,15 +15,19 @@ import org.junit.Test
  */
 class HomeRailFocusTest {
 
+    /** 最新入库栏仍是卡面列表——这一栏只有 24 条，不进分页 */
     private fun videos(count: Int, idBase: Long = 1000L) =
         (0 until count).map { VideoBriefDto(id = idBase + it, title = "片$it") }
+
+    /** 「全部影视」这一栏的入参是目录 id；落点只用"空不空"和"第一条是谁" */
+    private fun ids(count: Int, idBase: Long = 1000L) = (0 until count).map { idBase + it }
 
     @Test
     fun `续播栏按下落到最新入库第一张`() {
         val landing = HomeRailFocus.landing(
             key = "resume-1567",
             latest = videos(3, idBase = 200L),
-            allVideos = videos(9),
+            catalogIds = ids(9),
             hasOfflineNotice = false,
             hasContinueWatch = true
         )
@@ -36,7 +40,7 @@ class HomeRailFocusTest {
         val landing = HomeRailFocus.landing(
             key = "latest-1769",
             latest = videos(3, idBase = 200L),
-            allVideos = videos(9, idBase = 1154L),
+            catalogIds = ids(9, idBase = 1154L),
             hasOfflineNotice = false,
             hasContinueWatch = true
         )
@@ -50,7 +54,7 @@ class HomeRailFocusTest {
             HomeRailFocus.landing(
                 key = "resume-1567",
                 latest = emptyList(),
-                allVideos = videos(9),
+                catalogIds = ids(9),
                 hasOfflineNotice = false,
                 hasContinueWatch = true
             )
@@ -63,7 +67,7 @@ class HomeRailFocusTest {
             HomeRailFocus.landing(
                 key = "latest-1769",
                 latest = videos(3),
-                allVideos = emptyList(),
+                catalogIds = emptyList(),
                 hasOfflineNotice = false,
                 hasContinueWatch = true
             )
@@ -73,7 +77,7 @@ class HomeRailFocusTest {
     @Test
     fun `不在横向行里的键一律不接管`() {
         val latest = videos(3, idBase = 200L)
-        val all = videos(9)
+        val all = ids(9)
         listOf(null, "", "banner", "settings", "grid-1000", "backToTop", "resumeX-1").forEach { key ->
             assertNull(
                 "$key 不该被接管",
@@ -89,7 +93,7 @@ class HomeRailFocusTest {
         val landing = HomeRailFocus.landing(
             key = "resume-",
             latest = videos(2, idBase = 300L),
-            allVideos = videos(8),
+            catalogIds = ids(8),
             hasOfflineNotice = false,
             hasContinueWatch = true
         )
@@ -97,9 +101,25 @@ class HomeRailFocusTest {
     }
 
     @Test
+    fun `网格落点的键只从目录首条来不碰卡面`() {
+        // 分页化后这一栏不许为算落点去回表取卡；目录首条是谁，落点就是谁
+        val landing = HomeRailFocus.landing(
+            key = "latest-999",
+            latest = videos(2, idBase = 200L),
+            catalogIds = ids(6000, idBase = 1L),
+            hasOfflineNotice = false,
+            hasContinueWatch = true
+        )
+        assertEquals(RailTarget.Grid, landing?.target)
+        assertEquals("grid-1", landing?.focusKey)
+        // 键上的 id 必须能在同一份目录里被 HomeGrid 找回，且就落在第一行
+        assertEquals(0, HomeGrid.focusKeyToRowIndex(landing?.focusKey, ids(6000, idBase = 1L)))
+    }
+
+    @Test
     fun `断网条与续播栏增减时滚动下标跟着移`() {
         val latest = videos(2, idBase = 200L)
-        val all = videos(8)
+        val all = ids(8)
         // 最新入库之前依次是：可选断网条、标题(恒在)、轮播(恒在)、可选续播栏
         assertEquals(2, scrollOf(hasOfflineNotice = false, hasContinueWatch = false, all = all, latest = latest))
         assertEquals(3, scrollOf(hasOfflineNotice = true, hasContinueWatch = false, all = all, latest = latest))
@@ -116,7 +136,7 @@ class HomeRailFocusTest {
             val landing = HomeRailFocus.landing(
                 key = "latest-200",
                 latest = videos(2, idBase = 200L),
-                allVideos = videos(8),
+                catalogIds = ids(8),
                 hasOfflineNotice = offline,
                 hasContinueWatch = resume
             )
@@ -134,15 +154,11 @@ class HomeRailFocusTest {
 
     @Test
     fun `重复id取第一个命中`() {
-        val dup = listOf(
-            VideoBriefDto(id = 7L, title = "重复片"),
-            VideoBriefDto(id = 8L, title = "别的"),
-            VideoBriefDto(id = 7L, title = "重复片副本")
-        )
+        val dup = listOf(7L, 8L, 7L)
         val landing = HomeRailFocus.landing(
             key = "latest-8",
             latest = videos(2, idBase = 200L),
-            allVideos = dup,
+            catalogIds = dup,
             hasOfflineNotice = false,
             hasContinueWatch = true
         )
@@ -154,7 +170,7 @@ class HomeRailFocusTest {
         val landing = HomeRailFocus.landing(
             key = "latest-200",
             latest = videos(2, idBase = 200L),
-            allVideos = videos(8),
+            catalogIds = ids(8),
             hasOfflineNotice = true,
             hasContinueWatch = true
         )
@@ -174,12 +190,12 @@ class HomeRailFocusTest {
     private fun scrollOf(
         hasOfflineNotice: Boolean,
         hasContinueWatch: Boolean,
-        all: List<VideoBriefDto>,
+        all: List<Long>,
         latest: List<VideoBriefDto>
     ): Int? = HomeRailFocus.landing(
         key = "resume-1567",
         latest = latest,
-        allVideos = all,
+        catalogIds = all,
         hasOfflineNotice = hasOfflineNotice,
         hasContinueWatch = hasContinueWatch
     )?.scrollToItem

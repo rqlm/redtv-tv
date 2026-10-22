@@ -14,7 +14,19 @@ data class VideoBriefDto(
     val category: String? = null,
     val coverUrl: String? = null,
     val episodeCount: Int = 0
-)
+) {
+    companion object {
+        /**
+         * 首页目录里这一格还没取到卡面时的顶位。
+         *
+         * 用空字段而不是新组件：`coverUrl=null` 走的正是海报加载失败露灰底那条既有路径，
+         * 组合树与改造前逐像素一致（用户裁定 O2「灰底占位不算动界面」）。
+         * 它存在的另一半理由是**页长**：分页按下标取卡，少一条就会让整页漂移，
+         * 所以"条目刚被打成墓碑、回表查不到"也必须有个东西顶上那一格。
+         */
+        fun placeholder(id: Long) = VideoBriefDto(id = id)
+    }
+}
 
 data class ProgressItemDto(
     val videoId: Long = 0,
@@ -33,7 +45,14 @@ data class HomeScreenDto(
     val featured: List<VideoBriefDto> = emptyList(),
     val latest: List<VideoBriefDto> = emptyList(),
     val continueWatch: List<ProgressItemDto> = emptyList(),
-    val allVideos: List<VideoBriefDto> = emptyList()
+    /**
+     * 「全部影视」的目录：已滤掉已看完、已按目录序，只有 id。
+     *
+     * 取代改造前的 `allVideos: List<VideoBriefDto>`——那一栏的序/滤/计数由这份全量 id 权威决定，
+     * 卡面按下标窗口回表取（CatalogIdPagingSource）。
+     * 表头那个「(N部)」就是它的长度，因此不再有 1500 条封顶。
+     */
+    val catalogIds: List<Long> = emptyList()
 )
 
 /** 设置页「影视接口」列表项 */

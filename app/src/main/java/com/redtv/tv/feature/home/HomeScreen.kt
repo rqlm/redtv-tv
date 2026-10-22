@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.paging.compose.collectAsLazyPagingItems
 import coil.compose.AsyncImage
 import com.redtv.tv.R
 import com.redtv.tv.core.data.ProgressItemDto
@@ -131,6 +132,11 @@ fun HomeScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
     val lifecycleOwner = LocalLifecycleOwner.current
+    // 「全部影视」的卡面按窗口取。这一句要留在外层、不能塞进 else 分支：
+    // collectAsLazyPagingItems 里是 remember(this)，条件调用会让它在加载态/错误态与正常态之间来回重建。
+    // 网格行只用 `catalogItems[全局下标]`（get，不是 peek）——只有 get 会向 Paging 登记"我要这一格"，
+    // 从而触发按锚点追加页；用 peek 读的话滚过首屏全是空位（R1）
+    val catalogItems = viewModel.catalogPager.collectAsLazyPagingItems()
 
     // 回前台静默拉取最新片库（继续观看由 ViewModel 常驻 Flow 实时刷新）；冷启动首帧由 loadHome 负责，跳过一次
     DisposableEffect(lifecycleOwner) {
@@ -344,11 +350,13 @@ fun HomeScreen(
         val tickAtEntry = focusEventTick.intValue
         while (attempts < RESTORE_ATTEMPTS) {
             attempts += 1
-            // 每轮从 VM 现算页头项数与目标行：继续观看栏会在往返途中出现/消失、静默刷新会换掉 allVideos，
+            // 每轮从 VM 现算页头项数与目标行：继续观看栏会在往返途中出现/消失、静默刷新会换掉目录，
             // 槽位随之平移，用进门时快照的 headerCount 会滚错行
             val snapshot = viewModel.uiState.value
             val headerCount = HomeGrid.headerItemCount(HomeGrid.headerFlags(snapshot))
-            val target = HomeGrid.focusKeyToRowItem(key, snapshot.allVideos, headerCount)
+            // 行号只从全量 catalogIds 算，与"那一页加载了没有"无关：卡面还没取到不等于这张卡不在了
+            // （那是 CardGone 的语义，会误判成"卡片被清退，不必恢复焦点"）
+            val target = HomeGrid.focusKeyToRowItem(key, snapshot.catalogIds, headerCount)
             // 双载体之二：常规往返时上面那个视口保位已把目标行组合出来，摘掉这条也不显形（T9-M1 实证绿）；
             // 目标行真被回收时 requestFocus 会抛 IllegalStateException，全靠这条救回（T9-M2 两条同时摘才见红）。
             // 所以单看常规路径它像死代码，实际不是——清死代码前先跑 T9 那套负向对照
@@ -493,7 +501,7 @@ fun HomeScreen(
             val landing = HomeRailFocus.landing(
                 key = viewModel.lastFocusedKey,
                 latest = snapshot.latest,
-                allVideos = snapshot.allVideos,
+                catalogIds = snapshot.catalogIds,
                 hasOfflineNotice = !snapshot.isOnline,
                 hasContinueWatch = snapshot.continueWatch.isNotEmpty()
             ) ?: return@onPreviewKeyEvent false
@@ -542,7 +550,7 @@ fun HomeScreen(
             )
 
             else -> {
-                val rowCount = HomeGrid.gridRowCount(state.allVideos.size)
+                val rowCount = HomeGrid.gridRowCount(state.catalogIds.size)
                 // 整页一个 LazyColumn：组合数与片库大小彻底解耦（改造前 876 部全组合＝55.5MB 底座）。
                 // 横向 24dp 仍由各 item 自带（contentPadding 只给底部，否则和区块自带的 24dp 叠成双重缩进）
                 LazyColumn(
@@ -641,13 +649,13 @@ fun HomeScreen(
                         )
                     }
 
-                    if (state.allVideos.isNotEmpty()) {
+                    if (state.catalogIds.isNotEmpty()) {
                         // 逐像素对齐改造前：AllVideosGrid 外层 padding(horizontal=24, vertical=24)
                         // + 标题自身 padding(top=20, bottom=8) ⇒ 标题上边距 24+20=44，标题到第一行 8，
                         // 最后一行到下边距 24；行与行之间原来靠 spacedBy(16)，现在逐行自己补
                         item(key = "gridTitle") {
                             Text(
-                                text = "全部影视 (${state.allVideos.size}部)",
+                                text = "全部影视 (${state.catalogIds.size}部)",
                                 style = MaterialTheme.typography.headlineSmall,
                                 color = MaterialTheme.colorScheme.onBackground,
                                 modifier = Modifier
@@ -662,8 +670,15 @@ fun HomeScreen(
                             // 每行最后一张卡挂一个按行号存起来的 requester：只有这一行被组合时它才挂载，
                             // 所以回顶按钮按【左】时先现取、取不到（行已回收）再滚回来重取
                             val escape = rowEscapeRequesters.getOrPut(rowIndex) { FocusRequester() }
+                            // 这一行的格子：id 来自全量目录（序/滤/计数都由它权威决定），卡面按全局下标
+                            // 从分页数据里现取。取到占位（还没加载）也照样顶上这一格——行高与列位不变，
+                            // 下一帧卡面到位即换，用户看到的只是那一格先露一帧灰底（O2 裁定）
+                            val cards = HomeGrid.rowSlice(state.catalogIds, rowIndex).mapIndexed { column, id ->
+                                catalogItems[HomeGrid.cardIndex(rowIndex, column)]
+                                    ?: VideoBriefDto.placeholder(id)
+                            }
                             VideoGridRow(
-                                videos = HomeGrid.rowSlice(state.allVideos, rowIndex),
+                                videos = cards,
                                 onVideoClick = { onVideoClick(it.id) },
                                 focusMod = focusMod,
                                 // 最新入库栏按【下】落进网格，落点写死是「首行首张」，所以 requester 只挂那一格
@@ -764,7 +779,7 @@ fun HomeScreen(
                         val snapshot = viewModel.uiState.value
                         val rowIndex = HomeGrid.focusKeyToRowIndex(
                             viewModel.lastFocusedKey,
-                            snapshot.allVideos
+                            snapshot.catalogIds
                         )
                         val escape = rowIndex?.let { rowEscapeRequesters[it] }
                         if (escape == null) return@onPreviewKeyEvent false

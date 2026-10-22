@@ -9,7 +9,7 @@ data class HomeUiState(
     val isOnline: Boolean = true, // 断网时首页顶部提示横幅
     val featured: List<VideoBriefDto> = emptyList(),
     val latest: List<VideoBriefDto> = emptyList(),
-    val allVideos: List<VideoBriefDto> = emptyList(), // 全部影视（首页直接展示）
+    val catalogIds: List<Long> = emptyList(), // 全部影视的目录（只有 id，卡面按窗口回表取）
     val continueWatch: List<ProgressItemDto> = emptyList(),
     val errorMessage: String? = null,
     val notice: String? = null, // 一次性提示条（如"《XX》已下架"），UI 展示后由 clearNotice 消费

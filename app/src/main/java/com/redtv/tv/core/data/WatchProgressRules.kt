@@ -1,5 +1,7 @@
 package com.redtv.tv.core.data
 
+import com.redtv.tv.core.data.local.CatalogKeyRow
+
 /**
  * 观看进度上的两条判据。做成纯函数是为了让"看完"这个口径在首页过滤和设置页列表里只有一份实现，
  * 也才测得到——LocalRepository 要 Context，JVM 单测碰不了。
@@ -54,18 +56,28 @@ internal object WatchProgressRules {
         }
 
     /**
-     * 首页三栏（轮播 / 最新入库 / 全部影视）过同一道看完过滤。
+     * 首页「全部影视」那一栏：在**取键那一步**过完滤，只把 id 交给界面。
      *
-     * DEF-Q2B 的缺陷形态正是"某一栏漏过"——三栏各自在 LocalRepository 里手写这一步，
-     * 加一栏就少一栏。收成这一个入口后，"某一栏没接上"只剩一处可能，
-     * 而 HomeFinishedFilterTest 逐栏断言，漏哪栏红哪栏。
+     * 过滤必须发生在分页之前，页大小才不会漂、`itemsBefore/itemsAfter` 才与 `catalogIds` 的下标严格一致。
+     * 判据用的还是同一个 [hideFinishedBy]——所以三栏加起来只有这一处 85% 的判断，
+     * 「某一栏漏过」（DEF-Q2B 的缺陷形态）只剩"忘了调这两个入口"一种可能，而这两个入口都被测钉住。
+     */
+    fun catalogIdsOf(
+        keys: List<CatalogKeyRow>,
+        pointsByVideo: Map<Long, WatchPoint>
+    ): List<Long> = hideFinishedBy(keys, pointsByVideo, { it.id }, { it.episodeCount }).map { it.id }
+
+    /**
+     * 首页的轮播与最新入库两栏过同一道看完过滤。
+     *
+     * 原来这里还滤第三栏（`allVideos`），换成 id 目录之后那一栏在进 DTO 之前就已经过完滤了
+     * （见 [catalogIdsOf]），所以这里不再碰它——**不是漏了一栏**。
      * 「继续观看」按 2026-10-18 裁定要留看完的条目，所以它不进这里。
      */
     fun hideFinishedInHome(home: HomeScreenDto, pointsByVideo: Map<Long, WatchPoint>): HomeScreenDto =
         home.copy(
             featured = hideFinished(home.featured, pointsByVideo),
-            latest = hideFinished(home.latest, pointsByVideo),
-            allVideos = hideFinished(home.allVideos, pointsByVideo)
+            latest = hideFinished(home.latest, pointsByVideo)
         )
 
     /**

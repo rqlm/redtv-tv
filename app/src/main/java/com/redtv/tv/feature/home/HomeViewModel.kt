@@ -8,13 +8,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.paging.PagingData
 import com.redtv.tv.ServiceLocator
 import com.redtv.tv.core.data.LocalRepository
+import com.redtv.tv.core.data.VideoBriefDto
 import com.redtv.tv.core.util.ErrorClassifier
 import com.redtv.tv.core.util.NetworkMonitor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -48,6 +51,23 @@ class HomeViewModel(private val repository: LocalRepository) : ViewModel() {    
 
     // 片库刷新写回的串行闸：见 refreshCatalog 的 KDoc
     private val catalogRefreshMutex = Mutex()
+
+    // 「全部影视」的目录键：refreshCatalog 每次成功都整份换掉它。
+    // 单独一条流而不是挂在 uiState 上：uiState 每次进度上报都要 copy 一遍，把几千个 id 也一起复制不值
+    private val _catalogIds = MutableStateFlow<List<Long>>(emptyList())
+
+    /**
+     * 首页网格的分页数据流。
+     *
+     * **必须是 val 属性**：`collectAsLazyPagingItems` 里是 `remember(this)`，以 flow 实例为键——
+     * 把它写成每次重组现算的表达式，每次重组都是新实例，Paging 的内存缓存会被打掉，
+     * 表现为回前台后滚动位置被拉回第 0 页。
+     */
+    val catalogPager: Flow<PagingData<VideoBriefDto>> = catalogPagerFlow(
+        ids = _catalogIds,
+        scope = viewModelScope,
+        cards = repository::catalogCards
+    )
 
     init {
         checkInitialization()
@@ -188,12 +208,14 @@ class HomeViewModel(private val repository: LocalRepository) : ViewModel() {    
                     old.copy(
                         featured = data.featured,
                         latest = data.latest,
-                        allVideos = data.allVideos,
+                        catalogIds = data.catalogIds,
                         isLoading = if (showLoading) false else old.isLoading,
                         continueWatch = if (showLoading) data.continueWatch else old.continueWatch,
                         errorMessage = if (showLoading) null else old.errorMessage
                     )
                 }
+                // 目录键单独喂给分页流：整份换新 id 才会触发重建，id 没变时 distinctUntilChanged 把流按住
+                _catalogIds.value = data.catalogIds
                 if (showLoading) {
                     Log.d("HomePerf", "loadHome = ${android.os.SystemClock.elapsedRealtime() - startedAt} ms")
                 }

@@ -1,16 +1,25 @@
 package com.redtv.tv.feature.home
 
 import com.redtv.tv.core.data.ProgressItemDto
-import com.redtv.tv.core.data.VideoBriefDto
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class HomeGridTest {
 
-    private fun videos(count: Int, idBase: Long = 1000L) =
-        (0 until count).map { VideoBriefDto(id = idBase + it, title = "片$it") }
+    /** 首页网格的入参是「目录 id 列表」——卡面由分页窗口按全局下标回表取，不在这里参与算术 */
+    private fun ids(count: Int, idBase: Long = 1000L) = (0 until count).map { idBase + it }
+
+    private val homeScreenSource by lazy {
+        listOf(
+            "src/main/java/com/redtv/tv/feature/home/HomeScreen.kt",
+            "app/src/main/java/com/redtv/tv/feature/home/HomeScreen.kt"
+        ).map { File(it) }.firstOrNull { it.isFile }?.readText(Charsets.UTF_8)
+            ?: error("找不到 HomeScreen.kt，守卫失效")
+    }
 
     @Test
     fun `只有恒在三项时页头是3`() {
@@ -59,7 +68,7 @@ class HomeGridTest {
                 "仅续播"
             ),
             Triple(
-                HomeUiState(allVideos = videos(1)),
+                HomeUiState(catalogIds = ids(1)),
                 HomeHeaderFlags(hasOfflineNotice = false, hasContinueWatch = false, hasGrid = true),
                 "仅片库"
             ),
@@ -67,7 +76,7 @@ class HomeGridTest {
                 HomeUiState(
                     isOnline = false,
                     continueWatch = listOf(ProgressItemDto()),
-                    allVideos = videos(1)
+                    catalogIds = ids(1)
                 ),
                 HomeHeaderFlags(hasOfflineNotice = true, hasContinueWatch = true, hasGrid = true),
                 "三项全亮"
@@ -94,25 +103,25 @@ class HomeGridTest {
 
     @Test
     fun `按行切片每行四张`() {
-        val all = videos(9)
-        assertEquals(listOf(1000L, 1001L, 1002L, 1003L), HomeGrid.rowSlice(all, 0).map { it.id })
-        assertEquals(listOf(1004L, 1005L, 1006L, 1007L), HomeGrid.rowSlice(all, 1).map { it.id })
+        val all = ids(9)
+        assertEquals(listOf(1000L, 1001L, 1002L, 1003L), HomeGrid.rowSlice(all, 0))
+        assertEquals(listOf(1004L, 1005L, 1006L, 1007L), HomeGrid.rowSlice(all, 1))
     }
 
     @Test
     fun `末行不满四张就几张`() {
-        val all = videos(9)
-        assertEquals(listOf(1008L), HomeGrid.rowSlice(all, 2).map { it.id })
+        val all = ids(9)
+        assertEquals(listOf(1008L), HomeGrid.rowSlice(all, 2))
     }
 
     @Test
     fun `行起点越界返回空`() {
-        assertTrue(HomeGrid.rowSlice(videos(9), 3).isEmpty())
+        assertTrue(HomeGrid.rowSlice(ids(9), 3).isEmpty())
     }
 
     @Test
     fun `网格键按列表位次映射到所在行`() {
-        val all = videos(9)
+        val all = ids(9)
         // 第 0 张在第一行
         assertEquals(6, HomeGrid.focusKeyToRowItem("grid-1000", all, headerCount = 6))
         // 第 3 张仍在第一行
@@ -125,7 +134,7 @@ class HomeGridTest {
 
     @Test
     fun `页头项的键不必滚返回空`() {
-        val all = videos(9)
+        val all = ids(9)
         assertNull(HomeGrid.focusKeyToRowItem("resume-1004", all, headerCount = 6))
         assertNull(HomeGrid.focusKeyToRowItem("latest-1004", all, headerCount = 6))
         assertNull(HomeGrid.focusKeyToRowItem("banner", all, headerCount = 6))
@@ -134,7 +143,7 @@ class HomeGridTest {
 
     @Test
     fun `空键与非数字键返回空`() {
-        val all = videos(9)
+        val all = ids(9)
         assertNull(HomeGrid.focusKeyToRowItem(null, all, headerCount = 6))
         assertNull(HomeGrid.focusKeyToRowItem("grid-abc", all, headerCount = 6))
         assertNull(HomeGrid.focusKeyToRowItem("grid-", all, headerCount = 6))
@@ -144,30 +153,24 @@ class HomeGridTest {
 
     @Test
     fun `片库里查不到的id返回空`() {
-        assertNull(HomeGrid.focusKeyToRowItem("grid-77777", videos(9), headerCount = 6))
+        assertNull(HomeGrid.focusKeyToRowItem("grid-77777", ids(9), headerCount = 6))
     }
 
     @Test
     fun `重复id取第一个命中`() {
-        val dup = listOf(
-            VideoBriefDto(id = 5L, title = "第一部"),
-            VideoBriefDto(id = 9L, title = "夹在中间"),
-            VideoBriefDto(id = 7L, title = "占位"),
-            VideoBriefDto(id = 8L, title = "占位"),
-            VideoBriefDto(id = 5L, title = "第二部同名id")
-        )
+        val dup = listOf(5L, 9L, 7L, 8L, 5L)
         // id=5 第一次出现在下标 0 → 第一行；若误取最后一个命中（下标 4）会滚到第二行
         assertEquals(6, HomeGrid.focusKeyToRowItem("grid-5", dup, headerCount = 6))
     }
 
     @Test
     fun `每一张卡的键都能被自己的行号找回`() {
-        val all = videos(37)
-        all.forEachIndexed { index, video ->
-            val item = HomeGrid.focusKeyToRowItem("grid-${video.id}", all, headerCount = 6)
+        val all = ids(37)
+        all.forEachIndexed { index, id ->
+            val item = HomeGrid.focusKeyToRowItem("grid-$id", all, headerCount = 6)
             assertEquals(HomeGrid.rowItemIndex(6, index / HomeGrid.COLUMNS), item)
             // 找回的那一行确实包含这张卡
-            assertTrue(HomeGrid.rowSlice(all, index / HomeGrid.COLUMNS).any { it.id == video.id })
+            assertTrue(HomeGrid.rowSlice(all, index / HomeGrid.COLUMNS).contains(id))
         }
     }
 
@@ -175,16 +178,16 @@ class HomeGridTest {
     fun `列数可覆盖默认四列`() {
         // 显式传非默认 columns，证明三处函数真按传入列数算，而不是把 COLUMNS 写死在函数体里
         assertEquals(3, HomeGrid.gridRowCount(7, columns = 3))
-        val five = videos(5, idBase = 1L)
+        val five = ids(5, idBase = 1L)
         // 3 列网格第 1 行（下标从 0 起）放的是第 4、5 张
         assertEquals(listOf(five[3], five[4]), HomeGrid.rowSlice(five, rowIndex = 1, columns = 3))
         // id=4 在五元素列表里位次 3，按 3 列算落在第 1 行 → item = headerCount + 1
-        assertEquals(6 + 1, HomeGrid.focusKeyToRowItem("grid-${five[3].id}", five, headerCount = 6, columns = 3))
+        assertEquals(6 + 1, HomeGrid.focusKeyToRowItem("grid-${five[3]}", five, headerCount = 6, columns = 3))
     }
 
     @Test
     fun `行下标从0起算不含页头`() {
-        val all = videos(9)
+        val all = ids(9)
         // 与 focusKeyToRowItem 的唯一区别：这里返回「第几行」，页头多厚都不参与
         assertEquals(0, HomeGrid.focusKeyToRowIndex("grid-1000", all))
         assertEquals(0, HomeGrid.focusKeyToRowIndex("grid-1003", all))
@@ -194,7 +197,7 @@ class HomeGridTest {
 
     @Test
     fun `行下标只认grid前缀的网格键`() {
-        val all = videos(9)
+        val all = ids(9)
         assertNull(HomeGrid.focusKeyToRowIndex(null, all))
         assertNull(HomeGrid.focusKeyToRowIndex("banner", all))
         assertNull(HomeGrid.focusKeyToRowIndex("resume-1004", all))
@@ -210,21 +213,15 @@ class HomeGridTest {
 
     @Test
     fun `行下标重复id取第一个命中`() {
-        val dup = listOf(
-            VideoBriefDto(id = 5L, title = "第一部"),
-            VideoBriefDto(id = 9L, title = "夹在中间"),
-            VideoBriefDto(id = 7L, title = "占位"),
-            VideoBriefDto(id = 8L, title = "占位"),
-            VideoBriefDto(id = 5L, title = "第二部同名id")
-        )
+        val dup = listOf(5L, 9L, 7L, 8L, 5L)
         // 取第一个命中 → 第 0 行；若误取最后一个命中（下标 4）会算成第 1 行
         assertEquals(0, HomeGrid.focusKeyToRowIndex("grid-5", dup))
     }
 
     @Test
     fun `行下标列数可覆盖`() {
-        // videos(5, idBase=1L) → id 1..5 依次占列表位次 0..4
-        val five = videos(5, idBase = 1L)
+        // ids(5, idBase=1L) → id 1..5 依次占列表位次 0..4
+        val five = ids(5, idBase = 1L)
         // 1 列：位次即行号
         assertEquals(0, HomeGrid.focusKeyToRowIndex("grid-1", five, columns = 1))
         assertEquals(3, HomeGrid.focusKeyToRowIndex("grid-4", five, columns = 1))
@@ -236,18 +233,78 @@ class HomeGridTest {
 
     @Test
     fun `行下标加上页头就是item下标`() {
-        val all = videos(37)
-        all.forEachIndexed { index, video ->
-            val rowIndex = HomeGrid.focusKeyToRowIndex("grid-${video.id}", all)
+        val all = ids(37)
+        all.forEachIndexed { index, id ->
+            val rowIndex = HomeGrid.focusKeyToRowIndex("grid-$id", all)
             assertEquals(
                 HomeGrid.rowItemIndex(6, index / HomeGrid.COLUMNS),
                 HomeGrid.rowItemIndex(6, rowIndex!!)
             )
             // 两个函数不许各算一套：item 口径始终 = 页头 + 行口径
             assertEquals(
-                HomeGrid.focusKeyToRowItem("grid-${video.id}", all, headerCount = 6),
+                HomeGrid.focusKeyToRowItem("grid-$id", all, headerCount = 6),
                 HomeGrid.rowItemIndex(6, rowIndex)
             )
         }
+    }
+
+    @Test
+    fun `行内位次换算成全局下标`() {
+        val all = ids(37)
+        // HomeScreen 用 rowSlice 决定一行有几张卡，又用 cardIndex 去分页数据里取卡面：
+        // 这两个口径必须严格互逆，否则"滚到第 N 行、显示的是第 M 行的片"
+        (0 until HomeGrid.gridRowCount(all.size)).forEach { rowIndex ->
+            val row = HomeGrid.rowSlice(all, rowIndex)
+            row.forEachIndexed { column, id ->
+                val global = HomeGrid.cardIndex(rowIndex, column)
+                assertEquals("第 $rowIndex 行第 $column 列", id, all[global])
+                // 全局下标连续铺满，末行不足四张也不留空洞
+                assertEquals(rowIndex * HomeGrid.COLUMNS + column, global)
+            }
+        }
+        assertEquals(all.size - 1, HomeGrid.cardIndex(HomeGrid.gridRowCount(all.size) - 1, 0))
+    }
+
+    @Test
+    fun `列数覆盖时全局下标同口径`() {
+        val five = ids(5, idBase = 1L)
+        // 3 列：第二行（rowIndex=1）的第三列 = 位次 5，但列表只有 5 张，所以按 3 列只到位次 4
+        assertEquals(3, HomeGrid.cardIndex(1, 0, columns = 3))
+        assertEquals(4, HomeGrid.cardIndex(1, 1, columns = 3))
+        (0 until HomeGrid.gridRowCount(five.size, columns = 3)).forEach { rowIndex ->
+            HomeGrid.rowSlice(five, rowIndex, columns = 3).forEachIndexed { column, id ->
+                assertEquals(id, five[HomeGrid.cardIndex(rowIndex, column, columns = 3)])
+            }
+        }
+    }
+
+    @Test
+    fun `六千条目录最后一行仍能定位`() {
+        // 改造前首页只取前 1500 条；分页化后目录是全量，深处的行必须算得出来
+        val all = ids(6000, idBase = 1L)
+        assertEquals(1500, HomeGrid.gridRowCount(all.size))
+        val lastRow = HomeGrid.gridRowCount(all.size) - 1
+        // 最后一张（位次 5999）落在第 1499 行 → item = 页头 + 1499
+        assertEquals(lastRow, HomeGrid.focusKeyToRowIndex("grid-6000", all))
+        assertEquals(6 + lastRow, HomeGrid.focusKeyToRowItem("grid-6000", all, headerCount = 6))
+        assertEquals(5999, HomeGrid.cardIndex(lastRow, HomeGrid.COLUMNS - 1))
+        assertTrue(HomeGrid.rowSlice(all, lastRow).contains(6000L))
+        // 6000 正好整除四列；再多一条就成了「尾行只剩一张」，深处的末行也不能算错
+        val odd = ids(6001, idBase = 1L)
+        assertEquals(1501, HomeGrid.gridRowCount(odd.size))
+        assertEquals(listOf(6001L), HomeGrid.rowSlice(odd, 1500))
+        assertEquals(6 + 1500, HomeGrid.focusKeyToRowItem("grid-6001", odd, headerCount = 6))
+        assertEquals(6000, HomeGrid.cardIndex(1500, 0))
+    }
+
+    @Test
+    fun `网格卡面只按下标读，不漂回 peek`() {
+        // R1：LazyPagingItems.peek(i) 与 itemSnapshotList 读数都不向 Paging 登记"我要这一格"，
+        // 换成它们渲染就会"滚过首屏全是空位"（3.2.1 里 peek(int) 确实存在，能编过）。
+        // 这件事发生在 Compose 组合期，JVM 里没有可断言的下游，只能钉源码写法
+        //（同一打法见 CatalogKeysSqlTest 的 Daos 漂移守卫）；行为判据在设备轮连按【下】40 次仍有卡。
+        assertFalse(homeScreenSource.contains(".peek("))
+        assertFalse(homeScreenSource.contains("itemSnapshotList"))
+        assertTrue(homeScreenSource.contains("catalogItems[HomeGrid.cardIndex("))
     }
 }

@@ -92,19 +92,32 @@ class LocalRepository(
         }
 
         val progresses = db.progressDao().getRecent(deviceId, WatchProgressRules.CONTINUE_WATCH_SCAN)
-        // 看完的退出首页三栏：判完的要扫全量进度，不能只看续播那一窗（看完的剧往往早就看完了）
+        // 判完的要扫全量进度，不能只看续播那一窗（看完的剧往往早就看完了）
         val watched = db.progressDao().getAllForDevice(deviceId).watchPointsByVideo()
-        // 三栏只在这一个入口过滤，"某一栏漏过"由 HomeFinishedFilterTest 逐栏钉住
+        // 「全部影视」的滤在这一步就做完（取键 → id 目录），因为分页窗口必须与最终下标严格对齐；
+        // 轮播与最新入库走 hideFinishedInHome。三栏只有这两个入口，"某一栏漏过"由 HomeFinishedFilterTest 逐栏钉住
         WatchProgressRules.hideFinishedInHome(
             HomeScreenDto(
                 featured = featured.map { it.toDto() },
                 latest = latest.map { it.toDto() },
                 continueWatch = WatchProgressRules.continueWatch(toProgressItems(progresses)),
-                allVideos = catalogBriefs()
+                catalogIds = WatchProgressRules.catalogIdsOf(db.videoDao().getCatalogKeys(), watched)
             ),
             watched
         )
     }
+
+    /**
+     * 首页网格按下标窗口回表取卡面：只把这几十条 id 交给 SQL，不再整库取回。
+     *
+     * 返回顺序与入参 ids 一致；查不到的（下架、墓碑）直接缺席，**补占位由调用方负责**
+     * （CatalogIdPagingSource）——页长钉死才能让焦点恢复算出的行下标与实际组合出来的格子对上。
+     * 这里不套 ioResult：Room 的 suspend 查询自己切线程，异常要让 Paging 框架收成 LoadState.Error
+     * （保留已加载的页、只让这一窗变灰），套成 Result 反而把它吞成静默空页。
+     */
+    suspend fun catalogCards(ids: List<Long>): List<VideoBriefDto> =
+        if (ids.isEmpty()) emptyList()
+        else briefByIds(ids).let { byId -> ids.mapNotNull { byId[it]?.toDto() } }
 
     /** videoId → 判"看完"要用的那三个数；同一条片只有本设备一行进度（UNIQUE(device_id, video_id)） */
     private fun List<com.redtv.tv.core.data.local.WatchProgressEntity>.watchPointsByVideo():

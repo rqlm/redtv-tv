@@ -133,44 +133,58 @@ class HomeFinishedFilterTest {
         )
     }
 
-    // ---- DEF-Q2B：首页三栏走同一道过滤，缺陷形态正是"某一栏漏过" ----
+    // ---- DEF-Q2B：三栏过同一道看完过滤，缺陷形态正是"某一栏漏过" ----
+    // 分页改造后有两个入口：轮播/最新入库在 DTO 上过（hideFinishedInHome），
+    // 「全部影视」在取目录键那一步就过完了（catalogIdsOf），进 DTO 时已经是滤净的 id 列表。
 
     private fun home(
         featured: List<VideoBriefDto>,
         latest: List<VideoBriefDto>,
-        allVideos: List<VideoBriefDto>
+        catalogIds: List<Long> = emptyList()
     ) = HomeScreenDto(
         featured = featured,
         latest = latest,
         continueWatch = listOf(ProgressItemDto(videoId = 1, finished = true)),
-        allVideos = allVideos
+        catalogIds = catalogIds
     )
 
     @Test
-    fun `首页三栏一律剔掉看完的那一部`() {
+    fun `轮播与最新入库剔掉看完的那一部`() {
         val points = mapOf(1L to point(episodeIndex = 8, positionSec = 600, durationSec = 600))
         val dto = home(
             featured = listOf(brief(1), brief(2)),
-            latest = listOf(brief(1), brief(2)),
-            allVideos = listOf(brief(1), brief(2))
+            latest = listOf(brief(1), brief(2))
         )
 
         val filtered = WatchProgressRules.hideFinishedInHome(dto, points)
 
         assertEquals(listOf(brief(2)), filtered.featured)
         assertEquals(listOf(brief(2)), filtered.latest)
-        assertEquals(listOf(brief(2)), filtered.allVideos)
     }
 
     @Test
-    fun `这一道过滤不碰继续观看`() {
-        // 继续观看栏按 2026-10-18 裁定要留看完的条目，所以它不能进这条统一过滤
+    fun `目录栏的看完过滤发生在取键那一步`() {
+        // hideFinishedInHome 不再碰目录（那一栏进 DTO 前就滤完了），这里钉住目录入口自己那条判据
         val points = mapOf(1L to point(episodeIndex = 8, positionSec = 600, durationSec = 600))
-        val dto = home(featured = listOf(brief(1)), latest = listOf(brief(1)), allVideos = listOf(brief(1)))
+        val keys = listOf(key(1, 8), key(2, 8))
+
+        assertEquals(listOf(2L), WatchProgressRules.catalogIdsOf(keys, points))
+    }
+
+    @Test
+    fun `这一道过滤不碰继续观看也不碰目录`() {
+        // 继续观看栏按 2026-10-18 裁定要留看完的条目；目录已在取键处滤过，这里再碰一次就是二次过滤
+        val points = mapOf(1L to point(episodeIndex = 8, positionSec = 600, durationSec = 600))
+        val dto = home(
+            featured = listOf(brief(1)),
+            latest = listOf(brief(1)),
+            catalogIds = listOf(1L)
+        )
 
         val filtered = WatchProgressRules.hideFinishedInHome(dto, points)
 
         assertEquals(dto.continueWatch, filtered.continueWatch)
+        assertEquals(dto.catalogIds, filtered.catalogIds)
     }
 
     @Test
@@ -179,14 +193,12 @@ class HomeFinishedFilterTest {
         val points = mapOf(2L to point(episodeIndex = 4, positionSec = 340, durationSec = 400))
         val dto = home(
             featured = listOf(brief(1), finished, brief(3)),
-            latest = listOf(brief(1)),
-            allVideos = listOf(finished)
+            latest = listOf(brief(1))
         )
 
         val filtered = WatchProgressRules.hideFinishedInHome(dto, points)
 
         assertEquals(listOf(brief(1), brief(3)), filtered.featured)
         assertEquals(listOf(brief(1)), filtered.latest)
-        assertEquals(listOf<VideoBriefDto>(), filtered.allVideos)
     }
 }
