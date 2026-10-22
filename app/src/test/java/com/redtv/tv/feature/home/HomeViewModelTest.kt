@@ -16,6 +16,7 @@ import io.mockk.mockkObject
 import io.mockk.Runs
 import io.mockk.unmockkObject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flow
@@ -307,5 +308,83 @@ class HomeViewModelTest {
         advanceUntilIdle()
 
         assertEquals("该影片已下架，已为你返回首页", vm.uiState.value.notice)
+    }
+
+    // ---- 刷新入口统一（设计文档 §6.4）：三条口径钉住，改一条红一条 ----
+
+    @Test
+    fun `两次刷新同时触发时串行执行 不并行写回`() = runTest(testDispatcher) {
+        var active = 0
+        var maxActive = 0
+        coEvery { repo.getHomeScreen() } coAnswers {
+            active++
+            maxActive = maxOf(maxActive, active)
+            delay(REFRESH_PROBE_MS)
+            active--
+            Result.success(screenDto)
+        }
+
+        val vm = HomeViewModel(repo)
+        advanceUntilIdle()
+        active = 0
+        maxActive = 0
+
+        // 回前台静默刷新撞上错误页重试：两次写回交叠的话，后完成的那次会把先完成的整屏压掉
+        vm.quietRefresh()
+        vm.loadHome()
+        advanceUntilIdle()
+
+        assertEquals(1, maxActive)
+        coVerify(exactly = 3) { repo.getHomeScreen() }
+    }
+
+    @Test
+    fun `loadHome 写入 continueWatch`() = runTest(testDispatcher) {
+        coEvery { repo.getHomeScreen() } returns Result.success(HomeScreenDto(featured = featured))
+        val vm = HomeViewModel(repo)
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.continueWatch.isEmpty())
+
+        val snapshot = listOf(ProgressItemDto(videoId = 7, title = "地道战", episodeIndex = 2))
+        coEvery { repo.getHomeScreen() } returns Result.success(screenDto.copy(continueWatch = snapshot))
+        vm.loadHome()
+        advanceUntilIdle()
+
+        assertEquals(snapshot, vm.uiState.value.continueWatch)
+    }
+
+    @Test
+    fun `quietRefresh 不写 continueWatch 免得旧快照压掉常驻Flow的结果`() = runTest(testDispatcher) {
+        val vm = HomeViewModel(repo)
+        advanceUntilIdle()
+        assertEquals(screenDto.continueWatch, vm.uiState.value.continueWatch)
+
+        // 刷新返回的 continueWatch 是查询瞬间的旧快照（这里刻意留空）
+        coEvery { repo.getHomeScreen() } returns Result.success(
+            HomeScreenDto(featured = featured, latest = featured, allVideos = featured)
+        )
+        vm.quietRefresh()
+        advanceUntilIdle()
+
+        assertEquals(screenDto.continueWatch, vm.uiState.value.continueWatch)
+    }
+
+    @Test
+    fun `静默刷新失败保留当前画面 不弹错误页`() = runTest(testDispatcher) {
+        val vm = HomeViewModel(repo)
+        advanceUntilIdle()
+
+        coEvery { repo.getHomeScreen() } returns Result.failure(Exception("db locked"))
+        vm.quietRefresh()
+        advanceUntilIdle()
+
+        // 为一次后台刷新掀掉老人正在看的界面，比"这一轮没刷到新片"严重得多
+        assertNull(vm.uiState.value.errorMessage)
+        assertEquals(featured, vm.uiState.value.allVideos)
+        assertFalse(vm.uiState.value.isLoading)
+    }
+
+    private companion object {
+        const val REFRESH_PROBE_MS = 50L
     }
 }

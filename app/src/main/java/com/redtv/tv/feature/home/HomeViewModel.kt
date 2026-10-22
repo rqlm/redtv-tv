@@ -21,6 +21,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 
 class HomeViewModel(private val repository: LocalRepository) : ViewModel() {    // 冷启动自动聚焦"继续观看"只做一次；标记放 ViewModel 层，返回首页/热恢复不重触发，进程死亡自然重置
@@ -43,6 +45,9 @@ class HomeViewModel(private val repository: LocalRepository) : ViewModel() {    
 
     private val _uiState: MutableStateFlow<HomeUiState> = MutableStateFlow(HomeUiState(isLoading = true))
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
+
+    // 片库刷新写回的串行闸：见 refreshCatalog 的 KDoc
+    private val catalogRefreshMutex = Mutex()
 
     init {
         checkInitialization()
@@ -150,42 +155,54 @@ class HomeViewModel(private val repository: LocalRepository) : ViewModel() {    
     }
 
     fun loadHome() {
-        viewModelScope.launch {
-            // 本地数据库无缓存概念，直接查询
-            _uiState.update { it.copy(isLoading = true, isInitializing = false, errorMessage = null) }
-            val startedAt = android.os.SystemClock.elapsedRealtime()
-
-            repository.getHomeScreen().onSuccess { data ->
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        featured = data.featured,
-                        latest = data.latest,
-                        allVideos = data.allVideos,
-                        continueWatch = data.continueWatch,
-                        errorMessage = null
-                    )
-                }
-                Log.d("HomePerf", "loadHome = ${android.os.SystemClock.elapsedRealtime() - startedAt} ms")
-            }.onFailure { e ->
-                _uiState.update {
-                    it.copy(isLoading = false, errorMessage = e.message ?: "加载失败")
-                }
-            }
-        }
+        viewModelScope.launch { refreshCatalog(showLoading = true) }
     }
 
     /** 回前台静默刷新片库与轮播：夜间定时采集的新内容无需重启即可见（继续观看由常驻 Flow 实时刷新） */
     fun quietRefresh() {
-        viewModelScope.launch {
+        viewModelScope.launch { refreshCatalog(showLoading = false) }
+    }
+
+    /**
+     * 首页片库刷新的唯一入口：冷启动、错误页重试、回前台静默刷新都走这里。
+     *
+     * Mutex 是必需的：静默刷新撞上重试时两次写回会交叠，后完成的那次拿更旧的快照把整屏压回去
+     * （用户看到的就是"首页闪回旧片库"）。加载态的翻转留在锁外，保证按下重试立刻有反馈。
+     *
+     * `showLoading` 同时决定三件事，**这条不对称是既有口径、不是疏漏**：
+     *  - `true`（loadHome）：失败写 `errorMessage`、成功写 `continueWatch`、记一条耗时日志；
+     *  - `false`（quietRefresh）：失败只记日志并保留现画面（为一次后台刷新掀掉老人正在看的界面，
+     *    比"这轮没刷到新片"严重得多），且**不写** `continueWatch`——刚上报的进度由常驻 Flow 先到，
+     *    用查询瞬间的旧快照压回去就是续播卡片闪回；同理也不替用户收掉错误页。
+     */
+    private suspend fun refreshCatalog(showLoading: Boolean) {
+        if (showLoading) {
+            _uiState.update { it.copy(isLoading = true, isInitializing = false, errorMessage = null) }
+        }
+        catalogRefreshMutex.withLock {
+            // 本地数据库无缓存概念，直接查询
+            val startedAt = android.os.SystemClock.elapsedRealtime()
+
             repository.getHomeScreen().onSuccess { data ->
-                // 不覆盖 continueWatch：刚上报的进度由常驻 Flow 先到，旧快照压回去就是续播卡片闪回
-                _uiState.update {
-                    it.copy(featured = data.featured, latest = data.latest, allVideos = data.allVideos)
+                _uiState.update { old ->
+                    old.copy(
+                        featured = data.featured,
+                        latest = data.latest,
+                        allVideos = data.allVideos,
+                        isLoading = if (showLoading) false else old.isLoading,
+                        continueWatch = if (showLoading) data.continueWatch else old.continueWatch,
+                        errorMessage = if (showLoading) null else old.errorMessage
+                    )
+                }
+                if (showLoading) {
+                    Log.d("HomePerf", "loadHome = ${android.os.SystemClock.elapsedRealtime() - startedAt} ms")
                 }
             }.onFailure { e ->
-                // 静默刷新失败就维持现有画面：为一次后台刷新弹错误页，等于把老人正在看的界面掀掉
-                Log.w(TAG, "静默刷新失败，保留当前片库画面", e)
+                if (showLoading) {
+                    _uiState.update { it.copy(isLoading = false, errorMessage = e.message ?: "加载失败") }
+                } else {
+                    Log.w(TAG, "静默刷新失败，保留当前片库画面", e)
+                }
             }
         }
     }
