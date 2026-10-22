@@ -64,7 +64,7 @@ class CatalogKeysSqlTest {
             }
         }
 
-    /** 旧 `Daos.getCatalogBrief` 的 id 列（S3 删除前的对照基准） */
+    /** 旧 `Daos.getCatalogBrief`（S3 已删）的 id 列：留着当"新目录没漏没多"的对照基准 */
     private fun oldCatalogIds(limit: Int): List<Long> = db.prepareStatement(
         """SELECT v.id FROM tb_video v WHERE v.status = 1 AND v.deleted = 0
            ORDER BY v.category ASC, v.create_time DESC LIMIT $limit"""
@@ -228,7 +228,7 @@ class CatalogKeysSqlTest {
         const val ORDER_WITH_TIEBREAK = "ORDER BY v.category ASC, v.create_time DESC, v.id DESC"
         const val ORDER_WITHOUT_TIEBREAK = "ORDER BY v.category ASC, v.create_time DESC"
 
-        /** 旧的 `CatalogWindow.LIMIT`：S3 会连它一起删，这里留作截断对照的基准 */
+        /** 旧口径的封顶条数（`CatalogWindow.LIMIT`，S3 已删）：只留这个数，用作"超量目录被截断"的对照基准 */
         const val OLD_CATALOG_LIMIT = 1500
         const val BULK_PROBES = 700
         const val PROBE_TIME = 4_102_444_800_000L

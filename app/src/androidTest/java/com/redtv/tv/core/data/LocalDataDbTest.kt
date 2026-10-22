@@ -96,7 +96,7 @@ class LocalDataDbTest {
         video("已下架", status = 0)
         video("已删除", deleted = 1)
         assertEquals(listOf(ok), db.videoDao().getLatestBrief(10).map { it.id })
-        assertEquals(listOf(ok), db.videoDao().getCatalogBrief(10).map { it.id })
+        assertEquals(listOf(ok), db.videoDao().getCatalogKeys().map { it.id })
         assertEquals(1, db.videoDao().countActive())
         // getAllDedupKeys 返回全部未删行的指纹列（含 NULL 项）
         video("下架但有指纹", dedup = "k9", status = 0)
@@ -114,7 +114,7 @@ class LocalDataDbTest {
 
         val v3 = video("无线路")
 
-        val counts = db.videoDao().getCatalogBrief(10).associate { it.id to it.episodeCount }
+        val counts = db.videoDao().getCatalogKeys().associate { it.id to it.episodeCount }
         assertEquals(3, counts[v])
         assertEquals(2, counts[v2])
         // 无活线路的条目集数为 0，而不是 NULL（IFNULL 兜底，否则卡片徽章会崩）
@@ -129,7 +129,7 @@ class LocalDataDbTest {
         db.playLineDao().softDeleteAllForVideo(v, now = 1L)
         line(v, siteId = 2, lineName = "qq", ep = 1)
 
-        assertEquals(1, db.videoDao().getCatalogBrief(10).first { it.id == v }.episodeCount)
+        assertEquals(1, db.videoDao().getCatalogKeys().first { it.id == v }.episodeCount)
     }
 
     @Test

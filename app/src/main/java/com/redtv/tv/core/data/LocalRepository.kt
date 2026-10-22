@@ -124,13 +124,6 @@ class LocalRepository(
         Map<Long, WatchProgressRules.WatchPoint> =
         associate { it.videoId to WatchProgressRules.WatchPoint(it.episodeIndex, it.positionSec, it.durationSec) }
 
-    /** 网格表头显示的就是这个列表的长度，一旦触顶表头会比真实片库少——静默吞片不可接受，触顶必须喊出来 */
-    private suspend fun catalogBriefs(): List<VideoBriefDto> {
-        val rows = db.videoDao().getCatalogBrief(CatalogWindow.LIMIT)
-        if (CatalogWindow.isTruncated(rows.size)) Log.w(TAG, "全部影视取回已达上限 ${CatalogWindow.LIMIT}，首页网格被截断，需上调 CatalogWindow.LIMIT")
-        return rows.map { it.toDto() }
-    }
-
     /** 批量取卡片：Room 对空集合会生成非法的 IN ()，先挡掉 */
     private suspend fun briefByIds(ids: List<Long>): Map<Long, VideoBriefRow> =
         if (ids.isEmpty()) emptyMap() else db.videoDao().getBriefByIds(ids).associateBy { it.id }

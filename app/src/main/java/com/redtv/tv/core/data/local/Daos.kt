@@ -145,15 +145,9 @@ data class LineBlockRow(
 
 @Dao
 interface VideoDao {
-    /* 首页三类卡片一律走瘦投影：整表 VideoEntity 会把简介和 remote_* 列一起拉进内存，
+    /* 首页卡片一律走瘦投影：整表 VideoEntity 会把简介和 remote_* 列一起拉进内存，
        集数用相关子查询按 video_id 索引点查（反向扫到第一条活线路即停），
-       不再对 tb_play_line 十万行做 GROUP BY —— 实测一次 GROUP BY 470ms，卡片只要 24~1500 条 */
-    @Query("""SELECT v.id, v.title, v.year, v.category, v.cover_url,
-        IFNULL((SELECT MAX(l.episode_index) FROM tb_play_line l WHERE l.video_id = v.id AND l.deleted = 0), 0) AS episode_count
-        FROM tb_video v WHERE v.status = 1 AND v.deleted = 0
-        ORDER BY v.category ASC, v.create_time DESC LIMIT :limit""")
-    suspend fun getCatalogBrief(limit: Int): List<VideoBriefRow>
-
+       不再对 tb_play_line 十万行做 GROUP BY —— 实测一次 GROUP BY 470ms，而一次要回的卡片只有几十条 */
     @Query("""SELECT v.id, v.title, v.year, v.category, v.cover_url,
         IFNULL((SELECT MAX(l.episode_index) FROM tb_play_line l WHERE l.video_id = v.id AND l.deleted = 0), 0) AS episode_count
         FROM tb_video v WHERE v.status = 1 AND v.deleted = 0
@@ -163,10 +157,11 @@ interface VideoDao {
     /**
      * 首页「全部影视」的目录键：全量取回，只要 id + 集数。
      *
-     * 与 `getCatalogBrief(limit)` 的两处差异都是有意的：
+     * 两条性质都是承重结构，改动前先读设计文档
+     * docs/superpowers/specs/2026-10-22-home-catalog-paging-design.md §4.1/§6.5：
      *  - **没有 LIMIT**：目录的条数就是表头那个数字，静默截断会让"全部影视"名不副实
-     *    （旧口径 1500 条封顶，见 docs/superpowers/specs/2026-10-22-home-catalog-paging-design.md §4.1）；
-     *  - **多了 `v.id DESC` 兜底排序键**：同 `create_time` 的条目在没有兜底键时顺序由查询计划决定，
+     *    （旧口径是 `CatalogWindow.LIMIT = 1500` 封顶 + 触顶打一条 Log.w，分页化后二者都成了死代码，S3 已删）；
+     *  - **有 `v.id DESC` 兜底排序键**：同 `create_time` 的条目在没有兜底键时顺序由查询计划决定，
      *    分页之下顺序漂移直接表现为"翻页看到重复卡/漏卡"。
      */
     @Query("""SELECT v.id AS id,

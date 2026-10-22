@@ -2,7 +2,7 @@ package com.redtv.tv.core.data
 
 /**
  * 片库备份/恢复里不依赖 Android 的判断：哪些文件名算我们的备份、一份库能不能拿来覆盖本机、
- * 进度行要不要改设备号。单独建对象与 [[CatalogWindow]] 同一个理由——真读写要 Context 和库文件，
+ * 进度行要不要改设备号。单独建对象是因为真读写要 Context 和库文件，
  * JVM 单测碰不到，而这几条恰恰是"按错一下就再也回不来"的判断，必须钉住。
  */
 object LibraryBackupGate {
