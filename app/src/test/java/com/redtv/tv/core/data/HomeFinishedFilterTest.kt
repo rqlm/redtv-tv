@@ -1,7 +1,9 @@
 package com.redtv.tv.core.data
 
 import com.redtv.tv.core.data.WatchProgressRules.WatchPoint
+import com.redtv.tv.core.data.local.CatalogKeyRow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -74,6 +76,61 @@ class HomeFinishedFilterTest {
         )
 
         assertEquals(listOf(brief(2, episodeCount = 1)), WatchProgressRules.hideFinished(rows, points))
+    }
+
+    // ---- 分页改造后过滤发生在"取目录键"那一步：键投影不是 VideoBriefDto，判据仍只准有一份 ----
+
+    private fun key(id: Long, episodeCount: Int) = CatalogKeyRow(id = id, episodeCount = episodeCount)
+
+    /**
+     * 逐格扫一遍判据面：集数 0/1/8/10 × 集号 0/1/8/30 × 位置比例 0%/69%/84%/85%/100%。
+     * 两种行类型（卡面 DTO 与目录键）在同一格上必须同真同假——
+     * 只要有人为键另写一遍判据（或把 85% 下推成 SQL 里的常量），这里就会出现分歧格。
+     */
+    @Test
+    fun `目录键与卡面走同一条看完判据 逐格同真同假`() {
+        val episodeCounts = listOf(0, 1, 8, 10)
+        val episodeIndexes = listOf(0, 1, 8, 30)
+        val ratios = listOf(0, 69, 84, 85, 100)
+
+        var compared = 0
+        var removed = 0
+        for (episodes in episodeCounts) {
+            for (index in episodeIndexes) {
+                for (ratio in ratios) {
+                    val points = mapOf(
+                        7L to point(episodeIndex = index, positionSec = 600 * ratio, durationSec = 600 * 100)
+                    )
+                    val keptBrief = WatchProgressRules.hideFinished(listOf(brief(7, episodes)), points)
+                    val keptKey = WatchProgressRules.hideFinishedBy(
+                        listOf(key(7, episodes)), points, { it.id }, { it.episodeCount }
+                    )
+                    compared++
+                    if (keptBrief.isEmpty()) removed++
+                    assertEquals(
+                        "分歧格：集数=$episodes 集号=$index 位置=$ratio%",
+                        keptBrief.map { it.id },
+                        keptKey.map { it.id }
+                    )
+                }
+            }
+        }
+        // 网格本身也得有牙：格子数变了说明有人悄悄收窄了扫描面
+        assertEquals(80, compared)
+        // 判据面必须两种结局都扫到：全是"没看完"的话，上面那条同真同假就是空转的假绿
+        assertTrue("网格里一格都没判成看完，判据面失效", removed > 0)
+        assertTrue("网格里一格都没留住，判据面失效", removed < compared)
+    }
+
+    @Test
+    fun `目录键这一栏也是只剔看完的 顺序与其余条目不动`() {
+        val keys = listOf(key(1, 8), key(2, 8), key(3, 8))
+        val points = mapOf(2L to point(episodeIndex = 8, positionSec = 600, durationSec = 600))
+
+        assertEquals(
+            listOf(1L, 3L),
+            WatchProgressRules.hideFinishedBy(keys, points, { it.id }, { it.episodeCount }).map { it.id }
+        )
     }
 
     // ---- DEF-Q2B：首页三栏走同一道过滤，缺陷形态正是"某一栏漏过" ----

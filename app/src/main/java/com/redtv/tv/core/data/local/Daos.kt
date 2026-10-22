@@ -28,6 +28,18 @@ data class VideoBriefRow(
     val episodeCount: Int
 )
 
+/**
+ * 首页目录键：只要 id + 判"看完"要用的集数，不带 title/cover —— 全量取回也只有几十 KB。
+ * 目录的序、滤、计数由这份全量列表权威决定，卡面再按窗口回表取（Paging 3，见
+ * docs/superpowers/specs/2026-10-22-home-catalog-paging-design.md §4）。
+ */
+data class CatalogKeyRow(
+    @ColumnInfo(name = "id")
+    val id: Long,
+    @ColumnInfo(name = "episodeCount")
+    val episodeCount: Int
+)
+
 /** 存量查重用的瘦投影：整表 VideoEntity 带封面和简介，986 行没必要全拉 */
 data class DedupVideoRow(
     @ColumnInfo(name = "id")
@@ -147,6 +159,21 @@ interface VideoDao {
         FROM tb_video v WHERE v.status = 1 AND v.deleted = 0
         ORDER BY v.create_time DESC LIMIT :limit""")
     suspend fun getLatestBrief(limit: Int): List<VideoBriefRow>
+
+    /**
+     * 首页「全部影视」的目录键：全量取回，只要 id + 集数。
+     *
+     * 与 `getCatalogBrief(limit)` 的两处差异都是有意的：
+     *  - **没有 LIMIT**：目录的条数就是表头那个数字，静默截断会让"全部影视"名不副实
+     *    （旧口径 1500 条封顶，见 docs/superpowers/specs/2026-10-22-home-catalog-paging-design.md §4.1）；
+     *  - **多了 `v.id DESC` 兜底排序键**：同 `create_time` 的条目在没有兜底键时顺序由查询计划决定，
+     *    分页之下顺序漂移直接表现为"翻页看到重复卡/漏卡"。
+     */
+    @Query("""SELECT v.id AS id,
+        IFNULL((SELECT MAX(l.episode_index) FROM tb_play_line l WHERE l.video_id = v.id AND l.deleted = 0), 0) AS episodeCount
+        FROM tb_video v WHERE v.status = 1 AND v.deleted = 0
+        ORDER BY v.category ASC, v.create_time DESC, v.id DESC""")
+    suspend fun getCatalogKeys(): List<CatalogKeyRow>
 
     /** 轮播位批量取卡片：省掉逐个 getById 的 N+1；返回顺序不保证，调用方按入参顺序重排 */
     @Query("""SELECT v.id, v.title, v.year, v.category, v.cover_url,

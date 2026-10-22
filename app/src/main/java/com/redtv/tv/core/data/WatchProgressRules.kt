@@ -31,9 +31,26 @@ internal object WatchProgressRules {
      * 进度行一条不删——看完的只是从首页挪进设置页。
      */
     fun hideFinished(rows: List<VideoBriefDto>, pointsByVideo: Map<Long, WatchPoint>): List<VideoBriefDto> =
+        hideFinishedBy(rows, pointsByVideo, { it.id }, { it.episodeCount })
+
+    /**
+     * 同一条判据的泛化形：对"任何带 id + 集数的东西"生效。
+     *
+     * 首页目录改成先取全量键（`Daos.getCatalogKeys`）再按窗口回表取卡面之后，
+     * 过滤必须发生在**取键那一步**（否则页大小会漂、`itemsBefore/itemsAfter` 与下标对不上）。
+     * 键投影不是 `VideoBriefDto`，所以判据要能吃任意行类型——但**只允许有这一份实现**：
+     * 85% 这条线不下推 SQL，也不为键另写一遍，否则两处判据一漂，"首页少了这部"与
+     * "设置页把它列为看完"就不再是同一批（HomeFinishedFilterTest 拿两种行类型断言同真同假）。
+     */
+    fun <T> hideFinishedBy(
+        rows: List<T>,
+        pointsByVideo: Map<Long, WatchPoint>,
+        idOf: (T) -> Long,
+        episodesOf: (T) -> Int
+    ): List<T> =
         rows.filterNot { row ->
-            val point = pointsByVideo[row.id]
-            point != null && isFinished(point.episodeIndex, row.episodeCount, point.positionSec, point.durationSec)
+            val point = pointsByVideo[idOf(row)]
+            point != null && isFinished(point.episodeIndex, episodesOf(row), point.positionSec, point.durationSec)
         }
 
     /**
