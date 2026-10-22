@@ -117,6 +117,48 @@
 - **裁决与遗留问题一律写在** `docs/superpowers/specs/evidence/2026-10-13-mod1/rulings.md`（放行线为什么画不出来、层② 去留、体积豁免、八裁定）；
   同目录 `backtest.md` 由 `bash ./gradlew --offline :tools:trainer:train` **每次整体重写**，只当数据表看，别在里面找裁决。
 
+## 未打版：review19 修复批（2026-10-20~22，20 条提交，**等你放行才打版**）
+
+计划 `docs/superpowers/plans/2026-10-20-review19-remediation.md`——把 2026-10-19 全量双轴审查的三条严重项与九条审查遗漏一次性收口。
+四条裁定出自你 2026-10-20 原话「按你推荐的来」（R-1 导出持写闸＋自验、R-2 只加开拦前置门不动随包模型、R-3 三份文档不再写死 warning 数字、R-4 不拆 `PlayerScreen`）。
+
+- **改动面（`cb5962b..HEAD` = 20 条提交，`git diff --numstat`）**：`app/src/main` 21 文件 `+2421 / −1931`——其中 `assets/filter_model.txt`
+  整档重写占 `1502/1502`（10-22 教材重训 `9a6b872`），**产品代码实为 20 个 `.kt` / `+919 / −429`**；
+  `app/src/test` 18 文件 `+987 / −13`；`tools` 6 文件 `+207 / −42`；`docs` 12 文件 `+810 / −300`；`RELEASES.md` 本段所在 `+25 / −1`。
+  三条严重分别为 `6c49d29`（广告跳过轮询补播放态守卫）、`1bedb97`（错误/加载/下架页首键返回）、`77cefc9`+`d909b1c`（恢复盖库前内容复检、原库改名保留）。
+- **设备轮（版本×机型×轮次×落地数；机型一律雷电 `25060RK16C` / sdk 28，serial 由 `172.20.10.5` 漂到 `192.168.1.52:5555`，每轮起手 `identity.txt` 落盘）**：
+  - **T1 严重①**：交付包 `4d98c92c` 与修复包 `d9c9853e` 各 1 轮 × 4 条断言全绿；负向对照交付包 `NEG_REPRO`（暂停期照样跳）
+    \+ 变体包 `98ca3ae5`（删 `adSkipped.clear()`）`NEG_PROVED` \+ HEAD 包 `PASS_RECLEAR`——同一按键序列、期望相反，那行是承重件。
+  - **T2 严重②**：修复包 × 6 轮（3 正 + 3 负向对照）× **3/3 正 + 3/3 负向复现**；普通页两按语义顺带对照未受本修影响。
+  - **T3 严重③**：正常恢复 1 轮（53,866,496 B 导出→重启→624 ms 完成、五条迁移补跑、inode `918038→918585`）
+    \+ 坏暂存件拒绝 **2/2**（截短 4 KB 后两次冷启动均「内容复检未通过」并保留标记，inode 恒 `918585`、计数两轮不变）+ 复原 1 轮。
+  - **T3b 导出侧（R-1）**：**落地数 4/4**——采集进行中导出被拒、空闲导出成功（54,714,368 B，宿主机复核 integrity ok / 活条 1286）、
+    自验变异 4/4 产出 `.rejected`、摘闸变异后采集写入中导出照跑（与第一条成对 ⇒ 闸在挡）。
+  - **T4 首页四件**：包 × r1（pid 10053）/ r2（pid 10531）× **换栏 2/2、左出 2/2、回顶 2/2、FATAL 0/2**。
+  - **T7 播放器夹取/重试/首报**：17 项判据 **16 PASS / 1 未覆盖**（「首帧 8–24 s」那句无法证实也无法证伪，已从代码里摘掉"实测"伪实证）。
+  - **T8 详情读取失败**：故障注入 A/B 变体包 × 各 2 轮——A（`7c15034`+注入，`929209b2…`）**2/2 复现旧危害链**（错报线路 + 白发一次牌），
+    B（`f86ca95`+注入，`48c2556e…`）**2/2 只报超时**；阶段2 错误页重试 A **2/2 死路**、B **2/2 复绿**（AudioTrack `state:started` + 真实视频帧）。
+  - T5/T6/T9/T10 为纯数据层/文档批，**不需要设备轮**（理由已写进各任务台账）。
+  - **两层负向对照的边界**：T4 与 T7 的设备层未另出变异包（JVM 变异已覆盖被抽出的纯函数），设备断言本身无独立负向证明——已登记为缺口，不是已证明。
+- **收工验证（2026-10-22 现场重跑，`bash ./gradlew --offline assembleDebug :app:testDebugUnitTest lintRelease`，10:59:50 起跑 / rc=0 / BUILD SUCCESSFUL in 1m35s）**：
+  `:app:testDebugUnitTest`、`:app:lintAnalyzeRelease`、`:app:lintReportRelease`、`:app:lintRelease` 四行均为本轮 **executed**（79 个任务行里 64 行是 UP-TO-DATE / FROM-CACHE / NO-SOURCE）；
+  **JVM 73 套件 653 例 / 0 失败 / 0 错误 / 0 跳过**（XML mtime 11:01）；**lint 0 error / 13 warning**（报告 mtime 11:01＝现跑，不是上一份）；
+  `:tools:trainer:test` 另跑 **50 例 / 0 失败**（`--rerun`，11:03:04）。构建期间本机物理内存不足，Gradle daemon 崩过两次
+  （`hs_err` 分别报 mmap 412 MB 与 malloc `Chunk::new`；崩溃日志存 `C:\tmp\hs_err_pid5728-20261022-1057.log`、`hs_err_pid11852-20261022-1104.log`），
+  第二次起在命令行临时降堆 `-Dorg.gradle.jvmargs=-Xmx1400m -Pkotlin.daemon.jvmargs=-Xmx1200m` 才过——**入库构建配置一个字没动**。
+- **验证件（不 bump、不进 `release/`、不打 tag）**：`app/build/outputs/apk/release/app-release.apk`
+  **8,141,679 B / md5 `7170152caec679ac77b20e93b69c67e5`**（11:06:57），相对交付包 v0.4.71（8,136,255 B / `4d98c92c…`）**+5,424 B**；
+  签名 `apksigner verify` = `CN=redtv, OU=redtv, O=redtv, C=CN`、SHA-256 `a9ee7c6d…`（正式密钥，与交付包同一把）；
+  包内 `assets/filter_model.txt` 46,011 B（`9c2b178b…`）、`assets/redtv.db` 15,364,096 B（`7d1e24f7…`，与 v0.4.69/70/71 逐字节同一份），无 `-wal`/`-shm` 残留。
+- **雷电装机（只认 md5）**：装前在装 base.apk = `ba2138101e8e122c40ad7287ad722d98`（8,141,919 B，10-21 19:28 落的 T8 阶段3 复原包＝`f86ca95` 的构建，**不是交付包**）；
+  `adb install -r` 后 `pm path` 换新目录 `/data/app/com.redtv.tv-ky0eAV_HxV22RLi4r96A5w==/base.apk`，回读 md5 **`7170152caec679ac77b20e93b69c67e5`＝本机验证件**；
+  `firstInstallTime` 仍是 2026-10-10 18:31:44、`lastUpdateTime` 11:11:43、boot_id `61a06deb…` 与装前同一次开机 ⇒ **没卸载、片库与进度没动**。
+  `versionName` 仍 `0.4.71-offline` / versionCode 75——**版号在这一步完全没有区分力**，只有 md5 有。
+- **起机冒烟（单轮，不充当行为验收）**：`logcat -c` 起手 → 冷启动 pid 19343 → 384 行日志里 **crash 缓冲 `FATAL EXCEPTION` 0**、
+  `DataInitializer: 数据库已有数据，跳过初始化`（现有活跃源 19）；截图 `C:\tmp\t11-smoke-20261022\launch.png`（md5 `29603c65…`）。
+- **未做的事**：没 bump 版本、没进 `release/`、没 push、没打 tag；ATV 侧一律未取证（10-19 裁定作废读数）；
+  本机 8 GB 内存跑 release 构建已不稳定（见上），下次打版前要么先释放常驻 JVM，要么沿用命令行降堆那两行。
+
 ## v0.4.71-offline（2026-10-19，versionCode 75）
 
 release 包 8,136,255 字节（相对 v0.4.70 **+3,205 B**），md5 `4d98c92cc5c013083190d1398437c8a5`，
