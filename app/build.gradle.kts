@@ -124,6 +124,12 @@ dependencies {
 
     implementation("io.coil-kt:coil-compose:2.4.0")
 
+    // 首页「全部影视」目录分页：只取 runtime + compose，不加 room-paging
+    // （目录的序/滤/计数由全量 id 列表权威决定，PagingSource 只按窗口回表取卡面，
+    //   不需要 PagingSource.Factory / invalidate 那一套，见 docs/superpowers/specs/2026-10-22-home-catalog-paging-design.md §4）
+    implementation("androidx.paging:paging-runtime-ktx:3.2.1")
+    implementation("androidx.paging:paging-compose:3.2.1")
+
     implementation("androidx.media3:media3-exoplayer:1.2.1")
     implementation("androidx.media3:media3-exoplayer-hls:1.2.1")
     implementation("androidx.media3:media3-ui:1.2.1")
