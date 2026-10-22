@@ -63,13 +63,13 @@
    机制：两包回顶都执行「焦点交回续播第一张卡」（OLD `:441` / NEW `:613` 同一句 `resumeFocusRequester.requestFocus()`），
    焦点复位的 bringIntoView 把行拉回第 1 张。⇒ 要做成得改动顶后的焦点复位策略本身，
    而那条口径已被冷启动续播焦点验收钉死（FOCUS-2/4/6 三轮），**另开工单单独取证，不动本分支**。
-   → 2026-10-20 结案：工单 #361 已修，交付包 2/2 红 vs 修复包 2/2 绿取证完毕，见下面「未打版 #361」段
+   → 2026-10-20 结案：工单 #361 已修，交付包 2/2 红 vs 修复包 2/2 绿取证完毕，见下面「已随 v0.4.72 打版：#361」段
    与 `docs/superpowers/specs/evidence/2026-10-20-r361-backtotop-hscroll/`。
 4. 与 spec 的四处实现口径偏差见 spec 末尾「实现口径勘误」附节（不改用户批准过的正文）。
 5. **打版状态**：2026-10-17 用户裁定「现在不打版」已被 2026-10-18 的「执行 bump 和 tag」推翻——
    本版已打为 `0.4.70-offline` / versionCode 74，详见下面 v0.4.70 段。**仍未 push**（沿用 2026-10-15 裁定：不再同步 GitHub）。
 
-## 未打版：首页「回到顶部」不再把继续观看行拖回第一张（工单 #361，2026-10-19~20，**等你放行才打版**）
+## 已随 v0.4.72 打版：首页「回到顶部」不再把继续观看行拖回第一张（工单 #361，2026-10-19~20）
 
 上面放行门第 3 条转出的存量缺口。根因不在滚动位（横向 `ScrollState` 早已提到页面层，回顶根本不碰它），
 而在回顶那一下的**焦点落点**：焦点交给续播行第 0 张，那张此时在视口左侧外 → 焦点系统对它做 `bringIntoView`
@@ -94,17 +94,17 @@
   观看进度/历史与设备侧设置，且当时**没有可恢复备份**（10-09 那份归档早于此后所有采集与 258 条裁决）——踩了「绝不 `pm clear`
   一台有数据的设备」这条红线。善后按你批准的路线 1：逐条播放重建继续观看到 8 张卡 → 跑完 r6/r7 → **只 `install -r`** 装回交付包
   `4d98c92cc5c013083190d1398437c8a5`（versionCode 75）并复认，续播行签名可读、崩溃 0。教训：清数据必须先导出、验回读，再单独一步做。
-- **未做的事**：没打版（versionName 仍 `0.4.71-offline`、versionCode 仍 75）、没 push、没动 AGENTS.md；
+- **打版（2026-10-22）**：随 v0.4.72-offline / vc76 出货（见上方 v0.4.72 段）；未 push、未打 tag、未动 AGENTS.md；
   ATV 侧未取证（10-19 起只用雷电）；「首帧极早期点回顶、步长还没量到」那一路理论上仍会拖行，未单独量。
 
-## MOD-1 本地小模型过滤：主线交付补记（2026-10-13 入库，2026-10-22 教材重训；**未打版**）
+## MOD-1 本地小模型过滤：主线交付补记（2026-10-13 入库，2026-10-22 教材重训；已随 v0.4.72 出货）
 
 审查归档认定的「规格轴 遗漏 3」——这条主线之前**从未记入 `RELEASES.md`**，本段补上（含 spec §10 承诺的「打版报增量」）。
 以下每个数字都是 2026-10-22 当场从盘上与实跑输出取的，不是引用旧记录。
 
 - **随包资产**：`app/src/main/assets/filter_model.txt` 自 `169aa3e`（2026-10-13）入库，**45,704 B / md5 `7f4a6ecc2e2bed80f4b64e4026f5272d`**，
   逐字节未变一直到 **2026-10-22 重训前**——所以它是 **v0.4.70 与 v0.4.71 两版的共同增量**（`git merge-base --is-ancestor 169aa3e` 对两版都成立，实测）。
-  2026-10-22 把用户 10-21 那批 36 条截图裁决并入教材后重训，现为 **46,011 B / md5 `9c2b178b06425d4f10a924eb8eeae58e`**（提交 `9a6b872`），**尚未随任何版本出货**。
+  2026-10-22 把用户 10-21 那批 36 条截图裁决并入教材后重训，现为 **46,011 B / md5 `9c2b178b06425d4f10a924eb8eeae58e`**（提交 `9a6b872`），**已随 v0.4.72 出货**（2026-10-22 打版，见上方段）。
 - **教材形状**：正 871（预置库 879 条活条目按归一标题折叠）/ 负 210（层① 内容非红 178 + 层② 红而用户不收 32），
   负样本只从两份人工裁决源派生（`ruling_fixture.tsv` 的 `#purges` + `labels.tsv`），一个片名都不手抄；特征 1500 触顶。
 - **行为安全面**：出厂 `block_threshold = 1.01` 落在 sigmoid 上界 1.0 之外 ⇒ `FilterModel.blockingEnabled == false`，
@@ -117,7 +117,7 @@
 - **裁决与遗留问题一律写在** `docs/superpowers/specs/evidence/2026-10-13-mod1/rulings.md`（放行线为什么画不出来、层② 去留、体积豁免、八裁定）；
   同目录 `backtest.md` 由 `bash ./gradlew --offline :tools:trainer:train` **每次整体重写**，只当数据表看，别在里面找裁决。
 
-## 未打版：review19 修复批（2026-10-20~22，21 条提交 `cb5962b..8e34efb`，**等你放行才打版**）
+## 已随 v0.4.72 打版：review19 修复批（2026-10-20~22，23 条提交 `cb5962b..d5a8bda`）
 
 计划 `docs/superpowers/plans/2026-10-20-review19-remediation.md`——把 2026-10-19 全量双轴审查的三条严重项与九条审查遗漏一次性收口。
 四条裁定出自你 2026-10-20 原话「按你推荐的来」（R-1 导出持写闸＋自验、R-2 只加开拦前置门不动随包模型、R-3 三份文档不再写死 warning 数字、R-4 不拆 `PlayerScreen`）。
@@ -174,8 +174,65 @@
   包内 `classes.dex` 可搜到本轮新增日志字符串「本机库指纹读取抛异常」。`adb install -r` 后 `pm path` 为
   `/data/app/com.redtv.tv-QcBDz9ldowjoqhn4InFRZw==/base.apk`，回读 md5 **`d5495572…`＝本机验证件**。
   本轮改动只涉日志/KDoc/测试/文档与导出侧旁挂清理，**未重跑设备行为轮**；导出侧旁挂清理因此**没有设备观测证据**，登记为缺口。
-- **未做的事**：没 bump 版本、没进 `release/`、没 push、没打 tag；ATV 侧一律未取证（10-19 裁定作废读数）；
-  本机 8 GB 内存跑 release 构建已不稳定（见上），下次打版前要么先释放常驻 JVM，要么沿用命令行降堆那两行。
+- **打版（2026-10-22）**：bump v0.4.72 / vc76、进 `release/`（`b533adc5…`）、雷电覆盖安装并冒烟，详见上方 v0.4.72 段；
+  未 push、未打 tag；ATV 侧一律未取证（10-19 裁定作废读数）；
+  本机 8 GB 内存跑 release 构建已不稳定（见上），本次沿用命令行降堆两行且一次通过。
+
+## v0.4.72-offline（2026-10-22，versionCode 76）
+
+release 包 **8,141,785 字节**，md5 **`b533adc5fe4f8e52bc1f092895b5733f`**（构建输出 14:58:41 落盘、14:59 归档），
+归档 `redtv-tv/release/redtv-tv-v0.4.72-offline.apk`（与 `app/build/outputs/apk/release/app-release.apk` 同 md5）。
+相对交付包 v0.4.71（8,136,255 B / `4d98c92c…`）**+5,530 B**。
+预置片库 `assets/redtv.db` 15,364,096 B / `7d1e24f7…`——**与 v0.4.69/70/71 逐字节同一份**（本版零片库改动），
+从包内解出当场复测 **1345 总行 / 879 活 / 466 墓碑 / 101,880 线路**，`穿书`／`囤货` 题名各 0 行，包内 `assets/` 无 `-wal`/`-shm` 残留。
+随包模型 `assets/filter_model.txt` **46,011 B / `9c2b178b06425d4f10a924eb8eeae58e`**（v0.4.71 为 `7f4a6ecc…`/45,704 B）
+是本版**唯一的资产变化**，来自 10-22 教材重训 `9a6b872`（见下方 S-1 追认）。
+
+**本版内容 = 三段此前「未打版」的合并落版**（`fb57bba..d5a8bda` = **27 条提交**）：
+① 首页「回到顶部」保持横向行位（工单 #361，修复包 `a00d79ac…`）；② MOD-1 本地小模型主线补记 + 教材重训；
+③ review19 修复批（三条严重 + 九条遗漏 + 复审 8 条建议收口）。批次区间 `cb5962b..d5a8bda` = **23 条提交**，
+`git diff --numstat` 现算 61 文件 `+4725 / −2312`（其中 `app/src` 42 文件 `+3578 / −1963`）。
+
+### S-1 追认：池 D 36 条重训并入本批（批次边界的一处更正）
+
+2026-10-19 全量双轴审查的规格轴在收工时报 1 条严重：本批判据写死「随包模型 md5 不动」（GC2 / R-2=A / T9 三处），
+但批次终态里另有一条独立工单 `9a6b872`（2026-10-22 09:42）把 `filter_model.txt` 由 `7f4a6ecc…`/45,704 B
+换成了 `9c2b178b…`/46,011 B。用户 2026-10-22 明示「按你的建议来」⇒ 裁定 **① 追认并入本批**，不是悄悄改判据。
+
+- **功能面无害三条（10-22 复核）**：出厂 `block_threshold = 1.01` 两版相同、恒落在 sigmoid 上界之外
+  ⇒ `blockingEnabled == false` 不变，阶段二仍恒关闭；`spider/` 判据代码两版 diff 为空；清退集合（预置库 + 迁移黑名单）
+  与批次起点逐条相同、库 md5 未变 ⇒ **内容红线未变**。
+- **文档处置**：`docs/superpowers/plans/2026-10-20-review19-remediation.md` 五处加「2026-10-22 判据更正」，
+  明确「不动模型」只在 T9/T10 **落地当时**成立、批次终态以追认为准；历史原文一字未删。
+
+### 打版验证（全部本轮实跑，不用 UP-TO-DATE / FROM-CACHE 充当证据）
+
+| 项 | 命令 | 结果 |
+|---|---|---|
+| 版本 bump | 只改 `app/build.gradle.kts` 两行 | `versionCode 75→76`、`versionName 0.4.71-offline→0.4.72-offline` |
+| 全量门禁 | `bash ./gradlew --offline assembleDebug :app:testDebugUnitTest --rerun :app:lintAnalyzeRelease --rerun :app:lintReportRelease --rerun :app:lintRelease --rerun` | **BUILD SUCCESSFUL in 1m 36s**，65 actionable tasks：**18 executed / 47 up-to-date**；JVM **73 套件 655 例 / 0 失败 / 0 错误 / 0 跳过**（XML 全量 mtime 14:56:53）；lint **0 error / 13 warning**（报告 mtime 14:57:35，XML 计数 Error=0 / Warning=13；门禁只看 error ⇒ 过） |
+| Release 构建 | `bash ./gradlew --offline assembleRelease` | **BUILD SUCCESSFUL in 32s**，46 tasks：10 executed / 36 up-to-date；产物 14:58:41 |
+| 包内版本 | `aapt dump badging` | `versionCode='76' versionName='0.4.72-offline'`，sdk 21 / target 34 |
+| 签名 | `apksigner verify --print-certs` | `CN=redtv, OU=redtv, O=redtv, C=CN`，SHA-256 `a9ee7c6d…`（正式密钥，与 v0.4.66 起同一把） |
+| 出包后源码一致性 | `find app/src tools/*/src -newer release/redtv-tv-v0.4.72-offline.apk -type f`、`git status --porcelain -- app/src tools`（排除 `??`） | **0 行 / 0 行** ⇒ 包与源码一致 |
+
+降堆参数只在命令行传，**入库构建配置零改动**：`-Dorg.gradle.jvmargs="-Xmx1200m -XX:MaxMetaspaceSize=512m …"`
+与 `-Pkotlin.daemon.jvmargs="-Xmx800m -XX:MaxMetaspaceSize=384m"`；两轮构建均一次通过，未再出现 10-22 上午的 daemon 崩溃。
+
+### 设备装机与冒烟（雷电 Android 9，只认 md5）
+
+- **机型/轮次**：雷电 `25060RK16C` / sdk 28 / serial `192.168.1.52:5555`，boot_id `14c33bf7-80a1-458c-be63-cdb6abd1338e`（与装前同一次开机）。
+- **装前**在装 base.apk = `d5495572aa247f3637ea31703b066b93`（8,141,785 B，14:01 落的验证件）；
+  `adb install -r` 后 `pm path` 换新目录 `/data/app/com.redtv.tv-Cpq8oCPdwjhEzzPPXnE6Tg==/base.apk`，
+  回读 md5 **`b533adc5fe4f8e52bc1f092895b5733f`＝本机交付包**。
+- `firstInstallTime` 仍是 2026-10-10 18:31:44、`lastUpdateTime` 15:00:23 ⇒ **没卸载、片库与进度没动**。
+  两个包**同为 8,141,785 B**（版本号两行等长替换），**大小没有区分力，只认 md5**。
+- **起机冒烟（单轮，不充当行为验收）**：`logcat -c` 起手 → `am start -W` 冷启动 pid 2633（TotalTime 7,101 ms，装包后首次启动）→
+  429 行日志里 **`FATAL EXCEPTION` 0、`ANR in com.redtv` 0**；`DataInitializer` 报「现有活跃源数量: 19」「数据库已有数据，跳过初始化」；
+  截图 `C:\tmp\t11-smoke-20261022\launch72.png`（1,658,542 B / `7cc0a013…`）：轮播《奋勇向前 2020·抗战·30集》、
+  继续观看 8 张卡（首卡带黄色焦点框、徽标「看到第1集」）。
+
+**未 push、未打 tag**（沿用 2026-10-15 裁定：不再同步 GitHub；tag 要用户点名才打）。
 
 ## v0.4.71-offline（2026-10-19，versionCode 75）
 
@@ -672,7 +729,7 @@ release 包 8,042,292 字节（**+6,382 B**），md5 `1294183f0d7225e290f12b9616
 
 - `ui/components/Components.kt` 新增 `ScreenHeader(title, onBack)` + `BackButton(onBack)`：最左一颗「‹ 返回」，右边跟页面标题。四个二级页共用同一套焦点语言——金色 3.dp 描边，**不做放大动画**（页头一放大就把标题行顶歪，这一排的焦点只靠描边说话）。
 - 覆盖：设置、采后复查、添加影视接口走 `ScreenHeader`；详情页的标题在海报右侧那一行、塞不进去，所以在最上面单独摆一颗 `BackButton`。**播放器不加**——它有自己的控制条和两段式 BACK。
-- ⚠️ **2026-10-22 更正上一条的前提**：上面「播放器有它自己的两段式 BACK」依赖一个当时没写出来的条件——**第一键必须有可见效果**（收掉控制层）。错误页、加载中、下架页三态根本没有可收的控制层，旧写法第一键只把不可见的 `controlsVisible` 置 false：画面不动，老人要**盲按两次**才退得出去。现在这个前提收成一个共享判据 `PlayerBackPlan.osdShown(controlsVisible, streamUrl, errorMessage)`，BACK 判定与 OSD 渲染守卫**共用同一个条件**（用例 `BACK 判定与 OSD 渲染守卫共用同一个 osdShown 条件` 钉住，不许写成两份等价表达式）；三态各有一条守卫用例：`错误页的 OSD 不显示 第一键必须直接 onBack`、`加载中或下架页没有流 第一键必须直接 onBack`、`控制层已经隐藏时第一键必须直接 onBack`。修复＝本批 T2（合并报告严重②，commit `1bedb97`，**未打版**）；设备轮口径＝雷电 `25060RK16C`（Android 9 / sdk 28）× **6 轮**（三态正轮 3 + 三态负向对照 3）× 落地数 **3/3 正 + 3/3 复现旧行为**：正轮首键后 ~1.3 s 内出现 `ExoPlayerImpl: Release` 且下一帧就是详情页；负向对照包只把 BACK 还原成旧逻辑，三态首键后截图与进场帧**逐字节同 md5**、日志无 Release，第二键才退 ⇒ 正轮的 PASS 不是假绿。普通页「第一键收 OSD、第二键才退」的老语义同时也在这一轮复验，未退化。证据 `.test/qa-t2-back/probe/`。
+- ⚠️ **2026-10-22 更正上一条的前提**：上面「播放器有它自己的两段式 BACK」依赖一个当时没写出来的条件——**第一键必须有可见效果**（收掉控制层）。错误页、加载中、下架页三态根本没有可收的控制层，旧写法第一键只把不可见的 `controlsVisible` 置 false：画面不动，老人要**盲按两次**才退得出去。现在这个前提收成一个共享判据 `PlayerBackPlan.osdShown(controlsVisible, streamUrl, errorMessage)`，BACK 判定与 OSD 渲染守卫**共用同一个条件**（用例 `BACK 判定与 OSD 渲染守卫共用同一个 osdShown 条件` 钉住，不许写成两份等价表达式）；三态各有一条守卫用例：`错误页的 OSD 不显示 第一键必须直接 onBack`、`加载中或下架页没有流 第一键必须直接 onBack`、`控制层已经隐藏时第一键必须直接 onBack`。修复＝本批 T2（合并报告严重②，commit `1bedb97`，已随 v0.4.72 打版）；设备轮口径＝雷电 `25060RK16C`（Android 9 / sdk 28）× **6 轮**（三态正轮 3 + 三态负向对照 3）× 落地数 **3/3 正 + 3/3 复现旧行为**：正轮首键后 ~1.3 s 内出现 `ExoPlayerImpl: Release` 且下一帧就是详情页；负向对照包只把 BACK 还原成旧逻辑，三态首键后截图与进场帧**逐字节同 md5**、日志无 Release，第二键才退 ⇒ 正轮的 PASS 不是假绿。普通页「第一键收 OSD、第二键才退」的老语义同时也在这一轮复验，未退化。证据 `.test/qa-t2-back/probe/`。
 - 遥控器 BACK 键的行为一个字没改。这一颗不是新通道，是"看得见的出口"：屏上没有出口时，走出去只能靠猜。
 - 详情页那颗绝不抢焦点：`playFocus` 协程仍把默认焦点要回「开始播放」（两台机取证见下）。
 
