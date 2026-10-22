@@ -35,7 +35,11 @@ private data class ConflictPair(val positive: CorpusRow, val negative: CorpusRow
 
 /**
  * MOD-1 教材装配。负样本只有两份来源，都是逐条人工裁决，一个片名都不手抄：
- * `ruling_fixture.tsv` 的 `#purges`（历史清退批次）与 `labels.tsv`（2026-10-13 对答标注轮）。
+ * `ruling_fixture.tsv` 的 `#purges`（历史清退批次）与 `labels.tsv`（对答标注轮 + 10-21 截图批次）。
+ *
+ * 后来的翻案只改 `labels.tsv`：`keep` 不进教材，但会在装配时否决 `#purges` 里同名**且同年**的那行
+ * （见 [applyKeepVeto]）。快照本身一条不许回写——它是 2026-10-12 那批 258 条与
+ * `RedLinePurgeMigration.PURGES` 对账的底账，而且内容侧的清退照旧有效（片库那条还是墓碑）。
  *
  * 路径全部相对仓库根（`train` 与 `test` 两个任务都把 workingDir 钉在 rootDir）。
  */
@@ -53,6 +57,11 @@ object TrainingCorpus {
     private const val PURGE_MARKER = "#purges"
     private const val V_NOTRED = "notred"
     private const val V_RED_REJECT = "red-reject"
+    private const val V_KEEP = "keep"
+
+    /** 出处的两种前缀：`purge#` = 历史快照，`label#` = 现行裁决源——否决只跨前者生效 */
+    private const val SOURCE_PURGE = "purge#"
+    private const val SOURCE_LABEL = "label#"
 
     /** 层② 判据：只匹"军旅/年代"两张词表，其余一律算内容非红（层①） */
     fun layerOf(normTitle: String): String {
@@ -71,20 +80,26 @@ object TrainingCorpus {
             .map { line ->
                 val cols = line.split('\t')
                 require(cols.size >= 2) { "$PURGE_MARKER 段行格式不对：$line" }
-                Ruling(cols[1], cols.getOrElse(2) { "" }, layerOf(VideoNormalizer.normTitle(cols[1])), "purge#${cols[0]}")
+                Ruling(cols[1], cols.getOrElse(2) { "" }, layerOf(VideoNormalizer.normTitle(cols[1])), "$SOURCE_PURGE${cols[0]}")
             }
             .toList()
     }
 
+    /** 标注表的一条数据行（还没分层、没筛裁决） */
+    private data class LabelRow(val id: String, val title: String, val year: String, val verdict: String)
+
     /**
-     * 标注表：`pool⇥id⇥title⇥year⇥synmatch⇥verdict⇥note⇥labeled_at`，只吃 notred / red-reject。
+     * 标注表 `pool⇥id⇥title⇥year⇥synmatch⇥verdict⇥note⇥labeled_at` 的数据行，逐行校验后原样交出去。
      *
      * 注释行、空行、表头不是数据行，照旧跳过；**数据行**一旦残缺就当场报错（带文件与 1 基行号），
      * 不再 `.filter { it.size >= 6 }` 静默丢样本：裁决源是人工手改的文件，少一列的行必须被指到是哪一行，
-     * 而不是表现成"教材数字对不上"。keep / wrong-work / form-reject 是合法裁决，只是不进教材，不算残缺。
+     * 而不是表现成"教材数字对不上"。
+     *
+     * 题名归一为空同样是坏行——而且对 keep 也成立：空题名会塌成一个只靠年份的否决键，
+     * 拿去撤清退表里的行等于凭空改名，所以这里不吃"keep 不进教材所以不用管"那条捷径。
      */
-    fun labelRulings(text: String, sourcePath: String = PATH_LABELS): List<Ruling> {
-        val out = ArrayList<Ruling>()
+    private fun labelRows(text: String, sourcePath: String): List<LabelRow> {
+        val out = ArrayList<LabelRow>()
         var lineNo = 0
         for (raw in text.lineSequence()) {
             lineNo++
@@ -95,19 +110,57 @@ object TrainingCorpus {
                 "$sourcePath 第 $lineNo 行缺列（verdict 在第 6 列，实测只有 ${c.size} 列），" +
                     "不能当教材数据行：${c.joinToString("⇥")}"
             }
-            val verdict = c[5]
-            val layer = when (verdict) {
-                V_NOTRED -> LAYER_1
-                V_RED_REJECT -> LAYER_2
-                else -> null   // keep / wrong-work / form-reject：层③ 与"留着"的都不进教材
-            } ?: continue
             require(VideoNormalizer.normTitle(c[2]).isNotEmpty()) {
-                "$sourcePath 第 $lineNo 行题名归一后为空（verdict=$verdict），" +
-                    "这样的裁决进不了教材：[${c[2]}]"
+                "$sourcePath 第 $lineNo 行题名归一后为空（verdict=${c[5]}），" +
+                    "这样的裁决既进不了教材、也否决不了别的裁决：[${c[2]}]"
             }
-            out.add(Ruling(c[2], c[3], layer, "label#${c[1]}:$verdict"))
+            out.add(LabelRow(c[1], c[2], c[3], c[5]))
         }
         return out
+    }
+
+    /** 标注表里进负样本的两种裁决；keep / wrong-work / form-reject 是合法裁决，只是不进教材 */
+    fun labelRulings(text: String, sourcePath: String = PATH_LABELS): List<Ruling> =
+        labelRows(text, sourcePath).mapNotNull { row ->
+            val layer = when (row.verdict) {
+                V_NOTRED -> LAYER_1
+                V_RED_REJECT -> LAYER_2
+                else -> null
+            } ?: return@mapNotNull null
+            Ruling(row.title, row.year, layer, "$SOURCE_LABEL${row.id}:${row.verdict}")
+        }
+
+    /** 标注表里的「留」：不进教材，只作为 [applyKeepVeto] 的否决键；层留空，它不参与折叠 */
+    fun keepRulings(text: String, sourcePath: String = PATH_LABELS): List<Ruling> =
+        labelRows(text, sourcePath).filter { it.verdict == V_KEEP }
+            .map { Ruling(it.title, it.year, "", "$SOURCE_LABEL${it.id}:$V_KEEP") }
+
+    /** 否决键 = 归一题名 + `cleanYear` 年份（空年即空串）：只有完全同名同年才算撤销同一条裁决 */
+    private fun vetoKey(title: String, year: String): String =
+        VideoNormalizer.normTitle(title) + "|" + (VideoNormalizer.cleanYear(year) ?: "")
+
+    /**
+     * 用现行裁决源的 keep 撤销历史快照（`purge#` 出处）里的负样本，**精确到同名且同年那一行**。
+     *
+     * 为什么不直接删快照里的行：`ruling_fixture.tsv` 是 2026-10-12 那批 258 条的对账夹具，
+     * `RulingTablesFixtureTest` 钉它的行数与 `RedLinePurgeMigration.PURGES` 一一对应；
+     * 删一行就是篡改历史，而内容侧的清退依然有效（片库那条还是墓碑，恢复是另一码事、由用户裁）。
+     *
+     * keep 不去撤 `label#` 源的负样本：那是同一份文件里的改判，改的就是那一行本身。
+     * 但同一份文件里同名同年既判不留又判留 = 裁决源自相矛盾，当场报错点名两处出处，
+     * 让 build 静默选一边等于替用户改裁决。
+     */
+    fun applyKeepVeto(negatives: List<Ruling>, keeps: List<Ruling>): List<Ruling> {
+        if (keeps.isEmpty()) return negatives
+        val keys = keeps.mapTo(HashSet()) { vetoKey(it.title, it.year) }
+        for (n in negatives) {
+            val key = vetoKey(n.title, n.year)
+            require(!(n.source.startsWith(SOURCE_LABEL) && key in keys)) {
+                "裁决源自相矛盾：${n.source} 判「${n.title}」不留，" +
+                    keeps.first { vetoKey(it.title, it.year) == key }.source + " 又判它留"
+            }
+        }
+        return negatives.filterNot { it.source.startsWith(SOURCE_PURGE) && vetoKey(it.title, it.year) in keys }
     }
 
     /** 折叠键 = 归一标题 + 层：只合"同一个名字的重复裁决"，不同年份的不同作品不并成一条 */
@@ -193,9 +246,14 @@ object TrainingCorpus {
             Ruling(t, y, LAYER_POS, "asset:live:${VideoNormalizer.cleanYear(y) ?: "无年"}")
         })
         val negatives = fold(
-            overrideNegatives ?: (
-                purgeRulings(File(PATH_RULING).readText()) + labelRulings(File(PATH_LABELS).readText())
+            overrideNegatives ?: run {
+                // labels.tsv 只读一遍：notred/red-reject 进负样本，keep 负责否决历史快照里同名那行
+                val labelText = File(PATH_LABELS).readText()
+                applyKeepVeto(
+                    purgeRulings(File(PATH_RULING).readText()) + labelRulings(labelText),
+                    keepRulings(labelText)
                 )
+            }
         )
         // 撞名口径 = 归一标题 + 年份（相同，或任一侧空年。brief 正文只比题名，与它自己的锚点数字冲突，实测取与此一致的那条）：
         // 2026-10-13 的今天，196 条负样本与 871 个活条目题名按"只比题名"相撞 26 组，逐组核对**两侧年份都非空且互不相同**

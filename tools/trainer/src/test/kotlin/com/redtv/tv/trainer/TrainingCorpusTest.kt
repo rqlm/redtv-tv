@@ -9,10 +9,12 @@ import org.junit.Test
 import java.io.File
 
 /**
- * 教材的每一条都是**人工裁决**，这条测试钉住三件事：
+ * 教材的每一条都是**人工裁决**，这条测试钉住四件事：
  * ① 分层判据只看军旅/年代两张词表（不看 classify 的整体结论）；
  * ② 只吃两份既有裁决源，不手抄片名；
- * ③ 规模数字是探针——教材哪天悄悄变了，这里先红。
+ * ③ 规模数字是探针——教材哪天悄悄变了，这里先红；
+ * ④ 后来的翻案写在现行裁决源（labels.tsv）里，靠 keep 否决去撤历史快照（ruling_fixture.tsv）的负样本，
+ *    快照本身一条不许回写：它是 258 条批次与 `RedLinePurgeMigration.PURGES` 对账的底账。
  */
 class TrainingCorpusTest {
 
@@ -34,6 +36,9 @@ class TrainingCorpusTest {
 
     @Test
     fun `清退表实测 111 行 层二 23 行 层一 88 行`() {
+        // 夹具是 2026-10-12 那批 258 条裁决的**历史快照**，一条都不许因为后来的翻案被删掉：
+        // 《海棠依旧》2004（purge#1492）由用户 10-22 判「留」，撤销走 labels.tsv 的 keep 否决（见下面两条），
+        // 不碰快照——快照一改，`RulingTablesFixtureTest` 对账的就是一个被回写过历史的表。
         val rows = TrainingCorpus.purgeRulings(rulingText)
         assertEquals(111, rows.size)
         assertEquals(23, rows.count { it.layer == TrainingCorpus.LAYER_2 })
@@ -42,10 +47,12 @@ class TrainingCorpusTest {
 
     @Test
     fun `标注表只吃 notred 与 red-reject 其余一律不进`() {
+        // 223 行裁决里只有这两类进教材：keep/form-reject/wrong-work 一律不吃
+        // 10-22 池D 并入 +16（notred 8 / red-reject 8），恰同学少年 翻案为 keep −1 → 95→110
         val rows = TrainingCorpus.labelRulings(labelText)
-        assertEquals(95, rows.size)                       // 92 + 3，187 行里其余 92 行不吃
-        assertEquals(92, rows.count { it.layer == TrainingCorpus.LAYER_1 })
-        assertEquals(3, rows.count { it.layer == TrainingCorpus.LAYER_2 })
+        assertEquals(110, rows.size)
+        assertEquals(99, rows.count { it.layer == TrainingCorpus.LAYER_1 })
+        assertEquals(11, rows.count { it.layer == TrainingCorpus.LAYER_2 })
     }
 
     @Test
@@ -75,14 +82,63 @@ class TrainingCorpusTest {
     }
 
     @Test
-    fun `真实两份裁决源折叠后是 106 与 90 条`() {
+    fun `真实两份裁决源折叠后：清退段 106 条 否决后 105 条 标注段 105 条`() {
         val purge = TrainingCorpus.fold(TrainingCorpus.purgeRulings(rulingText))
         assertEquals(106, purge.size)
         assertEquals(21, purge.count { it.layer == TrainingCorpus.LAYER_2 })
         assertEquals(5, purge.count { it.rows > 1 })
+        val vetted = TrainingCorpus.fold(
+            TrainingCorpus.applyKeepVeto(TrainingCorpus.purgeRulings(rulingText), TrainingCorpus.keepRulings(labelText))
+        )
+        assertEquals(105, vetted.size)
+        assertTrue("keep 否决必须精确到题名+年份，整段清退不能凭空少第二行", purge.size - vetted.size == 1)
         val labeled = TrainingCorpus.fold(TrainingCorpus.labelRulings(labelText))
-        assertEquals(90, labeled.size)
+        assertEquals(105, labeled.size)
         assertEquals(5, labeled.count { it.rows > 1 })
+    }
+
+    /**
+     * 撤销一条清退负样本的正确形状：用户后来的「留」写在 labels.tsv（现行裁决源），
+     * 由 [TrainingCorpus.applyKeepVeto] 去否决 `ruling_fixture.tsv`（历史快照）里同名**且同年**的那行。
+     * 合成用例钉三件事：同年才否决、别的年份不动、别的名不动。
+     */
+    @Test
+    fun `keep 只否决同名同年的清退行 别的年份与别的名一律不动`() {
+        val purges = listOf(
+            Ruling("海棠依旧", "2004", TrainingCorpus.LAYER_1, "purge#1492"),
+            Ruling("海棠依旧", "2016", TrainingCorpus.LAYER_1, "purge#1251"),
+            Ruling("海棠依旧故事", "2004", TrainingCorpus.LAYER_1, "purge#1252"),
+            Ruling("慈禧外传", "1986", TrainingCorpus.LAYER_1, "purge#1300")
+        )
+        val keeps = listOf(Ruling("海棠依旧", "2004", "", "label#D02:keep"))
+        val left = TrainingCorpus.applyKeepVeto(purges, keeps)
+        assertEquals(listOf("purge#1251", "purge#1252", "purge#1300"), left.map { it.source })
+        // 没有 keep 时原样返回，一条都不该动（防止否决集合为空时的实现把表清空）
+        assertEquals(purges, TrainingCorpus.applyKeepVeto(purges, emptyList()))
+    }
+
+    @Test
+    fun `同一年既判留又判死就是裁决源自相矛盾 当场报错点名两处`() {
+        // 否决只跨文件生效（labels 撤清退表）；同一个文件里同名同年既 keep 又 notred 是用户自己的矛盾，
+        // 让 build 静默选一边等于替用户改裁决，必须报错。
+        val negatives = listOf(Ruling("海棠依旧", "2004", TrainingCorpus.LAYER_1, "label#C9:notred"))
+        val keeps = listOf(Ruling("海棠依旧", "2004", "", "label#D02:keep"))
+        val e = assertThrows(IllegalArgumentException::class.java) {
+            TrainingCorpus.applyKeepVeto(negatives, keeps)
+        }
+        assertTrue("报错要点名被判死的出处：${e.message}", e.message!!.contains("label#C9:notred"))
+        assertTrue("报错要点名判留的出处：${e.message}", e.message!!.contains("label#D02:keep"))
+    }
+
+    @Test
+    fun `真实裁决源上 keep 只撤掉 purge 1492 那一条 负样本总数仍是 210`() {
+        val purges = TrainingCorpus.purgeRulings(rulingText)
+        val vetoed = TrainingCorpus.applyKeepVeto(purges, TrainingCorpus.keepRulings(labelText))
+        assertEquals(listOf("purge#1492"), purges.filterNot { it in vetoed }.map { it.source })
+        assertEquals(110, vetoed.size)
+        val corpus = TrainingCorpus.build()
+        assertEquals(210, corpus.negatives.size)
+        assertTrue("否决掉了就不该再以任何年份出现", corpus.negatives.none { it.normTitle == "海棠依旧" })
     }
 
     @Test
@@ -107,7 +163,7 @@ class TrainingCorpusTest {
         assertTrue(corpus.conflicts.isEmpty())
         assertEquals(1, corpus.positives.count { it.normTitle == "慈禧外传" })
         assertEquals(1, corpus.negatives.count { it.normTitle == "慈禧外传" })
-        assertEquals(196, corpus.negatives.size)
+        assertEquals(210, corpus.negatives.size)
     }
 
     @Test
@@ -176,16 +232,16 @@ class TrainingCorpusTest {
         assertEquals(871, corpus.positives.size)                 // 8 组同名不同年的合法残留折掉 8 条
         assertEquals(879, corpus.positives.sumOf { it.rows })
         assertTrue(corpus.negatives.all { it.layer != TrainingCorpus.LAYER_POS })
-        assertEquals(24, corpus.negatives.count { it.layer == TrainingCorpus.LAYER_2 })  // 21 + 3
-        assertEquals(172, corpus.negatives.count { it.layer == TrainingCorpus.LAYER_1 }) // 85 + 87
-        assertEquals(196, corpus.negatives.size)
+        assertEquals(32, corpus.negatives.count { it.layer == TrainingCorpus.LAYER_2 })  // 21 + 11
+        assertEquals(178, corpus.negatives.count { it.layer == TrainingCorpus.LAYER_1 }) // 84 + 94
+        assertEquals(210, corpus.negatives.size)
     }
 
     @Test
-    fun `不含层二的教材只少掉那 24 条`() {
+    fun `不含层二的教材只少掉那 32 条`() {
         val full = TrainingCorpus.build()
         val lean = full.withoutLayer2()
-        assertEquals(full.negatives.size - 24, lean.negatives.size)
+        assertEquals(full.negatives.size - 32, lean.negatives.size)
         assertEquals(full.positives.size, lean.positives.size)
         assertTrue(lean.negatives.none { it.layer == TrainingCorpus.LAYER_2 })
     }
