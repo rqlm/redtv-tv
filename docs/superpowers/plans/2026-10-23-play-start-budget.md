@@ -326,7 +326,7 @@ git -c user.name=redtv-dev -c user.email=dev@redtv.local commit -m "feat(player)
 - Consumes: `PlayStartBudget.kindFromUrl` / `hlsFromContentType` / `probeAttemptsLeft` / `PROBE_ATTEMPT_MS`（Task 1）
 - Produces:
   - `HttpClient.startProbeClient: OkHttpClient`（internal）
-  - `suspend fun HttpClient.probeContentType(url: String): String?`（协程取消即 `call.cancel()`；网络失败返回 null）
+  - `suspend fun HttpClient.probeContentType(url: String): String?`（协程取消即 `call.cancel()`；**网络失败抛异常**，只有响应里没有 `Content-Type` 头才返回 null）
   - `internal class StreamProbe(private val probe: suspend (String) -> String? = { HttpClient.probeContentType(it) }, private val clock: () -> Long = { android.os.SystemClock.elapsedRealtime() })`，成员 `suspend fun kind(url: String): Kind`、`internal class Kind(val kind: StreamKind, val probeMs: Long, val attempts: Int)`
 
 - [ ] **Step 1: 给 HttpClientTest 加失败用例**
