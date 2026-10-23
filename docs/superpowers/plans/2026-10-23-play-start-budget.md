@@ -356,7 +356,11 @@ Expected: 编译失败 `Unresolved reference: startProbeClient`
 
 - [ ] **Step 2: 实现 HttpClient 新档与可取消探测**
 
-`HttpClient.kt`：import 区补 `okhttp3.Call`、`okhttp3.Callback`、`java.io.IOException`、`kotlinx.coroutines.suspendCancellableCoroutine`、`kotlinx.coroutines.resume`、`kotlinx.coroutines.resumeWithException`（`okhttp3.Request`、`okhttp3.Response`、`okhttp3.OkHttpClient`、`java.util.concurrent.TimeUnit` 已在）；在 `probeGet` 之后插入：
+`HttpClient.kt`：import 区补 `okhttp3.Call`、`okhttp3.Callback`、`java.io.IOException`、`kotlinx.coroutines.suspendCancellableCoroutine`、**`kotlin.coroutines.resume`、`kotlin.coroutines.resumeWithException`**（`okhttp3.Request`、`okhttp3.Response`、`okhttp3.OkHttpClient`、`java.util.concurrent.TimeUnit` 已在）。
+
+> 这两个扩展**只能用 stdlib 的 `kotlin.coroutines.*`，不能写 `kotlinx.coroutines.*`**。本工程 debug 类路径的 kotlinx-coroutines 被 AndroidX/Compose 以 `{strictly 1.7.1}` 钉死（`./gradlew :app:dependencies --configuration debugCompileClasspath` 实测），而 `kotlinx.coroutines.resume`/`resumeWithException` 单参重载是 1.8+ 才公开的 API，1.7.1 下 `resume` 是 internal、`resumeWithException` 无声明，照抄会编译红（Task 2 实现轮留档）。stdlib 版语义相同（`resumeWith(Result.success/exception)`），下面的函数体两种 import 通用。解除钉版属构建配置变更，AGENTS.md 已定「升级提示一律不接受」，不许为此动 `build.gradle.kts`。
+
+在 `probeGet` 之后插入下面两段：
 
 ```kotlin
     /**
@@ -377,7 +381,8 @@ Expected: 编译失败 `Unresolved reference: startProbeClient`
      * 只取响应头，不读 body。挂起且**可取消**：改前这里走的是阻塞 execute()，
      * 用户按返回退出播放页时协程取消了、socket 却还在自己等 12 秒——换线时旧探测和新探测会撞在一起。
      *
-     * @return 响应 Content-Type；网络层失败返回 null（协程取消按取消传播，不吞）
+     * @return 响应 Content-Type；响应里没这个头才返回 null。网络层失败**抛异常**（由 StreamProbe
+     * 捕获后计入重试、全失败保守按 HLS 并打一行日志），协程取消按取消传播，不吞
      */
     suspend fun probeContentType(url: String): String? =
         suspendCancellableCoroutine { cont ->

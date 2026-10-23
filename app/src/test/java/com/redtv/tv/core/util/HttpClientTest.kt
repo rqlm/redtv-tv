@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * 全 App 共用 HTTP 出口的两档口径。
+ * 全 App 共用 HTTP 出口的各档超时口径（采集 / 播放表探测 / 起播探测 / 测速）。
  *
  * callTimeout 是唯一能封顶"慢滴流响应"的开关：readTimeout 只管单次读取，
  * 服务器每隔 29 秒吐一个字节就能把采集批次的时间预算整个吃穿。

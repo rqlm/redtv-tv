@@ -71,7 +71,8 @@ object HttpClient {
      * 只取响应头，不读 body。挂起且**可取消**：改前这里走的是阻塞 execute()，
      * 用户按返回退出播放页时协程取消了、socket 却还在自己等 12 秒——换线时旧探测和新探测会撞在一起。
      *
-     * @return 响应 Content-Type；网络层失败返回 null（协程取消按取消传播，不吞）
+     * @return 响应 Content-Type；响应里没这个头才返回 null。网络层失败**抛异常**（由调用方 StreamProbe
+     * 捕获后计入重试、全失败保守按 HLS 并打一行日志），协程取消按取消传播，不吞
      */
     suspend fun probeContentType(url: String): String? =
         suspendCancellableCoroutine { cont ->
