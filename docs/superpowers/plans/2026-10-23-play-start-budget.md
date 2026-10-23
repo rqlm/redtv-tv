@@ -751,7 +751,7 @@ git -c user.name=redtv-dev -c user.email=dev@redtv.local commit -m "feat(player)
 
 **Files:**
 - Modify: `app/src/main/java/com/redtv/tv/feature/player/PlayerScreen.kt:388-417`（起播 effect）、`:94`（删私有常量）、`:113`（`STALL_TAG` 旁加 `PLAY_START_TAG`）、`:67`（删未用 import）、`:759-779`（删 `sniffHls` 及其 KDoc）
-- Modify: `app/src/main/java/com/redtv/tv/feature/player/FirstReportPlan.kt:6`（注释里「由 sniffHls 最坏 ≈24.4s 推得」的出处已不存在，改指本轮预算）
+- Modify: `app/src/main/java/com/redtv/tv/feature/player/FirstReportPlan.kt:6-7`（注释里「由 sniffHls 最坏 ≈24.4s 推得」的出处已不存在，改指本轮预算）
 
 **Interfaces:**
 - Consumes: `StreamProbe().kind(url)`（Task 2）、`PlayStartBudget.startTimeoutMs` / `START_POLL_MS`（Task 1）、`state.routeStartAtMs`（Task 3）
@@ -819,13 +819,27 @@ private const val PLAY_START_TAG = "PlayStart"
 
 **`HttpClient.probeGet` / `probeClient` 一律不许删**：`core/player/HlsAdSkimmer.kt:113` 还在用（播放表解析走的是另一条链，不在这次预算里）。
 
-`FirstReportPlan.kt:6-7` 的注释「弱线首帧可达 8–24 秒（由 sniffHls 最坏 ≈24.4s 推得，设备侧未证实）」引用的对象本轮被删掉，改成指向本轮口径。整句替换（原文两行，替换后仍两行）：
+`FirstReportPlan.kt:6-7`（注释里「由 sniffHls 最坏 ≈24.4s 推得」的出处本轮被删掉）改成指向本轮口径。**只动这两行，且只动「8–24 秒」和那个括号里的出处**：同一句后面「原先直接静默跳过，于是第一条留痕要等到 20 秒——」讲的是首报计划自己的历史，本轮首报行为不变、这句话仍然成立，**不许顺手删掉**（Task 4 派活前 controller 核出的 brief 缺陷：原替换块把这句历史删了）。
+
+原文两行：
 
 ```kotlin
- * 起播 5 秒先落一条进度，之后每 15 秒跟一次。弱线首帧可达 8–19 秒（单线起播总预算见
- * PlayStartBudget.ROUTE_START_BUDGET_MS，改前探测与看门狗各花各的、最坏相加 39.4s，设备侧未证实），5 秒到点多半还没在播；
+ * 起播 5 秒先落一条进度，之后每 15 秒跟一次。弱线首帧可达 8–24 秒（由 sniffHls 最坏 ≈24.4s 推得，
+ * 设备侧未证实），5 秒到点多半还没在播；原先直接静默跳过，于是第一条留痕要等到 20 秒——
 ```
-（只改这两行注释文字，其余一律不动——首报计划本身的行为本轮不变。）
+
+替换后两行（仍是两行，行尾那句原样保留）：
+
+```kotlin
+ * 起播 5 秒先落一条进度，之后每 15 秒跟一次。弱线首帧可达 8–19 秒（单线起播总预算见 PlayStartBudget.ROUTE_START_BUDGET_MS，
+ * 改前探测与看门狗各花各的、最坏相加 39.4s，设备侧未证实），5 秒到点多半还没在播；原先直接静默跳过，于是第一条留痕要等到 20 秒——
+```
+（首报计划本身的行为本轮不变。）
+
+**两条硬带入项**（Task 1/2/3 收口后 controller 核出，接线时必须守住，本 Task 不新增代码来迁就）：
+
+1. `StreamProbe` 的 4 秒探测预算**从它自己的起点算**（`StreamProbe.kt` 里 `kind()` 开头 `val startMs = clock()`），它不知道这条线路在此之前已经花了多久。`4000 + 15000 == 19000` 这条不变量只在「探测起于起线时刻」时成立。所以本 Task 的接线必须让探测紧跟在 `state.routeStartAtMs` 所代表的那次发牌之后发生（就是现在这个 `LaunchedEffect(state.streamUrl)` 的第一件事），并且看门狗用 `startTimeoutMs(elapsedSinceRouteStart)` 兜住整条线路——这两点上面的替换块已经满足，**不要改动探测的位置或把 `spentMs` 取成探测自身的耗时**。
+2. **不许把探测提前到 `fetchDetail` / 取地址之前**。起算时刻打在「决定试这条线」，地址到手前的本地读库也归这条线路的预算；把探测挪到地址之前会拿不到 url，且会让 `routeStartAtMs` 与 `streamUrl` 失去配对（Task 3 的打点正是靠 `streamUrl` 唯一写点撑住的）。
 
 **本 Task 不许改动的四处**（spec 改法 5 + 验收 3/4 就靠它们撑着，动了就是越界）：
 
@@ -844,7 +858,7 @@ grep -h -o 'failures="[0-9]*"' app/build/test-results/testDebugUnitTest/*.xml | 
 grep -h -o 'errors="[0-9]*"' app/build/test-results/testDebugUnitTest/*.xml | awk -F'"' '{s+=$2} END{print "errors="s}'
 grep -h -o 'skipped="[0-9]*"' app/build/test-results/testDebugUnitTest/*.xml | awk -F'"' '{s+=$2} END{print "skipped="s}'
 ```
-Expected: 基线 680（2026-10-23 当场数：`grep -rc "@Test" app/src/test --include=*.kt` 求和 = 680）+ 本轮新增 12（PlayStartBudget）+ 2（HttpClient）+ 9（StreamProbe）+ 2（PlayerViewModel）= **705 tests / 0 failures / 0 errors**（计数一律用 grep+awk，**不要用 `node -e` 聚合**——那个坑已记在 [[reference-build-env]]）
+Expected: **706 tests / 0 failures / 0 errors**——本 Task 只接线、不新增用例，706 是 Task 3 收口后的现值（2026-10-23 当场数：`grep -rc "@Test" app/src/test --include=*.kt` 求和 = 706 = 起线 680 + 12（PlayStartBudget）+ 2（HttpClient）+ 9（StreamProbe）+ 1（StreamProbe 修复轮）+ 2（PlayerViewModel））。若数字对不上，先 `git log --oneline -3` 确认没漏掉前三个 Task 的提交，再报出来，别改这一行来迁就实测（计数一律用 grep+awk，**不要用 `node -e` 聚合**——那个坑已记在 [[reference-build-env]]）
 
 - [ ] **Step 3: 提交**
 
