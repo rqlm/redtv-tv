@@ -1,0 +1,25 @@
+G2 判据（无崩溃）— 裁定：PASS（整轮口径），读数于 2026-10-23 16:09 从两份存档原件重新数出
+
+仪器口径：dumpsys dropbox --print 是整轮唯一可靠读数。
+logcat -b crash 每轮起手都 logcat -c 清过，只能证明「该轮窗口内无 FATAL」，不能当整轮依据。
+
+一、整轮读数（G2_dropbox_full.txt，535,860 B，采集于 D6 轮末 15:17）
+   条目总数            145（首条 2026-10-20 16:07:36 → 末条 2026-10-23 15:00:30）
+   data_app_crash      0     ← 本应用崩溃：零条
+   data_app_anr        0     ← 本应用 ANR：零条
+   类型分布            system_server_wtf 137 / SYSTEM_BOOT 6 / system_server_watchdog 1 / system_app_anr 1
+   唯一一条 ANR 的归属：Process=com.android.systemui、Subject=Broadcast of Intent act=android.intent.action.TIME_TICK
+                        （系统应用超时广播，与本应用无关）
+   全文件 com.redtv.tv 出现次数 = 1，且只在那条 systemui ANR 的 CPU 列表里：
+     "0.2% 11810/com.redtv.tv: 0.1% user + 0.1% kernel / faults: 461 minor"
+
+二、D5_r3/r4 两轮补跑后复测（G2_dropbox_full_after_r3r4.txt，537,262 B，15:55）
+   条目总数 146（末条 15:30:30）；data_app_crash 仍 0、data_app_anr 仍 0；
+   唯一变化是 system_server_wtf 137 → 138（系统侧 wtf，非应用崩溃）。
+
+三、逐轮窗口读数
+   每轮收尾 `adb -s 192.168.1.52:5555 logcat -b crash -d | grep -c FATAL` = 0；
+   16:05:12 收工复读仍为 0。
+
+⇒ G2 落地数：设备 1 台（雷电 25060RK16C / Android 9）× 包 1 个（md5 02e84178…）× 起播轮 15 轮，
+   应用崩溃 0、应用 ANR 0。

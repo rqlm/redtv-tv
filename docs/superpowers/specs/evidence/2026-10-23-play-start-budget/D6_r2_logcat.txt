@@ -1,0 +1,1694 @@
+--------- beginning of system
+10-23 15:10:46.955 W/InputMethodManagerService( 1615): Got RemoteException sending setActive(false) notification to pid 6099 uid 10051
+--------- beginning of main
+10-23 15:10:46.956 W/libprocessgroup( 1615): kill(-6099, 9) failed: No such process
+10-23 15:10:46.958 I/Binder:1467_1( 1467): type=1400 audit(0.0:1474): avc: denied { read write } for path="/dev/fastpipe" dev="tmpfs" ino=3117 scontext=u:r:untrusted_app_25:s0:c512,c768 tcontext=u:object_r:device:s0 tclass=chr_file permissive=1
+10-23 15:10:46.958 I/RenderThread( 2215): type=1400 audit(0.0:1475): avc: denied { ioctl } for path="/dev/fastpipe" dev="tmpfs" ino=3117 ioctlcmd=6869 scontext=u:r:untrusted_app_25:s0:c512,c768 tcontext=u:object_r:device:s0 tclass=chr_file permissive=1
+10-23 15:10:46.959 W/ContextImpl( 2137): Calling a method in the system process without a qualified user: android.app.ContextImpl.startService:1531 android.content.ContextWrapper.startService:664 android.content.ContextWrapper.startService:664 com.android.coreservice.CoreBroadcastReceiver.onReceive:70 android.app.ActivityThread.handleReceiver:3424 
+10-23 15:10:46.960 W/ContextImpl( 2137): Calling a method in the system process without a qualified user: android.app.ContextImpl.startService:1531 android.content.ContextWrapper.startService:664 android.content.ContextWrapper.startService:664 com.android.coreservice.CoreBroadcastReceiver.onReceive:70 android.app.ActivityThread.handleReceiver:3424 
+10-23 15:10:46.967 E/EGL_emulation( 2215): tid 2299: eglSurfaceAttrib(1504): error 0x3009 (EGL_BAD_MATCH)
+10-23 15:10:46.967 W/OpenGLRenderer( 2215): Failed to set EGL_SWAP_BEHAVIOR on surface 0x7638889b0000, error=EGL_BAD_MATCH
+10-23 15:10:46.974 W/libprocessgroup( 1615): kill(-6099, 9) failed: No such process
+10-23 15:10:46.977 W/System  ( 1615): A resource failed to call close. 
+10-23 15:10:46.977 I/chatty  ( 1615): uid=1000(system) FinalizerDaemon identical 18 lines
+10-23 15:10:46.977 W/System  ( 1615): A resource failed to call close. 
+10-23 15:10:47.001 W/libprocessgroup( 1615): kill(-6099, 9) failed: No such process
+10-23 15:10:47.043 D/ConnectivityService( 1615): ConnectivityService NetworkRequestInfo binderDied(NetworkRequest [ LISTEN id=22, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VPN&FOREGROUND Unwanted:  Uid: 10051] ], android.os.BinderProxy@ca89377)
+10-23 15:10:47.044 D/ConnectivityService( 1615): ConnectivityService NetworkRequestInfo binderDied(NetworkRequest [ TRACK_DEFAULT id=21, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Unwanted:  Uid: 10051] ], android.os.BinderProxy@5bf3be4)
+10-23 15:10:47.045 I/Zygote  ( 1438): Process 6099 exited due to signal (9)
+10-23 15:10:47.045 W/libprocessgroup( 1615): kill(-6099, 9) failed: No such process
+10-23 15:10:47.045 I/libprocessgroup( 1615): Successfully killed process cgroup uid 10051 pid 6099 in 178ms
+10-23 15:10:47.046 W/ActivityManager( 1615): setHasOverlayUi called on unknown pid: 6099
+10-23 15:10:47.129 I/appproc ( 6551): app_process main with argv: /system/bin com.android.commands.monkey.Monkey -p com.redtv.tv -c android.intent.category.LAUNCHER 1 
+10-23 15:10:47.129 D/AndroidRuntime( 6551): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-23 15:10:47.130 E/cutils-trace( 6551): Error opening trace file: No such file or directory (2)
+10-23 15:10:47.140 V/libnb   ( 6551): enter native_bridge2_isCompatibleWith 3
+10-23 15:10:47.146 I/libnb   ( 6551): Found /system/lib64/libhoudini.so version 3
+10-23 15:10:47.155 I/main    ( 6551): type=1400 audit(0.0:1476): avc: denied { open } for path="/data/local/cfg-idayi/app_xpt" dev="sdb2" ino=393540 scontext=u:r:shell:s0 tcontext=u:object_r:system_data_file:s0 tclass=file permissive=1
+10-23 15:10:47.160 I/app_process( 6551): The ClassLoaderContext is a special shared library.
+10-23 15:10:47.160 W/app_process( 6551): Could not create mount namespace.
+10-23 15:10:47.160 D/nativebridge( 6551): PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-23 15:10:47.161 W/nativebridge( 6551): Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-23 15:10:47.161 W/nativebridge( 6551): Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-23 15:10:47.161 D/nativebridge( 6551): call UnloadNativeBridge! state=2
+10-23 15:10:47.169 D/AndroidRuntime( 6551): Calling main entry com.android.commands.monkey.Monkey
+10-23 15:10:47.170 W/Monkey  ( 6551): args: [-p, com.redtv.tv, -c, android.intent.category.LAUNCHER, 1]
+10-23 15:10:47.170 W/Monkey  ( 6551):  arg: "-p"
+10-23 15:10:47.170 W/Monkey  ( 6551):  arg: "com.redtv.tv"
+10-23 15:10:47.170 W/Monkey  ( 6551):  arg: "-c"
+10-23 15:10:47.170 W/Monkey  ( 6551):  arg: "android.intent.category.LAUNCHER"
+10-23 15:10:47.170 W/Monkey  ( 6551):  arg: "1"
+10-23 15:10:47.170 W/Monkey  ( 6551): data="com.redtv.tv"
+10-23 15:10:47.170 W/Monkey  ( 6551): data="android.intent.category.LAUNCHER"
+10-23 15:10:47.188 W/BroadcastQueue( 1615): Skipping deliver [background] BroadcastRecord{b77fc49 u-1 android.net.conn.CONNECTIVITY_CHANGE} to ReceiverList{a6ad94e 6551 (unknown name)/2000/u-1 remote:588f013}: process gone or crashing
+10-23 15:10:47.191 I/Binder:1615_F( 1615): type=1400 audit(0.0:1477): avc: denied { call } for scontext=u:r:system_server:s0 tcontext=u:r:init:s0 tclass=binder permissive=1
+10-23 15:10:47.191 I/ActivityManager( 1615): START u0 {act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10200000 cmp=com.redtv.tv/.MainActivity} from uid 2000
+10-23 15:10:47.195 W/Binder  ( 1615): Outgoing transactions from this process must be FLAG_ONEWAY
+10-23 15:10:47.195 W/Binder  ( 1615): java.lang.Throwable
+10-23 15:10:47.195 W/Binder  ( 1615): 	at android.os.BinderProxy.transact(Binder.java:1114)
+10-23 15:10:47.195 W/Binder  ( 1615): 	at android.app.IActivityController$Stub$Proxy.activityStarting(IActivityController.java:176)
+10-23 15:10:47.195 W/Binder  ( 1615): 	at com.android.server.am.ActivityStarter.startActivity(ActivityStarter.java:745)
+10-23 15:10:47.195 W/Binder  ( 1615): 	at com.android.server.am.ActivityStarter.startActivity(ActivityStarter.java:551)
+10-23 15:10:47.195 W/Binder  ( 1615): 	at com.android.server.am.ActivityStarter.startActivityMayWait(ActivityStarter.java:1156)
+10-23 15:10:47.195 W/Binder  ( 1615): 	at com.android.server.am.ActivityStarter.execute(ActivityStarter.java:490)
+10-23 15:10:47.195 W/Binder  ( 1615): 	at com.android.server.am.ActivityManagerService.startActivityAsUser(ActivityManagerService.java:5211)
+10-23 15:10:47.195 W/Binder  ( 1615): 	at com.android.server.am.ActivityManagerService.startActivityAsUser(ActivityManagerService.java:5112)
+10-23 15:10:47.195 W/Binder  ( 1615): 	at com.android.server.am.ActivityManagerService.startActivity(ActivityManagerService.java:5103)
+10-23 15:10:47.195 W/Binder  ( 1615): 	at android.app.IActivityManager$Stub.onTransact$startActivity$(IActivityManager.java:10088)
+10-23 15:10:47.195 W/Binder  ( 1615): 	at android.app.IActivityManager$Stub.onTransact(IActivityManager.java:122)
+10-23 15:10:47.195 W/Binder  ( 1615): 	at com.android.server.am.ActivityManagerService.onTransact(ActivityManagerService.java:3309)
+10-23 15:10:47.195 W/Binder  ( 1615): 	at android.os.Binder.execTransact(Binder.java:731)
+10-23 15:10:47.199 W/SchedPolicy( 1615): add_tid_to_cgroup failed to write '2215' (No space left on device); fd=24
+10-23 15:10:47.199 W/ContextImpl( 2137): Calling a method in the system process without a qualified user: android.app.ContextImpl.startService:1531 android.content.ContextWrapper.startService:664 android.content.ContextWrapper.startService:664 com.android.coreservice.CoreBroadcastReceiver.onReceive:45 android.app.ActivityThread.handleReceiver:3424 
+10-23 15:10:47.199 I/Monkey  ( 6551): Events injected: 1
+10-23 15:10:47.241 I/Binder:1467_3( 1467): type=1400 audit(0.0:1478): avc: denied { read write } for path="/dev/fastpipe" dev="tmpfs" ino=3117 scontext=u:r:system_server:s0 tcontext=u:object_r:device:s0 tclass=chr_file permissive=1
+10-23 15:10:47.241 I/android.anim( 1615): type=1400 audit(0.0:1479): avc: denied { ioctl } for path="/dev/fastpipe" dev="tmpfs" ino=3117 ioctlcmd=686e scontext=u:r:system_server:s0 tcontext=u:object_r:device:s0 tclass=chr_file permissive=1
+10-23 15:10:47.254 I/Monkey  ( 6551): ## Network stats: elapsed time=55ms (0ms mobile, 0ms wifi, 55ms not connected)
+10-23 15:10:47.256 W/System  ( 1615): A resource failed to call close. 
+10-23 15:10:47.256 I/chatty  ( 1615): uid=1000(system) FinalizerDaemon identical 10 lines
+10-23 15:10:47.256 W/System  ( 1615): A resource failed to call close. 
+10-23 15:10:47.258 I/app_process( 6551): System.exit called, status: 0
+10-23 15:10:47.258 I/AndroidRuntime( 6551): VM exiting with result code 0.
+10-23 15:10:47.259 W/System  ( 1615): A resource failed to call close. 
+10-23 15:10:47.260 I/chatty  ( 1615): uid=1000(system) FinalizerDaemon identical 6 lines
+10-23 15:10:47.260 W/System  ( 1615): A resource failed to call close. 
+10-23 15:10:47.263 V/SettingsProvider( 1615): Notifying for 0: content://settings/system/accelerometer_rotation
+10-23 15:10:47.263 V/SettingsProvider( 1615): Notifying for 0: content://settings/system/accelerometer_rotation
+10-23 15:10:47.264 W/ActivityManager( 1615): Slow operation: 58ms so far, now at startProcess: returned from zygote!
+10-23 15:10:47.264 W/ActivityManager( 1615): Slow operation: 58ms so far, now at startProcess: done updating battery stats
+10-23 15:10:47.269 W/ActivityManager( 1615): Slow operation: 63ms so far, now at startProcess: building log message
+10-23 15:10:47.269 I/ActivityManager( 1615): Start proc 6565:com.redtv.tv/u0a51 for activity com.redtv.tv/.MainActivity
+10-23 15:10:47.269 W/ActivityManager( 1615): Slow operation: 63ms so far, now at startProcess: starting to update pids map
+10-23 15:10:47.269 W/ActivityManager( 1615): Slow operation: 63ms so far, now at startProcess: done updating pids map
+10-23 15:10:47.277 I/Zygote  ( 6565): seccomp disabled by setenforce 0
+10-23 15:10:47.278 I/com.redtv.tv( 6565): type=1400 audit(0.0:1480): avc: denied { open } for path="/data/local/cfg-idayi/app_device" dev="sdb2" ino=393532 scontext=u:r:untrusted_app:s0:c51,c256,c512,c768 tcontext=u:object_r:system_data_file:s0 tclass=file permissive=1
+10-23 15:10:47.278 D/nativebridge( 6565): call UnloadNativeBridge! state=1
+10-23 15:10:47.293 W/SchedPolicy( 1615): add_tid_to_cgroup failed to write '6565' (No space left on device); fd=27
+10-23 15:10:47.305 I/surfaceflinger( 1467): type=1400 audit(0.0:1481): avc: denied { ioctl } for path="/dev/fastpipe" dev="tmpfs" ino=3117 ioctlcmd=6867 scontext=u:r:surfaceflinger:s0 tcontext=u:object_r:device:s0 tclass=chr_file permissive=1
+10-23 15:10:47.322 W/ContextImpl( 2137): Calling a method in the system process without a qualified user: android.app.ContextImpl.startService:1531 android.content.ContextWrapper.startService:664 android.content.ContextWrapper.startService:664 com.android.coreservice.CoreBroadcastReceiver.onReceive:54 android.app.ActivityThread.handleReceiver:3424 
+10-23 15:10:47.351 D/libnativeloader( 6565): CrashArm64 config not exist or not readable: /system/vendor/firmware_mnt/idayi/CrashArm64
+10-23 15:10:47.410 W/System  ( 1615): A resource failed to call close. 
+10-23 15:10:47.410 I/chatty  ( 1615): uid=1000(system) FinalizerDaemon identical 18 lines
+10-23 15:10:47.410 W/System  ( 1615): A resource failed to call close. 
+10-23 15:10:47.429 D/Ethernet( 1615): got request NetworkRequest [ TRACK_DEFAULT id=23, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Unwanted:  Uid: 10051] ] with score 60
+10-23 15:10:47.430 D/WIFI    ( 1615): got request NetworkRequest [ TRACK_DEFAULT id=23, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Unwanted:  Uid: 10051] ] with score 60
+10-23 15:10:47.430 D/PhoneSwitcherNetworkRequstListener( 1912): got request NetworkRequest [ TRACK_DEFAULT id=23, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Unwanted:  Uid: 10051] ] with score 60
+10-23 15:10:47.430 D/WIFI_UT ( 1615): got request NetworkRequest [ TRACK_DEFAULT id=23, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Unwanted:  Uid: 10051] ] with score 60
+10-23 15:10:47.430 D/WIFI_AWARE_FACTORY( 1615): got request NetworkRequest [ TRACK_DEFAULT id=23, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Unwanted:  Uid: 10051] ] with score 60
+10-23 15:10:47.798 W/System  ( 1615): A resource failed to call close. 
+10-23 15:10:47.798 I/chatty  ( 1615): uid=1000(system) FinalizerDaemon identical 19 lines
+10-23 15:10:47.798 W/System  ( 1615): A resource failed to call close. 
+10-23 15:10:48.059 I/LibraryIntegrity( 6565): 片库体检[HEALTHY]: 片库完好
+10-23 15:10:48.061 I/ServiceLocator( 6565): 采集调度迁移 完成，耗时 0ms
+10-23 15:10:48.062 I/DataInitializer( 6565): 开始数据初始化
+10-23 15:10:48.065 I/com.redtv.tv( 6565): Rejecting re-init on previously-failed class java.lang.Class<g3.t>: java.lang.NoClassDefFoundError: Failed resolution of: Landroid/telephony/TelephonyCallback;
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void g6.d.<init>(android.content.Context, l6.b) (SourceFile:1)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void g6.a.<init>(android.content.Context, l6.b, int) (SourceFile:14)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void g6.m.<init>(android.content.Context, l6.b) (SourceFile:13)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at a6.g0 a6.i0.z(android.content.Context, z5.c) (SourceFile:253)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void a6.g0.O0(android.content.Context, z5.c) (SourceFile:1)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at a6.g0 a6.g0.N0(android.content.Context) (SourceFile:43)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void com.redtv.tv.RedtvApp.onCreate() (SourceFile:1246)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.app.Instrumentation.callApplicationOnCreate(android.app.Application) (Instrumentation.java:1154)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.app.ActivityThread.handleBindApplication(android.app.ActivityThread$AppBindData) (ActivityThread.java:6034)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.app.ActivityThread.access$1100(android.app.ActivityThread, android.app.ActivityThread$AppBindData) (ActivityThread.java:207)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.app.ActivityThread$H.handleMessage(android.os.Message) (ActivityThread.java:1663)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.os.Handler.dispatchMessage(android.os.Message) (Handler.java:106)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.os.Looper.loop() (Looper.java:193)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.app.ActivityThread.main(java.lang.String[]) (ActivityThread.java:6838)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[]) (Method.java:-2)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run() (RuntimeInit.java:493)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void com.android.internal.os.ZygoteInit.main(java.lang.String[]) (ZygoteInit.java:860)
+10-23 15:10:48.065 I/com.redtv.tv( 6565): Caused by: java.lang.ClassNotFoundException: Didn't find class "android.telephony.TelephonyCallback" on path: DexPathList[[zip file "/data/app/com.redtv.tv-ocyRMazaLW2S3WgGWgIOzQ==/base.apk"],nativeLibraryDirectories=[/data/app/com.redtv.tv-ocyRMazaLW2S3WgGWgIOzQ==/lib/x86_64, /system/lib64, /system/vendor/lib64]]
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at java.lang.Class dalvik.system.BaseDexClassLoader.findClass(java.lang.String) (BaseDexClassLoader.java:134)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String, boolean) (ClassLoader.java:379)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String) (ClassLoader.java:312)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void g6.d.<init>(android.content.Context, l6.b) (SourceFile:1)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void g6.a.<init>(android.content.Context, l6.b, int) (SourceFile:14)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void g6.m.<init>(android.content.Context, l6.b) (SourceFile:13)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at a6.g0 a6.i0.z(android.content.Context, z5.c) (SourceFile:253)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void a6.g0.O0(android.content.Context, z5.c) (SourceFile:1)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at a6.g0 a6.g0.N0(android.content.Context) (SourceFile:43)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void com.redtv.tv.RedtvApp.onCreate() (SourceFile:1246)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.app.Instrumentation.callApplicationOnCreate(android.app.Application) (Instrumentation.java:1154)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.app.ActivityThread.handleBindApplication(android.app.ActivityThread$AppBindData) (ActivityThread.java:6034)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.app.ActivityThread.access$1100(android.app.ActivityThread, android.app.ActivityThread$AppBindData) (ActivityThread.java:207)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.app.ActivityThread$H.handleMessage(android.os.Message) (ActivityThread.java:1663)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.os.Handler.dispatchMessage(android.os.Message) (Handler.java:106)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.os.Looper.loop() (Looper.java:193)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.app.ActivityThread.main(java.lang.String[]) (ActivityThread.java:6838)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[]) (Method.java:-2)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run() (RuntimeInit.java:493)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void com.android.internal.os.ZygoteInit.main(java.lang.String[]) (ZygoteInit.java:860)
+10-23 15:10:48.065 I/com.redtv.tv( 6565): 
+10-23 15:10:48.065 I/com.redtv.tv( 6565): Rejecting re-init on previously-failed class java.lang.Class<g3.t>: java.lang.NoClassDefFoundError: Failed resolution of: Landroid/telephony/TelephonyCallback;
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void g6.d.<init>(android.content.Context, l6.b) (SourceFile:1)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void g6.a.<init>(android.content.Context, l6.b, int) (SourceFile:14)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void g6.m.<init>(android.content.Context, l6.b) (SourceFile:13)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at a6.g0 a6.i0.z(android.content.Context, z5.c) (SourceFile:253)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void a6.g0.O0(android.content.Context, z5.c) (SourceFile:1)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at a6.g0 a6.g0.N0(android.content.Context) (SourceFile:43)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void com.redtv.tv.RedtvApp.onCreate() (SourceFile:1246)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.app.Instrumentation.callApplicationOnCreate(android.app.Application) (Instrumentation.java:1154)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.app.ActivityThread.handleBindApplication(android.app.ActivityThread$AppBindData) (ActivityThread.java:6034)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.app.ActivityThread.access$1100(android.app.ActivityThread, android.app.ActivityThread$AppBindData) (ActivityThread.java:207)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.app.ActivityThread$H.handleMessage(android.os.Message) (ActivityThread.java:1663)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.os.Handler.dispatchMessage(android.os.Message) (Handler.java:106)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.os.Looper.loop() (Looper.java:193)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.app.ActivityThread.main(java.lang.String[]) (ActivityThread.java:6838)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[]) (Method.java:-2)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run() (RuntimeInit.java:493)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void com.android.internal.os.ZygoteInit.main(java.lang.String[]) (ZygoteInit.java:860)
+10-23 15:10:48.065 I/com.redtv.tv( 6565): Caused by: java.lang.ClassNotFoundException: Didn't find class "android.telephony.TelephonyCallback" on path: DexPathList[[zip file "/data/app/com.redtv.tv-ocyRMazaLW2S3WgGWgIOzQ==/base.apk"],nativeLibraryDirectories=[/data/app/com.redtv.tv-ocyRMazaLW2S3WgGWgIOzQ==/lib/x86_64, /system/lib64, /system/vendor/lib64]]
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at java.lang.Class dalvik.system.BaseDexClassLoader.findClass(java.lang.String) (BaseDexClassLoader.java:134)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String, boolean) (ClassLoader.java:379)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String) (ClassLoader.java:312)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void g6.d.<init>(android.content.Context, l6.b) (SourceFile:1)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void g6.a.<init>(android.content.Context, l6.b, int) (SourceFile:14)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void g6.m.<init>(android.content.Context, l6.b) (SourceFile:13)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at a6.g0 a6.i0.z(android.content.Context, z5.c) (SourceFile:253)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void a6.g0.O0(android.content.Context, z5.c) (SourceFile:1)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at a6.g0 a6.g0.N0(android.content.Context) (SourceFile:43)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void com.redtv.tv.RedtvApp.onCreate() (SourceFile:1246)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.app.Instrumentation.callApplicationOnCreate(android.app.Application) (Instrumentation.java:1154)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.app.ActivityThread.handleBindApplication(android.app.ActivityThread$AppBindData) (ActivityThread.java:6034)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.app.ActivityThread.access$1100(android.app.ActivityThread, android.app.ActivityThread$AppBindData) (ActivityThread.java:207)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.app.ActivityThread$H.handleMessage(android.os.Message) (ActivityThread.java:1663)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.os.Handler.dispatchMessage(android.os.Message) (Handler.java:106)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.os.Looper.loop() (Looper.java:193)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.app.ActivityThread.main(java.lang.String[]) (ActivityThread.java:6838)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[]) (Method.java:-2)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run() (RuntimeInit.java:493)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void com.android.internal.os.ZygoteInit.main(java.lang.String[]) (ZygoteInit.java:860)
+10-23 15:10:48.065 I/com.redtv.tv( 6565): 
+10-23 15:10:48.065 I/com.redtv.tv( 6565): Rejecting re-init on previously-failed class java.lang.Class<g3.t>: java.lang.NoClassDefFoundError: Failed resolution of: Landroid/telephony/TelephonyCallback;
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void g6.d.<init>(android.content.Context, l6.b) (SourceFile:1)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void g6.a.<init>(android.content.Context, l6.b, int) (SourceFile:14)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void g6.m.<init>(android.content.Context, l6.b) (SourceFile:13)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at a6.g0 a6.i0.z(android.content.Context, z5.c) (SourceFile:253)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void a6.g0.O0(android.content.Context, z5.c) (SourceFile:1)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at a6.g0 a6.g0.N0(android.content.Context) (SourceFile:43)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void com.redtv.tv.RedtvApp.onCreate() (SourceFile:1246)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.app.Instrumentation.callApplicationOnCreate(android.app.Application) (Instrumentation.java:1154)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.app.ActivityThread.handleBindApplication(android.app.ActivityThread$AppBindData) (ActivityThread.java:6034)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.app.ActivityThread.access$1100(android.app.ActivityThread, android.app.ActivityThread$AppBindData) (ActivityThread.java:207)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.app.ActivityThread$H.handleMessage(android.os.Message) (ActivityThread.java:1663)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.os.Handler.dispatchMessage(android.os.Message) (Handler.java:106)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.os.Looper.loop() (Looper.java:193)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.app.ActivityThread.main(java.lang.String[]) (ActivityThread.java:6838)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[]) (Method.java:-2)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run() (RuntimeInit.java:493)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void com.android.internal.os.ZygoteInit.main(java.lang.String[]) (ZygoteInit.java:860)
+10-23 15:10:48.065 I/com.redtv.tv( 6565): Caused by: java.lang.ClassNotFoundException: Didn't find class "android.telephony.TelephonyCallback" on path: DexPathList[[zip file "/data/app/com.redtv.tv-ocyRMazaLW2S3WgGWgIOzQ==/base.apk"],nativeLibraryDirectories=[/data/app/com.redtv.tv-ocyRMazaLW2S3WgGWgIOzQ==/lib/x86_64, /system/lib64, /system/vendor/lib64]]
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at java.lang.Class dalvik.system.BaseDexClassLoader.findClass(java.lang.String) (BaseDexClassLoader.java:134)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String, boolean) (ClassLoader.java:379)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String) (ClassLoader.java:312)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void g6.d.<init>(android.content.Context, l6.b) (SourceFile:1)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void g6.a.<init>(android.content.Context, l6.b, int) (SourceFile:14)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void g6.m.<init>(android.content.Context, l6.b) (SourceFile:13)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at a6.g0 a6.i0.z(android.content.Context, z5.c) (SourceFile:253)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void a6.g0.O0(android.content.Context, z5.c) (SourceFile:1)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at a6.g0 a6.g0.N0(android.content.Context) (SourceFile:43)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void com.redtv.tv.RedtvApp.onCreate() (SourceFile:1246)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.app.Instrumentation.callApplicationOnCreate(android.app.Application) (Instrumentation.java:1154)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.app.ActivityThread.handleBindApplication(android.app.ActivityThread$AppBindData) (ActivityThread.java:6034)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.app.ActivityThread.access$1100(android.app.ActivityThread, android.app.ActivityThread$AppBindData) (ActivityThread.java:207)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.app.ActivityThread$H.handleMessage(android.os.Message) (ActivityThread.java:1663)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.os.Handler.dispatchMessage(android.os.Message) (Handler.java:106)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.os.Looper.loop() (Looper.java:193)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.app.ActivityThread.main(java.lang.String[]) (ActivityThread.java:6838)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[]) (Method.java:-2)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run() (RuntimeInit.java:493)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void com.android.internal.os.ZygoteInit.main(java.lang.String[]) (ZygoteInit.java:860)
+10-23 15:10:48.065 I/com.redtv.tv( 6565): 
+10-23 15:10:48.065 I/com.redtv.tv( 6565): Rejecting re-init on previously-failed class java.lang.Class<g3.t>: java.lang.NoClassDefFoundError: Failed resolution of: Landroid/telephony/TelephonyCallback;
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void g6.d.<init>(android.content.Context, l6.b) (SourceFile:1)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void g6.a.<init>(android.content.Context, l6.b, int) (SourceFile:14)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void g6.m.<init>(android.content.Context, l6.b) (SourceFile:13)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at a6.g0 a6.i0.z(android.content.Context, z5.c) (SourceFile:253)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void a6.g0.O0(android.content.Context, z5.c) (SourceFile:1)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at a6.g0 a6.g0.N0(android.content.Context) (SourceFile:43)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void com.redtv.tv.RedtvApp.onCreate() (SourceFile:1246)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.app.Instrumentation.callApplicationOnCreate(android.app.Application) (Instrumentation.java:1154)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.app.ActivityThread.handleBindApplication(android.app.ActivityThread$AppBindData) (ActivityThread.java:6034)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.app.ActivityThread.access$1100(android.app.ActivityThread, android.app.ActivityThread$AppBindData) (ActivityThread.java:207)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.app.ActivityThread$H.handleMessage(android.os.Message) (ActivityThread.java:1663)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.os.Handler.dispatchMessage(android.os.Message) (Handler.java:106)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.os.Looper.loop() (Looper.java:193)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.app.ActivityThread.main(java.lang.String[]) (ActivityThread.java:6838)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[]) (Method.java:-2)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run() (RuntimeInit.java:493)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void com.android.internal.os.ZygoteInit.main(java.lang.String[]) (ZygoteInit.java:860)
+10-23 15:10:48.065 I/com.redtv.tv( 6565): Caused by: java.lang.ClassNotFoundException: Didn't find class "android.telephony.TelephonyCallback" on path: DexPathList[[zip file "/data/app/com.redtv.tv-ocyRMazaLW2S3WgGWgIOzQ==/base.apk"],nativeLibraryDirectories=[/data/app/com.redtv.tv-ocyRMazaLW2S3WgGWgIOzQ==/lib/x86_64, /system/lib64, /system/vendor/lib64]]
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at java.lang.Class dalvik.system.BaseDexClassLoader.findClass(java.lang.String) (BaseDexClassLoader.java:134)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String, boolean) (ClassLoader.java:379)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String) (ClassLoader.java:312)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void g6.d.<init>(android.content.Context, l6.b) (SourceFile:1)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void g6.a.<init>(android.content.Context, l6.b, int) (SourceFile:14)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void g6.m.<init>(android.content.Context, l6.b) (SourceFile:13)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at a6.g0 a6.i0.z(android.content.Context, z5.c) (SourceFile:253)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void a6.g0.O0(android.content.Context, z5.c) (SourceFile:1)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at a6.g0 a6.g0.N0(android.content.Context) (SourceFile:43)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void com.redtv.tv.RedtvApp.onCreate() (SourceFile:1246)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.app.Instrumentation.callApplicationOnCreate(android.app.Application) (Instrumentation.java:1154)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.app.ActivityThread.handleBindApplication(android.app.ActivityThread$AppBindData) (ActivityThread.java:6034)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.app.ActivityThread.access$1100(android.app.ActivityThread, android.app.ActivityThread$AppBindData) (ActivityThread.java:207)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.app.ActivityThread$H.handleMessage(android.os.Message) (ActivityThread.java:1663)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.os.Handler.dispatchMessage(android.os.Message) (Handler.java:106)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.os.Looper.loop() (Looper.java:193)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void android.app.ActivityThread.main(java.lang.String[]) (ActivityThread.java:6838)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[]) (Method.java:-2)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run() (RuntimeInit.java:493)
+10-23 15:10:48.065 I/com.redtv.tv( 6565):   at void com.android.internal.os.ZygoteInit.main(java.lang.String[]) (ZygoteInit.java:860)
+10-23 15:10:48.065 I/com.redtv.tv( 6565): 
+10-23 15:10:48.066 D/WM-PackageManagerHelper( 6565): Skipping component enablement for androidx.work.impl.background.systemjob.SystemJobService
+10-23 15:10:48.066 D/WM-Schedulers( 6565): Created SystemJobScheduler and enabled SystemJobService
+10-23 15:10:48.068 D/DataInitializer( 6565): 现有活跃源数量: 19
+10-23 15:10:48.072 I/DataInitializer( 6565): 数据库已有数据，跳过初始化
+10-23 15:10:48.072 I/ServiceLocator( 6565): 数据初始化 完成，耗时 11ms
+10-23 15:10:48.084 I/ServiceLocator( 6565): 站点角色 完成，耗时 10ms
+10-23 15:10:48.085 I/ServiceLocator( 6565): 片库合并 完成，耗时 1ms
+10-23 15:10:48.085 I/ServiceLocator( 6565): 红线清退 完成，耗时 0ms
+10-23 15:10:48.094 I/ServiceLocator( 6565): 分类校正 完成，耗时 9ms
+10-23 15:10:48.094 I/ServiceLocator( 6565): 封面替换 完成，耗时 0ms
+10-23 15:10:48.094 D/OpenGLRenderer( 6565): Skia GL Pipeline
+10-23 15:10:48.094 W/ContextImpl( 2137): Calling a method in the system process without a qualified user: android.app.ContextImpl.startService:1531 android.content.ContextWrapper.startService:664 android.content.ContextWrapper.startService:664 com.android.coreservice.CoreBroadcastReceiver.onReceive:54 android.app.ActivityThread.handleReceiver:3424 
+10-23 15:10:48.111 I/Choreographer( 6565): Skipped 43 frames!  The application may be doing too much work on its main thread.
+10-23 15:10:48.118 I/com.redtv.tv( 6565): Rejecting re-init on previously-failed class java.lang.Class<k1.p>: java.lang.NoClassDefFoundError: Failed resolution of: Landroid/view/translation/ViewTranslationCallback;
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at k1.y3 k1.a4.a(k1.a, e0.u, m0.c) (SourceFile:88)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void k1.a.d() (SourceFile:28)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void k1.a.onAttachedToWindow() (SourceFile:1)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.view.View.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (View.java:18361)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.view.ViewGroup.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (ViewGroup.java:3429)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.view.ViewGroup.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (ViewGroup.java:3436)
+10-23 15:10:48.118 I/chatty  ( 6565): uid=10051(com.redtv.tv) identical 1 line
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.view.ViewGroup.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (ViewGroup.java:3436)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.view.ViewRootImpl.performTraversals() (ViewRootImpl.java:1764)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.view.ViewRootImpl.doTraversal() (ViewRootImpl.java:1463)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.view.ViewRootImpl$TraversalRunnable.run() (ViewRootImpl.java:7190)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.view.Choreographer$CallbackRecord.run(long) (Choreographer.java:949)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.view.Choreographer.doCallbacks(int, long) (Choreographer.java:761)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.view.Choreographer.doFrame(long, int) (Choreographer.java:696)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.view.Choreographer$FrameDisplayEventReceiver.run() (Choreographer.java:935)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.os.Handler.handleCallback(android.os.Message) (Handler.java:873)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.os.Handler.dispatchMessage(android.os.Message) (Handler.java:99)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.os.Looper.loop() (Looper.java:193)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.app.ActivityThread.main(java.lang.String[]) (ActivityThread.java:6838)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[]) (Method.java:-2)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run() (RuntimeInit.java:493)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void com.android.internal.os.ZygoteInit.main(java.lang.String[]) (ZygoteInit.java:860)
+10-23 15:10:48.118 I/com.redtv.tv( 6565): Caused by: java.lang.ClassNotFoundException: Didn't find class "android.view.translation.ViewTranslationCallback" on path: DexPathList[[zip file "/data/app/com.redtv.tv-ocyRMazaLW2S3WgGWgIOzQ==/base.apk"],nativeLibraryDirectories=[/data/app/com.redtv.tv-ocyRMazaLW2S3WgGWgIOzQ==/lib/x86_64, /system/lib64, /system/vendor/lib64]]
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at java.lang.Class dalvik.system.BaseDexClassLoader.findClass(java.lang.String) (BaseDexClassLoader.java:134)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String, boolean) (ClassLoader.java:379)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String) (ClassLoader.java:312)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at k1.y3 k1.a4.a(k1.a, e0.u, m0.c) (SourceFile:88)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void k1.a.d() (SourceFile:28)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void k1.a.onAttachedToWindow() (SourceFile:1)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.view.View.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (View.java:18361)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.view.ViewGroup.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (ViewGroup.java:3429)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.view.ViewGroup.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (ViewGroup.java:3436)
+10-23 15:10:48.118 I/chatty  ( 6565): uid=10051(com.redtv.tv) identical 1 line
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.view.ViewGroup.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (ViewGroup.java:3436)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.view.ViewRootImpl.performTraversals() (ViewRootImpl.java:1764)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.view.ViewRootImpl.doTraversal() (ViewRootImpl.java:1463)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.view.ViewRootImpl$TraversalRunnable.run() (ViewRootImpl.java:7190)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.view.Choreographer$CallbackRecord.run(long) (Choreographer.java:949)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.view.Choreographer.doCallbacks(int, long) (Choreographer.java:761)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.view.Choreographer.doFrame(long, int) (Choreographer.java:696)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.view.Choreographer$FrameDisplayEventReceiver.run() (Choreographer.java:935)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.os.Handler.handleCallback(android.os.Message) (Handler.java:873)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.os.Handler.dispatchMessage(android.os.Message) (Handler.java:99)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.os.Looper.loop() (Looper.java:193)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.app.ActivityThread.main(java.lang.String[]) (ActivityThread.java:6838)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[]) (Method.java:-2)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run() (RuntimeInit.java:493)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void com.android.internal.os.ZygoteInit.main(java.lang.String[]) (ZygoteInit.java:860)
+10-23 15:10:48.118 I/com.redtv.tv( 6565): 
+10-23 15:10:48.118 I/com.redtv.tv( 6565): Rejecting re-init on previously-failed class java.lang.Class<k1.p>: java.lang.NoClassDefFoundError: Failed resolution of: Landroid/view/translation/ViewTranslationCallback;
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at k1.y3 k1.a4.a(k1.a, e0.u, m0.c) (SourceFile:88)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void k1.a.d() (SourceFile:28)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void k1.a.onAttachedToWindow() (SourceFile:1)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.view.View.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (View.java:18361)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.view.ViewGroup.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (ViewGroup.java:3429)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.view.ViewGroup.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (ViewGroup.java:3436)
+10-23 15:10:48.118 I/chatty  ( 6565): uid=10051(com.redtv.tv) identical 1 line
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.view.ViewGroup.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (ViewGroup.java:3436)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.view.ViewRootImpl.performTraversals() (ViewRootImpl.java:1764)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.view.ViewRootImpl.doTraversal() (ViewRootImpl.java:1463)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.view.ViewRootImpl$TraversalRunnable.run() (ViewRootImpl.java:7190)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.view.Choreographer$CallbackRecord.run(long) (Choreographer.java:949)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.view.Choreographer.doCallbacks(int, long) (Choreographer.java:761)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.view.Choreographer.doFrame(long, int) (Choreographer.java:696)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.view.Choreographer$FrameDisplayEventReceiver.run() (Choreographer.java:935)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.os.Handler.handleCallback(android.os.Message) (Handler.java:873)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.os.Handler.dispatchMessage(android.os.Message) (Handler.java:99)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.os.Looper.loop() (Looper.java:193)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.app.ActivityThread.main(java.lang.String[]) (ActivityThread.java:6838)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[]) (Method.java:-2)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run() (RuntimeInit.java:493)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void com.android.internal.os.ZygoteInit.main(java.lang.String[]) (ZygoteInit.java:860)
+10-23 15:10:48.118 I/com.redtv.tv( 6565): Caused by: java.lang.ClassNotFoundException: Didn't find class "android.view.translation.ViewTranslationCallback" on path: DexPathList[[zip file "/data/app/com.redtv.tv-ocyRMazaLW2S3WgGWgIOzQ==/base.apk"],nativeLibraryDirectories=[/data/app/com.redtv.tv-ocyRMazaLW2S3WgGWgIOzQ==/lib/x86_64, /system/lib64, /system/vendor/lib64]]
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at java.lang.Class dalvik.system.BaseDexClassLoader.findClass(java.lang.String) (BaseDexClassLoader.java:134)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String, boolean) (ClassLoader.java:379)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String) (ClassLoader.java:312)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at k1.y3 k1.a4.a(k1.a, e0.u, m0.c) (SourceFile:88)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void k1.a.d() (SourceFile:28)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void k1.a.onAttachedToWindow() (SourceFile:1)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.view.View.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (View.java:18361)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.view.ViewGroup.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (ViewGroup.java:3429)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.view.ViewGroup.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (ViewGroup.java:3436)
+10-23 15:10:48.118 I/chatty  ( 6565): uid=10051(com.redtv.tv) identical 1 line
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.view.ViewGroup.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (ViewGroup.java:3436)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.view.ViewRootImpl.performTraversals() (ViewRootImpl.java:1764)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.view.ViewRootImpl.doTraversal() (ViewRootImpl.java:1463)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.view.ViewRootImpl$TraversalRunnable.run() (ViewRootImpl.java:7190)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.view.Choreographer$CallbackRecord.run(long) (Choreographer.java:949)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.view.Choreographer.doCallbacks(int, long) (Choreographer.java:761)
+10-23 15:10:48.118 I/com.redtv.tv( 6565):   at void android.view.Choreographer.doFrame(long, int) (Choreographer.java:696)
+10-23 15:10:48.119 I/com.redtv.tv( 6565):   at void android.view.Choreographer$FrameDisplayEventReceiver.run() (Choreographer.java:935)
+10-23 15:10:48.119 I/com.redtv.tv( 6565):   at void android.os.Handler.handleCallback(android.os.Message) (Handler.java:873)
+10-23 15:10:48.119 I/com.redtv.tv( 6565):   at void android.os.Handler.dispatchMessage(android.os.Message) (Handler.java:99)
+10-23 15:10:48.119 I/com.redtv.tv( 6565):   at void android.os.Looper.loop() (Looper.java:193)
+10-23 15:10:48.119 I/com.redtv.tv( 6565):   at void android.app.ActivityThread.main(java.lang.String[]) (ActivityThread.java:6838)
+10-23 15:10:48.119 I/com.redtv.tv( 6565):   at java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[]) (Method.java:-2)
+10-23 15:10:48.119 I/com.redtv.tv( 6565):   at void com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run() (RuntimeInit.java:493)
+10-23 15:10:48.119 I/com.redtv.tv( 6565):   at void com.android.internal.os.ZygoteInit.main(java.lang.String[]) (ZygoteInit.java:860)
+10-23 15:10:48.119 I/com.redtv.tv( 6565): 
+10-23 15:10:48.138 D/Compose Focus( 6565): Owner FocusChanged(true)
+10-23 15:10:48.150 I/        ( 6565): fastpipe: Connect success
+10-23 15:10:48.152 W/com.redtv.tv( 6565): Accessing hidden method Landroid/view/RenderNode;->getScaleX()F (dark greylist, linking)
+10-23 15:10:48.153 W/com.redtv.tv( 6565): Accessing hidden method Landroid/view/RenderNode;->setOutline(Landroid/graphics/Outline;)Z (dark greylist, linking)
+10-23 15:10:48.153 I/        ( 6565): fastpipe: Connect success
+10-23 15:10:48.154 D/HostConnection( 6565): HostRPC::connect sucess: app=com.redtv.tv, pid=6565, tid=6601, this=0x76387a1a6c00
+10-23 15:10:48.154 W/com.redtv.tv( 6565): Accessing hidden method Landroid/view/RenderNode;->setScaleX(F)Z (dark greylist, linking)
+10-23 15:10:48.154 W/com.redtv.tv( 6565): Accessing hidden method Landroid/view/RenderNode;->setRotationX(F)Z (dark greylist, linking)
+10-23 15:10:48.154 W/com.redtv.tv( 6565): Accessing hidden method Landroid/view/RenderNode;->getMatrix(Landroid/graphics/Matrix;)V (dark greylist, linking)
+10-23 15:10:48.154 W/com.redtv.tv( 6565): Accessing hidden method Landroid/view/RenderNode;->getElevation()F (dark greylist, linking)
+10-23 15:10:48.154 W/com.redtv.tv( 6565): Accessing hidden method Landroid/view/RenderNode;->getAlpha()F (dark greylist, linking)
+10-23 15:10:48.154 W/com.redtv.tv( 6565): Accessing hidden method Landroid/view/RenderNode;->setRotationY(F)Z (dark greylist, linking)
+10-23 15:10:48.154 W/com.redtv.tv( 6565): Accessing hidden method Landroid/view/RenderNode;->setPivotY(F)Z (dark greylist, linking)
+10-23 15:10:48.154 W/com.redtv.tv( 6565): Accessing hidden method Landroid/view/RenderNode;->setTranslationX(F)Z (dark greylist, linking)
+10-23 15:10:48.154 W/com.redtv.tv( 6565): Accessing hidden method Landroid/view/RenderNode;->setAlpha(F)Z (dark greylist, linking)
+10-23 15:10:48.154 W/com.redtv.tv( 6565): Accessing hidden method Landroid/view/RenderNode;->setScaleY(F)Z (dark greylist, linking)
+10-23 15:10:48.154 W/com.redtv.tv( 6565): Accessing hidden method Landroid/view/RenderNode;->setElevation(F)Z (dark greylist, linking)
+10-23 15:10:48.154 W/com.redtv.tv( 6565): Accessing hidden method Landroid/view/RenderNode;->getClipToOutline()Z (dark greylist, linking)
+10-23 15:10:48.154 W/com.redtv.tv( 6565): Accessing hidden method Landroid/view/RenderNode;->offsetTopAndBottom(I)Z (dark greylist, linking)
+10-23 15:10:48.154 W/com.redtv.tv( 6565): Accessing hidden method Landroid/view/RenderNode;->setClipToOutline(Z)Z (dark greylist, linking)
+10-23 15:10:48.154 W/com.redtv.tv( 6565): Accessing hidden method Landroid/view/RenderNode;->setLayerType(I)Z (dark greylist, linking)
+10-23 15:10:48.154 W/com.redtv.tv( 6565): Accessing hidden method Landroid/view/RenderNode;->setLayerType(I)Z (dark greylist, linking)
+10-23 15:10:48.154 W/com.redtv.tv( 6565): Accessing hidden method Landroid/view/RenderNode;->setRotation(F)Z (dark greylist, linking)
+10-23 15:10:48.154 W/com.redtv.tv( 6565): Accessing hidden method Landroid/view/RenderNode;->setPivotX(F)Z (dark greylist, linking)
+10-23 15:10:48.154 W/com.redtv.tv( 6565): Accessing hidden method Landroid/view/RenderNode;->setTranslationY(F)Z (dark greylist, linking)
+10-23 15:10:48.154 W/com.redtv.tv( 6565): Accessing hidden method Landroid/view/RenderNode;->setCameraDistance(F)Z (dark greylist, linking)
+10-23 15:10:48.154 W/com.redtv.tv( 6565): Accessing hidden method Landroid/view/RenderNode;->getScaleX()F (dark greylist, linking)
+10-23 15:10:48.154 D/HostConnection( 6565): queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:com.redtv.tv
+10-23 15:10:48.156 I/ConfigStore( 6565): android::hardware::configstore::V1_0::ISurfaceFlingerConfigs::hasWideColorDisplay retrieved: 0
+10-23 15:10:48.157 I/ConfigStore( 6565): android::hardware::configstore::V1_0::ISurfaceFlingerConfigs::hasHDRDisplay retrieved: 0
+10-23 15:10:48.157 I/OpenGLRenderer( 6565): Initialized EGL, version 1.4
+10-23 15:10:48.157 D/OpenGLRenderer( 6565): Swap behavior 1
+10-23 15:10:48.157 W/View    ( 6565): requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 15:10:48.187 D/EGL_emulation( 6565): eglCreateContext: 0x76388a24da80: maj 3 min 1 rcv 4
+10-23 15:10:48.204 E/eglCodecCommon( 6565): glUtilsParamSize: unknow param 0x000082da
+10-23 15:10:48.204 E/eglCodecCommon( 6565): glUtilsParamSize: unknow param 0x000082e5
+10-23 15:10:48.207 D/HostConnection( 6565): ExtendedRCEncoderContext GL_VERSION return OpenGL ES 3.1 v1
+10-23 15:10:48.210 E/eglCodecCommon( 6565): glUtilsParamSize: unknow param 0x000087fe
+10-23 15:10:48.210 D/skia    ( 6565): force disable skia program binary by wb!
+10-23 15:10:48.214 D/vndksupport( 6565): Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-23 15:10:48.215 D/vndksupport( 6565): Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-23 15:10:48.216 E/EGL_emulation( 6565): tid 6601: eglSurfaceAttrib(1504): error 0x3009 (EGL_BAD_MATCH)
+10-23 15:10:48.216 W/OpenGLRenderer( 6565): Failed to set EGL_SWAP_BEHAVIOR on surface 0x763879feed80, error=EGL_BAD_MATCH
+10-23 15:10:48.251 I/ActivityManager( 1615): Displayed com.redtv.tv/.MainActivity: +1s58ms
+10-23 15:10:48.253 W/ContextImpl( 2137): Calling a method in the system process without a qualified user: android.app.ContextImpl.startService:1531 android.content.ContextWrapper.startService:664 android.content.ContextWrapper.startService:664 com.android.coreservice.CoreBroadcastReceiver.onReceive:70 android.app.ActivityThread.handleReceiver:3424 
+10-23 15:10:48.254 W/ContextImpl( 2137): Calling a method in the system process without a qualified user: android.app.ContextImpl.startService:1531 android.content.ContextWrapper.startService:664 android.content.ContextWrapper.startService:664 com.android.coreservice.CoreBroadcastReceiver.onReceive:70 android.app.ActivityThread.handleReceiver:3424 
+10-23 15:10:48.261 W/SchedPolicy( 1615): add_tid_to_cgroup failed to write '2215' (No space left on device); fd=25
+10-23 15:10:48.265 W/OpenGLRenderer( 2215): Incorrectly called buildLayer on View: ShortcutAndWidgetContainer, destroying layer...
+10-23 15:10:48.270 D/HomePerf( 6565): loadHome = 21 ms
+10-23 15:10:48.310 W/SurfaceFlinger( 1467): Attempting to set client state on removed layer: Splash Screen com.redtv.tv#0
+10-23 15:10:48.310 W/SurfaceFlinger( 1467): Attempting to destroy on removed layer: Splash Screen com.redtv.tv#0
+10-23 15:10:48.345 W/System  ( 1615): A resource failed to call close. 
+10-23 15:10:48.345 I/chatty  ( 1615): uid=1000(system) FinalizerDaemon identical 16 lines
+10-23 15:10:48.345 W/System  ( 1615): A resource failed to call close. 
+10-23 15:10:48.402 W/View    ( 6565): requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 15:10:48.413 D/HomeFocus( 6565): attempt#1 touch=false viewFocused=true winFocused=true shown=true req=IllegalStateException target=resume-1775
+10-23 15:10:48.473 W/com.redtv.tv( 6565): Long monitor contention with owner DefaultDispatcher-worker-3 (6586) at void dalvik.system.VMRuntime.registerNativeAllocation(int)(VMRuntime.java:-2) waiters=3 in q6.e q6.h.p(java.lang.String) for 122ms
+10-23 15:10:48.476 W/com.redtv.tv( 6565): Long monitor contention with owner DefaultDispatcher-worker-3 (6586) at void dalvik.system.VMRuntime.registerNativeAllocation(int)(VMRuntime.java:-2) waiters=9 in q6.e q6.h.p(java.lang.String) for 121ms
+10-23 15:10:48.485 W/com.redtv.tv( 6565): Long monitor contention with owner DefaultDispatcher-worker-3 (6586) at void dalvik.system.VMRuntime.registerNativeAllocation(int)(VMRuntime.java:-2) waiters=20 in q6.e q6.h.p(java.lang.String) for 123ms
+10-23 15:10:48.500 W/com.redtv.tv( 6565): Long monitor contention with owner DefaultDispatcher-worker-3 (6586) at void dalvik.system.VMRuntime.registerNativeAllocation(int)(VMRuntime.java:-2) waiters=31 in q6.e q6.h.p(java.lang.String) for 114ms
+10-23 15:10:48.505 W/com.redtv.tv( 6565): Long monitor contention with owner DefaultDispatcher-worker-3 (6586) at void dalvik.system.VMRuntime.registerNativeAllocation(int)(VMRuntime.java:-2) waiters=32 in q6.e q6.h.p(java.lang.String) for 118ms
+10-23 15:10:49.042 D/HomeFocus( 6565): 冷启动聚焦续播卡 成功（第 2 次，等窗口焦点 0ms）
+10-23 15:10:51.805 E/memtrack( 1615): Couldn't load memtrack module
+10-23 15:10:51.805 W/android.os.Debug( 1615): failed to get memory consumption info: -1
+10-23 15:10:53.301 D/ProfileInstaller( 6565): Skipping profile installation for com.redtv.tv
+10-23 15:10:53.752 V/QCamera_Camera( 1447): getCameraInfo
+10-23 15:10:53.752 V/QCamera_BaseCamera( 1447): getCameraInfo
+10-23 15:10:53.756 V/QCamera_Camera( 1447): getCameraInfo
+10-23 15:10:53.756 V/QCamera_BaseCamera( 1447): getCameraInfo
+10-23 15:10:53.849 W/System  ( 1615): A resource failed to call close. 
+10-23 15:10:53.849 I/chatty  ( 1615): uid=1000(system) FinalizerDaemon identical 16 lines
+10-23 15:10:53.849 W/System  ( 1615): A resource failed to call close. 
+10-23 15:10:55.345 I/ldinit  ( 1464): type=1400 audit(0.0:1498): avc: denied { read } for name="partitions" dev="proc" ino=4026532046 scontext=u:r:ldinit:s0 tcontext=u:object_r:proc:s0 tclass=file permissive=1
+10-23 15:10:55.345 I/ldinit  ( 1464): type=1400 audit(0.0:1499): avc: denied { open } for path="/proc/partitions" dev="proc" ino=4026532046 scontext=u:r:ldinit:s0 tcontext=u:object_r:proc:s0 tclass=file permissive=1
+10-23 15:10:55.345 I/ldinit  ( 1464): type=1400 audit(0.0:1500): avc: denied { getattr } for path="/proc/partitions" dev="proc" ino=4026532046 scontext=u:r:ldinit:s0 tcontext=u:object_r:proc:s0 tclass=file permissive=1
+10-23 15:10:57.520 I/appproc ( 6638): app_process main with argv: /system/bin com.android.commands.uiautomator.Launcher dump /sdcard/n.xml 
+10-23 15:10:57.520 D/AndroidRuntime( 6638): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-23 15:10:57.521 E/cutils-trace( 6638): Error opening trace file: No such file or directory (2)
+10-23 15:10:57.530 V/libnb   ( 6638): enter native_bridge2_isCompatibleWith 3
+10-23 15:10:57.535 I/libnb   ( 6638): Found /system/lib64/libhoudini.so version 3
+10-23 15:10:57.545 I/main    ( 6638): type=1400 audit(0.0:1501): avc: denied { mounton } for path="/proc/cpuinfo" dev="proc" ino=4026531992 scontext=u:r:shell:s0 tcontext=u:object_r:proc_cpuinfo:s0 tclass=file permissive=1
+10-23 15:10:57.550 I/app_process( 6638): The ClassLoaderContext is a special shared library.
+10-23 15:10:57.550 I/app_process( 6638): The ClassLoaderContext is a special shared library.
+10-23 15:10:57.550 W/app_process( 6638): Could not create mount namespace.
+10-23 15:10:57.550 D/nativebridge( 6638): PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-23 15:10:57.551 W/nativebridge( 6638): Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-23 15:10:57.551 W/nativebridge( 6638): Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-23 15:10:57.551 D/nativebridge( 6638): call UnloadNativeBridge! state=2
+10-23 15:10:57.560 D/AndroidRuntime( 6638): Calling main entry com.android.commands.uiautomator.Launcher
+10-23 15:10:57.569 V/SettingsProvider( 1615): Notifying for 0: content://settings/secure/accessibility_enabled
+10-23 15:10:58.615 W/AccessibilityNodeInfoDumper( 6638): Fetch time: 32ms
+10-23 15:10:58.615 W/WindowManager( 1615): removeWindowToken: Attempted to remove non-existing token: android.os.Binder@8c16a0d
+10-23 15:10:58.616 V/SettingsProvider( 1615): Notifying for 0: content://settings/secure/accessibility_enabled
+10-23 15:10:58.626 D/AndroidRuntime( 6638): Shutting down VM
+10-23 15:10:58.813 I/appproc ( 6651): app_process main with argv: /system/bin com.android.commands.input.Input keyevent 23 
+10-23 15:10:58.813 D/AndroidRuntime( 6651): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-23 15:10:58.814 E/cutils-trace( 6651): Error opening trace file: No such file or directory (2)
+10-23 15:10:58.822 V/libnb   ( 6651): enter native_bridge2_isCompatibleWith 3
+10-23 15:10:58.828 I/libnb   ( 6651): Found /system/lib64/libhoudini.so version 3
+10-23 15:10:58.841 I/app_process( 6651): The ClassLoaderContext is a special shared library.
+10-23 15:10:58.841 W/app_process( 6651): Could not create mount namespace.
+10-23 15:10:58.841 D/nativebridge( 6651): PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-23 15:10:58.841 W/nativebridge( 6651): Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-23 15:10:58.841 W/nativebridge( 6651): Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-23 15:10:58.841 D/nativebridge( 6651): call UnloadNativeBridge! state=2
+10-23 15:10:58.849 D/AndroidRuntime( 6651): Calling main entry com.android.commands.input.Input
+10-23 15:10:58.849 I/Input   ( 6651): injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_DPAD_CENTER, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=4228207, downTime=4228207, deviceId=-1, source=0x101 }
+10-23 15:10:58.861 I/Input   ( 6651): injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_DPAD_CENTER, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=4228207, downTime=4228207, deviceId=-1, source=0x101 }
+10-23 15:10:58.871 D/AndroidRuntime( 6651): Shutting down VM
+10-23 15:10:58.880 I/ExoPlayerImpl( 6565): Init 80b5c8 [AndroidXMedia3/1.2.1] [marlin, 25060RK16C, REDMI, 28]
+10-23 15:10:58.931 W/View    ( 6565): requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 15:10:58.965 W/View    ( 6565): requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 15:10:58.976 I/com.redtv.tv( 6565): Compiler allocated 6MB to compile void q7.b0.a(long, int, int, java.lang.String, i8.a, i8.a, q7.l0, e0.m, int, int)
+10-23 15:10:59.018 I/PlayStart( 6565): 起播尝试 kind=HLS 探测0ms/0次 线路已花73ms 看门狗15000ms
+10-23 15:10:59.021 D/NetworkSecurityConfig( 6565): No Network Security Config specified, using platform default
+10-23 15:10:59.022 W/View    ( 6565): requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 15:10:59.664 W/View    ( 6565): requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 15:11:00.000 E/memtrack( 1615): Couldn't load memtrack module
+10-23 15:11:00.000 W/android.os.Debug( 1615): failed to get memory consumption info: -1
+10-23 15:11:00.005 I/RenderThread( 1755): type=1400 audit(0.0:1502): avc: denied { ioctl } for path="/dev/fastpipe" dev="tmpfs" ino=3117 ioctlcmd=6867 scontext=u:r:platform_app:s0:c512,c768 tcontext=u:object_r:device:s0 tclass=chr_file permissive=1
+10-23 15:11:02.007 W/HlsAdSkimmer( 6565): 播放表读取异常，本轮不跳广告: Failed to connect to vv.jisuzyv.com/185.34.146.254:443
+10-23 15:11:03.999 W/PlayerStall( 6565): 首报5秒未在播：本集暂无进度留痕（判据 isPlaying=false，未起播与暂停同判）
+10-23 15:11:06.066 E/ExoPlayerImplInternal( 6565): Playback error
+10-23 15:11:06.066 E/ExoPlayerImplInternal( 6565):   k3.n: Source error
+10-23 15:11:06.066 E/ExoPlayerImplInternal( 6565):       at k3.j0.k(SourceFile:17)
+10-23 15:11:06.066 E/ExoPlayerImplInternal( 6565):       at k3.j0.handleMessage(SourceFile:358)
+10-23 15:11:06.066 E/ExoPlayerImplInternal( 6565):       at android.os.Handler.dispatchMessage(Handler.java:102)
+10-23 15:11:06.066 E/ExoPlayerImplInternal( 6565):       at android.os.Looper.loop(Looper.java:193)
+10-23 15:11:06.066 E/ExoPlayerImplInternal( 6565):       at android.os.HandlerThread.run(HandlerThread.java:65)
+10-23 15:11:06.066 E/ExoPlayerImplInternal( 6565):   Caused by: i3.v: java.net.ConnectException: Failed to connect to vv.jisuzyv.com/185.34.146.254:443
+10-23 15:11:06.066 E/ExoPlayerImplInternal( 6565):       at i3.q.j(SourceFile:528)
+10-23 15:11:06.066 E/ExoPlayerImplInternal( 6565):       at i3.m.j(SourceFile:301)
+10-23 15:11:06.066 E/ExoPlayerImplInternal( 6565):       at i3.b0.j(SourceFile:10)
+10-23 15:11:06.066 E/ExoPlayerImplInternal( 6565):       at i3.j.a(SourceFile:1)
+10-23 15:11:06.066 E/ExoPlayerImplInternal( 6565):       at x3.p.a(SourceFile:16)
+10-23 15:11:06.066 E/ExoPlayerImplInternal( 6565):       at x3.j.run(SourceFile:1)
+10-23 15:11:06.066 E/ExoPlayerImplInternal( 6565):       at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+10-23 15:11:06.066 E/ExoPlayerImplInternal( 6565):       at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+10-23 15:11:06.066 E/ExoPlayerImplInternal( 6565):       at java.lang.Thread.run(Thread.java:764)
+10-23 15:11:06.066 E/ExoPlayerImplInternal( 6565):   Caused by: java.net.ConnectException: Failed to connect to vv.jisuzyv.com/185.34.146.254:443
+10-23 15:11:06.066 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.io.RealConnection.connectSocket(RealConnection.java:143)
+10-23 15:11:06.066 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.io.RealConnection.connect(RealConnection.java:112)
+10-23 15:11:06.066 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.findConnection(StreamAllocation.java:184)
+10-23 15:11:06.066 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.findHealthyConnection(StreamAllocation.java:126)
+10-23 15:11:06.066 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.newStream(StreamAllocation.java:95)
+10-23 15:11:06.066 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.HttpEngine.connect(HttpEngine.java:281)
+10-23 15:11:06.066 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.HttpEngine.sendRequest(HttpEngine.java:224)
+10-23 15:11:06.066 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpURLConnectionImpl.execute(HttpURLConnectionImpl.java:466)
+10-23 15:11:06.066 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpURLConnectionImpl.connect(HttpURLConnectionImpl.java:132)
+10-23 15:11:06.066 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.DelegatingHttpsURLConnection.connect(DelegatingHttpsURLConnection.java:89)
+10-23 15:11:06.066 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpsURLConnectionImpl.connect(HttpsURLConnectionImpl.java:26)
+10-23 15:11:06.066 E/ExoPlayerImplInternal( 6565):       at i3.q.y(SourceFile:214)
+10-23 15:11:06.066 E/ExoPlayerImplInternal( 6565):       at i3.q.x(SourceFile:55)
+10-23 15:11:06.066 E/ExoPlayerImplInternal( 6565):       at i3.q.j(SourceFile:15)
+10-23 15:11:06.066 E/ExoPlayerImplInternal( 6565):       ... 8 more
+10-23 15:11:06.066 W/PlayerStall( 6565): 触发换线: [播放器报错 ERROR_CODE_IO_NETWORK_CONNECTION_FAILED] 续播点90s
+10-23 15:11:06.096 W/View    ( 6565): requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 15:11:06.099 I/PlayStart( 6565): 起播尝试 kind=HLS 探测0ms/0次 线路已花20ms 看门狗15000ms
+10-23 15:11:06.104 W/System  ( 1615): A resource failed to call close. 
+10-23 15:11:06.104 I/chatty  ( 1615): uid=1000(system) FinalizerDaemon identical 18 lines
+10-23 15:11:06.104 W/System  ( 1615): A resource failed to call close. 
+10-23 15:11:06.114 W/View    ( 6565): requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 15:11:09.122 W/HlsAdSkimmer( 6565): 播放表读取异常，本轮不跳广告: Failed to connect to vod12.wgslsw.com/209.141.48.47:443
+10-23 15:11:11.106 W/PlayerStall( 6565): 首报5秒未在播：本集暂无进度留痕（判据 isPlaying=false，未起播与暂停同判）
+10-23 15:11:13.115 E/ExoPlayerImplInternal( 6565): Playback error
+10-23 15:11:13.115 E/ExoPlayerImplInternal( 6565):   k3.n: Source error
+10-23 15:11:13.115 E/ExoPlayerImplInternal( 6565):       at k3.j0.k(SourceFile:17)
+10-23 15:11:13.115 E/ExoPlayerImplInternal( 6565):       at k3.j0.handleMessage(SourceFile:358)
+10-23 15:11:13.115 E/ExoPlayerImplInternal( 6565):       at android.os.Handler.dispatchMessage(Handler.java:102)
+10-23 15:11:13.115 E/ExoPlayerImplInternal( 6565):       at android.os.Looper.loop(Looper.java:193)
+10-23 15:11:13.115 E/ExoPlayerImplInternal( 6565):       at android.os.HandlerThread.run(HandlerThread.java:65)
+10-23 15:11:13.115 E/ExoPlayerImplInternal( 6565):   Caused by: i3.v: java.net.ConnectException: Failed to connect to vod12.wgslsw.com/209.141.48.47:443
+10-23 15:11:13.115 E/ExoPlayerImplInternal( 6565):       at i3.q.j(SourceFile:528)
+10-23 15:11:13.115 E/ExoPlayerImplInternal( 6565):       at i3.m.j(SourceFile:301)
+10-23 15:11:13.115 E/ExoPlayerImplInternal( 6565):       at i3.b0.j(SourceFile:10)
+10-23 15:11:13.115 E/ExoPlayerImplInternal( 6565):       at i3.j.a(SourceFile:1)
+10-23 15:11:13.115 E/ExoPlayerImplInternal( 6565):       at x3.p.a(SourceFile:16)
+10-23 15:11:13.115 E/ExoPlayerImplInternal( 6565):       at x3.j.run(SourceFile:1)
+10-23 15:11:13.115 E/ExoPlayerImplInternal( 6565):       at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+10-23 15:11:13.115 E/ExoPlayerImplInternal( 6565):       at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+10-23 15:11:13.115 E/ExoPlayerImplInternal( 6565):       at java.lang.Thread.run(Thread.java:764)
+10-23 15:11:13.115 E/ExoPlayerImplInternal( 6565):   Caused by: java.net.ConnectException: Failed to connect to vod12.wgslsw.com/209.141.48.47:443
+10-23 15:11:13.115 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.io.RealConnection.connectSocket(RealConnection.java:143)
+10-23 15:11:13.115 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.io.RealConnection.connect(RealConnection.java:112)
+10-23 15:11:13.115 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.findConnection(StreamAllocation.java:184)
+10-23 15:11:13.115 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.findHealthyConnection(StreamAllocation.java:126)
+10-23 15:11:13.115 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.newStream(StreamAllocation.java:95)
+10-23 15:11:13.115 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.HttpEngine.connect(HttpEngine.java:281)
+10-23 15:11:13.115 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.HttpEngine.sendRequest(HttpEngine.java:224)
+10-23 15:11:13.115 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpURLConnectionImpl.execute(HttpURLConnectionImpl.java:466)
+10-23 15:11:13.115 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpURLConnectionImpl.connect(HttpURLConnectionImpl.java:132)
+10-23 15:11:13.115 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.DelegatingHttpsURLConnection.connect(DelegatingHttpsURLConnection.java:89)
+10-23 15:11:13.115 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpsURLConnectionImpl.connect(HttpsURLConnectionImpl.java:26)
+10-23 15:11:13.115 E/ExoPlayerImplInternal( 6565):       at i3.q.y(SourceFile:214)
+10-23 15:11:13.115 E/ExoPlayerImplInternal( 6565):       at i3.q.x(SourceFile:55)
+10-23 15:11:13.115 E/ExoPlayerImplInternal( 6565):       at i3.q.j(SourceFile:15)
+10-23 15:11:13.115 E/ExoPlayerImplInternal( 6565):       ... 8 more
+10-23 15:11:13.115 W/PlayerStall( 6565): 触发换线: [播放器报错 ERROR_CODE_IO_NETWORK_CONNECTION_FAILED] 续播点90s
+10-23 15:11:13.130 W/View    ( 6565): requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 15:11:15.138 W/PlayStart( 6565): 起播探测 2 次未获响应头，保守按 HLS: Failed to connect to vv.jisuzyv.com/185.34.146.254:443
+10-23 15:11:15.139 I/PlayStart( 6565): 起播尝试 kind=HLS 探测2007ms/2次 线路已花2012ms 看门狗15000ms
+10-23 15:11:15.144 W/View    ( 6565): requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 15:11:16.135 W/HlsAdSkimmer( 6565): 播放表读取异常，本轮不跳广告: Failed to connect to vv.jisuzyv.com/185.34.146.254:443
+10-23 15:11:18.148 W/PlayerStall( 6565): 首报5秒未在播：本集暂无进度留痕（判据 isPlaying=false，未起播与暂停同判）
+10-23 15:11:22.158 E/ExoPlayerImplInternal( 6565): Playback error
+10-23 15:11:22.158 E/ExoPlayerImplInternal( 6565):   k3.n: Source error
+10-23 15:11:22.158 E/ExoPlayerImplInternal( 6565):       at k3.j0.k(SourceFile:17)
+10-23 15:11:22.158 E/ExoPlayerImplInternal( 6565):       at k3.j0.handleMessage(SourceFile:358)
+10-23 15:11:22.158 E/ExoPlayerImplInternal( 6565):       at android.os.Handler.dispatchMessage(Handler.java:102)
+10-23 15:11:22.158 E/ExoPlayerImplInternal( 6565):       at android.os.Looper.loop(Looper.java:193)
+10-23 15:11:22.158 E/ExoPlayerImplInternal( 6565):       at android.os.HandlerThread.run(HandlerThread.java:65)
+10-23 15:11:22.158 E/ExoPlayerImplInternal( 6565):   Caused by: i3.v: java.net.ConnectException: Failed to connect to vv.jisuzyv.com/185.34.146.254:443
+10-23 15:11:22.158 E/ExoPlayerImplInternal( 6565):       at i3.q.j(SourceFile:528)
+10-23 15:11:22.158 E/ExoPlayerImplInternal( 6565):       at i3.m.j(SourceFile:301)
+10-23 15:11:22.158 E/ExoPlayerImplInternal( 6565):       at i3.b0.j(SourceFile:10)
+10-23 15:11:22.158 E/ExoPlayerImplInternal( 6565):       at i3.j.a(SourceFile:1)
+10-23 15:11:22.158 E/ExoPlayerImplInternal( 6565):       at x3.p.a(SourceFile:16)
+10-23 15:11:22.158 E/ExoPlayerImplInternal( 6565):       at x3.j.run(SourceFile:1)
+10-23 15:11:22.158 E/ExoPlayerImplInternal( 6565):       at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+10-23 15:11:22.158 E/ExoPlayerImplInternal( 6565):       at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+10-23 15:11:22.158 E/ExoPlayerImplInternal( 6565):       at java.lang.Thread.run(Thread.java:764)
+10-23 15:11:22.158 E/ExoPlayerImplInternal( 6565):   Caused by: java.net.ConnectException: Failed to connect to vv.jisuzyv.com/185.34.146.254:443
+10-23 15:11:22.158 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.io.RealConnection.connectSocket(RealConnection.java:143)
+10-23 15:11:22.158 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.io.RealConnection.connect(RealConnection.java:112)
+10-23 15:11:22.158 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.findConnection(StreamAllocation.java:184)
+10-23 15:11:22.158 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.findHealthyConnection(StreamAllocation.java:126)
+10-23 15:11:22.158 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.newStream(StreamAllocation.java:95)
+10-23 15:11:22.158 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.HttpEngine.connect(HttpEngine.java:281)
+10-23 15:11:22.158 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.HttpEngine.sendRequest(HttpEngine.java:224)
+10-23 15:11:22.158 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpURLConnectionImpl.execute(HttpURLConnectionImpl.java:466)
+10-23 15:11:22.158 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpURLConnectionImpl.connect(HttpURLConnectionImpl.java:132)
+10-23 15:11:22.158 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.DelegatingHttpsURLConnection.connect(DelegatingHttpsURLConnection.java:89)
+10-23 15:11:22.158 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpsURLConnectionImpl.connect(HttpsURLConnectionImpl.java:26)
+10-23 15:11:22.158 E/ExoPlayerImplInternal( 6565):       at i3.q.y(SourceFile:214)
+10-23 15:11:22.158 E/ExoPlayerImplInternal( 6565):       at i3.q.x(SourceFile:55)
+10-23 15:11:22.158 E/ExoPlayerImplInternal( 6565):       at i3.q.j(SourceFile:15)
+10-23 15:11:22.158 E/ExoPlayerImplInternal( 6565):       ... 8 more
+10-23 15:11:22.158 W/PlayerStall( 6565): 触发换线: [播放器报错 ERROR_CODE_IO_NETWORK_CONNECTION_FAILED] 续播点90s
+10-23 15:11:22.176 W/View    ( 6565): requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 15:11:22.177 I/PlayStart( 6565): 起播尝试 kind=HLS 探测0ms/0次 线路已花6ms 看门狗15000ms
+10-23 15:11:22.189 W/System  ( 1615): A resource failed to call close. 
+10-23 15:11:22.189 I/chatty  ( 1615): uid=1000(system) FinalizerDaemon identical 16 lines
+10-23 15:11:22.189 W/System  ( 1615): A resource failed to call close. 
+10-23 15:11:22.194 W/View    ( 6565): requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 15:11:23.429 W/wificond( 1485): Scan already started
+10-23 15:11:24.430 D/WificondControl( 1615): Scan result ready event
+10-23 15:11:25.181 W/HlsAdSkimmer( 6565): 播放表读取异常，本轮不跳广告: Failed to connect to hn.bfvvs.com/112.82.180.35:443
+10-23 15:11:27.191 W/PlayerStall( 6565): 首报5秒未在播：本集暂无进度留痕（判据 isPlaying=false，未起播与暂停同判）
+10-23 15:11:27.838 I/appproc ( 6692): app_process main with argv: /system/bin com.android.commands.uiautomator.Launcher dump /sdcard/p.xml 
+10-23 15:11:27.838 D/AndroidRuntime( 6692): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-23 15:11:27.873 E/cutils-trace( 6692): Error opening trace file: No such file or directory (2)
+10-23 15:11:27.887 V/libnb   ( 6692): enter native_bridge2_isCompatibleWith 3
+10-23 15:11:27.893 I/libnb   ( 6692): Found /system/lib64/libhoudini.so version 3
+10-23 15:11:27.911 I/main    ( 6692): type=1400 audit(0.0:1503): avc: denied { open } for path="/data/local/cfg-idayi/app_xpt" dev="sdb2" ino=393540 scontext=u:r:shell:s0 tcontext=u:object_r:system_data_file:s0 tclass=file permissive=1
+10-23 15:11:27.914 I/app_process( 6692): The ClassLoaderContext is a special shared library.
+10-23 15:11:27.915 I/app_process( 6692): The ClassLoaderContext is a special shared library.
+10-23 15:11:27.915 W/app_process( 6692): Could not create mount namespace.
+10-23 15:11:27.915 D/nativebridge( 6692): PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-23 15:11:27.915 W/nativebridge( 6692): Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-23 15:11:27.915 W/nativebridge( 6692): Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-23 15:11:27.915 D/nativebridge( 6692): call UnloadNativeBridge! state=2
+10-23 15:11:27.922 D/AndroidRuntime( 6692): Calling main entry com.android.commands.uiautomator.Launcher
+10-23 15:11:27.929 V/SettingsProvider( 1615): Notifying for 0: content://settings/secure/accessibility_enabled
+10-23 15:11:28.935 E/AccessibilityInteractionClient( 6692): Duplicate node.
+10-23 15:11:28.941 W/AccessibilityNodeInfoDumper( 6692): Fetch time: 4ms
+10-23 15:11:28.941 W/WindowManager( 1615): removeWindowToken: Attempted to remove non-existing token: android.os.Binder@9a6cdc5
+10-23 15:11:28.941 V/SettingsProvider( 1615): Notifying for 0: content://settings/secure/accessibility_enabled
+10-23 15:11:28.951 D/AndroidRuntime( 6692): Shutting down VM
+10-23 15:11:29.198 E/ExoPlayerImplInternal( 6565): Playback error
+10-23 15:11:29.198 E/ExoPlayerImplInternal( 6565):   k3.n: Source error
+10-23 15:11:29.198 E/ExoPlayerImplInternal( 6565):       at k3.j0.k(SourceFile:17)
+10-23 15:11:29.198 E/ExoPlayerImplInternal( 6565):       at k3.j0.handleMessage(SourceFile:358)
+10-23 15:11:29.198 E/ExoPlayerImplInternal( 6565):       at android.os.Handler.dispatchMessage(Handler.java:102)
+10-23 15:11:29.198 E/ExoPlayerImplInternal( 6565):       at android.os.Looper.loop(Looper.java:193)
+10-23 15:11:29.198 E/ExoPlayerImplInternal( 6565):       at android.os.HandlerThread.run(HandlerThread.java:65)
+10-23 15:11:29.198 E/ExoPlayerImplInternal( 6565):   Caused by: i3.v: java.net.ConnectException: Failed to connect to hn.bfvvs.com/112.82.180.35:443
+10-23 15:11:29.198 E/ExoPlayerImplInternal( 6565):       at i3.q.j(SourceFile:528)
+10-23 15:11:29.198 E/ExoPlayerImplInternal( 6565):       at i3.m.j(SourceFile:301)
+10-23 15:11:29.198 E/ExoPlayerImplInternal( 6565):       at i3.b0.j(SourceFile:10)
+10-23 15:11:29.198 E/ExoPlayerImplInternal( 6565):       at i3.j.a(SourceFile:1)
+10-23 15:11:29.198 E/ExoPlayerImplInternal( 6565):       at x3.p.a(SourceFile:16)
+10-23 15:11:29.198 E/ExoPlayerImplInternal( 6565):       at x3.j.run(SourceFile:1)
+10-23 15:11:29.198 E/ExoPlayerImplInternal( 6565):       at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+10-23 15:11:29.198 E/ExoPlayerImplInternal( 6565):       at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+10-23 15:11:29.198 E/ExoPlayerImplInternal( 6565):       at java.lang.Thread.run(Thread.java:764)
+10-23 15:11:29.198 E/ExoPlayerImplInternal( 6565):   Caused by: java.net.ConnectException: Failed to connect to hn.bfvvs.com/112.82.180.35:443
+10-23 15:11:29.198 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.io.RealConnection.connectSocket(RealConnection.java:143)
+10-23 15:11:29.198 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.io.RealConnection.connect(RealConnection.java:112)
+10-23 15:11:29.198 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.findConnection(StreamAllocation.java:184)
+10-23 15:11:29.198 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.findHealthyConnection(StreamAllocation.java:126)
+10-23 15:11:29.198 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.newStream(StreamAllocation.java:95)
+10-23 15:11:29.198 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.HttpEngine.connect(HttpEngine.java:281)
+10-23 15:11:29.198 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.HttpEngine.sendRequest(HttpEngine.java:224)
+10-23 15:11:29.198 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpURLConnectionImpl.execute(HttpURLConnectionImpl.java:466)
+10-23 15:11:29.198 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpURLConnectionImpl.connect(HttpURLConnectionImpl.java:132)
+10-23 15:11:29.198 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.DelegatingHttpsURLConnection.connect(DelegatingHttpsURLConnection.java:89)
+10-23 15:11:29.198 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpsURLConnectionImpl.connect(HttpsURLConnectionImpl.java:26)
+10-23 15:11:29.198 E/ExoPlayerImplInternal( 6565):       at i3.q.y(SourceFile:214)
+10-23 15:11:29.198 E/ExoPlayerImplInternal( 6565):       at i3.q.x(SourceFile:55)
+10-23 15:11:29.198 E/ExoPlayerImplInternal( 6565):       at i3.q.j(SourceFile:15)
+10-23 15:11:29.198 E/ExoPlayerImplInternal( 6565):       ... 8 more
+10-23 15:11:29.198 W/PlayerStall( 6565): 触发换线: [播放器报错 ERROR_CODE_IO_NETWORK_CONNECTION_FAILED] 续播点90s
+10-23 15:11:29.219 W/View    ( 6565): requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 15:11:29.220 I/PlayStart( 6565): 起播尝试 kind=HLS 探测0ms/0次 线路已花10ms 看门狗15000ms
+10-23 15:11:29.238 W/View    ( 6565): requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 15:11:34.235 W/HlsAdSkimmer( 6565): 播放表读取异常，本轮不跳广告: Failed to connect to vip.dytt-tvs.com/64.83.7.109:443
+10-23 15:11:34.236 W/PlayerStall( 6565): 首报5秒未在播：本集暂无进度留痕（判据 isPlaying=false，未起播与暂停同判）
+10-23 15:11:42.008 I/storaged( 1484): type=1400 audit(0.0:1504): avc: denied { call } for scontext=u:r:storaged:s0 tcontext=u:r:init:s0 tclass=binder permissive=1
+10-23 15:11:42.012 E/storaged( 1484): getDiskStats failed with result NOT_SUPPORTED and size 0
+10-23 15:11:44.260 E/ExoPlayerImplInternal( 6565): Playback error
+10-23 15:11:44.260 E/ExoPlayerImplInternal( 6565):   k3.n: Source error
+10-23 15:11:44.260 E/ExoPlayerImplInternal( 6565):       at k3.j0.k(SourceFile:17)
+10-23 15:11:44.260 E/ExoPlayerImplInternal( 6565):       at k3.j0.handleMessage(SourceFile:358)
+10-23 15:11:44.260 E/ExoPlayerImplInternal( 6565):       at android.os.Handler.dispatchMessage(Handler.java:102)
+10-23 15:11:44.260 E/ExoPlayerImplInternal( 6565):       at android.os.Looper.loop(Looper.java:193)
+10-23 15:11:44.260 E/ExoPlayerImplInternal( 6565):       at android.os.HandlerThread.run(HandlerThread.java:65)
+10-23 15:11:44.260 E/ExoPlayerImplInternal( 6565):   Caused by: i3.v: java.net.ConnectException: Failed to connect to vip.dytt-tvs.com/64.83.7.109:443
+10-23 15:11:44.260 E/ExoPlayerImplInternal( 6565):       at i3.q.j(SourceFile:528)
+10-23 15:11:44.260 E/ExoPlayerImplInternal( 6565):       at i3.m.j(SourceFile:301)
+10-23 15:11:44.260 E/ExoPlayerImplInternal( 6565):       at i3.b0.j(SourceFile:10)
+10-23 15:11:44.260 E/ExoPlayerImplInternal( 6565):       at i3.j.a(SourceFile:1)
+10-23 15:11:44.260 E/ExoPlayerImplInternal( 6565):       at x3.p.a(SourceFile:16)
+10-23 15:11:44.260 E/ExoPlayerImplInternal( 6565):       at x3.j.run(SourceFile:1)
+10-23 15:11:44.260 E/ExoPlayerImplInternal( 6565):       at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+10-23 15:11:44.260 E/ExoPlayerImplInternal( 6565):       at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+10-23 15:11:44.260 E/ExoPlayerImplInternal( 6565):       at java.lang.Thread.run(Thread.java:764)
+10-23 15:11:44.260 E/ExoPlayerImplInternal( 6565):   Caused by: java.net.ConnectException: Failed to connect to vip.dytt-tvs.com/64.83.7.109:443
+10-23 15:11:44.260 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.io.RealConnection.connectSocket(RealConnection.java:143)
+10-23 15:11:44.260 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.io.RealConnection.connect(RealConnection.java:112)
+10-23 15:11:44.260 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.findConnection(StreamAllocation.java:184)
+10-23 15:11:44.260 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.findHealthyConnection(StreamAllocation.java:126)
+10-23 15:11:44.260 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.newStream(StreamAllocation.java:95)
+10-23 15:11:44.260 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.HttpEngine.connect(HttpEngine.java:281)
+10-23 15:11:44.260 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.HttpEngine.sendRequest(HttpEngine.java:224)
+10-23 15:11:44.260 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpURLConnectionImpl.execute(HttpURLConnectionImpl.java:466)
+10-23 15:11:44.260 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpURLConnectionImpl.connect(HttpURLConnectionImpl.java:132)
+10-23 15:11:44.260 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.DelegatingHttpsURLConnection.connect(DelegatingHttpsURLConnection.java:89)
+10-23 15:11:44.260 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpsURLConnectionImpl.connect(HttpsURLConnectionImpl.java:26)
+10-23 15:11:44.260 E/ExoPlayerImplInternal( 6565):       at i3.q.y(SourceFile:214)
+10-23 15:11:44.260 E/ExoPlayerImplInternal( 6565):       at i3.q.x(SourceFile:55)
+10-23 15:11:44.260 E/ExoPlayerImplInternal( 6565):       at i3.q.j(SourceFile:15)
+10-23 15:11:44.260 E/ExoPlayerImplInternal( 6565):       ... 8 more
+10-23 15:11:44.260 W/PlayerStall( 6565): 触发换线: [播放器报错 ERROR_CODE_IO_NETWORK_CONNECTION_FAILED] 续播点90s
+10-23 15:11:44.271 I/appproc ( 6717): app_process main with argv: /system/bin com.android.commands.uiautomator.Launcher dump /sdcard/p.xml 
+10-23 15:11:44.271 D/AndroidRuntime( 6717): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-23 15:11:44.275 E/cutils-trace( 6717): Error opening trace file: No such file or directory (2)
+10-23 15:11:44.277 W/View    ( 6565): requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 15:11:44.285 V/libnb   ( 6717): enter native_bridge2_isCompatibleWith 3
+10-23 15:11:44.290 I/libnb   ( 6717): Found /system/lib64/libhoudini.so version 3
+10-23 15:11:44.304 I/app_process( 6717): The ClassLoaderContext is a special shared library.
+10-23 15:11:44.304 I/app_process( 6717): The ClassLoaderContext is a special shared library.
+10-23 15:11:44.304 W/app_process( 6717): Could not create mount namespace.
+10-23 15:11:44.305 D/nativebridge( 6717): PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-23 15:11:44.305 W/nativebridge( 6717): Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-23 15:11:44.305 W/nativebridge( 6717): Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-23 15:11:44.305 D/nativebridge( 6717): call UnloadNativeBridge! state=2
+10-23 15:11:44.312 W/System  ( 1615): A resource failed to call close. 
+10-23 15:11:44.313 I/chatty  ( 1615): uid=1000(system) FinalizerDaemon identical 16 lines
+10-23 15:11:44.313 W/System  ( 1615): A resource failed to call close. 
+10-23 15:11:44.314 I/PlayStart( 6565): 起播尝试 kind=HLS 探测0ms/0次 线路已花39ms 看门狗15000ms
+10-23 15:11:44.316 D/AndroidRuntime( 6717): Calling main entry com.android.commands.uiautomator.Launcher
+10-23 15:11:44.323 V/SettingsProvider( 1615): Notifying for 0: content://settings/secure/accessibility_enabled
+10-23 15:11:44.324 W/View    ( 6565): requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 15:11:45.368 E/AccessibilityInteractionClient( 6717): Duplicate node.
+10-23 15:11:45.441 I/RenderThread( 6565): type=1400 audit(0.0:1505): avc: denied { ioctl } for path="/dev/fastpipe" dev="tmpfs" ino=3117 ioctlcmd=6867 scontext=u:r:untrusted_app:s0:c51,c256,c512,c768 tcontext=u:object_r:device:s0 tclass=chr_file permissive=1
+10-23 15:11:45.448 W/AccessibilityNodeInfoDumper( 6717): Fetch time: 79ms
+10-23 15:11:45.450 W/WindowManager( 1615): removeWindowToken: Attempted to remove non-existing token: android.os.Binder@2415028
+10-23 15:11:45.450 V/SettingsProvider( 1615): Notifying for 0: content://settings/secure/accessibility_enabled
+10-23 15:11:45.461 D/AndroidRuntime( 6717): Shutting down VM
+10-23 15:11:48.325 W/HlsAdSkimmer( 6565): 播放表读取异常，本轮不跳广告: Failed to connect to play.hhuus.com/185.61.211.144:443
+10-23 15:11:49.345 W/PlayerStall( 6565): 首报5秒未在播：本集暂无进度留痕（判据 isPlaying=false，未起播与暂停同判）
+10-23 15:11:51.912 E/memtrack( 1615): Couldn't load memtrack module
+10-23 15:11:51.912 W/android.os.Debug( 1615): failed to get memory consumption info: -1
+10-23 15:11:55.348 E/ExoPlayerImplInternal( 6565): Playback error
+10-23 15:11:55.348 E/ExoPlayerImplInternal( 6565):   k3.n: Source error
+10-23 15:11:55.348 E/ExoPlayerImplInternal( 6565):       at k3.j0.k(SourceFile:17)
+10-23 15:11:55.348 E/ExoPlayerImplInternal( 6565):       at k3.j0.handleMessage(SourceFile:358)
+10-23 15:11:55.348 E/ExoPlayerImplInternal( 6565):       at android.os.Handler.dispatchMessage(Handler.java:102)
+10-23 15:11:55.348 E/ExoPlayerImplInternal( 6565):       at android.os.Looper.loop(Looper.java:193)
+10-23 15:11:55.348 E/ExoPlayerImplInternal( 6565):       at android.os.HandlerThread.run(HandlerThread.java:65)
+10-23 15:11:55.348 E/ExoPlayerImplInternal( 6565):   Caused by: i3.v: java.net.ConnectException: Failed to connect to play.hhuus.com/185.61.211.144:443
+10-23 15:11:55.348 E/ExoPlayerImplInternal( 6565):       at i3.q.j(SourceFile:528)
+10-23 15:11:55.348 E/ExoPlayerImplInternal( 6565):       at i3.m.j(SourceFile:301)
+10-23 15:11:55.348 E/ExoPlayerImplInternal( 6565):       at i3.b0.j(SourceFile:10)
+10-23 15:11:55.348 E/ExoPlayerImplInternal( 6565):       at i3.j.a(SourceFile:1)
+10-23 15:11:55.348 E/ExoPlayerImplInternal( 6565):       at x3.p.a(SourceFile:16)
+10-23 15:11:55.348 E/ExoPlayerImplInternal( 6565):       at x3.j.run(SourceFile:1)
+10-23 15:11:55.348 E/ExoPlayerImplInternal( 6565):       at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+10-23 15:11:55.348 E/ExoPlayerImplInternal( 6565):       at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+10-23 15:11:55.348 E/ExoPlayerImplInternal( 6565):       at java.lang.Thread.run(Thread.java:764)
+10-23 15:11:55.348 E/ExoPlayerImplInternal( 6565):   Caused by: java.net.ConnectException: Failed to connect to play.hhuus.com/185.61.211.144:443
+10-23 15:11:55.348 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.io.RealConnection.connectSocket(RealConnection.java:143)
+10-23 15:11:55.348 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.io.RealConnection.connect(RealConnection.java:112)
+10-23 15:11:55.348 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.findConnection(StreamAllocation.java:184)
+10-23 15:11:55.348 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.findHealthyConnection(StreamAllocation.java:126)
+10-23 15:11:55.348 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.newStream(StreamAllocation.java:95)
+10-23 15:11:55.348 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.HttpEngine.connect(HttpEngine.java:281)
+10-23 15:11:55.348 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.HttpEngine.sendRequest(HttpEngine.java:224)
+10-23 15:11:55.348 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpURLConnectionImpl.execute(HttpURLConnectionImpl.java:466)
+10-23 15:11:55.348 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpURLConnectionImpl.connect(HttpURLConnectionImpl.java:132)
+10-23 15:11:55.348 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.DelegatingHttpsURLConnection.connect(DelegatingHttpsURLConnection.java:89)
+10-23 15:11:55.348 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpsURLConnectionImpl.connect(HttpsURLConnectionImpl.java:26)
+10-23 15:11:55.348 E/ExoPlayerImplInternal( 6565):       at i3.q.y(SourceFile:214)
+10-23 15:11:55.348 E/ExoPlayerImplInternal( 6565):       at i3.q.x(SourceFile:55)
+10-23 15:11:55.348 E/ExoPlayerImplInternal( 6565):       at i3.q.j(SourceFile:15)
+10-23 15:11:55.348 E/ExoPlayerImplInternal( 6565):       ... 8 more
+10-23 15:11:55.348 W/PlayerStall( 6565): 触发换线: [播放器报错 ERROR_CODE_IO_NETWORK_CONNECTION_FAILED] 续播点90s
+10-23 15:11:55.377 W/View    ( 6565): requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 15:11:55.379 W/System  ( 1615): A resource failed to call close. 
+10-23 15:11:55.379 I/chatty  ( 1615): uid=1000(system) FinalizerDaemon identical 14 lines
+10-23 15:11:55.379 W/System  ( 1615): A resource failed to call close. 
+10-23 15:11:55.394 I/PlayStart( 6565): 起播尝试 kind=HLS 探测0ms/0次 线路已花35ms 看门狗15000ms
+10-23 15:11:55.412 W/View    ( 6565): requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 15:11:58.418 W/HlsAdSkimmer( 6565): 播放表读取异常，本轮不跳广告: Failed to connect to v11.ppqrrs.com/216.180.234.186:443
+10-23 15:12:00.000 E/memtrack( 1615): Couldn't load memtrack module
+10-23 15:12:00.000 W/android.os.Debug( 1615): failed to get memory consumption info: -1
+10-23 15:12:00.405 W/PlayerStall( 6565): 首报5秒未在播：本集暂无进度留痕（判据 isPlaying=false，未起播与暂停同判）
+10-23 15:12:00.776 I/appproc ( 6744): app_process main with argv: /system/bin com.android.commands.uiautomator.Launcher dump /sdcard/p.xml 
+10-23 15:12:00.776 D/AndroidRuntime( 6744): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-23 15:12:00.777 E/cutils-trace( 6744): Error opening trace file: No such file or directory (2)
+10-23 15:12:00.785 V/libnb   ( 6744): enter native_bridge2_isCompatibleWith 3
+10-23 15:12:00.790 I/libnb   ( 6744): Found /system/lib64/libhoudini.so version 3
+10-23 15:12:00.805 I/app_process( 6744): The ClassLoaderContext is a special shared library.
+10-23 15:12:00.805 I/app_process( 6744): The ClassLoaderContext is a special shared library.
+10-23 15:12:00.805 W/app_process( 6744): Could not create mount namespace.
+10-23 15:12:00.805 D/nativebridge( 6744): PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-23 15:12:00.805 W/nativebridge( 6744): Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-23 15:12:00.805 W/nativebridge( 6744): Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-23 15:12:00.805 D/nativebridge( 6744): call UnloadNativeBridge! state=2
+10-23 15:12:00.812 D/AndroidRuntime( 6744): Calling main entry com.android.commands.uiautomator.Launcher
+10-23 15:12:00.823 V/SettingsProvider( 1615): Notifying for 0: content://settings/secure/accessibility_enabled
+10-23 15:12:01.827 E/AccessibilityInteractionClient( 6744): Duplicate node.
+10-23 15:12:01.830 W/AccessibilityNodeInfoDumper( 6744): Fetch time: 2ms
+10-23 15:12:01.831 W/WindowManager( 1615): removeWindowToken: Attempted to remove non-existing token: android.os.Binder@46f46d4
+10-23 15:12:01.831 V/SettingsProvider( 1615): Notifying for 0: content://settings/secure/accessibility_enabled
+10-23 15:12:01.841 D/AndroidRuntime( 6744): Shutting down VM
+10-23 15:12:02.416 E/ExoPlayerImplInternal( 6565): Playback error
+10-23 15:12:02.416 E/ExoPlayerImplInternal( 6565):   k3.n: Source error
+10-23 15:12:02.416 E/ExoPlayerImplInternal( 6565):       at k3.j0.k(SourceFile:17)
+10-23 15:12:02.416 E/ExoPlayerImplInternal( 6565):       at k3.j0.handleMessage(SourceFile:358)
+10-23 15:12:02.416 E/ExoPlayerImplInternal( 6565):       at android.os.Handler.dispatchMessage(Handler.java:102)
+10-23 15:12:02.416 E/ExoPlayerImplInternal( 6565):       at android.os.Looper.loop(Looper.java:193)
+10-23 15:12:02.416 E/ExoPlayerImplInternal( 6565):       at android.os.HandlerThread.run(HandlerThread.java:65)
+10-23 15:12:02.416 E/ExoPlayerImplInternal( 6565):   Caused by: i3.v: java.net.ConnectException: Failed to connect to v11.ppqrrs.com/216.180.234.186:443
+10-23 15:12:02.416 E/ExoPlayerImplInternal( 6565):       at i3.q.j(SourceFile:528)
+10-23 15:12:02.416 E/ExoPlayerImplInternal( 6565):       at i3.m.j(SourceFile:301)
+10-23 15:12:02.416 E/ExoPlayerImplInternal( 6565):       at i3.b0.j(SourceFile:10)
+10-23 15:12:02.416 E/ExoPlayerImplInternal( 6565):       at i3.j.a(SourceFile:1)
+10-23 15:12:02.416 E/ExoPlayerImplInternal( 6565):       at x3.p.a(SourceFile:16)
+10-23 15:12:02.416 E/ExoPlayerImplInternal( 6565):       at x3.j.run(SourceFile:1)
+10-23 15:12:02.416 E/ExoPlayerImplInternal( 6565):       at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+10-23 15:12:02.416 E/ExoPlayerImplInternal( 6565):       at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+10-23 15:12:02.416 E/ExoPlayerImplInternal( 6565):       at java.lang.Thread.run(Thread.java:764)
+10-23 15:12:02.416 E/ExoPlayerImplInternal( 6565):   Caused by: java.net.ConnectException: Failed to connect to v11.ppqrrs.com/216.180.234.186:443
+10-23 15:12:02.416 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.io.RealConnection.connectSocket(RealConnection.java:143)
+10-23 15:12:02.416 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.io.RealConnection.connect(RealConnection.java:112)
+10-23 15:12:02.416 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.findConnection(StreamAllocation.java:184)
+10-23 15:12:02.416 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.findHealthyConnection(StreamAllocation.java:126)
+10-23 15:12:02.416 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.newStream(StreamAllocation.java:95)
+10-23 15:12:02.416 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.HttpEngine.connect(HttpEngine.java:281)
+10-23 15:12:02.416 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.HttpEngine.sendRequest(HttpEngine.java:224)
+10-23 15:12:02.416 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpURLConnectionImpl.execute(HttpURLConnectionImpl.java:466)
+10-23 15:12:02.416 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpURLConnectionImpl.connect(HttpURLConnectionImpl.java:132)
+10-23 15:12:02.416 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.DelegatingHttpsURLConnection.connect(DelegatingHttpsURLConnection.java:89)
+10-23 15:12:02.416 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpsURLConnectionImpl.connect(HttpsURLConnectionImpl.java:26)
+10-23 15:12:02.416 E/ExoPlayerImplInternal( 6565):       at i3.q.y(SourceFile:214)
+10-23 15:12:02.416 E/ExoPlayerImplInternal( 6565):       at i3.q.x(SourceFile:55)
+10-23 15:12:02.416 E/ExoPlayerImplInternal( 6565):       at i3.q.j(SourceFile:15)
+10-23 15:12:02.416 E/ExoPlayerImplInternal( 6565):       ... 8 more
+10-23 15:12:02.416 W/PlayerStall( 6565): 触发换线: [播放器报错 ERROR_CODE_IO_NETWORK_CONNECTION_FAILED] 续播点90s
+10-23 15:12:02.440 W/View    ( 6565): requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 15:12:02.442 I/PlayStart( 6565): 起播尝试 kind=HLS 探测0ms/0次 线路已花12ms 看门狗15000ms
+10-23 15:12:02.456 W/View    ( 6565): requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 15:12:05.458 W/HlsAdSkimmer( 6565): 播放表读取异常，本轮不跳广告: Failed to connect to hd.kuktxu.com/223.111.127.35:443
+10-23 15:12:07.458 W/PlayerStall( 6565): 首报5秒未在播：本集暂无进度留痕（判据 isPlaying=false，未起播与暂停同判）
+10-23 15:12:09.460 E/ExoPlayerImplInternal( 6565): Playback error
+10-23 15:12:09.460 E/ExoPlayerImplInternal( 6565):   k3.n: Source error
+10-23 15:12:09.460 E/ExoPlayerImplInternal( 6565):       at k3.j0.k(SourceFile:17)
+10-23 15:12:09.460 E/ExoPlayerImplInternal( 6565):       at k3.j0.handleMessage(SourceFile:358)
+10-23 15:12:09.460 E/ExoPlayerImplInternal( 6565):       at android.os.Handler.dispatchMessage(Handler.java:102)
+10-23 15:12:09.460 E/ExoPlayerImplInternal( 6565):       at android.os.Looper.loop(Looper.java:193)
+10-23 15:12:09.460 E/ExoPlayerImplInternal( 6565):       at android.os.HandlerThread.run(HandlerThread.java:65)
+10-23 15:12:09.460 E/ExoPlayerImplInternal( 6565):   Caused by: i3.v: java.net.ConnectException: Failed to connect to hd.kuktxu.com/223.111.127.35:443
+10-23 15:12:09.460 E/ExoPlayerImplInternal( 6565):       at i3.q.j(SourceFile:528)
+10-23 15:12:09.460 E/ExoPlayerImplInternal( 6565):       at i3.m.j(SourceFile:301)
+10-23 15:12:09.460 E/ExoPlayerImplInternal( 6565):       at i3.b0.j(SourceFile:10)
+10-23 15:12:09.460 E/ExoPlayerImplInternal( 6565):       at i3.j.a(SourceFile:1)
+10-23 15:12:09.460 E/ExoPlayerImplInternal( 6565):       at x3.p.a(SourceFile:16)
+10-23 15:12:09.460 E/ExoPlayerImplInternal( 6565):       at x3.j.run(SourceFile:1)
+10-23 15:12:09.460 E/ExoPlayerImplInternal( 6565):       at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+10-23 15:12:09.460 E/ExoPlayerImplInternal( 6565):       at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+10-23 15:12:09.460 E/ExoPlayerImplInternal( 6565):       at java.lang.Thread.run(Thread.java:764)
+10-23 15:12:09.460 E/ExoPlayerImplInternal( 6565):   Caused by: java.net.ConnectException: Failed to connect to hd.kuktxu.com/223.111.127.35:443
+10-23 15:12:09.460 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.io.RealConnection.connectSocket(RealConnection.java:143)
+10-23 15:12:09.460 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.io.RealConnection.connect(RealConnection.java:112)
+10-23 15:12:09.460 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.findConnection(StreamAllocation.java:184)
+10-23 15:12:09.460 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.findHealthyConnection(StreamAllocation.java:126)
+10-23 15:12:09.460 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.newStream(StreamAllocation.java:95)
+10-23 15:12:09.460 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.HttpEngine.connect(HttpEngine.java:281)
+10-23 15:12:09.460 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.HttpEngine.sendRequest(HttpEngine.java:224)
+10-23 15:12:09.460 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpURLConnectionImpl.execute(HttpURLConnectionImpl.java:466)
+10-23 15:12:09.460 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpURLConnectionImpl.connect(HttpURLConnectionImpl.java:132)
+10-23 15:12:09.460 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.DelegatingHttpsURLConnection.connect(DelegatingHttpsURLConnection.java:89)
+10-23 15:12:09.460 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpsURLConnectionImpl.connect(HttpsURLConnectionImpl.java:26)
+10-23 15:12:09.460 E/ExoPlayerImplInternal( 6565):       at i3.q.y(SourceFile:214)
+10-23 15:12:09.460 E/ExoPlayerImplInternal( 6565):       at i3.q.x(SourceFile:55)
+10-23 15:12:09.460 E/ExoPlayerImplInternal( 6565):       at i3.q.j(SourceFile:15)
+10-23 15:12:09.460 E/ExoPlayerImplInternal( 6565):       ... 8 more
+10-23 15:12:09.461 W/PlayerStall( 6565): 触发换线: [播放器报错 ERROR_CODE_IO_NETWORK_CONNECTION_FAILED] 续播点90s
+10-23 15:12:09.480 W/View    ( 6565): requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 15:12:09.481 I/PlayStart( 6565): 起播尝试 kind=HLS 探测0ms/0次 线路已花9ms 看门狗15000ms
+10-23 15:12:09.497 W/View    ( 6565): requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 15:12:12.501 W/HlsAdSkimmer( 6565): 播放表读取异常，本轮不跳广告: Failed to connect to v15.zuidazym3u8.com/216.180.238.250:443
+10-23 15:12:14.158 W/System  ( 1615): A resource failed to call close. 
+10-23 15:12:14.159 I/chatty  ( 1615): uid=1000(system) FinalizerDaemon identical 14 lines
+10-23 15:12:14.159 W/System  ( 1615): A resource failed to call close. 
+10-23 15:12:14.496 W/PlayerStall( 6565): 首报5秒未在播：本集暂无进度留痕（判据 isPlaying=false，未起播与暂停同判）
+10-23 15:12:16.499 E/ExoPlayerImplInternal( 6565): Playback error
+10-23 15:12:16.499 E/ExoPlayerImplInternal( 6565):   k3.n: Source error
+10-23 15:12:16.499 E/ExoPlayerImplInternal( 6565):       at k3.j0.k(SourceFile:17)
+10-23 15:12:16.499 E/ExoPlayerImplInternal( 6565):       at k3.j0.handleMessage(SourceFile:358)
+10-23 15:12:16.499 E/ExoPlayerImplInternal( 6565):       at android.os.Handler.dispatchMessage(Handler.java:102)
+10-23 15:12:16.499 E/ExoPlayerImplInternal( 6565):       at android.os.Looper.loop(Looper.java:193)
+10-23 15:12:16.499 E/ExoPlayerImplInternal( 6565):       at android.os.HandlerThread.run(HandlerThread.java:65)
+10-23 15:12:16.499 E/ExoPlayerImplInternal( 6565):   Caused by: i3.v: java.net.ConnectException: Failed to connect to v15.zuidazym3u8.com/216.180.238.250:443
+10-23 15:12:16.499 E/ExoPlayerImplInternal( 6565):       at i3.q.j(SourceFile:528)
+10-23 15:12:16.499 E/ExoPlayerImplInternal( 6565):       at i3.m.j(SourceFile:301)
+10-23 15:12:16.499 E/ExoPlayerImplInternal( 6565):       at i3.b0.j(SourceFile:10)
+10-23 15:12:16.499 E/ExoPlayerImplInternal( 6565):       at i3.j.a(SourceFile:1)
+10-23 15:12:16.499 E/ExoPlayerImplInternal( 6565):       at x3.p.a(SourceFile:16)
+10-23 15:12:16.499 E/ExoPlayerImplInternal( 6565):       at x3.j.run(SourceFile:1)
+10-23 15:12:16.499 E/ExoPlayerImplInternal( 6565):       at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+10-23 15:12:16.499 E/ExoPlayerImplInternal( 6565):       at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+10-23 15:12:16.499 E/ExoPlayerImplInternal( 6565):       at java.lang.Thread.run(Thread.java:764)
+10-23 15:12:16.499 E/ExoPlayerImplInternal( 6565):   Caused by: java.net.ConnectException: Failed to connect to v15.zuidazym3u8.com/216.180.238.250:443
+10-23 15:12:16.499 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.io.RealConnection.connectSocket(RealConnection.java:143)
+10-23 15:12:16.499 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.io.RealConnection.connect(RealConnection.java:112)
+10-23 15:12:16.499 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.findConnection(StreamAllocation.java:184)
+10-23 15:12:16.499 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.findHealthyConnection(StreamAllocation.java:126)
+10-23 15:12:16.499 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.newStream(StreamAllocation.java:95)
+10-23 15:12:16.499 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.HttpEngine.connect(HttpEngine.java:281)
+10-23 15:12:16.499 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.HttpEngine.sendRequest(HttpEngine.java:224)
+10-23 15:12:16.499 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpURLConnectionImpl.execute(HttpURLConnectionImpl.java:466)
+10-23 15:12:16.499 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpURLConnectionImpl.connect(HttpURLConnectionImpl.java:132)
+10-23 15:12:16.499 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.DelegatingHttpsURLConnection.connect(DelegatingHttpsURLConnection.java:89)
+10-23 15:12:16.499 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpsURLConnectionImpl.connect(HttpsURLConnectionImpl.java:26)
+10-23 15:12:16.499 E/ExoPlayerImplInternal( 6565):       at i3.q.y(SourceFile:214)
+10-23 15:12:16.499 E/ExoPlayerImplInternal( 6565):       at i3.q.x(SourceFile:55)
+10-23 15:12:16.499 E/ExoPlayerImplInternal( 6565):       at i3.q.j(SourceFile:15)
+10-23 15:12:16.499 E/ExoPlayerImplInternal( 6565):       ... 8 more
+10-23 15:12:16.499 W/PlayerStall( 6565): 触发换线: [播放器报错 ERROR_CODE_IO_NETWORK_CONNECTION_FAILED] 续播点90s
+10-23 15:12:16.523 W/View    ( 6565): requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 15:12:16.524 I/PlayStart( 6565): 起播尝试 kind=HLS 探测0ms/0次 线路已花12ms 看门狗15000ms
+10-23 15:12:16.541 W/View    ( 6565): requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 15:12:17.207 I/appproc ( 6774): app_process main with argv: /system/bin com.android.commands.uiautomator.Launcher dump /sdcard/p.xml 
+10-23 15:12:17.207 D/AndroidRuntime( 6774): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-23 15:12:17.208 E/cutils-trace( 6774): Error opening trace file: No such file or directory (2)
+10-23 15:12:17.216 V/libnb   ( 6774): enter native_bridge2_isCompatibleWith 3
+10-23 15:12:17.221 I/libnb   ( 6774): Found /system/lib64/libhoudini.so version 3
+10-23 15:12:17.234 I/app_process( 6774): The ClassLoaderContext is a special shared library.
+10-23 15:12:17.234 I/app_process( 6774): The ClassLoaderContext is a special shared library.
+10-23 15:12:17.234 W/app_process( 6774): Could not create mount namespace.
+10-23 15:12:17.234 D/nativebridge( 6774): PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-23 15:12:17.235 W/nativebridge( 6774): Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-23 15:12:17.235 W/nativebridge( 6774): Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-23 15:12:17.235 D/nativebridge( 6774): call UnloadNativeBridge! state=2
+10-23 15:12:17.243 D/AndroidRuntime( 6774): Calling main entry com.android.commands.uiautomator.Launcher
+10-23 15:12:17.249 V/SettingsProvider( 1615): Notifying for 0: content://settings/secure/accessibility_enabled
+10-23 15:12:18.314 E/AccessibilityInteractionClient( 6774): Duplicate node.
+10-23 15:12:18.333 W/AccessibilityNodeInfoDumper( 6774): Fetch time: 15ms
+10-23 15:12:18.334 W/WindowManager( 1615): removeWindowToken: Attempted to remove non-existing token: android.os.Binder@738ebc3
+10-23 15:12:18.334 V/SettingsProvider( 1615): Notifying for 0: content://settings/secure/accessibility_enabled
+10-23 15:12:18.345 D/AndroidRuntime( 6774): Shutting down VM
+10-23 15:12:21.526 W/PlayerStall( 6565): 首报5秒未在播：本集暂无进度留痕（判据 isPlaying=false，未起播与暂停同判）
+10-23 15:12:21.555 W/HlsAdSkimmer( 6565): 播放表读取异常，本轮不跳广告: Failed to connect to b3.bdzybf22.com/23.144.28.41:443
+10-23 15:12:31.567 E/ExoPlayerImplInternal( 6565): Playback error
+10-23 15:12:31.567 E/ExoPlayerImplInternal( 6565):   k3.n: Source error
+10-23 15:12:31.567 E/ExoPlayerImplInternal( 6565):       at k3.j0.k(SourceFile:17)
+10-23 15:12:31.567 E/ExoPlayerImplInternal( 6565):       at k3.j0.handleMessage(SourceFile:358)
+10-23 15:12:31.567 E/ExoPlayerImplInternal( 6565):       at android.os.Handler.dispatchMessage(Handler.java:102)
+10-23 15:12:31.567 E/ExoPlayerImplInternal( 6565):       at android.os.Looper.loop(Looper.java:193)
+10-23 15:12:31.567 E/ExoPlayerImplInternal( 6565):       at android.os.HandlerThread.run(HandlerThread.java:65)
+10-23 15:12:31.567 E/ExoPlayerImplInternal( 6565):   Caused by: i3.v: java.net.ConnectException: Failed to connect to b3.bdzybf22.com/23.144.28.41:443
+10-23 15:12:31.567 E/ExoPlayerImplInternal( 6565):       at i3.q.j(SourceFile:528)
+10-23 15:12:31.567 E/ExoPlayerImplInternal( 6565):       at i3.m.j(SourceFile:301)
+10-23 15:12:31.567 E/ExoPlayerImplInternal( 6565):       at i3.b0.j(SourceFile:10)
+10-23 15:12:31.567 E/ExoPlayerImplInternal( 6565):       at i3.j.a(SourceFile:1)
+10-23 15:12:31.567 E/ExoPlayerImplInternal( 6565):       at x3.p.a(SourceFile:16)
+10-23 15:12:31.567 E/ExoPlayerImplInternal( 6565):       at x3.j.run(SourceFile:1)
+10-23 15:12:31.567 E/ExoPlayerImplInternal( 6565):       at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+10-23 15:12:31.567 E/ExoPlayerImplInternal( 6565):       at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+10-23 15:12:31.567 E/ExoPlayerImplInternal( 6565):       at java.lang.Thread.run(Thread.java:764)
+10-23 15:12:31.567 E/ExoPlayerImplInternal( 6565):   Caused by: java.net.ConnectException: Failed to connect to b3.bdzybf22.com/23.144.28.41:443
+10-23 15:12:31.567 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.io.RealConnection.connectSocket(RealConnection.java:143)
+10-23 15:12:31.567 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.io.RealConnection.connect(RealConnection.java:112)
+10-23 15:12:31.567 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.findConnection(StreamAllocation.java:184)
+10-23 15:12:31.567 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.findHealthyConnection(StreamAllocation.java:126)
+10-23 15:12:31.567 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.newStream(StreamAllocation.java:95)
+10-23 15:12:31.567 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.HttpEngine.connect(HttpEngine.java:281)
+10-23 15:12:31.567 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.HttpEngine.sendRequest(HttpEngine.java:224)
+10-23 15:12:31.567 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpURLConnectionImpl.execute(HttpURLConnectionImpl.java:466)
+10-23 15:12:31.567 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpURLConnectionImpl.connect(HttpURLConnectionImpl.java:132)
+10-23 15:12:31.567 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.DelegatingHttpsURLConnection.connect(DelegatingHttpsURLConnection.java:89)
+10-23 15:12:31.567 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpsURLConnectionImpl.connect(HttpsURLConnectionImpl.java:26)
+10-23 15:12:31.567 E/ExoPlayerImplInternal( 6565):       at i3.q.y(SourceFile:214)
+10-23 15:12:31.567 E/ExoPlayerImplInternal( 6565):       at i3.q.x(SourceFile:55)
+10-23 15:12:31.567 E/ExoPlayerImplInternal( 6565):       at i3.q.j(SourceFile:15)
+10-23 15:12:31.567 E/ExoPlayerImplInternal( 6565):       ... 8 more
+10-23 15:12:31.567 W/PlayerStall( 6565): 触发换线: [播放器报错 ERROR_CODE_IO_NETWORK_CONNECTION_FAILED] 续播点90s
+10-23 15:12:31.592 W/View    ( 6565): requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 15:12:31.593 I/PlayStart( 6565): 起播尝试 kind=HLS 探测0ms/0次 线路已花13ms 看门狗15000ms
+10-23 15:12:31.609 W/View    ( 6565): requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 15:12:32.026 W/System  ( 1615): A resource failed to call close. 
+10-23 15:12:32.026 I/chatty  ( 1615): uid=1000(system) FinalizerDaemon identical 17 lines
+10-23 15:12:32.026 W/System  ( 1615): A resource failed to call close. 
+10-23 15:12:33.778 I/appproc ( 6799): app_process main with argv: /system/bin com.android.commands.uiautomator.Launcher dump /sdcard/p.xml 
+10-23 15:12:33.779 D/AndroidRuntime( 6799): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-23 15:12:33.780 E/cutils-trace( 6799): Error opening trace file: No such file or directory (2)
+10-23 15:12:33.789 V/libnb   ( 6799): enter native_bridge2_isCompatibleWith 3
+10-23 15:12:33.794 I/libnb   ( 6799): Found /system/lib64/libhoudini.so version 3
+10-23 15:12:33.812 I/app_process( 6799): The ClassLoaderContext is a special shared library.
+10-23 15:12:33.812 I/app_process( 6799): The ClassLoaderContext is a special shared library.
+10-23 15:12:33.812 W/app_process( 6799): Could not create mount namespace.
+10-23 15:12:33.812 D/nativebridge( 6799): PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-23 15:12:33.812 W/nativebridge( 6799): Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-23 15:12:33.812 W/nativebridge( 6799): Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-23 15:12:33.812 D/nativebridge( 6799): call UnloadNativeBridge! state=2
+10-23 15:12:33.822 D/AndroidRuntime( 6799): Calling main entry com.android.commands.uiautomator.Launcher
+10-23 15:12:33.827 V/SettingsProvider( 1615): Notifying for 0: content://settings/secure/accessibility_enabled
+10-23 15:12:35.611 W/HlsAdSkimmer( 6565): 播放表读取异常，本轮不跳广告: Failed to connect to v15.rstu6.com/216.180.226.251:443
+10-23 15:12:35.802 E/AccessibilityInteractionClient( 6799): Duplicate node.
+10-23 15:12:35.823 W/AccessibilityNodeInfoDumper( 6799): Fetch time: 20ms
+10-23 15:12:35.823 W/WindowManager( 1615): removeWindowToken: Attempted to remove non-existing token: android.os.Binder@d9d0cbe
+10-23 15:12:35.823 V/SettingsProvider( 1615): Notifying for 0: content://settings/secure/accessibility_enabled
+10-23 15:12:35.833 D/AndroidRuntime( 6799): Shutting down VM
+10-23 15:12:36.600 W/PlayerStall( 6565): 首报5秒未在播：本集暂无进度留痕（判据 isPlaying=false，未起播与暂停同判）
+10-23 15:12:39.247 I/UsageStatsService( 1615): User[0] Flushing usage stats to disk
+10-23 15:12:42.012 E/storaged( 1484): getDiskStats failed with result NOT_SUPPORTED and size 0
+10-23 15:12:42.008 I/storaged( 1484): type=1400 audit(0.0:1506): avc: denied { call } for scontext=u:r:storaged:s0 tcontext=u:r:init:s0 tclass=binder permissive=1
+10-23 15:12:42.630 E/ExoPlayerImplInternal( 6565): Playback error
+10-23 15:12:42.630 E/ExoPlayerImplInternal( 6565):   k3.n: Source error
+10-23 15:12:42.630 E/ExoPlayerImplInternal( 6565):       at k3.j0.k(SourceFile:17)
+10-23 15:12:42.630 E/ExoPlayerImplInternal( 6565):       at k3.j0.handleMessage(SourceFile:358)
+10-23 15:12:42.630 E/ExoPlayerImplInternal( 6565):       at android.os.Handler.dispatchMessage(Handler.java:102)
+10-23 15:12:42.630 E/ExoPlayerImplInternal( 6565):       at android.os.Looper.loop(Looper.java:193)
+10-23 15:12:42.630 E/ExoPlayerImplInternal( 6565):       at android.os.HandlerThread.run(HandlerThread.java:65)
+10-23 15:12:42.630 E/ExoPlayerImplInternal( 6565):   Caused by: i3.v: java.net.ConnectException: Failed to connect to v15.rstu6.com/216.180.226.251:443
+10-23 15:12:42.630 E/ExoPlayerImplInternal( 6565):       at i3.q.j(SourceFile:528)
+10-23 15:12:42.630 E/ExoPlayerImplInternal( 6565):       at i3.m.j(SourceFile:301)
+10-23 15:12:42.630 E/ExoPlayerImplInternal( 6565):       at i3.b0.j(SourceFile:10)
+10-23 15:12:42.630 E/ExoPlayerImplInternal( 6565):       at i3.j.a(SourceFile:1)
+10-23 15:12:42.630 E/ExoPlayerImplInternal( 6565):       at x3.p.a(SourceFile:16)
+10-23 15:12:42.630 E/ExoPlayerImplInternal( 6565):       at x3.j.run(SourceFile:1)
+10-23 15:12:42.630 E/ExoPlayerImplInternal( 6565):       at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+10-23 15:12:42.630 E/ExoPlayerImplInternal( 6565):       at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+10-23 15:12:42.630 E/ExoPlayerImplInternal( 6565):       at java.lang.Thread.run(Thread.java:764)
+10-23 15:12:42.630 E/ExoPlayerImplInternal( 6565):   Caused by: java.net.ConnectException: Failed to connect to v15.rstu6.com/216.180.226.251:443
+10-23 15:12:42.630 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.io.RealConnection.connectSocket(RealConnection.java:143)
+10-23 15:12:42.630 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.io.RealConnection.connect(RealConnection.java:112)
+10-23 15:12:42.630 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.findConnection(StreamAllocation.java:184)
+10-23 15:12:42.630 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.findHealthyConnection(StreamAllocation.java:126)
+10-23 15:12:42.630 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.newStream(StreamAllocation.java:95)
+10-23 15:12:42.630 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.HttpEngine.connect(HttpEngine.java:281)
+10-23 15:12:42.630 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.HttpEngine.sendRequest(HttpEngine.java:224)
+10-23 15:12:42.630 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpURLConnectionImpl.execute(HttpURLConnectionImpl.java:466)
+10-23 15:12:42.630 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpURLConnectionImpl.connect(HttpURLConnectionImpl.java:132)
+10-23 15:12:42.630 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.DelegatingHttpsURLConnection.connect(DelegatingHttpsURLConnection.java:89)
+10-23 15:12:42.630 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpsURLConnectionImpl.connect(HttpsURLConnectionImpl.java:26)
+10-23 15:12:42.630 E/ExoPlayerImplInternal( 6565):       at i3.q.y(SourceFile:214)
+10-23 15:12:42.630 E/ExoPlayerImplInternal( 6565):       at i3.q.x(SourceFile:55)
+10-23 15:12:42.630 E/ExoPlayerImplInternal( 6565):       at i3.q.j(SourceFile:15)
+10-23 15:12:42.630 E/ExoPlayerImplInternal( 6565):       ... 8 more
+10-23 15:12:42.630 W/PlayerStall( 6565): 触发换线: [播放器报错 ERROR_CODE_IO_NETWORK_CONNECTION_FAILED] 续播点90s
+10-23 15:12:42.672 W/View    ( 6565): requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 15:12:42.683 I/PlayStart( 6565): 起播尝试 kind=HLS 探测0ms/0次 线路已花41ms 看门狗15000ms
+10-23 15:12:42.698 W/View    ( 6565): requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 15:12:46.691 W/HlsAdSkimmer( 6565): 播放表读取异常，本轮不跳广告: Failed to connect to v15.qqqrst.com/216.180.238.251:443
+10-23 15:12:47.689 W/PlayerStall( 6565): 首报5秒未在播：本集暂无进度留痕（判据 isPlaying=false，未起播与暂停同判）
+10-23 15:12:51.189 I/appproc ( 6824): app_process main with argv: /system/bin com.android.commands.uiautomator.Launcher dump /sdcard/p.xml 
+10-23 15:12:51.189 D/AndroidRuntime( 6824): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-23 15:12:51.191 E/cutils-trace( 6824): Error opening trace file: No such file or directory (2)
+10-23 15:12:51.200 V/libnb   ( 6824): enter native_bridge2_isCompatibleWith 3
+10-23 15:12:51.206 I/libnb   ( 6824): Found /system/lib64/libhoudini.so version 3
+10-23 15:12:51.219 I/app_process( 6824): The ClassLoaderContext is a special shared library.
+10-23 15:12:51.219 I/app_process( 6824): The ClassLoaderContext is a special shared library.
+10-23 15:12:51.219 W/app_process( 6824): Could not create mount namespace.
+10-23 15:12:51.219 D/nativebridge( 6824): PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-23 15:12:51.219 W/nativebridge( 6824): Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-23 15:12:51.219 W/nativebridge( 6824): Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-23 15:12:51.219 D/nativebridge( 6824): call UnloadNativeBridge! state=2
+10-23 15:12:51.226 D/AndroidRuntime( 6824): Calling main entry com.android.commands.uiautomator.Launcher
+10-23 15:12:51.233 V/SettingsProvider( 1615): Notifying for 0: content://settings/secure/accessibility_enabled
+10-23 15:12:51.950 E/memtrack( 1615): Couldn't load memtrack module
+10-23 15:12:51.950 W/android.os.Debug( 1615): failed to get memory consumption info: -1
+10-23 15:12:52.035 W/System  ( 1615): A resource failed to call close. 
+10-23 15:12:52.035 I/chatty  ( 1615): uid=1000(system) FinalizerDaemon identical 13 lines
+10-23 15:12:52.035 W/System  ( 1615): A resource failed to call close. 
+10-23 15:12:52.235 E/AccessibilityInteractionClient( 6824): Duplicate node.
+10-23 15:12:52.238 W/AccessibilityNodeInfoDumper( 6824): Fetch time: 2ms
+10-23 15:12:52.239 W/WindowManager( 1615): removeWindowToken: Attempted to remove non-existing token: android.os.Binder@52fb235
+10-23 15:12:52.240 V/SettingsProvider( 1615): Notifying for 0: content://settings/secure/accessibility_enabled
+10-23 15:12:52.248 D/AndroidRuntime( 6824): Shutting down VM
+10-23 15:12:53.715 E/ExoPlayerImplInternal( 6565): Playback error
+10-23 15:12:53.715 E/ExoPlayerImplInternal( 6565):   k3.n: Source error
+10-23 15:12:53.715 E/ExoPlayerImplInternal( 6565):       at k3.j0.k(SourceFile:17)
+10-23 15:12:53.715 E/ExoPlayerImplInternal( 6565):       at k3.j0.handleMessage(SourceFile:358)
+10-23 15:12:53.715 E/ExoPlayerImplInternal( 6565):       at android.os.Handler.dispatchMessage(Handler.java:102)
+10-23 15:12:53.715 E/ExoPlayerImplInternal( 6565):       at android.os.Looper.loop(Looper.java:193)
+10-23 15:12:53.715 E/ExoPlayerImplInternal( 6565):       at android.os.HandlerThread.run(HandlerThread.java:65)
+10-23 15:12:53.715 E/ExoPlayerImplInternal( 6565):   Caused by: i3.v: java.net.ConnectException: Failed to connect to v15.qqqrst.com/216.180.238.251:443
+10-23 15:12:53.715 E/ExoPlayerImplInternal( 6565):       at i3.q.j(SourceFile:528)
+10-23 15:12:53.715 E/ExoPlayerImplInternal( 6565):       at i3.m.j(SourceFile:301)
+10-23 15:12:53.715 E/ExoPlayerImplInternal( 6565):       at i3.b0.j(SourceFile:10)
+10-23 15:12:53.715 E/ExoPlayerImplInternal( 6565):       at i3.j.a(SourceFile:1)
+10-23 15:12:53.715 E/ExoPlayerImplInternal( 6565):       at x3.p.a(SourceFile:16)
+10-23 15:12:53.715 E/ExoPlayerImplInternal( 6565):       at x3.j.run(SourceFile:1)
+10-23 15:12:53.715 E/ExoPlayerImplInternal( 6565):       at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+10-23 15:12:53.715 E/ExoPlayerImplInternal( 6565):       at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+10-23 15:12:53.715 E/ExoPlayerImplInternal( 6565):       at java.lang.Thread.run(Thread.java:764)
+10-23 15:12:53.715 E/ExoPlayerImplInternal( 6565):   Caused by: java.net.ConnectException: Failed to connect to v15.qqqrst.com/216.180.238.251:443
+10-23 15:12:53.715 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.io.RealConnection.connectSocket(RealConnection.java:143)
+10-23 15:12:53.715 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.io.RealConnection.connect(RealConnection.java:112)
+10-23 15:12:53.715 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.findConnection(StreamAllocation.java:184)
+10-23 15:12:53.715 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.findHealthyConnection(StreamAllocation.java:126)
+10-23 15:12:53.715 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.newStream(StreamAllocation.java:95)
+10-23 15:12:53.715 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.HttpEngine.connect(HttpEngine.java:281)
+10-23 15:12:53.715 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.HttpEngine.sendRequest(HttpEngine.java:224)
+10-23 15:12:53.715 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpURLConnectionImpl.execute(HttpURLConnectionImpl.java:466)
+10-23 15:12:53.715 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpURLConnectionImpl.connect(HttpURLConnectionImpl.java:132)
+10-23 15:12:53.715 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.DelegatingHttpsURLConnection.connect(DelegatingHttpsURLConnection.java:89)
+10-23 15:12:53.715 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpsURLConnectionImpl.connect(HttpsURLConnectionImpl.java:26)
+10-23 15:12:53.715 E/ExoPlayerImplInternal( 6565):       at i3.q.y(SourceFile:214)
+10-23 15:12:53.715 E/ExoPlayerImplInternal( 6565):       at i3.q.x(SourceFile:55)
+10-23 15:12:53.715 E/ExoPlayerImplInternal( 6565):       at i3.q.j(SourceFile:15)
+10-23 15:12:53.715 E/ExoPlayerImplInternal( 6565):       ... 8 more
+10-23 15:12:53.715 W/PlayerStall( 6565): 触发换线: [播放器报错 ERROR_CODE_IO_NETWORK_CONNECTION_FAILED] 续播点90s
+10-23 15:12:53.737 W/View    ( 6565): requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 15:12:54.658 D/EmuHWC2 ( 1455): sent 192 syncs in 140s
+10-23 15:12:55.745 W/PlayStart( 6565): 起播探测 2 次未获响应头，保守按 HLS: Failed to connect to hd.kuktxu.com/223.111.127.35:443
+10-23 15:12:55.745 I/PlayStart( 6565): 起播尝试 kind=HLS 探测2007ms/2次 线路已花2019ms 看门狗15000ms
+10-23 15:12:55.760 W/View    ( 6565): requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 15:12:56.741 W/HlsAdSkimmer( 6565): 播放表读取异常，本轮不跳广告: Failed to connect to hd.kuktxu.com/223.111.127.35:443
+10-23 15:12:58.743 W/PlayerStall( 6565): 首报5秒未在播：本集暂无进度留痕（判据 isPlaying=false，未起播与暂停同判）
+10-23 15:13:00.000 E/memtrack( 1615): Couldn't load memtrack module
+10-23 15:13:00.000 W/android.os.Debug( 1615): failed to get memory consumption info: -1
+10-23 15:13:02.762 E/ExoPlayerImplInternal( 6565): Playback error
+10-23 15:13:02.762 E/ExoPlayerImplInternal( 6565):   k3.n: Source error
+10-23 15:13:02.762 E/ExoPlayerImplInternal( 6565):       at k3.j0.k(SourceFile:17)
+10-23 15:13:02.762 E/ExoPlayerImplInternal( 6565):       at k3.j0.handleMessage(SourceFile:358)
+10-23 15:13:02.762 E/ExoPlayerImplInternal( 6565):       at android.os.Handler.dispatchMessage(Handler.java:102)
+10-23 15:13:02.762 E/ExoPlayerImplInternal( 6565):       at android.os.Looper.loop(Looper.java:193)
+10-23 15:13:02.762 E/ExoPlayerImplInternal( 6565):       at android.os.HandlerThread.run(HandlerThread.java:65)
+10-23 15:13:02.762 E/ExoPlayerImplInternal( 6565):   Caused by: i3.v: java.net.ConnectException: Failed to connect to hd.kuktxu.com/223.111.127.35:443
+10-23 15:13:02.762 E/ExoPlayerImplInternal( 6565):       at i3.q.j(SourceFile:528)
+10-23 15:13:02.762 E/ExoPlayerImplInternal( 6565):       at i3.m.j(SourceFile:301)
+10-23 15:13:02.762 E/ExoPlayerImplInternal( 6565):       at i3.b0.j(SourceFile:10)
+10-23 15:13:02.762 E/ExoPlayerImplInternal( 6565):       at i3.j.a(SourceFile:1)
+10-23 15:13:02.762 E/ExoPlayerImplInternal( 6565):       at x3.p.a(SourceFile:16)
+10-23 15:13:02.762 E/ExoPlayerImplInternal( 6565):       at x3.j.run(SourceFile:1)
+10-23 15:13:02.762 E/ExoPlayerImplInternal( 6565):       at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+10-23 15:13:02.762 E/ExoPlayerImplInternal( 6565):       at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+10-23 15:13:02.762 E/ExoPlayerImplInternal( 6565):       at java.lang.Thread.run(Thread.java:764)
+10-23 15:13:02.762 E/ExoPlayerImplInternal( 6565):   Caused by: java.net.ConnectException: Failed to connect to hd.kuktxu.com/223.111.127.35:443
+10-23 15:13:02.762 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.io.RealConnection.connectSocket(RealConnection.java:143)
+10-23 15:13:02.762 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.io.RealConnection.connect(RealConnection.java:112)
+10-23 15:13:02.762 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.findConnection(StreamAllocation.java:184)
+10-23 15:13:02.762 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.findHealthyConnection(StreamAllocation.java:126)
+10-23 15:13:02.762 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.newStream(StreamAllocation.java:95)
+10-23 15:13:02.762 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.HttpEngine.connect(HttpEngine.java:281)
+10-23 15:13:02.762 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.HttpEngine.sendRequest(HttpEngine.java:224)
+10-23 15:13:02.762 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpURLConnectionImpl.execute(HttpURLConnectionImpl.java:466)
+10-23 15:13:02.762 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpURLConnectionImpl.connect(HttpURLConnectionImpl.java:132)
+10-23 15:13:02.762 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.DelegatingHttpsURLConnection.connect(DelegatingHttpsURLConnection.java:89)
+10-23 15:13:02.762 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpsURLConnectionImpl.connect(HttpsURLConnectionImpl.java:26)
+10-23 15:13:02.762 E/ExoPlayerImplInternal( 6565):       at i3.q.y(SourceFile:214)
+10-23 15:13:02.762 E/ExoPlayerImplInternal( 6565):       at i3.q.x(SourceFile:55)
+10-23 15:13:02.762 E/ExoPlayerImplInternal( 6565):       at i3.q.j(SourceFile:15)
+10-23 15:13:02.762 E/ExoPlayerImplInternal( 6565):       ... 8 more
+10-23 15:13:02.763 W/PlayerStall( 6565): 触发换线: [播放器报错 ERROR_CODE_IO_NETWORK_CONNECTION_FAILED] 续播点90s
+10-23 15:13:02.790 W/View    ( 6565): requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 15:13:04.791 W/PlayStart( 6565): 起播探测 1 次未获响应头，保守按 HLS: timeout
+10-23 15:13:04.792 I/PlayStart( 6565): 起播尝试 kind=HLS 探测2001ms/1次 线路已花2018ms 看门狗15000ms
+10-23 15:13:04.810 W/View    ( 6565): requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 15:13:06.798 W/HlsAdSkimmer( 6565): 播放表读取异常，本轮不跳广告: Failed to connect to v.gsuus.com/185.34.144.55:443
+10-23 15:13:07.575 I/appproc ( 6855): app_process main with argv: /system/bin com.android.commands.uiautomator.Launcher dump /sdcard/p.xml 
+10-23 15:13:07.575 D/AndroidRuntime( 6855): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-23 15:13:07.577 E/cutils-trace( 6855): Error opening trace file: No such file or directory (2)
+10-23 15:13:07.633 V/libnb   ( 6855): enter native_bridge2_isCompatibleWith 3
+10-23 15:13:07.639 I/libnb   ( 6855): Found /system/lib64/libhoudini.so version 3
+10-23 15:13:07.653 I/app_process( 6855): The ClassLoaderContext is a special shared library.
+10-23 15:13:07.653 I/app_process( 6855): The ClassLoaderContext is a special shared library.
+10-23 15:13:07.653 W/app_process( 6855): Could not create mount namespace.
+10-23 15:13:07.654 D/nativebridge( 6855): PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-23 15:13:07.654 W/nativebridge( 6855): Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-23 15:13:07.654 W/nativebridge( 6855): Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-23 15:13:07.654 D/nativebridge( 6855): call UnloadNativeBridge! state=2
+10-23 15:13:07.661 D/AndroidRuntime( 6855): Calling main entry com.android.commands.uiautomator.Launcher
+10-23 15:13:07.667 V/SettingsProvider( 1615): Notifying for 0: content://settings/secure/accessibility_enabled
+10-23 15:13:07.798 W/PlayerStall( 6565): 首报5秒未在播：本集暂无进度留痕（判据 isPlaying=false，未起播与暂停同判）
+10-23 15:13:08.755 E/AccessibilityInteractionClient( 6855): Duplicate node.
+10-23 15:13:08.792 W/AccessibilityNodeInfoDumper( 6855): Fetch time: 36ms
+10-23 15:13:08.793 W/WindowManager( 1615): removeWindowToken: Attempted to remove non-existing token: android.os.Binder@b363cb1
+10-23 15:13:08.793 V/SettingsProvider( 1615): Notifying for 0: content://settings/secure/accessibility_enabled
+10-23 15:13:08.803 D/AndroidRuntime( 6855): Shutting down VM
+10-23 15:13:08.828 W/System  ( 1615): A resource failed to call close. 
+10-23 15:13:08.828 I/chatty  ( 1615): uid=1000(system) FinalizerDaemon identical 17 lines
+10-23 15:13:08.828 W/System  ( 1615): A resource failed to call close. 
+10-23 15:13:15.820 E/ExoPlayerImplInternal( 6565): Playback error
+10-23 15:13:15.820 E/ExoPlayerImplInternal( 6565):   k3.n: Source error
+10-23 15:13:15.820 E/ExoPlayerImplInternal( 6565):       at k3.j0.k(SourceFile:17)
+10-23 15:13:15.820 E/ExoPlayerImplInternal( 6565):       at k3.j0.handleMessage(SourceFile:358)
+10-23 15:13:15.820 E/ExoPlayerImplInternal( 6565):       at android.os.Handler.dispatchMessage(Handler.java:102)
+10-23 15:13:15.820 E/ExoPlayerImplInternal( 6565):       at android.os.Looper.loop(Looper.java:193)
+10-23 15:13:15.820 E/ExoPlayerImplInternal( 6565):       at android.os.HandlerThread.run(HandlerThread.java:65)
+10-23 15:13:15.820 E/ExoPlayerImplInternal( 6565):   Caused by: i3.v: java.net.ConnectException: Failed to connect to v.gsuus.com/185.34.144.55:443
+10-23 15:13:15.820 E/ExoPlayerImplInternal( 6565):       at i3.q.j(SourceFile:528)
+10-23 15:13:15.820 E/ExoPlayerImplInternal( 6565):       at i3.m.j(SourceFile:301)
+10-23 15:13:15.820 E/ExoPlayerImplInternal( 6565):       at i3.b0.j(SourceFile:10)
+10-23 15:13:15.820 E/ExoPlayerImplInternal( 6565):       at i3.j.a(SourceFile:1)
+10-23 15:13:15.820 E/ExoPlayerImplInternal( 6565):       at x3.p.a(SourceFile:16)
+10-23 15:13:15.820 E/ExoPlayerImplInternal( 6565):       at x3.j.run(SourceFile:1)
+10-23 15:13:15.820 E/ExoPlayerImplInternal( 6565):       at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+10-23 15:13:15.820 E/ExoPlayerImplInternal( 6565):       at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+10-23 15:13:15.820 E/ExoPlayerImplInternal( 6565):       at java.lang.Thread.run(Thread.java:764)
+10-23 15:13:15.820 E/ExoPlayerImplInternal( 6565):   Caused by: java.net.ConnectException: Failed to connect to v.gsuus.com/185.34.144.55:443
+10-23 15:13:15.820 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.io.RealConnection.connectSocket(RealConnection.java:143)
+10-23 15:13:15.820 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.io.RealConnection.connect(RealConnection.java:112)
+10-23 15:13:15.820 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.findConnection(StreamAllocation.java:184)
+10-23 15:13:15.820 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.findHealthyConnection(StreamAllocation.java:126)
+10-23 15:13:15.820 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.newStream(StreamAllocation.java:95)
+10-23 15:13:15.820 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.HttpEngine.connect(HttpEngine.java:281)
+10-23 15:13:15.820 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.HttpEngine.sendRequest(HttpEngine.java:224)
+10-23 15:13:15.820 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpURLConnectionImpl.execute(HttpURLConnectionImpl.java:466)
+10-23 15:13:15.820 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpURLConnectionImpl.connect(HttpURLConnectionImpl.java:132)
+10-23 15:13:15.820 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.DelegatingHttpsURLConnection.connect(DelegatingHttpsURLConnection.java:89)
+10-23 15:13:15.820 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpsURLConnectionImpl.connect(HttpsURLConnectionImpl.java:26)
+10-23 15:13:15.820 E/ExoPlayerImplInternal( 6565):       at i3.q.y(SourceFile:214)
+10-23 15:13:15.820 E/ExoPlayerImplInternal( 6565):       at i3.q.x(SourceFile:55)
+10-23 15:13:15.820 E/ExoPlayerImplInternal( 6565):       at i3.q.j(SourceFile:15)
+10-23 15:13:15.820 E/ExoPlayerImplInternal( 6565):       ... 8 more
+10-23 15:13:15.820 W/PlayerStall( 6565): 触发换线: [播放器报错 ERROR_CODE_IO_NETWORK_CONNECTION_FAILED] 续播点90s
+10-23 15:13:15.844 W/View    ( 6565): requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 15:13:17.855 W/PlayStart( 6565): 起播探测 2 次未获响应头，保守按 HLS: Failed to connect to hn.bfvvs.com/112.82.180.35:443
+10-23 15:13:17.855 I/PlayStart( 6565): 起播尝试 kind=HLS 探测2011ms/2次 线路已花2023ms 看门狗15000ms
+10-23 15:13:17.860 W/View    ( 6565): requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 15:13:18.848 W/HlsAdSkimmer( 6565): 播放表读取异常，本轮不跳广告: Failed to connect to hn.bfvvs.com/112.82.180.35:443
+10-23 15:13:20.858 W/PlayerStall( 6565): 首报5秒未在播：本集暂无进度留痕（判据 isPlaying=false，未起播与暂停同判）
+10-23 15:13:24.159 I/appproc ( 6881): app_process main with argv: /system/bin com.android.commands.uiautomator.Launcher dump /sdcard/p.xml 
+10-23 15:13:24.159 D/AndroidRuntime( 6881): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-23 15:13:24.160 E/cutils-trace( 6881): Error opening trace file: No such file or directory (2)
+10-23 15:13:24.168 V/libnb   ( 6881): enter native_bridge2_isCompatibleWith 3
+10-23 15:13:24.174 I/libnb   ( 6881): Found /system/lib64/libhoudini.so version 3
+10-23 15:13:24.187 I/app_process( 6881): The ClassLoaderContext is a special shared library.
+10-23 15:13:24.187 I/app_process( 6881): The ClassLoaderContext is a special shared library.
+10-23 15:13:24.187 W/app_process( 6881): Could not create mount namespace.
+10-23 15:13:24.187 D/nativebridge( 6881): PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-23 15:13:24.187 W/nativebridge( 6881): Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-23 15:13:24.187 W/nativebridge( 6881): Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-23 15:13:24.187 D/nativebridge( 6881): call UnloadNativeBridge! state=2
+10-23 15:13:24.195 D/AndroidRuntime( 6881): Calling main entry com.android.commands.uiautomator.Launcher
+10-23 15:13:24.202 V/SettingsProvider( 1615): Notifying for 0: content://settings/secure/accessibility_enabled
+10-23 15:13:24.228 W/System  ( 1615): A resource failed to call close. 
+10-23 15:13:24.228 I/chatty  ( 1615): uid=1000(system) FinalizerDaemon identical 15 lines
+10-23 15:13:24.228 W/System  ( 1615): A resource failed to call close. 
+10-23 15:13:24.873 E/ExoPlayerImplInternal( 6565): Playback error
+10-23 15:13:24.873 E/ExoPlayerImplInternal( 6565):   k3.n: Source error
+10-23 15:13:24.873 E/ExoPlayerImplInternal( 6565):       at k3.j0.k(SourceFile:17)
+10-23 15:13:24.873 E/ExoPlayerImplInternal( 6565):       at k3.j0.handleMessage(SourceFile:358)
+10-23 15:13:24.873 E/ExoPlayerImplInternal( 6565):       at android.os.Handler.dispatchMessage(Handler.java:102)
+10-23 15:13:24.873 E/ExoPlayerImplInternal( 6565):       at android.os.Looper.loop(Looper.java:193)
+10-23 15:13:24.873 E/ExoPlayerImplInternal( 6565):       at android.os.HandlerThread.run(HandlerThread.java:65)
+10-23 15:13:24.873 E/ExoPlayerImplInternal( 6565):   Caused by: i3.v: java.net.ConnectException: Failed to connect to hn.bfvvs.com/112.82.180.35:443
+10-23 15:13:24.873 E/ExoPlayerImplInternal( 6565):       at i3.q.j(SourceFile:528)
+10-23 15:13:24.873 E/ExoPlayerImplInternal( 6565):       at i3.m.j(SourceFile:301)
+10-23 15:13:24.873 E/ExoPlayerImplInternal( 6565):       at i3.b0.j(SourceFile:10)
+10-23 15:13:24.873 E/ExoPlayerImplInternal( 6565):       at i3.j.a(SourceFile:1)
+10-23 15:13:24.873 E/ExoPlayerImplInternal( 6565):       at x3.p.a(SourceFile:16)
+10-23 15:13:24.873 E/ExoPlayerImplInternal( 6565):       at x3.j.run(SourceFile:1)
+10-23 15:13:24.873 E/ExoPlayerImplInternal( 6565):       at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+10-23 15:13:24.873 E/ExoPlayerImplInternal( 6565):       at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+10-23 15:13:24.873 E/ExoPlayerImplInternal( 6565):       at java.lang.Thread.run(Thread.java:764)
+10-23 15:13:24.873 E/ExoPlayerImplInternal( 6565):   Caused by: java.net.ConnectException: Failed to connect to hn.bfvvs.com/112.82.180.35:443
+10-23 15:13:24.873 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.io.RealConnection.connectSocket(RealConnection.java:143)
+10-23 15:13:24.873 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.io.RealConnection.connect(RealConnection.java:112)
+10-23 15:13:24.873 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.findConnection(StreamAllocation.java:184)
+10-23 15:13:24.873 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.findHealthyConnection(StreamAllocation.java:126)
+10-23 15:13:24.873 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.newStream(StreamAllocation.java:95)
+10-23 15:13:24.873 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.HttpEngine.connect(HttpEngine.java:281)
+10-23 15:13:24.873 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.HttpEngine.sendRequest(HttpEngine.java:224)
+10-23 15:13:24.873 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpURLConnectionImpl.execute(HttpURLConnectionImpl.java:466)
+10-23 15:13:24.873 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpURLConnectionImpl.connect(HttpURLConnectionImpl.java:132)
+10-23 15:13:24.873 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.DelegatingHttpsURLConnection.connect(DelegatingHttpsURLConnection.java:89)
+10-23 15:13:24.873 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpsURLConnectionImpl.connect(HttpsURLConnectionImpl.java:26)
+10-23 15:13:24.873 E/ExoPlayerImplInternal( 6565):       at i3.q.y(SourceFile:214)
+10-23 15:13:24.873 E/ExoPlayerImplInternal( 6565):       at i3.q.x(SourceFile:55)
+10-23 15:13:24.873 E/ExoPlayerImplInternal( 6565):       at i3.q.j(SourceFile:15)
+10-23 15:13:24.873 E/ExoPlayerImplInternal( 6565):       ... 8 more
+10-23 15:13:24.874 W/PlayerStall( 6565): 触发换线: [播放器报错 ERROR_CODE_IO_NETWORK_CONNECTION_FAILED] 续播点90s
+10-23 15:13:24.889 W/View    ( 6565): requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 15:13:24.890 I/PlayStart( 6565): 起播尝试 kind=HLS 探测0ms/0次 线路已花5ms 看门狗15000ms
+10-23 15:13:24.907 W/View    ( 6565): requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 15:13:26.033 E/AccessibilityInteractionClient( 6881): Duplicate node.
+10-23 15:13:26.053 W/AccessibilityNodeInfoDumper( 6881): Fetch time: 19ms
+10-23 15:13:26.053 W/WindowManager( 1615): removeWindowToken: Attempted to remove non-existing token: android.os.Binder@b5c0d04
+10-23 15:13:26.053 V/SettingsProvider( 1615): Notifying for 0: content://settings/secure/accessibility_enabled
+10-23 15:13:26.062 D/AndroidRuntime( 6881): Shutting down VM
+10-23 15:13:28.901 W/HlsAdSkimmer( 6565): 播放表读取异常，本轮不跳广告: Failed to connect to 1080p.huyall.com/185.61.211.143:443
+10-23 15:13:29.891 W/PlayerStall( 6565): 首报5秒未在播：本集暂无进度留痕（判据 isPlaying=false，未起播与暂停同判）
+10-23 15:13:35.926 E/ExoPlayerImplInternal( 6565): Playback error
+10-23 15:13:35.926 E/ExoPlayerImplInternal( 6565):   k3.n: Source error
+10-23 15:13:35.926 E/ExoPlayerImplInternal( 6565):       at k3.j0.k(SourceFile:17)
+10-23 15:13:35.926 E/ExoPlayerImplInternal( 6565):       at k3.j0.handleMessage(SourceFile:358)
+10-23 15:13:35.926 E/ExoPlayerImplInternal( 6565):       at android.os.Handler.dispatchMessage(Handler.java:102)
+10-23 15:13:35.926 E/ExoPlayerImplInternal( 6565):       at android.os.Looper.loop(Looper.java:193)
+10-23 15:13:35.926 E/ExoPlayerImplInternal( 6565):       at android.os.HandlerThread.run(HandlerThread.java:65)
+10-23 15:13:35.926 E/ExoPlayerImplInternal( 6565):   Caused by: i3.v: java.net.ConnectException: Failed to connect to 1080p.huyall.com/185.61.211.143:443
+10-23 15:13:35.926 E/ExoPlayerImplInternal( 6565):       at i3.q.j(SourceFile:528)
+10-23 15:13:35.926 E/ExoPlayerImplInternal( 6565):       at i3.m.j(SourceFile:301)
+10-23 15:13:35.926 E/ExoPlayerImplInternal( 6565):       at i3.b0.j(SourceFile:10)
+10-23 15:13:35.926 E/ExoPlayerImplInternal( 6565):       at i3.j.a(SourceFile:1)
+10-23 15:13:35.926 E/ExoPlayerImplInternal( 6565):       at x3.p.a(SourceFile:16)
+10-23 15:13:35.926 E/ExoPlayerImplInternal( 6565):       at x3.j.run(SourceFile:1)
+10-23 15:13:35.926 E/ExoPlayerImplInternal( 6565):       at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+10-23 15:13:35.926 E/ExoPlayerImplInternal( 6565):       at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+10-23 15:13:35.926 E/ExoPlayerImplInternal( 6565):       at java.lang.Thread.run(Thread.java:764)
+10-23 15:13:35.926 E/ExoPlayerImplInternal( 6565):   Caused by: java.net.ConnectException: Failed to connect to 1080p.huyall.com/185.61.211.143:443
+10-23 15:13:35.926 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.io.RealConnection.connectSocket(RealConnection.java:143)
+10-23 15:13:35.926 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.io.RealConnection.connect(RealConnection.java:112)
+10-23 15:13:35.926 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.findConnection(StreamAllocation.java:184)
+10-23 15:13:35.926 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.findHealthyConnection(StreamAllocation.java:126)
+10-23 15:13:35.926 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.newStream(StreamAllocation.java:95)
+10-23 15:13:35.926 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.HttpEngine.connect(HttpEngine.java:281)
+10-23 15:13:35.926 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.HttpEngine.sendRequest(HttpEngine.java:224)
+10-23 15:13:35.926 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpURLConnectionImpl.execute(HttpURLConnectionImpl.java:466)
+10-23 15:13:35.926 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpURLConnectionImpl.connect(HttpURLConnectionImpl.java:132)
+10-23 15:13:35.926 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.DelegatingHttpsURLConnection.connect(DelegatingHttpsURLConnection.java:89)
+10-23 15:13:35.926 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpsURLConnectionImpl.connect(HttpsURLConnectionImpl.java:26)
+10-23 15:13:35.926 E/ExoPlayerImplInternal( 6565):       at i3.q.y(SourceFile:214)
+10-23 15:13:35.926 E/ExoPlayerImplInternal( 6565):       at i3.q.x(SourceFile:55)
+10-23 15:13:35.926 E/ExoPlayerImplInternal( 6565):       at i3.q.j(SourceFile:15)
+10-23 15:13:35.926 E/ExoPlayerImplInternal( 6565):       ... 8 more
+10-23 15:13:35.926 W/PlayerStall( 6565): 触发换线: [播放器报错 ERROR_CODE_IO_NETWORK_CONNECTION_FAILED] 续播点90s
+10-23 15:13:35.950 W/View    ( 6565): requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 15:13:35.951 I/PlayStart( 6565): 起播尝试 kind=HLS 探测0ms/0次 线路已花13ms 看门狗15000ms
+10-23 15:13:35.953 W/System  ( 1615): A resource failed to call close. 
+10-23 15:13:35.953 I/chatty  ( 1615): uid=1000(system) FinalizerDaemon identical 15 lines
+10-23 15:13:35.953 W/System  ( 1615): A resource failed to call close. 
+10-23 15:13:35.967 W/View    ( 6565): requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 15:13:40.952 W/PlayerStall( 6565): 首报5秒未在播：本集暂无进度留痕（判据 isPlaying=false，未起播与暂停同判）
+10-23 15:13:40.985 W/HlsAdSkimmer( 6565): 播放表读取异常，本轮不跳广告: Failed to connect to tyyszywvod2.com/23.140.204.17:443
+10-23 15:13:41.439 I/appproc ( 6908): app_process main with argv: /system/bin com.android.commands.uiautomator.Launcher dump /sdcard/p.xml 
+10-23 15:13:41.439 D/AndroidRuntime( 6908): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-23 15:13:41.440 E/cutils-trace( 6908): Error opening trace file: No such file or directory (2)
+10-23 15:13:41.464 V/libnb   ( 6908): enter native_bridge2_isCompatibleWith 3
+10-23 15:13:41.470 I/libnb   ( 6908): Found /system/lib64/libhoudini.so version 3
+10-23 15:13:41.483 I/app_process( 6908): The ClassLoaderContext is a special shared library.
+10-23 15:13:41.483 I/app_process( 6908): The ClassLoaderContext is a special shared library.
+10-23 15:13:41.483 W/app_process( 6908): Could not create mount namespace.
+10-23 15:13:41.483 D/nativebridge( 6908): PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-23 15:13:41.483 W/nativebridge( 6908): Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-23 15:13:41.483 W/nativebridge( 6908): Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-23 15:13:41.483 D/nativebridge( 6908): call UnloadNativeBridge! state=2
+10-23 15:13:41.491 D/AndroidRuntime( 6908): Calling main entry com.android.commands.uiautomator.Launcher
+10-23 15:13:41.496 V/SettingsProvider( 1615): Notifying for 0: content://settings/secure/accessibility_enabled
+10-23 15:13:42.012 E/storaged( 1484): getDiskStats failed with result NOT_SUPPORTED and size 0
+10-23 15:13:42.501 E/AccessibilityInteractionClient( 6908): Duplicate node.
+10-23 15:13:42.504 W/AccessibilityNodeInfoDumper( 6908): Fetch time: 2ms
+10-23 15:13:42.505 W/WindowManager( 1615): removeWindowToken: Attempted to remove non-existing token: android.os.Binder@39c4bb3
+10-23 15:13:42.505 V/SettingsProvider( 1615): Notifying for 0: content://settings/secure/accessibility_enabled
+10-23 15:13:42.514 D/AndroidRuntime( 6908): Shutting down VM
+10-23 15:13:50.995 E/ExoPlayerImplInternal( 6565): Playback error
+10-23 15:13:50.995 E/ExoPlayerImplInternal( 6565):   k3.n: Source error
+10-23 15:13:50.995 E/ExoPlayerImplInternal( 6565):       at k3.j0.k(SourceFile:17)
+10-23 15:13:50.995 E/ExoPlayerImplInternal( 6565):       at k3.j0.handleMessage(SourceFile:358)
+10-23 15:13:50.995 E/ExoPlayerImplInternal( 6565):       at android.os.Handler.dispatchMessage(Handler.java:102)
+10-23 15:13:50.995 E/ExoPlayerImplInternal( 6565):       at android.os.Looper.loop(Looper.java:193)
+10-23 15:13:50.995 E/ExoPlayerImplInternal( 6565):       at android.os.HandlerThread.run(HandlerThread.java:65)
+10-23 15:13:50.995 E/ExoPlayerImplInternal( 6565):   Caused by: i3.v: java.net.ConnectException: Failed to connect to tyyszywvod2.com/23.140.204.17:443
+10-23 15:13:50.995 E/ExoPlayerImplInternal( 6565):       at i3.q.j(SourceFile:528)
+10-23 15:13:50.995 E/ExoPlayerImplInternal( 6565):       at i3.m.j(SourceFile:301)
+10-23 15:13:50.995 E/ExoPlayerImplInternal( 6565):       at i3.b0.j(SourceFile:10)
+10-23 15:13:50.995 E/ExoPlayerImplInternal( 6565):       at i3.j.a(SourceFile:1)
+10-23 15:13:50.995 E/ExoPlayerImplInternal( 6565):       at x3.p.a(SourceFile:16)
+10-23 15:13:50.995 E/ExoPlayerImplInternal( 6565):       at x3.j.run(SourceFile:1)
+10-23 15:13:50.995 E/ExoPlayerImplInternal( 6565):       at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+10-23 15:13:50.995 E/ExoPlayerImplInternal( 6565):       at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+10-23 15:13:50.995 E/ExoPlayerImplInternal( 6565):       at java.lang.Thread.run(Thread.java:764)
+10-23 15:13:50.995 E/ExoPlayerImplInternal( 6565):   Caused by: java.net.ConnectException: Failed to connect to tyyszywvod2.com/23.140.204.17:443
+10-23 15:13:50.995 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.io.RealConnection.connectSocket(RealConnection.java:143)
+10-23 15:13:50.995 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.io.RealConnection.connect(RealConnection.java:112)
+10-23 15:13:50.995 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.findConnection(StreamAllocation.java:184)
+10-23 15:13:50.995 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.findHealthyConnection(StreamAllocation.java:126)
+10-23 15:13:50.995 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.newStream(StreamAllocation.java:95)
+10-23 15:13:50.995 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.HttpEngine.connect(HttpEngine.java:281)
+10-23 15:13:50.995 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.HttpEngine.sendRequest(HttpEngine.java:224)
+10-23 15:13:50.995 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpURLConnectionImpl.execute(HttpURLConnectionImpl.java:466)
+10-23 15:13:50.995 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpURLConnectionImpl.connect(HttpURLConnectionImpl.java:132)
+10-23 15:13:50.995 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.DelegatingHttpsURLConnection.connect(DelegatingHttpsURLConnection.java:89)
+10-23 15:13:50.995 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpsURLConnectionImpl.connect(HttpsURLConnectionImpl.java:26)
+10-23 15:13:50.995 E/ExoPlayerImplInternal( 6565):       at i3.q.y(SourceFile:214)
+10-23 15:13:50.995 E/ExoPlayerImplInternal( 6565):       at i3.q.x(SourceFile:55)
+10-23 15:13:50.995 E/ExoPlayerImplInternal( 6565):       at i3.q.j(SourceFile:15)
+10-23 15:13:50.995 E/ExoPlayerImplInternal( 6565):       ... 8 more
+10-23 15:13:50.995 W/PlayerStall( 6565): 触发换线: [播放器报错 ERROR_CODE_IO_NETWORK_CONNECTION_FAILED] 续播点90s
+10-23 15:13:51.007 W/PlayerStall( 6565): 触发换线: [起播超时15s] 续播点90s
+10-23 15:13:51.026 W/View    ( 6565): requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 15:13:52.024 E/memtrack( 1615): Couldn't load memtrack module
+10-23 15:13:52.024 W/android.os.Debug( 1615): failed to get memory consumption info: -1
+10-23 15:13:53.027 W/PlayStart( 6565): 起播探测 1 次未获响应头，保守按 HLS: timeout
+10-23 15:13:53.028 I/PlayStart( 6565): 起播尝试 kind=HLS 探测2001ms/1次 线路已花2021ms 看门狗15000ms
+10-23 15:13:53.042 W/View    ( 6565): requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 15:13:54.327 W/System  ( 1615): A resource failed to call close. 
+10-23 15:13:54.328 I/chatty  ( 1615): uid=1000(system) FinalizerDaemon identical 17 lines
+10-23 15:13:54.328 W/System  ( 1615): A resource failed to call close. 
+10-23 15:13:55.031 W/HlsAdSkimmer( 6565): 播放表读取异常，本轮不跳广告: Failed to connect to play.hhuus.com/185.61.211.144:443
+10-23 15:13:56.034 W/System  ( 1615): A resource failed to call close. 
+10-23 15:13:56.034 I/chatty  ( 1615): uid=1000(system) FinalizerDaemon identical 1 line
+10-23 15:13:56.034 W/System  ( 1615): A resource failed to call close. 
+10-23 15:13:56.045 W/PlayerStall( 6565): 首报5秒未在播：本集暂无进度留痕（判据 isPlaying=false，未起播与暂停同判）
+10-23 15:13:57.876 I/appproc ( 6939): app_process main with argv: /system/bin com.android.commands.uiautomator.Launcher dump /sdcard/p.xml 
+10-23 15:13:57.876 D/AndroidRuntime( 6939): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-23 15:13:57.877 E/cutils-trace( 6939): Error opening trace file: No such file or directory (2)
+10-23 15:13:57.887 V/libnb   ( 6939): enter native_bridge2_isCompatibleWith 3
+10-23 15:13:57.893 I/libnb   ( 6939): Found /system/lib64/libhoudini.so version 3
+10-23 15:13:57.907 I/app_process( 6939): The ClassLoaderContext is a special shared library.
+10-23 15:13:57.907 I/app_process( 6939): The ClassLoaderContext is a special shared library.
+10-23 15:13:57.907 W/app_process( 6939): Could not create mount namespace.
+10-23 15:13:57.907 D/nativebridge( 6939): PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-23 15:13:57.907 W/nativebridge( 6939): Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-23 15:13:57.907 W/nativebridge( 6939): Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-23 15:13:57.907 D/nativebridge( 6939): call UnloadNativeBridge! state=2
+10-23 15:13:57.915 D/AndroidRuntime( 6939): Calling main entry com.android.commands.uiautomator.Launcher
+10-23 15:13:57.921 V/SettingsProvider( 1615): Notifying for 0: content://settings/secure/accessibility_enabled
+10-23 15:13:59.158 E/AccessibilityInteractionClient( 6939): Duplicate node.
+10-23 15:13:59.161 W/AccessibilityNodeInfoDumper( 6939): Fetch time: 2ms
+10-23 15:13:59.161 W/WindowManager( 1615): removeWindowToken: Attempted to remove non-existing token: android.os.Binder@284216e
+10-23 15:13:59.162 V/SettingsProvider( 1615): Notifying for 0: content://settings/secure/accessibility_enabled
+10-23 15:13:59.171 D/AndroidRuntime( 6939): Shutting down VM
+10-23 15:14:03.429 W/wificond( 1485): Scan already started
+10-23 15:14:04.065 E/ExoPlayerImplInternal( 6565): Playback error
+10-23 15:14:04.065 E/ExoPlayerImplInternal( 6565):   k3.n: Source error
+10-23 15:14:04.065 E/ExoPlayerImplInternal( 6565):       at k3.j0.k(SourceFile:17)
+10-23 15:14:04.065 E/ExoPlayerImplInternal( 6565):       at k3.j0.handleMessage(SourceFile:358)
+10-23 15:14:04.065 E/ExoPlayerImplInternal( 6565):       at android.os.Handler.dispatchMessage(Handler.java:102)
+10-23 15:14:04.065 E/ExoPlayerImplInternal( 6565):       at android.os.Looper.loop(Looper.java:193)
+10-23 15:14:04.065 E/ExoPlayerImplInternal( 6565):       at android.os.HandlerThread.run(HandlerThread.java:65)
+10-23 15:14:04.065 E/ExoPlayerImplInternal( 6565):   Caused by: i3.v: java.net.ConnectException: Failed to connect to play.hhuus.com/185.61.211.144:443
+10-23 15:14:04.065 E/ExoPlayerImplInternal( 6565):       at i3.q.j(SourceFile:528)
+10-23 15:14:04.065 E/ExoPlayerImplInternal( 6565):       at i3.m.j(SourceFile:301)
+10-23 15:14:04.065 E/ExoPlayerImplInternal( 6565):       at i3.b0.j(SourceFile:10)
+10-23 15:14:04.065 E/ExoPlayerImplInternal( 6565):       at i3.j.a(SourceFile:1)
+10-23 15:14:04.065 E/ExoPlayerImplInternal( 6565):       at x3.p.a(SourceFile:16)
+10-23 15:14:04.065 E/ExoPlayerImplInternal( 6565):       at x3.j.run(SourceFile:1)
+10-23 15:14:04.065 E/ExoPlayerImplInternal( 6565):       at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+10-23 15:14:04.065 E/ExoPlayerImplInternal( 6565):       at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+10-23 15:14:04.065 E/ExoPlayerImplInternal( 6565):       at java.lang.Thread.run(Thread.java:764)
+10-23 15:14:04.065 E/ExoPlayerImplInternal( 6565):   Caused by: java.net.ConnectException: Failed to connect to play.hhuus.com/185.61.211.144:443
+10-23 15:14:04.065 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.io.RealConnection.connectSocket(RealConnection.java:143)
+10-23 15:14:04.065 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.io.RealConnection.connect(RealConnection.java:112)
+10-23 15:14:04.065 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.findConnection(StreamAllocation.java:184)
+10-23 15:14:04.065 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.findHealthyConnection(StreamAllocation.java:126)
+10-23 15:14:04.065 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.newStream(StreamAllocation.java:95)
+10-23 15:14:04.065 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.HttpEngine.connect(HttpEngine.java:281)
+10-23 15:14:04.065 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.HttpEngine.sendRequest(HttpEngine.java:224)
+10-23 15:14:04.065 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpURLConnectionImpl.execute(HttpURLConnectionImpl.java:466)
+10-23 15:14:04.065 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpURLConnectionImpl.connect(HttpURLConnectionImpl.java:132)
+10-23 15:14:04.065 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.DelegatingHttpsURLConnection.connect(DelegatingHttpsURLConnection.java:89)
+10-23 15:14:04.065 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpsURLConnectionImpl.connect(HttpsURLConnectionImpl.java:26)
+10-23 15:14:04.065 E/ExoPlayerImplInternal( 6565):       at i3.q.y(SourceFile:214)
+10-23 15:14:04.065 E/ExoPlayerImplInternal( 6565):       at i3.q.x(SourceFile:55)
+10-23 15:14:04.065 E/ExoPlayerImplInternal( 6565):       at i3.q.j(SourceFile:15)
+10-23 15:14:04.065 E/ExoPlayerImplInternal( 6565):       ... 8 more
+10-23 15:14:04.066 W/PlayerStall( 6565): 触发换线: [播放器报错 ERROR_CODE_IO_NETWORK_CONNECTION_FAILED] 续播点90s
+10-23 15:14:04.113 W/View    ( 6565): requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 15:14:04.429 D/WificondControl( 1615): Scan result ready event
+10-23 15:14:04.691 D/EmuHWC2 ( 1455): sent 48 syncs in 70s
+10-23 15:14:06.114 W/PlayStart( 6565): 起播探测 1 次未获响应头，保守按 HLS: timeout
+10-23 15:14:06.114 I/PlayStart( 6565): 起播尝试 kind=HLS 探测2001ms/1次 线路已花2006ms 看门狗15000ms
+10-23 15:14:06.126 W/View    ( 6565): requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 15:14:09.114 W/PlayerStall( 6565): 首报5秒未在播：本集暂无进度留痕（判据 isPlaying=false，未起播与暂停同判）
+10-23 15:14:09.121 W/HlsAdSkimmer( 6565): 播放表读取异常，本轮不跳广告: Failed to connect to vip.dytt-tvs.com/64.83.7.109:443
+10-23 15:14:14.493 I/appproc ( 6965): app_process main with argv: /system/bin com.android.commands.uiautomator.Launcher dump /sdcard/p.xml 
+10-23 15:14:14.493 D/AndroidRuntime( 6965): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-23 15:14:14.494 E/cutils-trace( 6965): Error opening trace file: No such file or directory (2)
+10-23 15:14:14.502 V/libnb   ( 6965): enter native_bridge2_isCompatibleWith 3
+10-23 15:14:14.507 I/libnb   ( 6965): Found /system/lib64/libhoudini.so version 3
+10-23 15:14:14.520 I/app_process( 6965): The ClassLoaderContext is a special shared library.
+10-23 15:14:14.520 I/app_process( 6965): The ClassLoaderContext is a special shared library.
+10-23 15:14:14.521 W/app_process( 6965): Could not create mount namespace.
+10-23 15:14:14.521 D/nativebridge( 6965): PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-23 15:14:14.521 W/nativebridge( 6965): Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-23 15:14:14.521 W/nativebridge( 6965): Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-23 15:14:14.521 D/nativebridge( 6965): call UnloadNativeBridge! state=2
+10-23 15:14:14.528 D/AndroidRuntime( 6965): Calling main entry com.android.commands.uiautomator.Launcher
+10-23 15:14:14.534 V/SettingsProvider( 1615): Notifying for 0: content://settings/secure/accessibility_enabled
+10-23 15:14:15.571 E/AccessibilityInteractionClient( 6965): Duplicate node.
+10-23 15:14:15.578 W/AccessibilityNodeInfoDumper( 6965): Fetch time: 4ms
+10-23 15:14:15.578 W/WindowManager( 1615): removeWindowToken: Attempted to remove non-existing token: android.os.Binder@bb7e2b
+10-23 15:14:15.578 V/SettingsProvider( 1615): Notifying for 0: content://settings/secure/accessibility_enabled
+10-23 15:14:15.587 D/AndroidRuntime( 6965): Shutting down VM
+10-23 15:14:21.163 E/ExoPlayerImplInternal( 6565): Playback error
+10-23 15:14:21.163 E/ExoPlayerImplInternal( 6565):   k3.n: Source error
+10-23 15:14:21.163 E/ExoPlayerImplInternal( 6565):       at k3.j0.k(SourceFile:17)
+10-23 15:14:21.163 E/ExoPlayerImplInternal( 6565):       at k3.j0.handleMessage(SourceFile:358)
+10-23 15:14:21.163 E/ExoPlayerImplInternal( 6565):       at android.os.Handler.dispatchMessage(Handler.java:102)
+10-23 15:14:21.163 E/ExoPlayerImplInternal( 6565):       at android.os.Looper.loop(Looper.java:193)
+10-23 15:14:21.163 E/ExoPlayerImplInternal( 6565):       at android.os.HandlerThread.run(HandlerThread.java:65)
+10-23 15:14:21.163 E/ExoPlayerImplInternal( 6565):   Caused by: i3.v: java.net.ConnectException: Failed to connect to vip.dytt-tvs.com/64.83.7.109:443
+10-23 15:14:21.163 E/ExoPlayerImplInternal( 6565):       at i3.q.j(SourceFile:528)
+10-23 15:14:21.163 E/ExoPlayerImplInternal( 6565):       at i3.m.j(SourceFile:301)
+10-23 15:14:21.163 E/ExoPlayerImplInternal( 6565):       at i3.b0.j(SourceFile:10)
+10-23 15:14:21.163 E/ExoPlayerImplInternal( 6565):       at i3.j.a(SourceFile:1)
+10-23 15:14:21.163 E/ExoPlayerImplInternal( 6565):       at x3.p.a(SourceFile:16)
+10-23 15:14:21.163 E/ExoPlayerImplInternal( 6565):       at x3.j.run(SourceFile:1)
+10-23 15:14:21.163 E/ExoPlayerImplInternal( 6565):       at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+10-23 15:14:21.163 E/ExoPlayerImplInternal( 6565):       at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+10-23 15:14:21.163 E/ExoPlayerImplInternal( 6565):       at java.lang.Thread.run(Thread.java:764)
+10-23 15:14:21.163 E/ExoPlayerImplInternal( 6565):   Caused by: java.net.ConnectException: Failed to connect to vip.dytt-tvs.com/64.83.7.109:443
+10-23 15:14:21.163 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.io.RealConnection.connectSocket(RealConnection.java:143)
+10-23 15:14:21.163 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.io.RealConnection.connect(RealConnection.java:112)
+10-23 15:14:21.163 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.findConnection(StreamAllocation.java:184)
+10-23 15:14:21.163 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.findHealthyConnection(StreamAllocation.java:126)
+10-23 15:14:21.163 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.newStream(StreamAllocation.java:95)
+10-23 15:14:21.163 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.HttpEngine.connect(HttpEngine.java:281)
+10-23 15:14:21.163 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.HttpEngine.sendRequest(HttpEngine.java:224)
+10-23 15:14:21.163 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpURLConnectionImpl.execute(HttpURLConnectionImpl.java:466)
+10-23 15:14:21.163 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpURLConnectionImpl.connect(HttpURLConnectionImpl.java:132)
+10-23 15:14:21.163 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.DelegatingHttpsURLConnection.connect(DelegatingHttpsURLConnection.java:89)
+10-23 15:14:21.163 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpsURLConnectionImpl.connect(HttpsURLConnectionImpl.java:26)
+10-23 15:14:21.163 E/ExoPlayerImplInternal( 6565):       at i3.q.y(SourceFile:214)
+10-23 15:14:21.163 E/ExoPlayerImplInternal( 6565):       at i3.q.x(SourceFile:55)
+10-23 15:14:21.163 E/ExoPlayerImplInternal( 6565):       at i3.q.j(SourceFile:15)
+10-23 15:14:21.163 E/ExoPlayerImplInternal( 6565):       ... 8 more
+10-23 15:14:21.163 W/PlayerStall( 6565): 触发换线: [播放器报错 ERROR_CODE_IO_NETWORK_CONNECTION_FAILED] 续播点90s
+10-23 15:14:21.176 W/PlayerStall( 6565): 触发换线: [起播超时15s] 续播点90s
+10-23 15:14:21.181 W/View    ( 6565): requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 15:14:21.182 I/PlayStart( 6565): 起播尝试 kind=HLS 探测0ms/0次 线路已花8ms 看门狗15000ms
+10-23 15:14:21.198 W/View    ( 6565): requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 15:14:21.202 W/System  ( 1615): A resource failed to call close. 
+10-23 15:14:21.202 I/chatty  ( 1615): uid=1000(system) FinalizerDaemon identical 16 lines
+10-23 15:14:21.202 W/System  ( 1615): A resource failed to call close. 
+10-23 15:14:25.205 W/HlsAdSkimmer( 6565): 播放表读取异常，本轮不跳广告: Failed to connect to v.gsuus.com/185.34.144.55:443
+10-23 15:14:26.200 W/PlayerStall( 6565): 首报5秒未在播：本集暂无进度留痕（判据 isPlaying=false，未起播与暂停同判）
+10-23 15:14:30.914 I/appproc ( 6991): app_process main with argv: /system/bin com.android.commands.uiautomator.Launcher dump /sdcard/p.xml 
+10-23 15:14:30.914 D/AndroidRuntime( 6991): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-23 15:14:30.915 E/cutils-trace( 6991): Error opening trace file: No such file or directory (2)
+10-23 15:14:30.923 V/libnb   ( 6991): enter native_bridge2_isCompatibleWith 3
+10-23 15:14:30.929 I/libnb   ( 6991): Found /system/lib64/libhoudini.so version 3
+10-23 15:14:30.942 I/app_process( 6991): The ClassLoaderContext is a special shared library.
+10-23 15:14:30.942 I/app_process( 6991): The ClassLoaderContext is a special shared library.
+10-23 15:14:30.942 W/app_process( 6991): Could not create mount namespace.
+10-23 15:14:30.942 D/nativebridge( 6991): PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-23 15:14:30.943 W/nativebridge( 6991): Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-23 15:14:30.943 W/nativebridge( 6991): Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-23 15:14:30.943 D/nativebridge( 6991): call UnloadNativeBridge! state=2
+10-23 15:14:30.950 D/AndroidRuntime( 6991): Calling main entry com.android.commands.uiautomator.Launcher
+10-23 15:14:30.957 V/SettingsProvider( 1615): Notifying for 0: content://settings/secure/accessibility_enabled
+10-23 15:14:31.960 E/AccessibilityInteractionClient( 6991): Duplicate node.
+10-23 15:14:31.962 W/AccessibilityNodeInfoDumper( 6991): Fetch time: 1ms
+10-23 15:14:31.963 W/WindowManager( 1615): removeWindowToken: Attempted to remove non-existing token: android.os.Binder@73af046
+10-23 15:14:31.963 V/SettingsProvider( 1615): Notifying for 0: content://settings/secure/accessibility_enabled
+10-23 15:14:31.972 D/AndroidRuntime( 6991): Shutting down VM
+10-23 15:14:32.216 E/ExoPlayerImplInternal( 6565): Playback error
+10-23 15:14:32.216 E/ExoPlayerImplInternal( 6565):   k3.n: Source error
+10-23 15:14:32.216 E/ExoPlayerImplInternal( 6565):       at k3.j0.k(SourceFile:17)
+10-23 15:14:32.216 E/ExoPlayerImplInternal( 6565):       at k3.j0.handleMessage(SourceFile:358)
+10-23 15:14:32.216 E/ExoPlayerImplInternal( 6565):       at android.os.Handler.dispatchMessage(Handler.java:102)
+10-23 15:14:32.216 E/ExoPlayerImplInternal( 6565):       at android.os.Looper.loop(Looper.java:193)
+10-23 15:14:32.216 E/ExoPlayerImplInternal( 6565):       at android.os.HandlerThread.run(HandlerThread.java:65)
+10-23 15:14:32.216 E/ExoPlayerImplInternal( 6565):   Caused by: i3.v: java.net.ConnectException: Failed to connect to v.gsuus.com/185.34.144.55:443
+10-23 15:14:32.216 E/ExoPlayerImplInternal( 6565):       at i3.q.j(SourceFile:528)
+10-23 15:14:32.216 E/ExoPlayerImplInternal( 6565):       at i3.m.j(SourceFile:301)
+10-23 15:14:32.216 E/ExoPlayerImplInternal( 6565):       at i3.b0.j(SourceFile:10)
+10-23 15:14:32.216 E/ExoPlayerImplInternal( 6565):       at i3.j.a(SourceFile:1)
+10-23 15:14:32.216 E/ExoPlayerImplInternal( 6565):       at x3.p.a(SourceFile:16)
+10-23 15:14:32.216 E/ExoPlayerImplInternal( 6565):       at x3.j.run(SourceFile:1)
+10-23 15:14:32.216 E/ExoPlayerImplInternal( 6565):       at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+10-23 15:14:32.216 E/ExoPlayerImplInternal( 6565):       at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+10-23 15:14:32.216 E/ExoPlayerImplInternal( 6565):       at java.lang.Thread.run(Thread.java:764)
+10-23 15:14:32.216 E/ExoPlayerImplInternal( 6565):   Caused by: java.net.ConnectException: Failed to connect to v.gsuus.com/185.34.144.55:443
+10-23 15:14:32.216 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.io.RealConnection.connectSocket(RealConnection.java:143)
+10-23 15:14:32.216 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.io.RealConnection.connect(RealConnection.java:112)
+10-23 15:14:32.216 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.findConnection(StreamAllocation.java:184)
+10-23 15:14:32.216 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.findHealthyConnection(StreamAllocation.java:126)
+10-23 15:14:32.216 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.StreamAllocation.newStream(StreamAllocation.java:95)
+10-23 15:14:32.216 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.HttpEngine.connect(HttpEngine.java:281)
+10-23 15:14:32.216 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.http.HttpEngine.sendRequest(HttpEngine.java:224)
+10-23 15:14:32.216 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpURLConnectionImpl.execute(HttpURLConnectionImpl.java:466)
+10-23 15:14:32.216 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpURLConnectionImpl.connect(HttpURLConnectionImpl.java:132)
+10-23 15:14:32.216 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.DelegatingHttpsURLConnection.connect(DelegatingHttpsURLConnection.java:89)
+10-23 15:14:32.216 E/ExoPlayerImplInternal( 6565):       at com.android.okhttp.internal.huc.HttpsURLConnectionImpl.connect(HttpsURLConnectionImpl.java:26)
+10-23 15:14:32.216 E/ExoPlayerImplInternal( 6565):       at i3.q.y(SourceFile:214)
+10-23 15:14:32.216 E/ExoPlayerImplInternal( 6565):       at i3.q.x(SourceFile:55)
+10-23 15:14:32.216 E/ExoPlayerImplInternal( 6565):       at i3.q.j(SourceFile:15)
+10-23 15:14:32.216 E/ExoPlayerImplInternal( 6565):       ... 8 more
+10-23 15:14:32.216 W/PlayerStall( 6565): 触发换线: [播放器报错 ERROR_CODE_IO_NETWORK_CONNECTION_FAILED] 续播点90s
+10-23 15:14:32.252 W/View    ( 6565): requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 15:14:33.771 I/sh      ( 7004): type=1400 audit(0.0:1507): avc: denied { getattr } for path="/system/xbin/su" dev="sda2" ino=3773 scontext=u:r:shell:s0 tcontext=u:object_r:su_exec:s0 tclass=file permissive=1
+10-23 15:14:33.775 I/sh      ( 7004): type=1400 audit(0.0:1508): avc: denied { execute } for name="su" dev="sda2" ino=3773 scontext=u:r:shell:s0 tcontext=u:object_r:su_exec:s0 tclass=file permissive=1
+10-23 15:14:33.775 I/sh      ( 7006): type=1400 audit(0.0:1509): avc: denied { read open } for path="/system/xbin/su" dev="sda2" ino=3773 scontext=u:r:shell:s0 tcontext=u:object_r:su_exec:s0 tclass=file permissive=1
+10-23 15:14:33.775 I/sh      ( 7006): type=1400 audit(0.0:1510): avc: denied { execute_no_trans } for path="/system/xbin/su" dev="sda2" ino=3773 scontext=u:r:shell:s0 tcontext=u:object_r:su_exec:s0 tclass=file permissive=1
+10-23 15:14:33.781 I/su      ( 7007): type=1400 audit(0.0:1511): avc: denied { connectto } for path=005355504552555345520000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 scontext=u:r:shell:s0 tcontext=u:r:su:s0 tclass=unix_stream_socket permissive=1
+10-23 15:14:33.781 I/su      ( 7013): type=1400 audit(0.0:1512): avc: denied { execute } for name="toybox" dev="sda2" ino=1759 scontext=u:r:su:s0 tcontext=u:object_r:toolbox_exec:s0 tclass=file permissive=1
+10-23 15:14:33.782 D/su      ( 7008): su invoked.
+10-23 15:14:33.785 D/su      ( 7009): starting daemon client 2000 0
+10-23 15:14:33.787 D/su      ( 7011): connecting client 7007
+10-23 15:14:33.789 D/su      ( 7013): remote pid: 7007
+10-23 15:14:33.791 D/su      ( 7014): remote pts_slave: 
+10-23 15:14:33.794 D/su      ( 7015): remote uid: 2000
+10-23 15:14:33.796 D/su      ( 7016): remote req pid: 7004
+10-23 15:14:33.798 D/su      ( 7017): remote args: 3
+10-23 15:14:33.800 D/su      ( 7021): su invoked.
+10-23 15:14:33.800 D/su      ( 7020): waiting for child exit
+10-23 15:14:33.802 D/su      ( 7022): Allowing shell.
+10-23 15:14:33.805 D/su      ( 7024): 2000 /system/bin/sh executing 0 iptables -L OUTPUT -v -n -x | sed -n 1,3p; echo ---V6---; ip6tables -L OUTPUT -v -n -x | sed -n 1,3p using binary /system/bin/sh : sh -c iptables -L OUTPUT -v -n -x | sed -n 1,3p; echo ---V6---; ip6tables -L OUTPUT -v -n -x | sed -n 1,3p
+10-23 15:14:33.825 D/su      ( 7029): sending code
+10-23 15:14:33.828 D/su      ( 7030): child exited
+10-23 15:14:33.828 D/su      ( 7031): client exited 0
+10-23 15:14:33.848 I/appproc ( 7023): app_process main with argv: /system/bin com.android.commands.am.Am broadcast -n com.android.settings/com.android.settings.cyanogenmod.superuser.SuReceiver --ei binary_version 16 --es from_name shell --es desired_name  --ei uid 2000 --ei desired_uid 0 --es command iptables -L OUTPUT -v -n -x | sed -n 1,3p; echo ---V6---; ip6tables -L OUTPUT -v -n -x | sed -n 1,3p --es action allow --user 0 
+10-23 15:14:33.848 D/AndroidRuntime( 7023): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+10-23 15:14:33.849 E/cutils-trace( 7023): Error opening trace file: No such file or directory (2)
+10-23 15:14:33.858 V/libnb   ( 7023): enter native_bridge2_isCompatibleWith 3
+10-23 15:14:33.864 I/libnb   ( 7023): Found /system/lib64/libhoudini.so version 3
+10-23 15:14:33.877 I//system/bin/app_process( 7023): The ClassLoaderContext is a special shared library.
+10-23 15:14:33.877 D/nativebridge( 7023): PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-23 15:14:33.878 W/nativebridge( 7023): Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-23 15:14:33.878 W/nativebridge( 7023): Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: No such file or directory
+10-23 15:14:33.878 D/nativebridge( 7023): call UnloadNativeBridge! state=2
+10-23 15:14:33.885 D/AndroidRuntime( 7023): Calling main entry com.android.commands.am.Am
+10-23 15:14:33.887 E/memtrack( 1615): Couldn't load memtrack module
+10-23 15:14:33.887 W/android.os.Debug( 1615): failed to get memory consumption info: -1
+10-23 15:14:33.899 W/System.err( 1917): java.lang.Exception: Toast callstack! strTip=已授予“Shell”超级用户权限
+10-23 15:14:33.899 W/System.err( 1917): 	at android.widget.Toast.show(Toast.java:143)
+10-23 15:14:33.899 W/System.err( 1917): 	at com.koushikdutta.superuser.SuReceiver.onReceive(SuReceiver.java:97)
+10-23 15:14:33.899 W/System.err( 1917): 	at android.app.ActivityThread.handleReceiver(ActivityThread.java:3424)
+10-23 15:14:33.899 W/System.err( 1917): 	at android.app.ActivityThread.access$1200(ActivityThread.java:207)
+10-23 15:14:33.899 W/System.err( 1917): 	at android.app.ActivityThread$H.handleMessage(ActivityThread.java:1674)
+10-23 15:14:33.899 W/System.err( 1917): 	at android.os.Handler.dispatchMessage(Handler.java:106)
+10-23 15:14:33.899 W/System.err( 1917): 	at android.os.Looper.loop(Looper.java:193)
+10-23 15:14:33.899 W/System.err( 1917): 	at android.app.ActivityThread.main(ActivityThread.java:6838)
+10-23 15:14:33.899 W/System.err( 1917): 	at java.lang.reflect.Method.invoke(Native Method)
+10-23 15:14:33.899 W/System.err( 1917): 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:493)
+10-23 15:14:33.899 W/System.err( 1917): 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:860)
+10-23 15:14:33.900 W/SchedPolicy( 1615): add_tid_to_cgroup failed to write '1917' (No space left on device); fd=24
+10-23 15:14:33.903 D/AndroidRuntime( 7023): Shutting down VM
+10-23 15:14:33.929 E/EGL_emulation( 1917): tid 1958: eglSurfaceAttrib(1504): error 0x3009 (EGL_BAD_MATCH)
+10-23 15:14:33.929 W/OpenGLRenderer( 1917): Failed to set EGL_SWAP_BEHAVIOR on surface 0x763875b88c00, error=EGL_BAD_MATCH
+10-23 15:14:33.931 W/System  ( 1615): A resource failed to call close. 
+10-23 15:14:33.931 I/chatty  ( 1615): uid=1000(system) FinalizerDaemon identical 13 lines
+10-23 15:14:33.931 W/System  ( 1615): A resource failed to call close. 
+10-23 15:14:35.351 I/ldinit  ( 1464): type=1400 audit(0.0:1601): avc: denied { read } for name="partitions" dev="proc" ino=4026532046 scontext=u:r:ldinit:s0 tcontext=u:object_r:proc:s0 tclass=file permissive=1
+10-23 15:14:35.351 I/ldinit  ( 1464): type=1400 audit(0.0:1602): avc: denied { open } for path="/proc/partitions" dev="proc" ino=4026532046 scontext=u:r:ldinit:s0 tcontext=u:object_r:proc:s0 tclass=file permissive=1
+10-23 15:14:35.351 I/ldinit  ( 1464): type=1400 audit(0.0:1603): avc: denied { getattr } for path="/proc/partitions" dev="proc" ino=4026532046 scontext=u:r:ldinit:s0 tcontext=u:object_r:proc:s0 tclass=file permissive=1
+10-23 15:14:35.904 W/SchedPolicy( 1615): add_tid_to_cgroup failed to write '1917' (No space left on device); fd=25
+10-23 15:14:35.907 W/NotificationService( 1615): Toast already killed. pkg=com.android.settings callback=android.app.ITransientNotification$Stub$Proxy@7cd4af7
+10-23 15:14:36.060 W/SurfaceFlinger( 1467): Attempting to destroy on removed layer: f38c659 Toast#0
+10-23 15:14:37.404 W/WindowManager( 1615): Unable to start animation, surface is null or no children.
+10-23 15:14:42.012 E/storaged( 1484): getDiskStats failed with result NOT_SUPPORTED and size 0
+10-23 15:14:46.908 W/WindowManager( 1615): removeWindowToken: Attempted to remove non-existing token: android.os.Binder@425cad2
+10-23 15:14:47.325 I/appproc ( 7043): app_process main with argv: /system/bin com.android.commands.uiautomator.Launcher dump /sdcard/p.xml 
+10-23 15:14:47.325 D/AndroidRuntime( 7043): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-23 15:14:47.326 E/cutils-trace( 7043): Error opening trace file: No such file or directory (2)
+10-23 15:14:47.335 V/libnb   ( 7043): enter native_bridge2_isCompatibleWith 3
+10-23 15:14:47.340 I/libnb   ( 7043): Found /system/lib64/libhoudini.so version 3
+10-23 15:14:47.351 I/main    ( 7043): type=1400 audit(0.0:1604): avc: denied { mounton } for path="/proc/cpuinfo" dev="proc" ino=4026531992 scontext=u:r:shell:s0 tcontext=u:object_r:proc_cpuinfo:s0 tclass=file permissive=1
+10-23 15:14:47.354 I/app_process( 7043): The ClassLoaderContext is a special shared library.
+10-23 15:14:47.354 I/app_process( 7043): The ClassLoaderContext is a special shared library.
+10-23 15:14:47.354 W/app_process( 7043): Could not create mount namespace.
+10-23 15:14:47.354 D/nativebridge( 7043): PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-23 15:14:47.354 W/nativebridge( 7043): Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-23 15:14:47.355 W/nativebridge( 7043): Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-23 15:14:47.355 D/nativebridge( 7043): call UnloadNativeBridge! state=2
+10-23 15:14:47.362 D/AndroidRuntime( 7043): Calling main entry com.android.commands.uiautomator.Launcher
+10-23 15:14:47.372 V/SettingsProvider( 1615): Notifying for 0: content://settings/secure/accessibility_enabled
+10-23 15:14:48.376 E/AccessibilityInteractionClient( 7043): Duplicate node.
+10-23 15:14:48.380 W/AccessibilityNodeInfoDumper( 7043): Fetch time: 3ms
+10-23 15:14:48.380 W/WindowManager( 1615): removeWindowToken: Attempted to remove non-existing token: android.os.Binder@7019f93
+10-23 15:14:48.380 V/SettingsProvider( 1615): Notifying for 0: content://settings/secure/accessibility_enabled
+10-23 15:14:48.389 D/AndroidRuntime( 7043): Shutting down VM
+10-23 15:14:52.035 E/memtrack( 1615): Couldn't load memtrack module
+10-23 15:14:52.035 W/android.os.Debug( 1615): failed to get memory consumption info: -1
+10-23 15:14:54.362 W/System  ( 1615): A resource failed to call close. 
+10-23 15:14:54.362 I/chatty  ( 1615): uid=1000(system) FinalizerDaemon identical 12 lines
+10-23 15:14:54.362 W/System  ( 1615): A resource failed to call close. 
+10-23 15:15:04.808 D/EmuHWC2 ( 1455): sent 360 syncs in 60s
+10-23 15:15:08.109 I/appproc ( 7062): app_process main with argv: /system/bin com.android.commands.uiautomator.Launcher dump /sdcard/p.xml 
+10-23 15:15:08.109 D/AndroidRuntime( 7062): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-23 15:15:08.110 E/cutils-trace( 7062): Error opening trace file: No such file or directory (2)
+10-23 15:15:08.118 V/libnb   ( 7062): enter native_bridge2_isCompatibleWith 3
+10-23 15:15:08.123 I/libnb   ( 7062): Found /system/lib64/libhoudini.so version 3
+10-23 15:15:08.136 I/app_process( 7062): The ClassLoaderContext is a special shared library.
+10-23 15:15:08.136 I/app_process( 7062): The ClassLoaderContext is a special shared library.
+10-23 15:15:08.136 W/app_process( 7062): Could not create mount namespace.
+10-23 15:15:08.136 D/nativebridge( 7062): PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-23 15:15:08.136 W/nativebridge( 7062): Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-23 15:15:08.136 W/nativebridge( 7062): Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-23 15:15:08.136 D/nativebridge( 7062): call UnloadNativeBridge! state=2
+10-23 15:15:08.144 D/AndroidRuntime( 7062): Calling main entry com.android.commands.uiautomator.Launcher
+10-23 15:15:08.156 V/SettingsProvider( 1615): Notifying for 0: content://settings/secure/accessibility_enabled
+10-23 15:15:09.159 E/AccessibilityInteractionClient( 7062): Duplicate node.
+10-23 15:15:09.163 W/AccessibilityNodeInfoDumper( 7062): Fetch time: 3ms
+10-23 15:15:09.163 W/WindowManager( 1615): removeWindowToken: Attempted to remove non-existing token: android.os.Binder@31ca1ef
+10-23 15:15:09.167 V/SettingsProvider( 1615): Notifying for 0: content://settings/secure/accessibility_enabled
+10-23 15:15:09.171 D/AndroidRuntime( 7062): Shutting down VM
+10-23 15:15:14.404 W/System  ( 1615): A resource failed to call close. 
+10-23 15:15:14.404 I/chatty  ( 1615): uid=1000(system) FinalizerDaemon identical 15 lines
+10-23 15:15:14.404 W/System  ( 1615): A resource failed to call close. 
+10-23 15:15:17.629 E/cutils-trace( 7075): Error opening trace file: No such file or directory (2)
+10-23 15:15:17.632 D/vndksupport( 7075): Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-23 15:15:17.632 D/vndksupport( 7075): Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-23 15:15:17.621 I/Binder:1467_1( 1467): type=1400 audit(0.0:1605): avc: denied { read write } for path="/dev/fastpipe" dev="tmpfs" ino=3117 scontext=u:r:shell:s0 tcontext=u:object_r:device:s0 tclass=chr_file permissive=1
+10-23 15:15:17.631 I/screencap( 7075): type=1400 audit(0.0:1606): avc: denied { open } for path="/dev/fastpipe" dev="tmpfs" ino=3117 scontext=u:r:shell:s0 tcontext=u:object_r:device:s0 tclass=chr_file permissive=1
+10-23 15:15:17.631 I/screencap( 7075): type=1400 audit(0.0:1607): avc: denied { ioctl } for path="/dev/fastpipe" dev="tmpfs" ino=3117 ioctlcmd=6864 scontext=u:r:shell:s0 tcontext=u:object_r:device:s0 tclass=chr_file permissive=1
+10-23 15:15:17.649 I/        ( 7075): fastpipe: Connect success
+10-23 15:15:17.652 I/        ( 7075): fastpipe: Connect success
+10-23 15:15:17.652 D/HostConnection( 7075): HostRPC::connect sucess: app=screencap, pid=7075, tid=7075, this=0x763893ee4540
+10-23 15:15:17.653 D/HostConnection( 7075): queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-23 15:15:17.753 D/MediaScannerReceiver( 2178): action: android.intent.action.MEDIA_SCANNER_SCAN_FILE path: /storage/emulated/0/d6r2_A.png

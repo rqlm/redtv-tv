@@ -1,0 +1,12 @@
+D7 判据：起播瞬间按【返回】，探测/看门狗协程被取消 => PlayStart 埋点不再出现、无"探测N次未获响应头"告警。
+设备=雷电 192.168.1.52:5555 model 25060RK16C Android9；包 md5 02e8417892ef5535da34e6ce28564416；boot_id 4c83e6fa-f190-465c-88e8-84545da885b8
+靶子=赤途医心(id 设备自采) 线路 jsyun（URL 无后缀 => UNKNOWN => 必探测）
+
+r1  C:/tmp/d7log.txt 归档为 D7_r1_logcat.txt：DPAD_CENTER 14:31:26.984 -> BACK 14:31:27.089（间隔 105ms）；窗口内 PlayStart=0 条、PlayerStall=0 条、"探测…未获响应头"=0 条；ExoPlayer Init 27.009 / Release 27.535
+r2  D7_r2_logcat.txt：DPAD_CENTER eventTime=2834707 -> BACK eventTime=2834809（间隔 102ms）；PlayStart=0 条；Init 14:47:45.376 / Release 14:47:45.914；mCurrentFocus 回 MainActivity
+控制组 D7_control_logcat.txt：完全相同的按键与线路，唯一变量=不按返回 => 14:49:22.437 起播尝试 kind=PROGRESSIVE 探测1564ms/1次 线路已花1593ms 看门狗15000ms
+  ⇒ 同一条线路探测耗时 1564ms，而取消组的返回键落在 CENTER 后 102~105ms，硬落在探测窗口内；"0 条 PlayStart" 不是"压根没起播"的假绿。
+
+仪器未覆盖（如实记录）：M5（HttpClient invokeOnCancellation -> call.cancel()）在设备侧无直读手段。
+  取消后探测协程在 suspension 点即被 CancellationException 摘走，无论底层连接是否被 cancel，设备日志形态都一样；
+  该点只能靠 JVM 侧变异 M5（已记"无牙"）。设备轮只证明"起播链路被取消"，不证明"socket 被立即释放"。

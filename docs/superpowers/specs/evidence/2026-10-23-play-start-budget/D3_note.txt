@@ -1,0 +1,27 @@
+D3 判据（302 跳转 MP4，探测跟随重定向后定型为 PROGRESSIVE）— 裁定：仪器未覆盖，不写已验证
+
+brief 落地口径：读数同 D2（kind=PROGRESSIVE 探测XXXXms/1次）；「靶子选不出 302 形态时按『未覆盖』写，不许用 D2 顶」。
+本轮三条独立理由（每条都当场可复现）：
+
+① 库里选不出「后缀是渐进式容器」的靶子
+   见 census_progressive_suffix.txt：预置片库 54,960 条线路、设备库副本 515,967 条线路，
+   命中 .mp4/.mkv/.flv/.avi/.ts/.mov 后缀的线路均为 0 条（活片上的渐进式线路也是 0）。
+   ⇒ 后缀定型分支（D3 的前半）在真库里没有样本，只能靠 JVM 单测覆盖（Task 1 已覆盖）。
+
+② 宿主侧 HTTPS 探测仪器失效，无法在电脑侧分类「302 形态」
+   D3_probe_targets.txt = 22 条无后缀线路样本（play.hhuus.com/play/… 1 条 + vip.dytt-*/vip.ffzy-*/
+   super.ffzy-online6.com/v.lzcdn27.com 的 /share/<32hex> 21 条）。
+   D3_host_probe_results.txt = 逐条串行 curl -o /dev/null -s -w '%{http_code}|ct=|redir=' 的实跑输出：22 行全为 000。
+   000 不是「站点死了」：-v 诊断为 DNS 已解析 + TCP 已连接 + schannel 握手失败 rc=35；
+   --tls-max 1.2 / --tlsv1.1 / --http1.1 --tls-max 1.3 全 rc=35；走 127.0.0.1:7897 代理同样 000；
+   同域明文 http:// 可通并回 301 ⇒ 失效点在本机 curl 的 Schannel TLS 栈，不在这 22 个站点。
+   ⇒ 拿不到响应头，就选不出「响应是 302 且跳向 mp4」的靶子。
+
+③ 设备侧读数无法区分「302 后定型」与「直连 200 非 mpegurl 后定型」
+   StreamProbe 只在探测结束时落一行最终 content-type（PlayStart 那行的 kind=），
+   不记录重定向链、也不记录中途状态码 ⇒ 即便撞上一条 302 线，日志形态与 D2 完全同形，
+   按 brief 的「不许用 D2 顶」，这种同形读数不构成 D3 的正证。
+
+⇒ D3 记「仪器未覆盖」。若要覆盖，需要的一条取证口：在 StreamProbe 里临时落一行
+   「探测响应 code=<状态码> redirect=<Location>」（变体包，非交付态），或改由设备侧
+   OkHttp 日志翻重定向链；本轮未做变体包（用户未放行额外装机轮）。

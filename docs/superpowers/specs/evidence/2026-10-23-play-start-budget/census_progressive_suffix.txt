@@ -1,0 +1,21 @@
+渐进式容器普查（D2 可播半 / D3 靶子 判定依据）— 2026-10-23 16:06 实跑
+
+复现命令（两条，只读，不动设备）：
+  sqlite3 -readonly C:/tmp/w2_asset6.db '.read C:/tmp/w2_q13.sql'   # 预置片库（app/src/main/assets/redtv.db 的副本）
+  sqlite3 -readonly C:/tmp/w2_live.db   '.read C:/tmp/w2_q13.sql'   # 设备库副本（12:40 取）
+
+口径：后缀命中 = lower(play_url) LIKE '%.mp4|.mkv|.flv|.avi|.ts|.mov'（与 PlayStartBudget.PROGRESSIVE_SUFFIXES 同集合）
+
+=== 预置片库 C:/tmp/w2_asset6.db ===
+all_lines|54960
+all_lines_suffix_m3u8|47348
+all_lines_suffix_progressive|0
+live_videos|879
+progressive_lines_on_live_video|0
+
+=== 设备库副本 C:/tmp/w2_live.db ===
+all_lines|515967
+all_lines_suffix_m3u8|351838
+all_lines_suffix_progressive|0
+live_videos|1295
+progressive_lines_on_live_video|0

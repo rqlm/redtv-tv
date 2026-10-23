@@ -1,0 +1,25 @@
+G1 静态核对（界面/功能零变化）— 2026-10-23 16:08 实跑，HEAD=e4744d4，交付包提交=150e3ec，分支基线=b2ff9d0
+
+① 资源目录零改动
+  $ git diff --name-only b2ff9d0..HEAD -- app/src/main/res/ | wc -l
+  结果 = 0
+
+② 四条用户可见字面量：交付包提交 vs HEAD 出现次数（grep -o 计数，范围 app/src/main）
+  该线路无法播放，已自动切换到线路 150e3ec=1  HEAD=1
+  起播超时             150e3ec=2  HEAD=2
+  加载中…             150e3ec=1  HEAD=1
+  播放失败             150e3ec=2  HEAD=2
+  遥控器：确定＝暂停/播放 150e3ec=1  HEAD=1
+
+③ 错误页三行文案：D6_r1 与 D6_r2 两份 uiautomator 原件逐字比对
+  diff 空 = 两轮错误页文案逐字一致
+  text="所有线路都无法播放，请稍后重试或按返回键更换线路"
+  text="按遥控器【确定】键将重试全部线路"
+  text="重试"
+
+④ 换线提示文案：D5 四份 prompt 原件里的逐字行
+  D5_r2_prompt_texts.txt     1
+  D5_r3_prompt_texts.txt     1
+  D5_r4_prompt_texts.txt     1
+
+⑤ 未覆盖：与交付包轮「同位截图」对比 —— 档案里没有交付包时期的播放器 OSD 帧，此项记未覆盖（见 SUMMARY.md）

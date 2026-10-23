@@ -1,0 +1,3 @@
+10-23 15:50:13.330  7270  7270 I PlayStart: 起播尝试 kind=PROGRESSIVE 探测1173ms/1次 线路已花1200ms 看门狗15000ms
+10-23 15:50:16.779  7270  7270 W PlayerStall: 触发换线: [播放器报错 ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED] 续播点71s
+10-23 15:50:16.825  7270  7270 I PlayStart: 起播尝试 kind=HLS 探测0ms/0次 线路已花32ms 看门狗15000ms

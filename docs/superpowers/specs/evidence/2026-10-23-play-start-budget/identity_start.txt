@@ -1,0 +1,37 @@
+起手身份件 — W2 播放器起播总预算 雷电设备轮（2026-10-23）
+
+一、设备与包（16:05:12 当场复读，全部为本轮设备轮使用的同一台/同一包）
+  serial            192.168.1.52:5555（雷电，Android 9）
+  ro.product.model  25060RK16C
+  boot_id           4c83e6fa-f190-465c-88e8-84545da885b8
+                    同一纪元覆盖 12:49:57（D1_r1 首帧截图文件名时间戳）→ 15:53:36（D5_r4 首帧）
+                    → 16:05:12（本件复读）。本轮全程未重启模拟器、未换包。
+  versionCode       76
+  versionName       0.4.72-offline   ← 版号与交付包相同，判在装版本只认 md5
+  firstInstallTime  2026-10-10 18:31:44
+  lastUpdateTime    2026-10-23 12:32:52（本轮 adb install -r 的时刻）
+  pm path           /data/app/com.redtv.tv-ocyRMazaLW2S3WgGWgIOzQ==/base.apk
+  settings global http_proxy  :0（D6 断网手段已作废并复原，见 D6_note.txt）
+
+二、包体 md5 链（本机 md5sum，全部 02e8417892ef5535da34e6ce28564416 / 8,185,246 B）
+  app/build/outputs/apk/release/app-release.apk   本轮 HEAD e4744d4 构建产物
+  C:/tmp/w2_device.apk        12:33 装后 adb pull 回来的设备件
+  C:/tmp/w2_recheck.apk       15:28 中途复验 pull
+  C:/tmp/w2_device_now.apk    15:46 再次 pull
+  ⇒ 设备在装 = 本轮分支构建，非交付包。交付包 release/redtv-tv-v0.4.72-offline.apk
+    md5 b533adc5fe4f8e52bc1f092895b5733f / 8,141,785 B，两者差 43,461 B（体积归因见 task-5-report.md）。
+
+三、靶子
+  D1（真实 HLS 正常起播）
+    片名《战旗》2012，video_id=125（设备库快照 C:/tmp/w2_live.db，12:40 取）
+    该条 26 条线路，其中 17 条 URL 以 /index.m3u8 结尾（例 hhym3u8 → play.hhuus.com/play/Xe0o35vd/index.m3u8），
+    9 条无后缀（例 hhyun → play.hhuus.com/play/Xe0o35vd）。
+    读数 kind=HLS 探测0ms/0次 ⇒ 命中后缀定型分支（未进探测），与「所选线路是 .m3u8」一致；
+    本轮档案未逐字记下所选线路名，故只报「后缀定型命中」，不点名线路。
+  D2/D4/D5（无后缀线 + 换线保位）
+    片名《赤途医心》2026 · 中国大陆 · 革命历史（详情页 dump 逐字留档：D2_r1_detail_jsyun_selected.xml）
+    线路 chip 逐字：jsyun（无后缀）+ dyttm3u8 / hhm3u8 / hnm3u8 / jinyingm3u8 / jsm3u8 / wjm3u8 / yhm3u8
+    该条为设备侧自采条目，不在预置库；12:40 设备库快照里查不到（LIKE '%赤途%' 零行），
+    系 12:40 之后自动采集入库，release 包无法再取设备库 ⇒ 其 video_id 与 play_url 未留档，只留屏上题名与线路名。
+    按键路径：冷启动焦点自动落在「继续观看」col1 卡 [33,568][366,1080] →【确定】进播放器（按记忆线路 jsyun 起播）；
+    详情页内线路 chip 上按【确定】只选线不起播（实测 PlayStart 0 条），需再【上】回播放按钮按【确定】。

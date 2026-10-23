@@ -1,0 +1,78 @@
+--------- beginning of main
+10-23 14:49:20.752  4954  4954 I appproc : app_process main with argv: /system/bin com.android.commands.input.Input keyevent 23 
+10-23 14:49:20.752  4954  4954 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-23 14:49:20.753  4954  4954 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-23 14:49:20.760  4954  4954 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-23 14:49:20.766  4954  4954 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-23 14:49:20.778  4954  4954 I app_process: The ClassLoaderContext is a special shared library.
+10-23 14:49:20.778  4954  4954 W app_process: Could not create mount namespace.
+10-23 14:49:20.778  4954  4954 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-23 14:49:20.778  4954  4954 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-23 14:49:20.778  4954  4954 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-23 14:49:20.778  4954  4954 D nativebridge: call UnloadNativeBridge! state=2
+10-23 14:49:20.785  4954  4954 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+10-23 14:49:20.786  4954  4954 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_DPAD_CENTER, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=2930144, downTime=2930144, deviceId=-1, source=0x101 }
+10-23 14:49:20.794  4954  4954 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_DPAD_CENTER, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=2930144, downTime=2930144, deviceId=-1, source=0x101 }
+10-23 14:49:20.802  4954  4954 D AndroidRuntime: Shutting down VM
+10-23 14:49:20.810  3179  3179 I ExoPlayerImpl: Init 69d3107 [AndroidXMedia3/1.2.1] [marlin, 25060RK16C, REDMI, 28]
+10-23 14:49:20.831  3179  3179 W View    : requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 14:49:20.859  3179  3179 I chatty  : uid=10051(com.redtv.tv) identical 1 line
+10-23 14:49:21.547  3179  3179 W View    : requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 14:49:22.437  3179  3179 I PlayStart: 起播尝试 kind=PROGRESSIVE 探测1564ms/1次 线路已花1593ms 看门狗15000ms
+10-23 14:49:22.442  3179  3179 W View    : requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+--------- beginning of system
+10-23 14:49:23.429  1485  1485 W wificond: Scan already started
+10-23 14:49:24.429  1615  1627 D WificondControl: Scan result ready event
+10-23 14:49:24.765  3179  4964 E ExoPlayerImplInternal: Playback error
+10-23 14:49:24.765  3179  4964 E ExoPlayerImplInternal:   k3.n: Source error
+10-23 14:49:24.765  3179  4964 E ExoPlayerImplInternal:       at k3.j0.k(SourceFile:17)
+10-23 14:49:24.765  3179  4964 E ExoPlayerImplInternal:       at k3.j0.handleMessage(SourceFile:401)
+10-23 14:49:24.765  3179  4964 E ExoPlayerImplInternal:       at android.os.Handler.dispatchMessage(Handler.java:102)
+10-23 14:49:24.765  3179  4964 E ExoPlayerImplInternal:       at android.os.Looper.loop(Looper.java:193)
+10-23 14:49:24.765  3179  4964 E ExoPlayerImplInternal:       at android.os.HandlerThread.run(HandlerThread.java:65)
+10-23 14:49:24.765  3179  4964 E ExoPlayerImplInternal:   Caused by: f4.d: None of the available extractors (b, b, d, l, o, a, a0, e, f0, d, e, a, c, d, c, a, a, a, a, a) could read the stream.{contentIsMalformed=false, dataType=1}
+10-23 14:49:24.765  3179  4964 E ExoPlayerImplInternal:       at i6.t.n(SourceFile:192)
+10-23 14:49:24.765  3179  4964 E ExoPlayerImplInternal:       at t3.c0.a(SourceFile:162)
+10-23 14:49:24.765  3179  4964 E ExoPlayerImplInternal:       at x3.j.run(SourceFile:1)
+10-23 14:49:24.765  3179  4964 E ExoPlayerImplInternal:       at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+10-23 14:49:24.765  3179  4964 E ExoPlayerImplInternal:       at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+10-23 14:49:24.765  3179  4964 E ExoPlayerImplInternal:       at java.lang.Thread.run(Thread.java:764)
+10-23 14:49:24.796  3179  3179 W PlayerStall: 触发换线: [播放器报错 ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED] 续播点30s
+10-23 14:49:24.816  3179  3179 W View    : requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 14:49:24.824  3179  3179 W View    : requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 14:49:24.838  3179  3179 I PlayStart: 起播尝试 kind=HLS 探测0ms/0次 线路已花24ms 看门狗15000ms
+10-23 14:49:24.841  3179  3179 W View    : requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 14:49:26.873  3179  4979 I OMXClient: IOmx service obtained
+10-23 14:49:26.873  1486  2813 I OMXMaster: makeComponentInstance(OMX.google.h264.decoder) in omx@1.0-service process
+10-23 14:49:26.873  1486  2813 D LDDec   : createSoftOMXComponent OMX.google.h264.decoder
+10-23 14:49:26.873  1486  2813 D LDDec   : LDDec init 0x0 1, 320
+10-23 14:49:26.874  3179  4978 D SurfaceUtils: connecting to surface 0x76387873e010, reason connectToSurface
+10-23 14:49:26.875  3179  4978 I MediaCodec: [OMX.google.h264.decoder] setting surface generation to 3255311
+10-23 14:49:26.875  3179  4978 D SurfaceUtils: disconnecting from surface 0x76387873e010, reason connectToSurface(reconnect)
+10-23 14:49:26.875  3179  4978 D SurfaceUtils: connecting to surface 0x76387873e010, reason connectToSurface(reconnect)
+10-23 14:49:26.875  1486  2813 W OMXNodeInstance: [0xf5216060:google.h264.decoder] component does not support metadata mode; using fallback
+10-23 14:49:26.875  3179  4979 E ACodec  : [OMX.google.h264.decoder] setPortMode on output to DynamicANWBuffer failed w/ err -1010
+10-23 14:49:26.875  1486  2813 W OMXNodeInstance: [0xf5216060:google.h264.decoder] component does not support metadata mode; using fallback
+10-23 14:49:26.875  1486  2813 D SoftVideoDecoderOMXComponent: Color Aspects preference: 1 
+10-23 14:49:26.875  1486  2813 E OMXNodeInstance: setConfig(0xf5216060:google.h264.decoder, ConfigPriority(0x6f800002)) ERROR: UnsupportedIndex(0x8000101a)
+10-23 14:49:26.875  3179  4979 I ACodec  : codec does not support config priority (err -1010)
+10-23 14:49:26.876  1486  2813 E OMXNodeInstance: getConfig(0xf5216060:google.h264.decoder, ConfigAndroidVendorExtension(0x6f100004)) ERROR: UnsupportedIndex(0x8000101a)
+10-23 14:49:26.876  1486  2813 E OMXNodeInstance: getConfig(0xf5216060:google.h264.decoder, ??(0x7f000003)) ERROR: UnsupportedSetting(0x80001019)
+10-23 14:49:26.883  1441  1441 W AshmemAllocator: ashmem_create_region(3110400) returning hidl_memory(0x76391702c100, 3110400)
+10-23 14:49:26.889  1441  1441 I chatty  : uid=1000(system) allocator@1.0-s identical 30 lines
+10-23 14:49:26.889  1441  1441 W AshmemAllocator: ashmem_create_region(3110400) returning hidl_memory(0x76391702c100, 3110400)
+10-23 14:49:26.890  1486  4980 D LDDec   : initDecoder OMX.google.h264.decoder init
+10-23 14:49:26.892  3179  4982 I OMXClient: IOmx service obtained
+10-23 14:49:26.892  1486  1570 I OMXMaster: makeComponentInstance(OMX.google.aac.decoder) in omx@1.0-service process
+10-23 14:49:26.893  1486  1570 E OMXNodeInstance: setConfig(0xf5216120:google.aac.decoder, ConfigPriority(0x6f800002)) ERROR: Undefined(0x80001001)
+10-23 14:49:26.893  3179  4982 I ACodec  : codec does not support config priority (err -2147483648)
+10-23 14:49:26.893  1486  1570 E OMXNodeInstance: setConfig(0xf5216120:google.aac.decoder, ConfigOperatingRate(0x6f800003)) ERROR: Undefined(0x80001001)
+10-23 14:49:26.893  3179  4982 I ACodec  : codec does not support config operating rate (err -2147483648)
+10-23 14:49:26.893  1486  1570 E OMXNodeInstance: getConfig(0xf5216120:google.aac.decoder, ConfigAndroidVendorExtension(0x6f100004)) ERROR: Undefined(0x80001001)
+10-23 14:49:26.893  1441  1441 W AshmemAllocator: ashmem_create_region(8192) returning hidl_memory(0x76391702c100, 8192)
+10-23 14:49:26.894  1441  1441 I chatty  : uid=1000(system) allocator@1.0-s identical 2 lines
+10-23 14:49:26.894  1441  1441 W AshmemAllocator: ashmem_create_region(8192) returning hidl_memory(0x76391702c100, 8192)
+10-23 14:49:26.894  1441  1441 W AshmemAllocator: ashmem_create_region(32768) returning hidl_memory(0x76391702c100, 32768)
+10-23 14:49:26.895  1441  1441 I chatty  : uid=1000(system) allocator@1.0-s identical 2 lines
+10-23 14:49:26.895  1441  1441 W AshmemAllocator: ashmem_create_region(32768) returning hidl_memory(0x76391702c100, 32768)
+10-23 14:49:26.902  1615  1623 W System  : A resource failed to call close. 

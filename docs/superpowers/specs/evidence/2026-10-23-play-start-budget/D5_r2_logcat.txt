@@ -1,0 +1,9 @@
+10-23 15:36:36.006 I/PlayStart( 7270): 起播尝试 kind=PROGRESSIVE 探测1213ms/1次 线路已花1246ms 看门狗15000ms
+10-23 15:36:37.673 W/PlayerStall( 7270): 触发换线: [播放器报错 ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED] 续播点355s
+10-23 15:36:37.715 I/PlayStart( 7270): 起播尝试 kind=HLS 探测0ms/0次 线路已花33ms 看门狗15000ms
+10-23 15:36:39.645 I/MediaCodec( 7270): [OMX.google.h264.decoder] setting surface generation to 7444485
+10-23 15:36:39.687 D/MediaCodec( 7270): [OMX.google.h264.decoder] setting dataspace on output surface to #104
+10-23 15:18:52:475 player piid:167 state:started
+10-23 15:19:09:586 player piid:175 state:started
+10-23 15:23:21:306 player piid:183 state:started
+10-23 15:36:39:912 player piid:191 state:started

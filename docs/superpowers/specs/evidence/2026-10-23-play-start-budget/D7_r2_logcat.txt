@@ -1,0 +1,56 @@
+--------- beginning of main
+10-23 14:47:45.316  4731  4731 I appproc : app_process main with argv: /system/bin com.android.commands.input.Input keyevent 23 
+10-23 14:47:45.316  4731  4731 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-23 14:47:45.317  4731  4731 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-23 14:47:45.324  4731  4731 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-23 14:47:45.329  4731  4731 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-23 14:47:45.341  4731  4731 I app_process: The ClassLoaderContext is a special shared library.
+10-23 14:47:45.342  4731  4731 W app_process: Could not create mount namespace.
+10-23 14:47:45.342  4731  4731 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-23 14:47:45.342  4731  4731 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-23 14:47:45.342  4731  4731 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-23 14:47:45.342  4731  4731 D nativebridge: call UnloadNativeBridge! state=2
+10-23 14:47:45.349  4731  4731 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+10-23 14:47:45.349  4731  4731 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_DPAD_CENTER, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=2834707, downTime=2834707, deviceId=-1, source=0x101 }
+10-23 14:47:45.357  4731  4731 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_DPAD_CENTER, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=2834707, downTime=2834707, deviceId=-1, source=0x101 }
+10-23 14:47:45.365  4731  4731 D AndroidRuntime: Shutting down VM
+10-23 14:47:45.376  3179  3179 I ExoPlayerImpl: Init f51873e [AndroidXMedia3/1.2.1] [marlin, 25060RK16C, REDMI, 28]
+10-23 14:47:45.389  3179  3179 W View    : requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 14:47:45.409  3179  3179 W View    : requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 14:47:45.415  4740  4740 I appproc : app_process main with argv: /system/bin com.android.commands.input.Input keyevent 4 
+10-23 14:47:45.415  4740  4740 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-23 14:47:45.416  4740  4740 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-23 14:47:45.425  4740  4740 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-23 14:47:45.431  4740  4740 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-23 14:47:45.443  4740  4740 I app_process: The ClassLoaderContext is a special shared library.
+10-23 14:47:45.443  4740  4740 W app_process: Could not create mount namespace.
+10-23 14:47:45.443  4740  4740 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-23 14:47:45.444  4740  4740 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-23 14:47:45.444  4740  4740 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-23 14:47:45.444  4740  4740 D nativebridge: call UnloadNativeBridge! state=2
+10-23 14:47:45.451  4740  4740 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+10-23 14:47:45.451  4740  4740 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_BACK, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=2834809, downTime=2834809, deviceId=-1, source=0x101 }
+10-23 14:47:45.511  4740  4740 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_BACK, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=2834809, downTime=2834809, deviceId=-1, source=0x101 }
+--------- beginning of system
+10-23 14:47:45.515  1615  1632 D AutofillManagerService: onBackKeyPressed()
+10-23 14:47:45.569  4740  4740 D AndroidRuntime: Shutting down VM
+10-23 14:47:45.618  4754  4754 I appproc : app_process main with argv: /system/bin com.android.commands.input.Input keyevent 4 
+10-23 14:47:45.619  4754  4754 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-23 14:47:45.620  4754  4754 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-23 14:47:45.627  4754  4754 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-23 14:47:45.633  4754  4754 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-23 14:47:45.645  4754  4754 I app_process: The ClassLoaderContext is a special shared library.
+10-23 14:47:45.645  4754  4754 W app_process: Could not create mount namespace.
+10-23 14:47:45.645  4754  4754 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-23 14:47:45.646  4754  4754 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-23 14:47:45.646  4754  4754 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-23 14:47:45.646  4754  4754 D nativebridge: call UnloadNativeBridge! state=2
+10-23 14:47:45.653  4754  4754 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+10-23 14:47:45.653  4754  4754 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_BACK, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=2835011, downTime=2835011, deviceId=-1, source=0x101 }
+10-23 14:47:45.680  1615  1623 W System  : A resource failed to call close. 
+10-23 14:47:45.680  1615  1623 I chatty  : uid=1000(system) FinalizerDaemon identical 15 lines
+10-23 14:47:45.680  1615  1623 W System  : A resource failed to call close. 
+10-23 14:47:45.689  4754  4754 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_BACK, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=2835011, downTime=2835011, deviceId=-1, source=0x101 }
+10-23 14:47:45.719  4754  4754 D AndroidRuntime: Shutting down VM
+10-23 14:47:45.914  3179  3179 I ExoPlayerImpl: Release f51873e [AndroidXMedia3/1.2.1] [marlin, 25060RK16C, REDMI, 28] [media3.common, media3.exoplayer, media3.decoder, media3.ui, media3.exoplayer.hls, media3.datasource, media3.extractor]
+10-23 14:47:46.038  3179  3179 W View    : requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass

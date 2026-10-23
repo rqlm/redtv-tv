@@ -1,0 +1,7 @@
+Chain OUTPUT (policy ACCEPT 2783 packets, 6453437 bytes)
+    pkts      bytes target     prot opt in     out     source               destination         
+     742    44520 REJECT     all  --  *      *       0.0.0.0/0            0.0.0.0/0            owner UID match 10051 reject-with icmp-port-unreachable
+---V6---
+Chain OUTPUT (policy ACCEPT 1 packets, 56 bytes)
+    pkts      bytes target     prot opt in     out     source               destination         
+       0        0 REJECT     all      *      *       ::/0                 ::/0                 owner UID match 10051 reject-with icmp6-port-unreachable

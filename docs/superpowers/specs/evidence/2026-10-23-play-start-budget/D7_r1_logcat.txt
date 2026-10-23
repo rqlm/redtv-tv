@@ -1,0 +1,54 @@
+--------- beginning of main
+10-23 14:31:24.785 I/chatty  ( 1615): uid=1000(system) FinalizerDaemon expire 17 lines
+10-23 14:31:24.785 W/System  ( 1615): A resource failed to call close. 
+10-23 14:31:26.951 I/appproc ( 4037): app_process main with argv: /system/bin com.android.commands.input.Input keyevent 23 
+10-23 14:31:26.951 D/AndroidRuntime( 4037): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-23 14:31:26.952 E/cutils-trace( 4037): Error opening trace file: No such file or directory (2)
+10-23 14:31:26.959 V/libnb   ( 4037): enter native_bridge2_isCompatibleWith 3
+10-23 14:31:26.965 I/libnb   ( 4037): Found /system/lib64/libhoudini.so version 3
+10-23 14:31:26.977 I/app_process( 4037): The ClassLoaderContext is a special shared library.
+10-23 14:31:26.977 W/app_process( 4037): Could not create mount namespace.
+10-23 14:31:26.977 D/nativebridge( 4037): PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-23 14:31:26.977 W/nativebridge( 4037): Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-23 14:31:26.977 W/nativebridge( 4037): Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-23 14:31:26.977 D/nativebridge( 4037): call UnloadNativeBridge! state=2
+10-23 14:31:26.984 D/AndroidRuntime( 4037): Calling main entry com.android.commands.input.Input
+10-23 14:31:26.984 I/Input   ( 4037): injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_DPAD_CENTER, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=1856343, downTime=1856343, deviceId=-1, source=0x101 }
+10-23 14:31:26.993 I/Input   ( 4037): injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_DPAD_CENTER, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=1856343, downTime=1856343, deviceId=-1, source=0x101 }
+10-23 14:31:27.000 D/AndroidRuntime( 4037): Shutting down VM
+10-23 14:31:27.009 I/ExoPlayerImpl( 3179): Init 56a95b [AndroidXMedia3/1.2.1] [marlin, 25060RK16C, REDMI, 28]
+10-23 14:31:27.023 W/View    ( 3179): requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 14:31:27.043 W/View    ( 3179): requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 14:31:27.053 I/appproc ( 4046): app_process main with argv: /system/bin com.android.commands.input.Input keyevent 4 
+10-23 14:31:27.053 D/AndroidRuntime( 4046): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-23 14:31:27.054 E/cutils-trace( 4046): Error opening trace file: No such file or directory (2)
+10-23 14:31:27.062 V/libnb   ( 4046): enter native_bridge2_isCompatibleWith 3
+10-23 14:31:27.068 I/libnb   ( 4046): Found /system/lib64/libhoudini.so version 3
+10-23 14:31:27.081 I/app_process( 4046): The ClassLoaderContext is a special shared library.
+10-23 14:31:27.081 W/app_process( 4046): Could not create mount namespace.
+10-23 14:31:27.081 D/nativebridge( 4046): PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-23 14:31:27.081 W/nativebridge( 4046): Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-23 14:31:27.081 W/nativebridge( 4046): Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-23 14:31:27.081 D/nativebridge( 4046): call UnloadNativeBridge! state=2
+10-23 14:31:27.089 D/AndroidRuntime( 4046): Calling main entry com.android.commands.input.Input
+10-23 14:31:27.089 I/Input   ( 4046): injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_BACK, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=1856447, downTime=1856447, deviceId=-1, source=0x101 }
+10-23 14:31:27.145 I/Input   ( 4046): injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_BACK, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=1856447, downTime=1856447, deviceId=-1, source=0x101 }
+10-23 14:31:27.204 D/AndroidRuntime( 4046): Shutting down VM
+10-23 14:31:27.254 I/appproc ( 4060): app_process main with argv: /system/bin com.android.commands.input.Input keyevent 4 
+10-23 14:31:27.254 D/AndroidRuntime( 4060): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-23 14:31:27.255 E/cutils-trace( 4060): Error opening trace file: No such file or directory (2)
+10-23 14:31:27.262 V/libnb   ( 4060): enter native_bridge2_isCompatibleWith 3
+10-23 14:31:27.268 I/libnb   ( 4060): Found /system/lib64/libhoudini.so version 3
+10-23 14:31:27.280 I/app_process( 4060): The ClassLoaderContext is a special shared library.
+10-23 14:31:27.280 W/app_process( 4060): Could not create mount namespace.
+10-23 14:31:27.280 D/nativebridge( 4060): PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-23 14:31:27.280 W/nativebridge( 4060): Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-23 14:31:27.280 W/nativebridge( 4060): Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-23 14:31:27.280 D/nativebridge( 4060): call UnloadNativeBridge! state=2
+10-23 14:31:27.287 D/AndroidRuntime( 4060): Calling main entry com.android.commands.input.Input
+10-23 14:31:27.287 I/Input   ( 4060): injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_BACK, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=1856646, downTime=1856646, deviceId=-1, source=0x101 }
+10-23 14:31:27.325 I/Input   ( 4060): injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_BACK, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=1856646, downTime=1856646, deviceId=-1, source=0x101 }
+10-23 14:31:27.354 D/AndroidRuntime( 4060): Shutting down VM
+10-23 14:31:27.535 I/ExoPlayerImpl( 3179): Release 56a95b [AndroidXMedia3/1.2.1] [marlin, 25060RK16C, REDMI, 28] [media3.common, media3.exoplayer, media3.decoder, media3.ui, media3.exoplayer.hls, media3.datasource, media3.extractor]
+10-23 14:31:27.664 W/View    ( 3179): requestLayout() improperly called by k1.d3{20ced3a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 14:31:28.665 W/System  ( 1615): A resource failed to call close. 
