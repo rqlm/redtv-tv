@@ -1,0 +1,91 @@
+# redtv-tv — 红色主题 Android TV 影视客户端
+
+无服务器的 TV 端影视聚合 App：19 个 CMS 采集接口 + 本地 Room 片库 + Media3 播放器，
+遥控器操作，面向红色主题（抗战 / 革命历史 / 军旅）内容。
+
+## 名称口径（四个名字各有所指，本仓文档统一按此表）
+
+| 口径 | 值 | 唯一出处 |
+|---|---|---|
+| 应用安装显示名（桌面 / 设置里那一行） | **简单点** | `app/src/main/res/values/strings.xml:3` 的 `app_name`，经 `AndroidManifest.xml:25` 的 `android:label` 打进 APK |
+| 应用包名 applicationId | `com.redtv.tv` | `app/build.gradle.kts:54` |
+| 仓库 / 工程名 / 归档产物名前缀 | `redtv-tv` | `settings.gradle.kts:39` 的 `rootProject.name`；归档件 `release/redtv-tv-v<版本>.apk` |
+| 内容定位（对外副标题） | 红色主题（抗战 / 革命历史 / 军旅）Android TV 单机影视客户端 | 本文件首行 |
+
+「简单点」是**装到电视上显示的名字**（用户裁定沿用，`strings.xml` 不动），
+`redtv-tv` 是**工程名**，两者并列不是笔误。要改名必须同时改 `strings.xml` + 本表 +
+`docs/PROJECT_GUIDE.md` §1 + `RELEASES.md`，并重新出包——只改文档或只改安装包都会让口径再次分裂。
+
+当前交付版本：**v0.4.72-offline（versionCode 76）**
+
+| 项 | 值 |
+|---|---|
+| APK | `release/redtv-tv-v0.4.72-offline.apk` |
+| 大小 | 8,141,785 字节 |
+| MD5 | `b533adc5fe4f8e52bc1f092895b5733f` |
+| 提交 | `150e3ec32c6f517c5bd011860aaf024162a9dd18`（未 push、未打 tag） |
+
+> 本文档与 `docs/PROJECT_GUIDE.md` 描述的是上表这个**交付包**的源码与行为；
+> 分支上尚未打版的改动（首页目录 Paging 3、播放器起播总预算）一律以 [RELEASES.md](RELEASES.md) 为准。
+
+## 快速构建
+
+环境：**JDK 17** + 仓库自带 Gradle 8.7 wrapper。JDK 路径写在仓库外：
+
+```properties
+# ~/.gradle/gradle.properties
+org.gradle.java.home=C:\\path\\to\\jdk-17
+```
+
+```bash
+bash ./gradlew --offline :app:assembleDebug
+bash ./gradlew --offline :app:testDebugUnitTest
+bash ./gradlew --offline :app:lintRelease
+bash ./gradlew --offline :app:assembleRelease
+```
+
+release 签名从仓库外的 `~/.gradle/redtv-signing.properties` 读取；仓库内不含任何密钥。
+安装：`adb install -r release/redtv-tv-v0.4.72-offline.apk`。
+
+## 功能一览
+
+- 首页：轮播 / 继续观看 / 全部影视网格 / 搜索 / 回到顶部
+- 详情：线路排序、后台测速、选集、续播、顶部返回
+- 播放器：15 秒起播看门狗、自动换线、±15 秒快进、HLS 中插广告结构识别、片尾处理
+- 设置：影视接口 / 已看完 / 采集复查 / 存储空间 / 片库备份 / 关于
+- 采集：19 站 CMS、600 秒分段续跑、时间水位线、红线过滤 + 人工复查
+- 本地小模型：题名 n-gram 分类器，默认只排序不拦截
+
+## 目录
+
+```
+app/src/main/            源码、AndroidManifest.xml、assets、res
+app/schemas/             Room schema
+docs/PROJECT_GUIDE.md    接口文档 / 功能说明 / 播放流程 / JSON 示例 / 已知问题
+docs/screenshots/        7 张界面截图
+docs/route-d-library-backup.md
+RELEASES.md              逐版本发布与验证记录
+tools/trainer/           电脑端模型训练器（不参与 APK）
+release/                 当前版本 APK
+```
+
+## 界面
+
+截图采集于 2026-10-22（雷电模拟器 / Android 9 / 1920×1080），对应 **v0.4.72-offline**，
+随源码包 `redtv-tv-v0.4.72-source-and-docs-20261022.zip` 一并交付；逐张说明见
+[docs/PROJECT_GUIDE.md](docs/PROJECT_GUIDE.md) §5。
+这 7 张 PNG **目前没有收进 git**（仍未跟踪，`.gitignore` 也没排除它们），新克隆里下面的图片链接是空的，
+看图以上述 zip 为准；要进仓需用户点头后一条 `git add docs/screenshots/`。
+
+![首页](docs/screenshots/01-home.png)
+![播放器](docs/screenshots/05-player-controls.png)
+
+## 已知限制（摘要）
+
+- 只在雷电模拟器（Android 9）完成设备验证，真机 0 台。
+- 采后复查仍有大量条目待人工裁决（截图时 417 部），数字随采集变化。
+- 19 站中 7 站搜索通道不可用；广告跳过无法保证 100%。
+- 预置片库只在首次安装时复制，升级不会覆盖用户片库。
+- 视频地址来自第三方接口，本项目不存储、不分发视频文件。
+
+完整说明见 [docs/PROJECT_GUIDE.md](docs/PROJECT_GUIDE.md)，发布记录见 [RELEASES.md](RELEASES.md)。
