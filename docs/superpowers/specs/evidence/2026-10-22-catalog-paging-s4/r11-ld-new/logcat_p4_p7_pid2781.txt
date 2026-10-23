@@ -1,0 +1,53 @@
+--------- beginning of main
+10-23 09:42:34.241  2781  2781 I RenderThread: type=1400 audit(0.0:715): avc: denied { ioctl } for path="/dev/fastpipe" dev="tmpfs" ino=3117 ioctlcmd=6867 scontext=u:r:untrusted_app:s0:c51,c256,c512,c768 tcontext=u:object_r:device:s0 tclass=chr_file permissive=1
+10-23 09:42:34.263  2781  2781 W View    : requestLayout() improperly called by k1.d3{f3623bc V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 09:42:34.361  2781  2781 I chatty  : uid=10051(com.redtv.tv) identical 1 line
+10-23 09:42:34.993  2781  2781 W View    : requestLayout() improperly called by k1.d3{f3623bc V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 09:42:38.360  2781  2781 D LineSpeed: 《虎刺红》测速完成：3#ffm3u8=143KB/s, 2#hhm3u8=88KB/s
+10-23 09:42:50.090  2781  2781 W View    : requestLayout() improperly called by k1.d3{f3623bc V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 09:42:50.114  2781  2781 W View    : requestLayout() improperly called by k1.d3{f3623bc V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 09:42:50.232  2781  2781 D HomeFocus: restore 结束 landed=true attempts=1 key=grid-40 req=ok
+10-23 09:42:50.800  2781  2781 W View    : requestLayout() improperly called by k1.d3{f3623bc V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 09:43:43.174  2781  2781 D HomeFocus: backToTop→grid row=323 直达
+10-23 09:44:14.557  2781  2817 E EGL_emulation: tid 2817: eglSurfaceAttrib(1504): error 0x3009 (EGL_BAD_MATCH)
+10-23 09:44:14.557  2781  2817 W OpenGLRenderer: Failed to set EGL_SWAP_BEHAVIOR on surface 0x76388beb7700, error=EGL_BAD_MATCH
+10-23 09:44:44.890  2781  2781 W View    : requestLayout() improperly called by k1.d3{f3623bc V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 09:44:45.024  2781  2781 I ReferenceQueueD: type=1400 audit(0.0:749): avc: denied { open } for path="/dev/fastpipe" dev="tmpfs" ino=3117 scontext=u:r:untrusted_app:s0:c51,c256,c512,c768 tcontext=u:object_r:device:s0 tclass=chr_file permissive=1
+10-23 09:44:45.160  2781  7888 W System.err: java.io.InterruptedIOException: interrupted
+10-23 09:44:45.166  2781  2789 I         : fastpipe: Connect success
+10-23 09:44:45.167  2781  2789 D HostConnection: HostRPC::connect sucess: app=com.redtv.tv, pid=2781, tid=2789, this=0x763888947940
+10-23 09:44:45.172  2781  7888 W System.err: 	at t9.j0.f(SourceFile:1)
+10-23 09:44:45.172  2781  7888 W System.err: 	at t9.d.B(SourceFile:26)
+10-23 09:44:45.172  2781  7888 W System.err: 	at t9.b0.B(SourceFile:30)
+10-23 09:44:45.172  2781  7888 W System.err: 	at t9.p.B(SourceFile:1)
+10-23 09:44:45.172  2781  7888 W System.err: 	at p6.b.B(SourceFile:1)
+10-23 09:44:45.172  2781  7888 W System.err: 	at t9.g.read(SourceFile:8)
+10-23 09:44:45.172  2781  7888 W System.err: 	at android.graphics.BitmapFactory.nativeDecodeStream(Native Method)
+10-23 09:44:45.172  2781  7888 W System.err: 	at android.graphics.BitmapFactory.decodeStreamInternal(BitmapFactory.java:756)
+10-23 09:44:45.172  2781  7888 W System.err: 	at android.graphics.BitmapFactory.decodeStream(BitmapFactory.java:731)
+10-23 09:44:45.172  2781  7888 W System.err: 	at q1.a.e(SourceFile:641)
+10-23 09:44:45.172  2781  7888 W System.err: 	at s8.z0.t(SourceFile:59)
+10-23 09:44:45.172  2781  7888 W System.err: 	at s8.z0.p(SourceFile:13)
+10-23 09:44:45.172  2781  7888 W System.err: 	at i8.j.C(SourceFile:5)
+10-23 09:44:45.172  2781  7888 W System.err: 	at i8.j.H(SourceFile:41)
+10-23 09:44:45.172  2781  7888 W System.err: 	at p6.e.a(SourceFile:177)
+10-23 09:44:45.172  2781  7888 W System.err: 	at p6.d.t(SourceFile:1)
+10-23 09:44:45.172  2781  7888 W System.err: 	at b8.a.r(SourceFile:1)
+10-23 09:44:45.172  2781  7888 W System.err: 	at s8.h0.run(SourceFile:1)
+10-23 09:44:45.172  2781  7888 W System.err: 	at z5.g0.run(SourceFile:12)
+10-23 09:44:45.172  2781  7888 W System.err: 	at y8.i.run(SourceFile:1)
+10-23 09:44:45.172  2781  7888 W System.err: 	at y8.a.run(SourceFile:92)
+10-23 09:44:45.172  2781  7888 D skia    : ---- read threw an exception
+10-23 09:44:45.172  2781  7888 D skia    : libjpeg error 105 <  Ss=0, Se=63, Ah=0, Al=0> from Incomplete image data
+10-23 09:44:45.175  2781  2789 D HostConnection: queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:com.redtv.tv
+10-23 09:44:46.190  2781  2781 D HomeFocus: 回顶聚焦 idx=0/9 scroll=0 stride=343 req=ok
+10-23 09:44:46.438  2781  2817 D HostConnection: glGetError exceeded.
+10-23 09:45:15.096  2781  2781 W View    : requestLayout() improperly called by k1.d3{f3623bc V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 09:45:15.117  2781  2781 D HomeFocus: railDown#1 目标=latest-1774 item=3 req=ok evented=true landed=true
+10-23 09:45:19.330  2781  2781 D HomeFocus: railDown#1 目标=grid-1738 item=5 req=IllegalStateException evented=false landed=false
+10-23 09:45:19.452  2781  2781 D HomeFocus: railDown#2 目标=grid-1738 item=5 req=ok evented=true landed=true
+10-23 09:47:46.494  2781  2781 W View    : requestLayout() improperly called by k1.d3{f3623bc V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 09:49:33.763  2781  2781 W View    : requestLayout() improperly called by k1.d3{f3623bc V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 09:49:33.785  2781  2781 D HomeFocus: railDown#1 目标=latest-1774 item=3 req=ok evented=true landed=true
+10-23 09:49:37.894  2781  2781 D HomeFocus: railDown#1 目标=grid-1738 item=5 req=IllegalStateException evented=false landed=false
+10-23 09:49:38.016  2781  2781 D HomeFocus: railDown#2 目标=grid-1738 item=5 req=ok evented=true landed=true

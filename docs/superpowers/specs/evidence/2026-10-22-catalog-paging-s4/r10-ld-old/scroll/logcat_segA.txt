@@ -1,0 +1,14 @@
+--------- beginning of main
+10-23 08:23:28.651 W/View    ( 2825): requestLayout() improperly called by k1.d3{e67702a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-23 08:23:28.686 D/HomeFocus( 2825): railDown#1 目标=latest-1774 item=3 req=ok evented=true landed=true
+10-23 08:23:29.863 D/HomeFocus( 2825): railDown#1 目标=grid-1738 item=5 req=IllegalStateException evented=false landed=false
+10-23 08:23:29.990 D/HomeFocus( 2825): railDown#2 目标=grid-1738 item=5 req=ok evented=true landed=true
+10-23 08:23:42.306 D/NetworkSecurityConfig( 2825): No Network Security Config specified, using platform default
+10-23 08:24:06.905 E/HeifDecoderImpl( 2825): getSize: not supported!
+10-23 08:24:06.910 E/HeifDecoderImpl( 2825): getSize: not supported!
+10-23 08:24:06.920 E/HeifDecoderImpl( 2825): getFrameAtTime: videoFrame is a nullptr
+10-23 08:24:06.920 D/skia    ( 2825): --- Failed to create image decoder with message 'invalid input'
+10-23 08:24:06.923 E/HeifDecoderImpl( 2825): getSize: not supported!
+10-23 08:24:06.923 E/HeifDecoderImpl( 2825): getSize: not supported!
+10-23 08:24:06.924 E/HeifDecoderImpl( 2825): getFrameAtTime: videoFrame is a nullptr
+10-23 08:24:06.924 D/skia    ( 2825): --- Failed to create image decoder with message 'invalid input'

@@ -1,0 +1,7 @@
+# Round A（旧包 b533adc5）堆读数 — 列序核对：Android 9 上 $1=Dalvik $2=Heap $3=Pss $7=Heap Size $8=Heap Alloc $9=Free
+sample1 raw:   Dalvik Heap     8421     8336        0        0    18114     9057     9057
+sample1 parsed: pss=8421kB heapSize=18114kB heapAlloc=9057kB
+sample2 raw:   Dalvik Heap     8417     8332        0        0    18113     9057     9056
+sample2 parsed: pss=8417kB heapSize=18113kB heapAlloc=9057kB
+sample3 raw:   Dalvik Heap     8421     8336        0        0    18112     9056     9056
+sample3 parsed: pss=8421kB heapSize=18112kB heapAlloc=9056kB

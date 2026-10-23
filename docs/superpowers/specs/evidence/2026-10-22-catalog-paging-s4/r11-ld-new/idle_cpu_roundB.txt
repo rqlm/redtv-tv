@@ -1,0 +1,7 @@
+# R2 间接读数：静置在页底、无任何按键 60s，采样 com.redtv.tv 的 CPU 占用（期望≈0，证明无持续重载循环）
+# 采样开始 09:50:30
+t+0s:   1.6% 2781/com.redtv.tv: 0.7% user + 0.9% kernel / faults: 99919 minor 6 major|
+t+20s:   1.6% 2781/com.redtv.tv: 0.7% user + 0.9% kernel / faults: 99919 minor 6 major|
+t+40s:   1.6% 2781/com.redtv.tv: 0.7% user + 0.9% kernel / faults: 99919 minor 6 major|
+t+60s:   0.3% 2781/com.redtv.tv: 0.2% user + 0.1% kernel / faults: 11105 minor 1 major|
+# 采样结束 09:51:51

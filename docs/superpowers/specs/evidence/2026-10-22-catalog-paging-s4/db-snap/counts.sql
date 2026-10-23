@@ -1,0 +1,5 @@
+-- 快照口径（22:40 那次 force-stop 后拉的库，不是此刻的库）
+SELECT 'active', COUNT(*) FROM tb_video WHERE status=1 AND deleted=0;
+SELECT 'finished', COUNT(*) FROM tb_watch_progress p WHERE p.device_id='9757d8076aed5e9c' AND p.duration_sec>0 AND (SELECT IFNULL(MAX(l.episode_index),0) FROM tb_play_line l WHERE l.video_id=p.video_id AND l.deleted=0)>0 AND p.episode_index>=(SELECT IFNULL(MAX(l.episode_index),0) FROM tb_play_line l WHERE l.video_id=p.video_id AND l.deleted=0) AND p.position_sec*100>=p.duration_sec*85;
+SELECT 'catalog_expect', COUNT(*) FROM tb_video v WHERE v.status=1 AND v.deleted=0 AND v.id NOT IN (SELECT p.video_id FROM tb_watch_progress p WHERE p.device_id='9757d8076aed5e9c' AND p.duration_sec>0 AND (SELECT IFNULL(MAX(l.episode_index),0) FROM tb_play_line l WHERE l.video_id=p.video_id AND l.deleted=0)>0 AND p.episode_index>=(SELECT IFNULL(MAX(l.episode_index),0) FROM tb_play_line l WHERE l.video_id=p.video_id AND l.deleted=0) AND p.position_sec*100>=p.duration_sec*85);
+SELECT 'lines_total', COUNT(*) FROM tb_play_line;

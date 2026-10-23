@@ -1,0 +1,8 @@
+# Round B（新包 fcf51f66）堆读数 — 页底、pid 2781、boot_id b0fbba3c；采样时刻 09:41:49
+# 列序沿用 Round A 注记：$3=Pss $7=Heap Size $8=Heap Alloc（每次采样都打印原始行核对）
+sample1 raw:     Dalvik Heap     7057     6972        0        0    14658     7329     7329
+sample1 parsed: pss=7057kB heapSize=14658kB heapAlloc=7329kB totalPss=64473kB
+sample2 raw:     Dalvik Heap     7057     6972        0        0    14658     7329     7329
+sample2 parsed: pss=7057kB heapSize=14658kB heapAlloc=7329kB totalPss=64477kB
+sample3 raw:     Dalvik Heap     7061     6976        0        0    14658     7329     7329
+sample3 parsed: pss=7061kB heapSize=14658kB heapAlloc=7329kB totalPss=64481kB
