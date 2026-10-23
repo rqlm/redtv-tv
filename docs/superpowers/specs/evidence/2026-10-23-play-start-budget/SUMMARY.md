@@ -48,10 +48,12 @@
 ```
 14:21:55.406 起播尝试 kind=PROGRESSIVE 探测1190ms/1次 线路已花1261ms
 14:21:56.652 触发换线: [播放器报错 ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED] 续播点29s
-14:25:18.919 起播尝试 kind=PROGRESSIVE 探测 245ms/1次 线路已花 293ms
+14:25:18.919 起播尝试 kind=PROGRESSIVE 探测245ms/1次 线路已花293ms
 14:25:19.219 触发换线: [播放器报错 ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED] 续播点104s
 ```
-**PASS 的一半**：无后缀线路经探测拿到 `video/mp4` 后**定型为 PROGRESSIVE**（不是保守 HLS），探测耗时 1190ms / 245ms 都 <2s 未吃满 4s 独立预算；`1次` 是 `probeAttemptsLeft` 整数除法的预算守卫（一次 2s 到点即 byTime=0），非缺陷。
+**PASS 的一半**：无后缀线路经探测**拿到响应头、`hlsFromContentType` 判假 ⇒ 定型 PROGRESSIVE**（不是保守 HLS），探测耗时 1190ms / 245ms 都 <2s 未吃满 4s 独立预算；`1次` 是**第一次探测就成功拿到响应头**、`StreamProbe` 随即出栈（第二轮本就不该发生），不是预算守卫压掉的。
+（本句 10-23 由整支最终审查更正：原写「`probeAttemptsLeft` 整数除法的预算守卫（一次 2s 到点即 byTime=0）」——那是 D4/D6 断网轮 `2次` 的解释（4000÷2000=2），套在成功返回的 D2 上不成立。）
+（同一句里原先写的「拿到 `video/mp4`」也已收窄：`StreamProbe` 成功后只回 `Kind(kind, probeMs, attempts)`（`StreamProbe.kt:34`），Content-Type 字面量既不落日志也不入库 ⇒ 设备实读只有 `kind=PROGRESSIVE`，**头值未留档**；本节标题与小表里的「真实 MP4」是 brief 给的靶子名称，不是读数。判死的 `ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED` 反过来佐证它确实不是 mpegurl。）
 **未覆盖的一半**：brief 要求「且出首帧不判死」。这两轮的 1.2s / 0.3s 内判死原因是 `ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED` —— 站点返回的容器 Media3 解析不了，**内容侧事实，与 W2 预算无关**。离线普查（`census_progressive_suffix.txt`）：预置片库 54,960 条线路、设备库副本 515,967 条线路里 `.mp4/.mkv/.flv/.avi/.ts/.mov` 后缀命中 **均 0 条**，活片上的渐进式线路也 **0 条** ⇒ 本轮**没有一条「可播的真 MP4 线路」可作靶子**。验收 2 的设备侧正证因此缺口，只有 JVM 侧 `瞬时失败还有一次机会`（M3 变异有牙）在撑。
 
 ### D3 — 302 跳转 MP4（仪器未覆盖，0 轮，不写已验证）
