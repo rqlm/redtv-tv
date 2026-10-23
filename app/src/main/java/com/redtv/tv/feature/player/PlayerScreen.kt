@@ -64,7 +64,6 @@ import com.redtv.tv.core.data.WatchProgressRules
 import com.redtv.tv.core.player.HlsAdSkimmer
 import com.redtv.tv.core.spider.CollectScheduler
 import com.redtv.tv.core.spider.PlaybackGate
-import com.redtv.tv.core.util.HttpClient
 import com.redtv.tv.ui.components.BigButton
 import com.redtv.tv.ui.components.GoneHint
 import kotlinx.coroutines.Dispatchers
@@ -90,9 +89,6 @@ private const val GONE_REDIRECT_MS = 1_500L
 /** 全剧播完的提示停留时长：够读完"本剧已看完"，再自己退回上一页；期间老人按键就归他接管 */
 private const val FINISH_REDIRECT_MS = 3_000L
 
-/** 起播看门狗：超时未 READY 视为线路失效（CDN 假死只黑屏不报错） */
-private const val START_TIMEOUT_MS = 15_000L
-
 /** 播放中途连续缓冲达到该秒数视为线路撑不住，按失败处理触发自动换线 */
 private const val STALL_SWITCH_SEC = 10
 
@@ -111,6 +107,9 @@ private const val REPORT_INTERVAL_MS = 15_000L
 
 /** 卡顿诊断日志 TAG：logcat -s PlayerStall 可完整复盘每次缓冲时长与换线原因 */
 private const val STALL_TAG = "PlayerStall"
+
+/** 起播尝试埋点：一条线路一次，设备轮按这个 tag 直读探测耗时与是否被取消 */
+private const val PLAY_START_TAG = "PlayStart"
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
@@ -385,14 +384,14 @@ fun PlayerScreen(
         if (state.streamUrl == null || state.errorMessage != null) player.stop()
     }
 
-    // token 到手即起播；先探 Content-Type 区分 HLS/MP4 线路，15 秒起播看门狗
+    // 起播：后缀能定类型就不探测；探测与看门狗共用一条线路的总预算（最坏 19 秒，改前 39.4 秒）
     LaunchedEffect(state.streamUrl) {
         val url = state.streamUrl ?: return@LaunchedEffect
         val dsFactory = DefaultDataSource.Factory(context)
         // 线路入口可能是 m3u8（服务端 200+x-mpegURL）也可能是直连 mp4（302 到 /seg），喂错解析器就是黑屏
-        val isHls = withContext(Dispatchers.IO) { sniffHls(url) }
+        val probed = withContext(Dispatchers.IO) { streamProbe.kind(url) }
         val mediaItem = MediaItem.fromUri(url)
-        val mediaSource = if (isHls) {
+        val mediaSource = if (probed.kind == StreamKind.HLS) {
             HlsMediaSource.Factory(dsFactory).createMediaSource(mediaItem)
         } else {
             ProgressiveMediaSource.Factory(dsFactory).createMediaSource(mediaItem)
@@ -407,13 +406,20 @@ fun PlayerScreen(
         seriesEnded = false
         player.prepare()
         poke()
+        val spentMs = android.os.SystemClock.elapsedRealtime() - state.routeStartAtMs
+        val limit = PlayStartBudget.startTimeoutMs(spentMs)
+        Log.i(
+            PLAY_START_TAG,
+            "起播尝试 kind=${probed.kind} 探测${probed.probeMs}ms/${probed.attempts}次 " +
+                "线路已花${spentMs}ms 看门狗${limit}ms"
+        )
         var waited = 0L
-        while (waited < START_TIMEOUT_MS) {
-            delay(500)
-            waited += 500
+        while (waited < limit) {
+            delay(PlayStartBudget.START_POLL_MS)
+            waited += PlayStartBudget.START_POLL_MS
             if (player.playbackState == Player.STATE_READY) return@LaunchedEffect
         }
-        failLine("起播超时${START_TIMEOUT_MS / 1000}s", state.resumeSec)
+        failLine("起播超时${limit / 1000}s", state.resumeSec)
     }
 
     // 中插广告时间窗：错开首帧再后台解析播放表（广告最早也在第 6 分钟，不赶时间，也别跟起播抢带宽）
@@ -756,24 +762,5 @@ private fun fmtTime(ms: Long): String {
     return if (h > 0) String.format("%d:%02d:%02d", h, m, s) else String.format("%02d:%02d", m, s)
 }
 
-/**
- * 头部探测入口地址：m3u8 时服务端返回 200+x-mpegURL，直连 mp4 会 302 到 /seg（自动跟随）。
- * 探测瞬时失败会重试一次——一次超时就直接猜 HLS 的话，健康的 mp4 线路会被喂错解析器、
- * 15 秒看门狗判死并把这条好线降权换掉。
- */
-private suspend fun sniffHls(url: String): Boolean {
-    var lastError: Exception? = null
-    repeat(2) { attempt ->
-        try {
-            return HttpClient.probeGet(url).use { response ->
-                // application/x-mpegURL 与 application/vnd.apple.mpegurl 均命中
-                (response.header("Content-Type") ?: "").contains("mpegurl", ignoreCase = true)
-            }
-        } catch (e: Exception) {
-            lastError = e
-            if (attempt == 0) delay(400)
-        }
-    }
-    android.util.Log.w("PlayerScreen", "HLS 探测两次失败，默认按 HLS 起播: ${lastError?.message}")
-    return true
-}
+/** 起播类型探测的进程内单例：无状态，探针用默认（走 HttpClient） */
+private val streamProbe = StreamProbe()
