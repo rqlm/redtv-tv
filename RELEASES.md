@@ -2,6 +2,87 @@
 
 > **取证路径口径（2026-10-19 校正）**：本文早期条目的现场产物实际落在**工作区根**（本仓库上一级 `ae672c2c/`）的 `.test/`，原先写成仓库相对路径所以点不开，现已统一加一层为 `../.test/`。仓库内另有同名 `.test/`，装的是 2026-10-18 之后各轮取证（`qa-ld-r3/r4/r5`、`qa-q1-q5`、`qa-q3-q5`、`qa-endw1`、`qa-nav1`），那部分从仓库根直接可解析，不加 `../`。
 
+## 播放器起播总预算：单条线路最坏 39.4s → 19s（2026-10-23；工单 #459 + #461–#467，**未打版、未 push**）
+
+外部优化方案 §4.3 的落点。用户 10-22 裁定「修，含雷电设备轮」，计划
+`docs/superpowers/plans/2026-10-23-play-start-budget.md`，分支 `feat/play-start-budget`。
+
+改前的缺陷：起播链两段各花各的时间——`sniffHls` 探测最坏 2 次 × 12s + 400ms 间隔 = **24.4s**，READY 看门狗再单独 15s，
+相加才判死。逐条读代码得（`PlayerScreen.kt:393/411`、`HttpClient.kt:33-39`、`sniffHls` 重试一次）：单条线路最坏 **39.4s**，
+一部片 3 条线全试完最坏 ≈118s。
+
+- **摸底表**（2026-10-23 10:12 当场复算 `app/src/main/assets/redtv.db`，活线路口径 `tb_play_line.deleted=0 AND tb_video.deleted=0`，
+  **54,960 条**）：`.m3u8` 结尾 47,348 = **86.15%** ｜ `.mp4`/`.mkv`/`.flv`/`.avi`/`.ts` 结尾 **0** ｜ `.m3u8` 出现在路径中间而非结尾 **0** ｜
+  无任何后缀（`/share/<hex>` 6,578 + `play.hhuus.com/play/<token>` 1,034）7,612 = 13.85% ｜ 地址里含 `?` 或 `#` **0**。
+  设备库副本同口径复核（`census_progressive_suffix.txt`）：515,967 条线路 / `.m3u8` 351,838 / 渐进式后缀 **0** / 活片上的渐进式线路 **0**。
+- **改后预算表**（本轮钉住的口径）：
+
+| 后缀判定结果 | 探测 | 看门狗 | 单线最坏 |
+|---|---|---|---|
+| `.m3u8` → HLS（86.15%） | **0**（不探） | ≤15s | **15s** |
+| `.mp4`/`.mkv`/`.flv`/`.avi`/`.ts`/`.mov` → PROGRESSIVE（今天 0 条） | **0**（不探） | ≤15s | **15s** |
+| 定不了 → 探测后定型 | ≤4s（2 次 × 2s 封顶） | ≤15s（扣掉已花的） | **≈19s** |
+
+- **Spec 没要求、本轮自己加的手段（免得被当成 spec 授权）**：后缀定型——`.m3u8`/`.mp4` 家族直接判、不再发探测。
+  代价写在计划里：一条「后缀写 .mp4 其实发 m3u8」的错标线路会被喂错解析器、白花 15s 判死换线；按摸底 `.mp4` 家族今天 0 条，风险面是理论的，
+  换来的是健康直连线不再被 24.4s 拖住（原 `sniffHls` 注释里那条既有守卫改由后缀承担）。
+- **提交链**（12 条，全部 `redtv-dev`）：`e17f02d` 实施计划 → `b2ff9d0` 计划预检校正（埋点 tag 收进常量 + 调用点计数）
+  → `7a5be5f` T1 纯决策 `PlayStartBudget` → `f64f7d3` T2 可取消探测 `StreamProbe` + `startProbeClient` → `2ce075c`/`c805a5c` 计划三处 brief 缺陷校正
+  → `916b41a` T2 修复轮 1（探测日志脱敏 + 两处续体竞态守卫 + null 响应头用例）→ `92b8952` 补变异用例 M6–M8 → `2e8d3f5` T3 `routeStartAtMs` 起算打点
+  → `15c00ea` Task 4 brief 三处校正 → `e4744d4` T4 播放页接线（删 `sniffHls`，看门狗吃剩余预算）→ `058ccbd` T6 雷电取证收口。
+- **代码 diff**：`git diff --stat b2ff9d0..e4744d4 -- app` = 11 个文件 **511 增 / 39 删**；新增 `PlayStartBudget.kt`(63) `StreamProbe.kt`(47)
+  与两份测试（104/148 行）；`sniffHls` 产品代码已删净（全仓仅 `PlayStartBudgetTest.kt:60` 一条口径注释提到它）。
+- **门禁读数**（2026-10-23 16:26 / 16:27，删掉旧 `test-results` 后用 `--rerun-tasks` 强制实跑，不是 UP-TO-DATE 缓存读数）：
+  `:app:testDebugUnitTest` **76 套件 / 706 tests / 0 failures / 0 errors / 0 skipped**；`:app:lintRelease` **0 error**（本次 warning 13；按 R-3 裁定不做基线、不为清零去动）；
+  `assembleRelease` 产物 `02e84178…` 8,185,246 B（12:20 出包，此后 `git status --porcelain -- app/src` 为空 ⇒ 读数与包同源）。
+- **体积条目级归因**（补齐 Task 5 报告里「上轮清单不在 `$TEMP`」的缺口，16:3x 用 `unzip -v` 当场重算）：
+  **W2 自身净增 = Paging 包 `fcf51f66…` 8,181,101 B → 本轮包 `02e84178…` 8,185,246 B = +4,145 B**（469 条目压缩态求和 8,115,747 → 8,119,890 = +4,143 B）。
+  只有 6 处变化：`classes.dex` 解压态 4,517,708 → **4,526,592（+8,884）**、压缩态 +4,179；签名三件 `MANIFEST.MF`/`CERT.SF`/`CERT.RSA` +3/−16/−2；
+  `assets/dexopt/baseline.prof`/`profm` −14/−7；两个混淆 `META-INF/services/{s8.x,x8.n}` → `{t8.x,y8.n}` 改名。
+  **其余 458 条目的 CRC32 与两条尺寸逐条相同**，含 `assets/redtv.db`（15,364,096 / 3,538,204 / CRC `80ea0e02`）、`resources.arsc`（CRC `0d383e61`）、
+  `AndroidManifest.xml`（CRC `25ca3849`）——这三件跨**交付包 → Paging 包 → 本轮包**三包全等，是「片库与界面资源零改动」的 CRC 级正证（比上一节的「res diff 0 文件」更强）。
+  对交付包 `b533adc5…` 8,141,785 B 的 **+43,461 B** 横跨两轮（`classes.dex` 解压态 4,432,412 → 4,517,708 → 4,526,592；条目数 465 → 469），**不能整笔记到 W2 头上**。
+- **变异取证 M1–M8**（每条点名实际失败的 testcase 名，非转述；还原后 `classes.dex`/`PlayStartBudget.kt` md5 对上基线）：
+  M1 `path.endsWith(".m3u8")` → `contains` ⇒ 红 `把 m3u8 只当路径中间一段不算后缀`（仅此一条）；
+  M2 去掉 `startTimeoutMs` 的 500ms 下限 ⇒ 红 `看门狗拿总预算减去这条线已经花掉的`（`expected:<500> but was:<0>`；19s/60s 两档走同一夹取路径，JUnit 只留首个断言）；
+  M3 `2 - attemptsUsed` → `1 -` ⇒ 红 `瞬时失败还有一次机会`/`探测预算内最多两次`/`两次都失败保守按 HLS`；
+  M4 删 `StreamProbe.kind` 的后缀早返回 ⇒ 红 `后缀命中就一次网络都不发`+`直连后缀不探测直接定 progressive`；
+  M5 删 `HttpClient.kt:80` 的 `invokeOnCancellation { call.cancel() }` ⇒ **全量 706 仍绿 = JVM 侧实证无牙**（假探针不真挂起，取消传播观察不到），按 brief 记「未覆盖/仪器限制」，唯一验证通路移交设备轮 D7；
+  M6 `probeAttemptsLeft` 去时间维 ⇒ 红 `探测预算花穿就不再重试`+`探测总时长不许超过独立预算`（`瞬时失败还有一次机会` 仍绿是 brief 预告的次数维预期）；
+  M7 删 catch 里的 `CancellationException` 重抛 ⇒ 红 `探测被取消时不许吞掉取消`；M8 探测档 `readTimeout(2s)` → `8s` ⇒ 红 `起播探测档单次封顶两秒`。
+  结论：除 M5 外 7 条全部有牙，本任务未新增测试。
+- **雷电设备轮（D1–D7 + G1/G2，单纪元 `4c83e6fa…`）**：汇总在 `docs/superpowers/specs/evidence/2026-10-23-play-start-budget/SUMMARY.md`，原始件 76 条同目录提交。
+  落地数口径 **1 台（雷电 `192.168.1.52:5555` / model 25060RK16C / Android 9 API28）× 1 包（`02e84178…`）× 15 起播轮**
+  （D1×3、D2×2、D4×1、D5×4、D6×2、D7×2 + D7 控制组×1）。
+  **D1 PASS**（`kind=HLS 探测0ms/0次` 三条，线路已花 316/86/54ms ⇒ 后缀命中真的免探测）；**D2 半 PASS**（探测拿 `video/mp4` 定型 PROGRESSIVE，`1190ms/1次`、`245ms/1次`，
+  `1次` 是 `probeAttemptsLeft` 整数除法的预算守卫非缺陷）；**D4 PASS**（6 条探测读数 2007–2016ms 全部 ≤4000ms，探测失败保守按 HLS 并留告警；
+  单线总耗时最大 **17.068s**（`线路已花2006ms` + 15s 看门狗），再没出现 19s 以上；r1/r2 全程 `续播点90s` 一条没漂）；
+  **D5 PASS**（4 轮换线后二线出声，提示逐字 `该线路无法播放，已自动切换到线路1`，r4 按下到出声 **6.1s**）；
+  **D6 PASS 含负向对照**（按 uid 10051 的 iptables/ip6tables OUTPUT REJECT 断网，20 条线路逐条判死后落错误页三行逐字；错误页后 25s/26s 两帧 md5 全等且 `起播尝试` 计数停在 20、
+  `dumpsys audio` 最后一条 `state:started` 早于本轮进入 ⇒ 错误页下面没有在播；撤规则后同一入口 1 条线路即起播）；
+  **D7 前半 PASS**（BACK 落在【确定】后 105ms/102ms，窗口内 `PlayStart` 0 条，控制组同线打出 `探测1564ms/1次` 证明不是假绿）；
+  **G1 PASS**（`git diff b2ff9d0..HEAD -- app/src/main/res/` = 0 文件；五条可见字面量在 `150e3ec` 与 HEAD 出现次数逐条相等 1/2/1/2/1；D6 两轮错误页 text diff 空）；
+  **G2 PASS**（整轮 `dumpsys dropbox --print` 145→146 条，`data_app_crash` **0**、`data_app_anr` **0**；`FATAL` 逐轮 0）。
+- **两条刻意变更（不是缺陷，但界面读数口径会变，写在这里交代）**：
+  ① **重试之间不再有 400ms 退避**——改前 `sniffHls` 两次探测之间固定 sleep 400ms，预算化后两次背靠背，总耗时更低、失败留痕时间戳间隔随之变短；
+  ② **`起播超时Ns` 的 N 不再是常量**——`PlayerScreen.kt:422` 文案取 `limit / 1000`，而 `limit = (19_000 − 该线已花).coerceIn(500, 15_000)`，
+  线路已花 >4s 时提示会变成 `起播超时14s` 及以下。本轮 3 条超时读数全部来自已花 ≤2s 的断网轮，逐字仍是 `起播超时15s`。
+- **本轮没证明到的（按 brief 口径一律记「仪器未覆盖」，共 5 项，别当已验）**：
+  ① **D2 后半「真 MP4 出首帧不判死」**——预置库 54,960 + 设备库副本 515,967 条线路里渐进式后缀 **0 条**、活片上 **0 条**，选不出靶子；
+  撞上的两条 PROGRESSIVE 线在 1.2s/0.3s 内因 `ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED` 换线 = 内容侧事实，与预算无关 ⇒ **验收 2 的设备侧正证缺口，本轮只有 JVM 的 M3 在撑**；
+  ② **D3 302→MP4 整条**（三条理由见 `D3_note.txt`，核心是 `StreamProbe` 只落最终 content-type、不记重定向链，302 与直连 200 读数同形；
+  宿主 curl 对这批播放域全回 `000` 是 Schannel 握手 rc=35 的仪器失效，不能当站点判死证据）；
+  ③ **D7 的 M5 本体（socket 是否立即释放）**——取消与否设备日志同形，只报「起播链路被取消」；
+  ④ **G1 的「与交付包轮同位截图」**——档案里没有交付包时期的播放器 OSD 帧，闭合需换包重拍（用户未放行额外装机轮）；
+  ⑤ **真机读数**——路线 A 两台测试机通、真机零台，本轮不出具。
+- **设备侧零残留**：本轮控制器未用 su 写设备、未 push、未 `pm clear`、未卸载；D6 的两条防火墙规则逐条 `-D` 删除（baseline ↔ restored diff 空、`grep 10051` 0 命中）；
+  `settings global http_proxy` 回到原值 `:0`；`127.0.0.1:5555`（外来 com.jiandian）与 `emulator-5554` 全程未触碰。
+- **验收对照**：验收 1 设备侧正证（D4 最长 17.068s + 续播点不漂）；验收 2 JVM 正证 + 设备侧定型方向正确、真 MP4 未覆盖；
+  验收 3 本轮 15 轮无一次「在播中被 `起播超时` 收掉」，且 `git diff 150e3ec..HEAD` 核 `shouldAbandonLine`（`PlayerContract.kt:96`）与 `AbandonGuardTest.kt` **零改动**、
+  `failLine()` 复核（`PlayerScreen.kt:223`）原样；验收 4 设备侧正证（D6 两轮）+ `PlayerScreen.kt:384` 的 `player.stop()` 仍在。
+- **交付态**：未打版、未 push、未打 tag、未 bump 版本号；分支 HEAD `058ccbd`（代码 HEAD `e4744d4`），
+  `git rev-list --count 150e3ec..HEAD` = **20**（Paging 轮 8 条 + W2 轮 12 条）。S6（bump + tag + 归档 APK）等用户当场放行。
+
 ## 首页「全部影视」目录改 Paging 3 全量窗口（2026-10-22~23；工单 #455–#458，**未打版、未 push**）
 
 外部优化方案 §4.1 的落点。用户 10-22 裁定「仍走 Paging 3，先出设计再确认」，设计文档
