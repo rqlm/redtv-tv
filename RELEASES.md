@@ -80,8 +80,9 @@
 - **验收对照**：验收 1 设备侧正证（D4 最长 17.068s + 续播点不漂）；验收 2 JVM 正证 + 设备侧定型方向正确、真 MP4 未覆盖；
   验收 3 本轮 15 轮无一次「在播中被 `起播超时` 收掉」，且 `git diff 150e3ec..HEAD` 核 `shouldAbandonLine`（`PlayerContract.kt:96`）与 `AbandonGuardTest.kt` **零改动**、
   `failLine()` 复核（`PlayerScreen.kt:223`）原样；验收 4 设备侧正证（D6 两轮）+ `PlayerScreen.kt:384` 的 `player.stop()` 仍在。
-- **交付态**：未打版、未 push、未打 tag、未 bump 版本号；分支 HEAD `058ccbd`（代码 HEAD `e4744d4`），
-  `git rev-list --count 150e3ec..HEAD` = **20**（Paging 轮 8 条 + W2 轮 12 条）。S6（bump + tag + 归档 APK）等用户当场放行。
+- **交付态**：未打版、未 push、未打 tag、未 bump 版本号；代码 HEAD `e4744d4`，其后只有文档与取证件提交。
+  领先条数**一律现跑** `git rev-list --count 150e3ec..HEAD`（本节落笔时 = 21：Paging 轮 8 条 + W2 轮 13 条，含记入本节的文档提交）。
+  S6（bump + tag + 归档 APK）等用户当场放行。
 
 ## 首页「全部影视」目录改 Paging 3 全量窗口（2026-10-22~23；工单 #455–#458，**未打版、未 push**）
 
