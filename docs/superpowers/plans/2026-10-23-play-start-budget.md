@@ -745,7 +745,7 @@ git -c user.name=redtv-dev -c user.email=dev@redtv.local commit -m "feat(player)
 ## Task 4: 播放页接线（删 sniffHls，看门狗吃剩余预算）
 
 **Files:**
-- Modify: `app/src/main/java/com/redtv/tv/feature/player/PlayerScreen.kt:388-417`（起播 effect）、`:94`（删私有常量）、`:67`（删未用 import）、`:759-779`（删 `sniffHls` 及其 KDoc）
+- Modify: `app/src/main/java/com/redtv/tv/feature/player/PlayerScreen.kt:388-417`（起播 effect）、`:94`（删私有常量）、`:113`（`STALL_TAG` 旁加 `PLAY_START_TAG`）、`:67`（删未用 import）、`:759-779`（删 `sniffHls` 及其 KDoc）
 - Modify: `app/src/main/java/com/redtv/tv/feature/player/FirstReportPlan.kt:6`（注释里「由 sniffHls 最坏 ≈24.4s 推得」的出处已不存在，改指本轮预算）
 
 **Interfaces:**
@@ -782,7 +782,7 @@ git -c user.name=redtv-dev -c user.email=dev@redtv.local commit -m "feat(player)
         val spentMs = android.os.SystemClock.elapsedRealtime() - state.routeStartAtMs
         val limit = PlayStartBudget.startTimeoutMs(spentMs)
         Log.i(
-            "PlayStart",
+            PLAY_START_TAG,
             "起播尝试 kind=${probed.kind} 探测${probed.probeMs}ms/${probed.attempts}次 " +
                 "线路已花${spentMs}ms 看门狗${limit}ms"
         )
@@ -801,6 +801,13 @@ git -c user.name=redtv-dev -c user.email=dev@redtv.local commit -m "feat(player)
 ```kotlin
 /** 起播类型探测的进程内单例：无状态，探针用默认（走 HttpClient） */
 private val streamProbe = StreamProbe()
+```
+
+埋点 tag 沿用本项目既有写法（`STALL_TAG` 在 `:113`），在它旁边加一行，别在 effect 里写字面量：
+
+```kotlin
+/** 起播尝试埋点：一条线路一次，设备轮按这个 tag 直读探测耗时与是否被取消 */
+private const val PLAY_START_TAG = "PlayStart"
 ```
 
 再删文件末尾的 `sniffHls`（连同 759–763 行那段 KDoc，整块 759–779）——它的三条职责已分别由 `PlayStartBudget.kindFromUrl`、`StreamProbe`、`HttpClient.probeContentType` 承担。**`PlayerScreen.kt:67` 的 `import com.redtv.tv.core.util.HttpClient` 在删掉 `sniffHls` 后就成了未用 import（当场 `grep -n "HttpClient" app/src/main/java/com/redtv/tv/feature/player/PlayerScreen.kt` 复核，只剩 import 一行就删掉它），lint 会新增一条 warning。**
