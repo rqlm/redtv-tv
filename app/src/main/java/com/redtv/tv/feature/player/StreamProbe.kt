@@ -3,6 +3,7 @@ package com.redtv.tv.feature.player
 import android.os.SystemClock
 import android.util.Log
 import com.redtv.tv.core.util.HttpClient
+import com.redtv.tv.core.util.LogSafe
 
 /**
  * 起播前的类型探测编排。三条规矩：
@@ -36,7 +37,7 @@ internal class StreamProbe(
                 lastError = e
             }
         }
-        Log.w(TAG, "起播探测 ${attempts} 次未获响应头，保守按 HLS: ${lastError?.message}")
+        Log.w(TAG, "起播探测 ${attempts} 次未获响应头，保守按 HLS: ${LogSafe.message(lastError?.message)}")
         return Kind(StreamKind.HLS, clock() - startMs, attempts)
     }
 

@@ -71,6 +71,17 @@ class StreamProbeTest {
     }
 
     @Test
+    fun `无后缀且探针拿不到响应头定 progressive`() = runTest {
+        // 200 但响应里没有 Content-Type 头——探针返回 null 走定型分支，不再误入"未获响应头"兜底
+        val t = FakeTime()
+        val kind = StreamProbe(probe = reply(t, null), clock = { t.now })
+            .kind("https://a.com/share/aa5f900bac84c058978c6b16f895131e")
+        assertEquals(StreamKind.PROGRESSIVE, kind.kind)
+        assertEquals(1, kind.attempts)
+        assertEquals(2_000L, kind.probeMs)
+    }
+
+    @Test
     fun `瞬时失败还有一次机会`() = runTest {
         var calls = 0
         val t = FakeTime()

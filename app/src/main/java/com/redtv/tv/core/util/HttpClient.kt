@@ -80,13 +80,25 @@ object HttpClient {
             cont.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
-                    if (cont.isActive) cont.resumeWithException(e)
+                    if (cont.isActive) {
+                        try {
+                            cont.resumeWithException(e)
+                        } catch (alreadyTerminated: IllegalStateException) {
+                            // 并发取消抢先把续体终结了：这次 resume 是多余的，丢掉即可
+                        }
+                    }
                 }
 
                 override fun onResponse(call: Call, response: Response) {
                     val contentType = response.header("Content-Type")
                     response.close()
-                    if (cont.isActive) cont.resume(contentType)
+                    if (cont.isActive) {
+                        try {
+                            cont.resume(contentType)
+                        } catch (alreadyTerminated: IllegalStateException) {
+                            // 并发取消抢先把续体终结了：这次 resume 是多余的，丢掉即可
+                        }
+                    }
                 }
             })
         }
