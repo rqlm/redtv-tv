@@ -2,6 +2,51 @@
 
 > **取证路径口径（2026-10-19 校正）**：本文早期条目的现场产物实际落在**工作区根**（本仓库上一级 `ae672c2c/`）的 `.test/`，原先写成仓库相对路径所以点不开，现已统一加一层为 `../.test/`。仓库内另有同名 `.test/`，装的是 2026-10-18 之后各轮取证（`qa-ld-r3/r4/r5`、`qa-q1-q5`、`qa-q3-q5`、`qa-endw1`、`qa-nav1`），那部分从仓库根直接可解析，不加 `../`。
 
+## 首页「全部影视」目录改 Paging 3 全量窗口（2026-10-22~23；工单 #455–#458，**未打版、未 push**）
+
+外部优化方案 §4.1 的落点。用户 10-22 裁定「仍走 Paging 3，先出设计再确认」，设计文档
+`docs/superpowers/specs/2026-10-22-home-catalog-paging-design.md` 过门后放行开工，分支 `feat/home-catalog-paging`。
+
+改前的缺陷：首页那一栏在 DTO 里就被 `CatalogWindow` 截成 1500 条整卡（`catalogBriefs` / `getCatalogBrief`），
+**触顶即静默丢片**，且每刷一次复制几千个对象。改后序、滤、计数由全量 `catalogIds: List<Long>` 权威决定，
+卡面按分页窗口回表（新增 `CatalogPaging.kt`：`pageSize=40` / `initialLoadSize=120` / `prefetchDistance=40` /
+`enablePlaceholders=true` / `maxSize=400`）。
+
+- **提交链**（7 条，全部 `redtv-dev`）：`a89214d` 设计文档 → `4a6791d` S0 片库刷新收成单一入口 `refreshCatalog` + Mutex 串行化
+  → `1e0c59e` Paging 3.2.1 依赖 → `13cf7fd` S1 目录键查询 + 看完判据泛化 → `ddb80ef` S2 首页接 Paging 3
+  → `ab85d68` S3 删 1500 窗口死代码 → `7a6e693` S4 设备轮取证件。
+- **代码 diff**：`git diff --stat 150e3ec..ab85d68`（只算 app + gradle 面）21 个文件 **1149 增 / 222 删**；
+  产品侧只动 `feature/home` 与 `core/data`，UI 组件树没新增可见控件。
+- **门禁读数**（2026-10-23 10:01 复跑，对应当前工作树）：`:app:testDebugUnitTest` **680 tests / 0 failures / 0 errors / 0 skipped**（74 套件）；
+  `:app:lintRelease` **0 error**（本次 warning 13；按 R-3 裁定不做基线、不为清零去动）；`assembleDebug` / `assembleRelease` 通过。
+- **体积实测**：交付包 `b533adc5…` 8,141,785 B → 本轮包 `fcf51f66050c3f122526149956e8716f` 8,181,101 B = **+39,316 B（+0.48%）**。
+  包内只有 5 条变化：`classes.dex` 解压态 4,432,412 → 4,517,708、签名件 `MANIFEST.MF`/`CERT.SF` 各 +491 B、
+  `assets/dexopt/baseline.prof`/`profm` +25/+14 B；另有 4 个 `META-INF/androidx.paging_*.version` 新标记条目与 2 个混淆后的
+  `META-INF/services/*` 改名。**片库与界面资源逐字节没动**：两侧 `assets/redtv.db` md5 同为 `7d1e24f77b5f9e7b0342c29f839ab00f`、
+  `resources.arsc` 同为 `376e599a972af1cb7caef8ef029acc4a`。
+- **变异取证（每条先证明有牙再还原）**：S0 两条（去掉 `withLock` → 1 红；`continueWatch` 无条件写 → 2 红；还原后 md5 `8dfbf59b0cf2bdfdb9dc933058a71a36` 对齐）；
+  S1 三条（阈值 85%→80% 红 1；DAO 去掉 `v.id DESC` 红 1（漂移守卫）；测试侧同步去掉兜底键红 1，实读 `expected [1358,1357] but was [1357,1358]`）；
+  S2 按设计文档 §8.2 六条逐条变红，还原后 md5 与变异前逐一对齐。
+- **雷电设备轮（P1–P10，一轮一包一纪元）**：汇总在 `docs/superpowers/specs/evidence/2026-10-22-catalog-paging-s4/SUMMARY.md`，
+  原始件 108 条同目录提交。Round A 装旧包 `b533adc5…`（boot_id `8c13ae5a…`，pid 2825）只做 P10 负向对照；
+  Round B 装本轮新包（boot_id `b0fbba3c…`，pid 2781，WLAN 口 `192.168.1.52:5555`）跑 P1–P7。
+  落地数 **P1 2/2、P2 21/21 有效帧、P3 2/2、P4 1/1、P5 2/2、P6 1/1、P7 1/1**；crash 缓冲 `FATAL` = 0。
+  「UI 不变」拿到三条跨包**逐字节**级正证：表头 `全部影视 (1295部)` 两侧同值且表头 dump 字节数相同、页底截图 png md5 同为 `714c838d…`、
+  页底 dump 摊平 52 行只有首尾两行不同。堆：页底同位三采样 **Dalvik Heap Alloc 9057 → 7329 kB（−19.1%）、Heap Size 18114 → 14658 kB（−19.1%）**。
+- **本轮没证明到的（写清楚，别当已验）**：
+  ① 这台设备活条数 1295 低于旧口径 1500 ⇒ **静默截断缺陷在设备轮不显形**（新旧两版都显示 1295），「越过 1500 不截断」的证据只在
+  JVM 侧 `CatalogKeysSqlTest` 的批量探针用例与离线真 SQL 对照；② 分页路径不打日志（`CatalogPaging.kt` 内无 `Log.`）⇒
+  **R2（加载次数有界）没有设备直读**，只有静置页底 60s 的 `cpuinfo` 间接读数 1.6/1.6/1.6/0.3%，不许写成「设备已验证」；
+  ③ 快照里 `finished` 判定 0 条 ⇒ **P8（已看完不上网格）本机造不出场**，引用 2026-10-18 r5-ld 既有取证；
+  ④ **P4–P7 没有旧包读数**，只能说新包判据成立；⑤ 这台设备 1295 条内没有任何同 `create_time` 组（`GROUP BY create_time HAVING COUNT(*)>1` 回 0），
+  R8 兜底键 `v.id DESC` 在设备轮不改变顺序 ⇒「翻页重复/遗漏」的证据只在 JVM 侧。
+- **已知空窗行为（O2 裁定：不算动界面）**：`maxSize=400` 把常驻卡面钉在 ≈0.12 MB（片库涨到 6000 部也不变），代价是滚到底会丢远页，
+  回滚时那一格先露一帧灰底再换卡面。`enablePlaceholders` 不能关——焦点恢复要能跳到任意一行，远页没加载时没有占位 `get()` 会越界，
+  先滚后聚焦那条链直接断。占位样式沿用 BUG-2 的既有灰底框，无新增可见控件。
+- **触顶界面**：按用户裁定本轮不动（1500 已不再是目录口径，界面可见化留后续）。
+- **归档口径**：设备库快照 `db-snap/snap.db`（80,080,896 B，md5 `eb99d7f43d5d079730b6eaca48c9a2ed`）**不进 git**，只留本机原位（历史 evidence 从未收纳 `.db`）。
+- **交付态**：未打版、未 push、未打 tag、未 bump 版本号；分支 HEAD `7a6e693`。S6（bump + tag）等用户当场放行。
+
 ## BUG-2 首页整页 LazyColumn 改造（2026-10-12~10-18；已打版 **v0.4.70-offline** / versionCode 74，**未 push**）
 
 工单 #314。老盒子（雷电 Android 9）首页网格下翻到底 OOM，判别实验定根因＝整页常驻组合
