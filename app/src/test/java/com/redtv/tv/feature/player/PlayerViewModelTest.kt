@@ -73,6 +73,11 @@ class PlayerViewModelTest {
     private fun newVm(lineKey: String? = null, resumeSec: Int = 0, episodeIndex: Int = 1) =
         PlayerViewModel(repo, videoId = 100, episodeIndex = episodeIndex, resumeSec = resumeSec, lineKey = lineKey)
 
+    /** 起播预算必须用注入时钟：`app/build.gradle.kts:99` 开了 isReturnDefaultValues，
+     *  JVM 里 SystemClock.elapsedRealtime() 恒返回 0——拿默认时钟的话这两个用例是假绿 */
+    private fun newVmTimed(clock: () -> Long) =
+        PlayerViewModel(repo, videoId = 100, episodeIndex = 1, resumeSec = 0, lineKey = null, clock = clock)
+
     @Test
     fun `起播优先使用上次记忆线路并发牌成功`() = runTest(testDispatcher) {
         coEvery { repo.requestPlay(100, 1, "2#线路B") } returns Result.success(playInfo("https://b/1.m3u8", "2#线路B"))
@@ -431,5 +436,36 @@ class PlayerViewModelTest {
 
         assertEquals("2#线路B", vm.uiState.value.lineKey)
         coVerify(exactly = 0) { repo.requestPlay(100, 1, "   ") }
+    }
+
+    @Test
+    fun `发牌时把起播预算起算时刻写进状态`() = runTest(testDispatcher) {
+        var phase = 5_000L
+        coEvery { repo.requestPlay(100, 1, "2#线路B") } returns Result.success(playInfo("https://b/1.m3u8", "2#线路B"))
+
+        val vm = newVmTimed { phase }
+        advanceUntilIdle()
+
+        assertEquals(5_000L, vm.uiState.value.routeStartAtMs)
+    }
+
+    @Test
+    fun `换线后起算时刻按新时刻重新打点`() = runTest(testDispatcher) {
+        // 预算是"每条线路"一份：换线不重新打点，第二条线拿到的是上一条烧剩下的残值
+        var phase = 5_000L
+        coEvery { repo.requestPlay(100, 1, "2#线路B") } returns Result.success(playInfo("https://b/1.m3u8", "2#线路B"))
+        coEvery { repo.requestPlay(100, 1, "1#线路A") } returns Result.success(playInfo("https://a/1.m3u8", "1#线路A"))
+        coEvery { repo.reportLineFail(any(), any()) } returns Result.success(Unit)
+
+        val vm = newVmTimed { phase }
+        advanceUntilIdle()
+        assertEquals(5_000L, vm.uiState.value.routeStartAtMs)
+
+        phase = 9_000L
+        vm.onPlaybackFailed(resumeSec = 250)
+        advanceUntilIdle()
+
+        assertEquals("1#线路A", vm.uiState.value.lineKey)
+        assertEquals(9_000L, vm.uiState.value.routeStartAtMs)
     }
 }

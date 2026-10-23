@@ -1,5 +1,6 @@
 package com.redtv.tv.feature.player
 
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
@@ -23,7 +24,8 @@ class PlayerViewModel(
     videoId: Long,
     episodeIndex: Int,
     resumeSec: Int,
-    lineKey: String?
+    lineKey: String?,
+    private val clock: () -> Long = { SystemClock.elapsedRealtime() }
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -181,9 +183,16 @@ class PlayerViewModel(
         }
     }
 
-    private fun playOnCurrentLine(episodeIndex: Int, resumeSec: Int) {
+    private fun playOnCurrentLine(
+        episodeIndex: Int,
+        resumeSec: Int,
+        routeStartAtMs: Long = clock()
+    ) {
         _uiState.update {
-            it.copy(episodeIndex = episodeIndex, resumeSec = resumeSec, isLoading = true, errorMessage = null, streamUrl = null)
+            it.copy(
+                episodeIndex = episodeIndex, resumeSec = resumeSec, isLoading = true,
+                errorMessage = null, streamUrl = null, routeStartAtMs = routeStartAtMs
+            )
         }
         viewModelScope.launch {
             repository.requestPlay(

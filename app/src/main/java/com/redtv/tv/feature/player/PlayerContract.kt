@@ -18,7 +18,13 @@ data class PlayerUiState(
     val notice: String? = null,
     /** 条目在播放前已被清退：线路列表注定为空，逐条重试是死路，UI 据此退回首页 */
     val videoGone: Boolean = false,
-    val goneTitle: String? = null
+    val goneTitle: String? = null,
+    /**
+     * 「决定试这条线」的时刻（elapsedRealtime）。起播总预算从这里起算——
+     * 放在状态里而不是播放页里取，是因为地址到手之前还有一段读库/取地址的时间，
+     * 那段也是这条线路花的。
+     */
+    val routeStartAtMs: Long = 0L
 )
 
 /**
