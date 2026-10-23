@@ -868,8 +868,11 @@ git -c user.name=redtv-dev -c user.email=dev@redtv.local commit -m "feat(player)
 | M3 | `probeAttemptsLeft` 把 `2 - attemptsUsed` 改成 `1 - attemptsUsed` | `瞬时失败还有一次机会` |
 | M4 | `StreamProbe.kind` 里删掉「后缀命中直接返回」那段 | `后缀命中就一次网络都不发`、`直连后缀不探测直接定 progressive` |
 | M5 | `probeContentType` 删掉 `cont.invokeOnCancellation { call.cancel() }` | **JVM 侧无牙**（真取消只在设备轮 D7 直读）→ 明确记为「仪器限制」，不许写成已验证 |
+| M6 | `probeAttemptsLeft` 去掉时间维（直接 `return 2 - attemptsUsed`） | `探测预算花穿就不再重试`（StreamProbeTest:110）、`探测总时长不许超过独立预算`（:121）；`瞬时失败还有一次机会`（:85）属次数维，M6 下仍绿是预期的 |
+| M7 | `StreamProbe.kind` 的 catch 里删掉 `CancellationException` 先判先重抛 | `探测被取消时不许吞掉取消`（StreamProbeTest:133，用 runBlocking） |
+| M8 | `startProbeClient` 三档超时任改一档（如 read 2s→8s） | `起播探测档单次封顶两秒`（HttpClientTest:38） |
 
-M1–M4 每条都必须看到指定用例变红；M5 在 JVM 里证不了（假探针不会真挂起），只能靠设备轮 D7 的取消传播判据，取证表里按「未覆盖/JVM 无牙」写。
+M1–M4、M6–M8 每条都必须看到指定用例变红；M5 在 JVM 里证不了（假探针不会真挂起），只能靠设备轮 D7 的取消传播判据，取证表里按「未覆盖/JVM 无牙」写。M6–M8 是 Task 2 评审轮补的（原清单只覆盖了五分之一的新断言，「新写的断言先跑变异版」这条验收线不够）。
 
 ```bash
 rm -rf app/build/test-results/testDebugUnitTest   # 变异取证前先删旧结果：编译失败不重写 XML，上一轮 failures 会冒充证据
