@@ -1,9 +1,15 @@
 package com.redtv.tv.core.util
 
+import kotlinx.coroutines.suspendCancellableCoroutine
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
+import java.io.IOException
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /**
  * 全 App 共用的 HTTP 出口。
@@ -46,6 +52,43 @@ object HttpClient {
      * 换成浏览器 UA 有被拒的风险，沿用系统默认最稳。
      */
     fun probeGet(url: String): Response = probeClient.newCall(build(url, userAgent = null)).execute()
+
+    /**
+     * 起播前的类型探测档：单次整个调用封顶 2 秒。
+     *
+     * 与 probeClient 分开是因为口径不同——播放表探测可以慢（不在老人眼前），起播探测在起播链上，
+     * 每多花一秒，用户多等一秒。预算分配留给 StreamProbe。
+     */
+    internal val startProbeClient: OkHttpClient by lazy {
+        probeClient.newBuilder()
+            .connectTimeout(2, TimeUnit.SECONDS)
+            .readTimeout(2, TimeUnit.SECONDS)
+            .callTimeout(2, TimeUnit.SECONDS)
+            .build()
+    }
+
+    /**
+     * 只取响应头，不读 body。挂起且**可取消**：改前这里走的是阻塞 execute()，
+     * 用户按返回退出播放页时协程取消了、socket 却还在自己等 12 秒——换线时旧探测和新探测会撞在一起。
+     *
+     * @return 响应 Content-Type；网络层失败返回 null（协程取消按取消传播，不吞）
+     */
+    suspend fun probeContentType(url: String): String? =
+        suspendCancellableCoroutine { cont ->
+            val call = startProbeClient.newCall(build(url, userAgent = null))
+            cont.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    if (cont.isActive) cont.resumeWithException(e)
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    val contentType = response.header("Content-Type")
+                    response.close()
+                    if (cont.isActive) cont.resume(contentType)
+                }
+            })
+        }
 
     /**
      * 线路测速口径：详情页一进来就要出结果，所以单条封顶 3 秒——**慢本身就是这里要测的量**，

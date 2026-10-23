@@ -33,4 +33,20 @@ class HttpClientTest {
         assertEquals(HttpClient.cmsClient.connectionPool, HttpClient.probeClient.connectionPool)
         assertEquals(HttpClient.cmsClient.dispatcher, HttpClient.probeClient.dispatcher)
     }
+
+    @Test
+    fun `起播探测档单次封顶两秒`() {
+        // 改前起播嗅探复用 probeClient 的 12s callTimeout，重试两次就是 24.4s——
+        // 光探测就吃掉整条线路的预算。这一档就是为了让"探测"这件事有自己的独立上限。
+        val client = HttpClient.startProbeClient
+        assertEquals(2_000, client.connectTimeoutMillis)
+        assertEquals(2_000, client.readTimeoutMillis)
+        assertEquals(2_000, client.callTimeoutMillis)
+    }
+
+    @Test
+    fun `起播探测档仍共用同一连接池`() {
+        assertEquals(HttpClient.cmsClient.connectionPool, HttpClient.startProbeClient.connectionPool)
+        assertEquals(HttpClient.cmsClient.dispatcher, HttpClient.startProbeClient.dispatcher)
+    }
 }
