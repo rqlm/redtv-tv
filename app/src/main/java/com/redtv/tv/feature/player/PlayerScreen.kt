@@ -25,6 +25,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -159,6 +160,8 @@ fun PlayerScreen(
     var everReady by remember { mutableStateOf(false) }
     var positionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
+    // 续播/换线的落点先记着：setMediaSource 之后时长还未知，这时 seek 可能越过片尾被当成播完
+    var resumeSeekSec by remember { mutableIntStateOf(0) }
     var flashText by remember { mutableStateOf("") }
     // 每次出提示都自增：文案常和上一次相同，只拿 flashText 当 key 的话计时不会重排
     var flashTick by remember { mutableLongStateOf(0L) }
@@ -319,6 +322,12 @@ fun PlayerScreen(
                 if (playbackState == Player.STATE_READY) {
                     everReady = true
                     durationMs = player.duration.coerceAtLeast(0L)
+                    // 到这里新线路的时长才可信：只在续播点仍落在片长内时落一次，避免旧续播点把新线路顶到片尾
+                    resumeSeekTargetMs(resumeSeekSec, player.duration)?.let {
+                        player.seekTo(it)
+                        positionMs = it
+                    }
+                    resumeSeekSec = 0
                 }
             }
 
@@ -399,7 +408,7 @@ fun PlayerScreen(
         player.setMediaSource(mediaSource)
         skip.cancel()
         pendingSeekMs = null
-        if (state.resumeSec > 0) player.seekTo(state.resumeSec * 1000L)
+        resumeSeekSec = state.resumeSec
         everReady = false
         // 换集＝新的一格：上一集的暂停意图和"已看完"收尾都不能带过来
         userPaused = false
@@ -417,7 +426,7 @@ fun PlayerScreen(
         while (waited < limit) {
             delay(PlayStartBudget.START_POLL_MS)
             waited += PlayStartBudget.START_POLL_MS
-            if (player.playbackState == Player.STATE_READY) return@LaunchedEffect
+            if (everReady) return@LaunchedEffect
         }
         failLine("起播超时${limit / 1000}s", state.resumeSec)
     }

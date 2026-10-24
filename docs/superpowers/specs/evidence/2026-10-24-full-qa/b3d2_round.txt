@@ -1,0 +1,102 @@
+BUG3-FIX ③④ 取证报告
+③ 续播点按新线路时长夹取（未知时长不 seek） / ④ peekAt 未知时长放弃本次落点
+时间：2026-10-24 20:39（本机 UTC+8）
+代码基线：37e21eb（其代码含 ①② 修复 5b44b96）；本次 ③④ 改动未提交
+
+一、版本与设备身份
+- 测试包：v0.4.74-offline / versionCode 78 / md5 a8ddc836e28d1e0493c3145c61682fa8 / 8,185,266 B
+  （/c/tmp/b3d2_installed.apk）
+- 交付包（负向对照 + 复原）：v0.4.73-offline / versionCode 77 / md5 84c5dad0772336abfc402f579468c8df / 8,184,971 B
+  （/c/tmp/b3d2/nc_base473.apk）
+- 设备：雷电 emulator-5554，ro.serialno=00efe0af，型号 25060RK16C，Android 9，
+  boot_id=65698d23-2bbd-4725-ab0d-87a215d5d82b，device_id=9757d8076aed5e9c，分辨率 1920×1080
+- 全程未触碰 127.0.0.1:5555 / com.jiandian；未点任何清退性质按钮；未跑 connectedAndroidTest
+
+二、改动落点
+- PlayerContract.kt:65-70  peekAt(durationMs)：durationMs<=0 时返回 null（原先无上限放行）
+- PlayerContract.kt:82-86  resumeSeekTargetMs(resumeSec, durationMs)：未知时长/非正时长/落点>=片长 一律 null
+- PlayerScreen.kt:164      resumeSeekSec 改 mutableIntStateOf，初值 0
+- PlayerScreen.kt:326-330  READY 分支内按新线路 player.duration 夹取后再 seekTo（原先前移到 prepare 前）
+- PlayerScreen.kt:411      换流拿到 state.resumeSec 后仅登记，不改动 position
+- PlayerScreen.kt:429      起播看门狗的返回条件由"当前 STATE_READY"改为 everReady，
+                           避免 READY 后因续播 seek 短暂重缓冲被误判为起播超时
+
+三、JVM 单测（真实读数）
+- 聚焦：SkipAccumulatorTest 14 条 / 0 失败 / 0 错误；ResumeSeekTargetTest 6 条 / 0 失败 / 0 错误（共 20 条全绿）
+- 全量：./gradlew :app:testReleaseUnitTest → 77 个结果文件 / 718 tests / 0 failures / 0 errors / 0 skipped
+  （结果文件时间 20:35，非复用旧 XML）
+- 变异表（每次都先删两个聚焦 XML 再跑，红数取自当期 XML；"红"= 断言失败）
+  M1  ④ 拆掉 durationMs<=0 的 null 返回，改为无上限返回
+      → 3 红：时长未知时预览不给出落点 / 时长未知时放弃本次落点 / 时长为 TIME_UNSET 时同样放弃本次落点
+  M2  ③ 只拆掉 durationMs<=0 守卫（保留 target<durationMs 夹取）
+      → 0 红。等价变异，如实记录：resumeSec>0 时 target 必为正，target<durationMs 对未知时长同样返回 null。
+        该守卫是显式表达"未知时长不 seek"，不产生额外行为；真正有牙的是 M3/M4。
+  M3  ③ 只拆掉 target<durationMs 夹取（保留未知时长守卫）
+      → 2 红：续播点超过片尾时不 seek 免得秒退进下一集 / 续播点正好等于片长时不 seek
+  M4  ③ 复现历史缺陷形态（未知时长守卫 + 片尾夹取都不起作用，直接返回 target）
+      → 4 红：时长未知时不 seek / 时长为 TIME_UNSET 时不 seek / 续播点超过片尾时不 seek 免得秒退进下一集 /
+        续播点正好等于片长时不 seek
+- 还原：PlayerContract.kt md5 7d97549c99a9a06632a9ae4abf621828，
+  PlayerScreen.kt md5 b3da23d1b76ec08785cc9e5f0a91662a（均与变异前一致）；
+  还原后聚焦 20 条再跑，14/0/0 + 6/0/0 全绿
+
+四、设备轮（版本×机型×轮次×落地数 = v0.4.74-offline × 25060RK16C × r1/r2 + NC × 3/3）
+注入：video 32（《向着胜利前进》）ep1，线路 18#modum3u8，进度表临时行；两轮分别注入不同 position_sec。
+入口：首页继续观看卡（target=resume-32，三轮 HomeFocus 均落地成功）。
+说明：DB 读数为播放中 adb shell sqlite3 的 stdout（未落文件），与稍后的暂停截图相差 2-3 秒，量级一致。
+
+r1 案例 B：resumeSec=600，片长 1753s
+- DB（播放中）：video 32 | ep1 | 627s | 1753s | 18#modum3u8
+- OSD（暂停帧）：第1集·共46集 / 10:30 / 29:13 / 已暂停
+- 日志：PlayStart 1 次（20:29:52，看门狗 15000ms）；换线 0 / 所有线路 0 / 落终态 0 / reportLineFail 0 / FATAL 0
+- 判据：续播点 600s 落在新线路片长内 → 正常 seek 到 10:30，未秒退下一集
+- 截图：/c/tmp/b3d2/r1/
+  01_home.png 7fa3f8bdb973d2953641ec290ea2de07  02_player_2s.png 55e5c1a744130afc697fe238b71088d5
+  03_player_4s.png 4f259ca2ee8c7d3d4d13e0f1f44834e0  04_player_8s.png 328fbf6a4ffbdadefbac41c514fa4215
+  05_player_11s.png 62e371addb64206aaccdc7952c2058e1  06_paused.png e584b044e7ccee684e11df411f955ba8
+
+r2 案例 A：resumeSec=99999（远超片长 1753s）
+- DB（播放中）：video 32 | ep1 | 16s | 1753s
+- OSD（暂停帧）：第1集·共46集 / 00:18 / 29:13 / 已暂停
+- 日志：PlayStart 1 次（20:30:56）；换线 0 / 所有线路 0 / 落终态 0 / reportLineFail 0 / FATAL 0
+- 判据：续播点越过片尾 → 本次不 seek，从头播；无自动下一集
+- 截图：/c/tmp/b3d2/r2/
+  01_home.png c2a3783b15c1dfd5b920946bc8b49ecd  02_player_3s.png d506e532eea0eb5aa50d3664bec73d46
+  03_player_7s.png 21b18c0e785bdef0fda58d1c20c95ab0  04_player_11s.png cedd2592c993c0c84becb20988462c15
+  05_paused.png 6c862db289cdb543926624b9ffeba035
+
+NC 负向对照：同一注入条件（resumeSec=99999），改装交付包 v0.4.73（md5 84c5dad0，起手 adb pull 复认）
+- DB（播放中）：video 32 | ep2 | 17s | 2325s
+- OSD（暂停帧）：第2集·共46集 / 00:19 / 38:45 / 已暂停
+- 日志：PlayStart 2 次（20:32:15、20:32:22）＝第一集被旧续播点顶到片尾后自动进第二集；
+  换线 0 / 所有线路 0 / 落终态 0 / reportLineFail 0 / FATAL 0
+- 判据：旧包秒退下一集，新包停在第 1 集 00:18 —— 修复在设备上确有行为差异
+- 截图：/c/tmp/b3d2/nc/
+  01_home.png c2a3783b15c1dfd5b920946bc8b49ecd  02_player_4s.png 37a4b06db518f0b6c3a83f21e37fee49
+  03_player_8s.png b0951ef6fdc46a12885cbb2c47234003  04_player_18s.png 63a7f4743c7847af52ce245e467c8ff7
+  05_paused.png 766980743c178d19b80da775de33b189  06_smoke_home.png 35496bc9f115b22fad2e1339147c97b3
+  （nc/01 与 r2/01 md5 相同＝同一张按键前的首页帧，符合预期）
+
+五、未覆盖与已知取舍
+1) ④（未知时长放弃跳读）无法在设备上稳定构造：需要播放器进入 READY 时 duration 仍未知，同一 HLS 源在雷电上
+   首帧即给时长。本项只有单测 + 变异取证，设备侧未覆盖，不冒充已验证。
+2) ③ 在 READY 那一刻若时长仍未知，会放弃本次续播、从 0 开始（resumeSeekSec=0 位于 ?.let 之外）。
+   这是批准口径「未知时长时不 seek」的直接结果，属已知取舍，不是缺陷；代价是极少数慢源上续播点丢失一次。
+3) 设备轮只覆盖一条视频（32）的一条线路（18#modum3u8）的两种越界/不越界取值，未做多线路时长差异实测。
+4) r1 与 nc 日志各有一条 W/PlayerStall「首报5秒未在播：本集暂无进度留痕」；属首报留痕，后续正常起播，
+   未伴随误判死、换线或终态。
+
+六、复原
+- 临时进度行已删除；b3d2_progress_after.txt 与 b3d2_progress_before.txt 均为 746 B、13 行，逐行一致
+  （video 32 无残留行）
+- 视频 32 线路组核对未变：11 个 deleted=0 线路组（另 1 组 3|feifan 已 deleted=1），其中 18|modum3u8 为 46 集；
+  共 479 行（20:40 现场拉库只读复核）
+- 三轮日志均无 触发换线 / 所有线路 / 落终态 / 降权 / reportLineFail 写入，FATAL 0
+- 设备已回装交付包：dumpsys 显示 versionName=0.4.73-offline、versionCode=77；
+  20:39 adb pull base.apk md5 = 84c5dad0772336abfc402f579468c8df（与交付包一致）
+- 冷启动冒烟（nc/06_smoke_home.png）：首页「继续观看」首条为《女子军魂》看到第32集，video 32 不在该栏
+
+七、取证文件清单（本目录）
+b3d2_r1_logcat.txt 365 行 / b3d2_r2_logcat.txt 355 行 / b3d2_nc_logcat.txt 370 行（按 pid 过滤）
+b3d2_r1_home.xml / b3d2_r2_home.xml / b3d2_nc_home.xml（12,786 B，focused 节点 [33,568][366,1080]）
+b3d2_progress_before.txt / b3d2_progress_after.txt（746 B × 2）

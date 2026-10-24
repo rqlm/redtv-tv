@@ -1,0 +1,365 @@
+--------- beginning of main
+10-24 20:29:36.464 I/Zygote  (23200): seccomp disabled by setenforce 0
+10-24 20:29:36.468 D/nativebridge(23200): call UnloadNativeBridge! state=1
+10-24 20:29:36.597 D/libnativeloader(23200): CrashArm64 config not exist or not readable: /system/vendor/firmware_mnt/idayi/CrashArm64
+10-24 20:29:37.951 I/LibraryIntegrity(23200): 片库体检[HEALTHY]: 片库完好
+10-24 20:29:37.956 I/ServiceLocator(23200): 采集调度迁移 完成，耗时 1ms
+10-24 20:29:37.956 I/DataInitializer(23200): 开始数据初始化
+10-24 20:29:37.959 I/com.redtv.tv(23200): Rejecting re-init on previously-failed class java.lang.Class<g3.t>: java.lang.NoClassDefFoundError: Failed resolution of: Landroid/telephony/TelephonyCallback;
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void g6.d.<init>(android.content.Context, l6.b) (SourceFile:1)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void g6.a.<init>(android.content.Context, l6.b, int) (SourceFile:14)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void g6.m.<init>(android.content.Context, l6.b) (SourceFile:13)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at a6.g0 a6.i0.z(android.content.Context, z5.c) (SourceFile:253)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void a6.g0.O0(android.content.Context, z5.c) (SourceFile:1)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at a6.g0 a6.g0.N0(android.content.Context) (SourceFile:43)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void com.redtv.tv.RedtvApp.onCreate() (SourceFile:1246)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.app.Instrumentation.callApplicationOnCreate(android.app.Application) (Instrumentation.java:1154)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.app.ActivityThread.handleBindApplication(android.app.ActivityThread$AppBindData) (ActivityThread.java:6034)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.app.ActivityThread.access$1100(android.app.ActivityThread, android.app.ActivityThread$AppBindData) (ActivityThread.java:207)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.app.ActivityThread$H.handleMessage(android.os.Message) (ActivityThread.java:1663)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.os.Handler.dispatchMessage(android.os.Message) (Handler.java:106)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.os.Looper.loop() (Looper.java:193)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.app.ActivityThread.main(java.lang.String[]) (ActivityThread.java:6838)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[]) (Method.java:-2)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run() (RuntimeInit.java:493)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void com.android.internal.os.ZygoteInit.main(java.lang.String[]) (ZygoteInit.java:860)
+10-24 20:29:37.959 I/com.redtv.tv(23200): Caused by: java.lang.ClassNotFoundException: Didn't find class "android.telephony.TelephonyCallback" on path: DexPathList[[zip file "/data/app/com.redtv.tv-Ef6AtJl_UuqY9yroB_4eDA==/base.apk"],nativeLibraryDirectories=[/data/app/com.redtv.tv-Ef6AtJl_UuqY9yroB_4eDA==/lib/x86_64, /system/lib64, /system/vendor/lib64]]
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at java.lang.Class dalvik.system.BaseDexClassLoader.findClass(java.lang.String) (BaseDexClassLoader.java:134)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String, boolean) (ClassLoader.java:379)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String) (ClassLoader.java:312)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void g6.d.<init>(android.content.Context, l6.b) (SourceFile:1)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void g6.a.<init>(android.content.Context, l6.b, int) (SourceFile:14)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void g6.m.<init>(android.content.Context, l6.b) (SourceFile:13)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at a6.g0 a6.i0.z(android.content.Context, z5.c) (SourceFile:253)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void a6.g0.O0(android.content.Context, z5.c) (SourceFile:1)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at a6.g0 a6.g0.N0(android.content.Context) (SourceFile:43)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void com.redtv.tv.RedtvApp.onCreate() (SourceFile:1246)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.app.Instrumentation.callApplicationOnCreate(android.app.Application) (Instrumentation.java:1154)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.app.ActivityThread.handleBindApplication(android.app.ActivityThread$AppBindData) (ActivityThread.java:6034)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.app.ActivityThread.access$1100(android.app.ActivityThread, android.app.ActivityThread$AppBindData) (ActivityThread.java:207)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.app.ActivityThread$H.handleMessage(android.os.Message) (ActivityThread.java:1663)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.os.Handler.dispatchMessage(android.os.Message) (Handler.java:106)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.os.Looper.loop() (Looper.java:193)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.app.ActivityThread.main(java.lang.String[]) (ActivityThread.java:6838)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[]) (Method.java:-2)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run() (RuntimeInit.java:493)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void com.android.internal.os.ZygoteInit.main(java.lang.String[]) (ZygoteInit.java:860)
+10-24 20:29:37.959 I/com.redtv.tv(23200): 
+10-24 20:29:37.959 I/com.redtv.tv(23200): Rejecting re-init on previously-failed class java.lang.Class<g3.t>: java.lang.NoClassDefFoundError: Failed resolution of: Landroid/telephony/TelephonyCallback;
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void g6.d.<init>(android.content.Context, l6.b) (SourceFile:1)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void g6.a.<init>(android.content.Context, l6.b, int) (SourceFile:14)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void g6.m.<init>(android.content.Context, l6.b) (SourceFile:13)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at a6.g0 a6.i0.z(android.content.Context, z5.c) (SourceFile:253)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void a6.g0.O0(android.content.Context, z5.c) (SourceFile:1)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at a6.g0 a6.g0.N0(android.content.Context) (SourceFile:43)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void com.redtv.tv.RedtvApp.onCreate() (SourceFile:1246)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.app.Instrumentation.callApplicationOnCreate(android.app.Application) (Instrumentation.java:1154)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.app.ActivityThread.handleBindApplication(android.app.ActivityThread$AppBindData) (ActivityThread.java:6034)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.app.ActivityThread.access$1100(android.app.ActivityThread, android.app.ActivityThread$AppBindData) (ActivityThread.java:207)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.app.ActivityThread$H.handleMessage(android.os.Message) (ActivityThread.java:1663)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.os.Handler.dispatchMessage(android.os.Message) (Handler.java:106)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.os.Looper.loop() (Looper.java:193)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.app.ActivityThread.main(java.lang.String[]) (ActivityThread.java:6838)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[]) (Method.java:-2)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run() (RuntimeInit.java:493)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void com.android.internal.os.ZygoteInit.main(java.lang.String[]) (ZygoteInit.java:860)
+10-24 20:29:37.959 I/com.redtv.tv(23200): Caused by: java.lang.ClassNotFoundException: Didn't find class "android.telephony.TelephonyCallback" on path: DexPathList[[zip file "/data/app/com.redtv.tv-Ef6AtJl_UuqY9yroB_4eDA==/base.apk"],nativeLibraryDirectories=[/data/app/com.redtv.tv-Ef6AtJl_UuqY9yroB_4eDA==/lib/x86_64, /system/lib64, /system/vendor/lib64]]
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at java.lang.Class dalvik.system.BaseDexClassLoader.findClass(java.lang.String) (BaseDexClassLoader.java:134)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String, boolean) (ClassLoader.java:379)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String) (ClassLoader.java:312)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void g6.d.<init>(android.content.Context, l6.b) (SourceFile:1)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void g6.a.<init>(android.content.Context, l6.b, int) (SourceFile:14)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void g6.m.<init>(android.content.Context, l6.b) (SourceFile:13)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at a6.g0 a6.i0.z(android.content.Context, z5.c) (SourceFile:253)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void a6.g0.O0(android.content.Context, z5.c) (SourceFile:1)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at a6.g0 a6.g0.N0(android.content.Context) (SourceFile:43)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void com.redtv.tv.RedtvApp.onCreate() (SourceFile:1246)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.app.Instrumentation.callApplicationOnCreate(android.app.Application) (Instrumentation.java:1154)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.app.ActivityThread.handleBindApplication(android.app.ActivityThread$AppBindData) (ActivityThread.java:6034)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.app.ActivityThread.access$1100(android.app.ActivityThread, android.app.ActivityThread$AppBindData) (ActivityThread.java:207)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.app.ActivityThread$H.handleMessage(android.os.Message) (ActivityThread.java:1663)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.os.Handler.dispatchMessage(android.os.Message) (Handler.java:106)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.os.Looper.loop() (Looper.java:193)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.app.ActivityThread.main(java.lang.String[]) (ActivityThread.java:6838)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[]) (Method.java:-2)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run() (RuntimeInit.java:493)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void com.android.internal.os.ZygoteInit.main(java.lang.String[]) (ZygoteInit.java:860)
+10-24 20:29:37.959 I/com.redtv.tv(23200): 
+10-24 20:29:37.959 I/com.redtv.tv(23200): Rejecting re-init on previously-failed class java.lang.Class<g3.t>: java.lang.NoClassDefFoundError: Failed resolution of: Landroid/telephony/TelephonyCallback;
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void g6.d.<init>(android.content.Context, l6.b) (SourceFile:1)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void g6.a.<init>(android.content.Context, l6.b, int) (SourceFile:14)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void g6.m.<init>(android.content.Context, l6.b) (SourceFile:13)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at a6.g0 a6.i0.z(android.content.Context, z5.c) (SourceFile:253)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void a6.g0.O0(android.content.Context, z5.c) (SourceFile:1)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at a6.g0 a6.g0.N0(android.content.Context) (SourceFile:43)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void com.redtv.tv.RedtvApp.onCreate() (SourceFile:1246)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.app.Instrumentation.callApplicationOnCreate(android.app.Application) (Instrumentation.java:1154)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.app.ActivityThread.handleBindApplication(android.app.ActivityThread$AppBindData) (ActivityThread.java:6034)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.app.ActivityThread.access$1100(android.app.ActivityThread, android.app.ActivityThread$AppBindData) (ActivityThread.java:207)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.app.ActivityThread$H.handleMessage(android.os.Message) (ActivityThread.java:1663)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.os.Handler.dispatchMessage(android.os.Message) (Handler.java:106)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.os.Looper.loop() (Looper.java:193)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.app.ActivityThread.main(java.lang.String[]) (ActivityThread.java:6838)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[]) (Method.java:-2)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run() (RuntimeInit.java:493)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void com.android.internal.os.ZygoteInit.main(java.lang.String[]) (ZygoteInit.java:860)
+10-24 20:29:37.959 I/com.redtv.tv(23200): Caused by: java.lang.ClassNotFoundException: Didn't find class "android.telephony.TelephonyCallback" on path: DexPathList[[zip file "/data/app/com.redtv.tv-Ef6AtJl_UuqY9yroB_4eDA==/base.apk"],nativeLibraryDirectories=[/data/app/com.redtv.tv-Ef6AtJl_UuqY9yroB_4eDA==/lib/x86_64, /system/lib64, /system/vendor/lib64]]
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at java.lang.Class dalvik.system.BaseDexClassLoader.findClass(java.lang.String) (BaseDexClassLoader.java:134)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String, boolean) (ClassLoader.java:379)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String) (ClassLoader.java:312)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void g6.d.<init>(android.content.Context, l6.b) (SourceFile:1)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void g6.a.<init>(android.content.Context, l6.b, int) (SourceFile:14)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void g6.m.<init>(android.content.Context, l6.b) (SourceFile:13)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at a6.g0 a6.i0.z(android.content.Context, z5.c) (SourceFile:253)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void a6.g0.O0(android.content.Context, z5.c) (SourceFile:1)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at a6.g0 a6.g0.N0(android.content.Context) (SourceFile:43)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void com.redtv.tv.RedtvApp.onCreate() (SourceFile:1246)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.app.Instrumentation.callApplicationOnCreate(android.app.Application) (Instrumentation.java:1154)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.app.ActivityThread.handleBindApplication(android.app.ActivityThread$AppBindData) (ActivityThread.java:6034)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.app.ActivityThread.access$1100(android.app.ActivityThread, android.app.ActivityThread$AppBindData) (ActivityThread.java:207)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.app.ActivityThread$H.handleMessage(android.os.Message) (ActivityThread.java:1663)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.os.Handler.dispatchMessage(android.os.Message) (Handler.java:106)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.os.Looper.loop() (Looper.java:193)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.app.ActivityThread.main(java.lang.String[]) (ActivityThread.java:6838)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[]) (Method.java:-2)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run() (RuntimeInit.java:493)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void com.android.internal.os.ZygoteInit.main(java.lang.String[]) (ZygoteInit.java:860)
+10-24 20:29:37.959 I/com.redtv.tv(23200): 
+10-24 20:29:37.959 I/com.redtv.tv(23200): Rejecting re-init on previously-failed class java.lang.Class<g3.t>: java.lang.NoClassDefFoundError: Failed resolution of: Landroid/telephony/TelephonyCallback;
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void g6.d.<init>(android.content.Context, l6.b) (SourceFile:1)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void g6.a.<init>(android.content.Context, l6.b, int) (SourceFile:14)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void g6.m.<init>(android.content.Context, l6.b) (SourceFile:13)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at a6.g0 a6.i0.z(android.content.Context, z5.c) (SourceFile:253)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void a6.g0.O0(android.content.Context, z5.c) (SourceFile:1)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at a6.g0 a6.g0.N0(android.content.Context) (SourceFile:43)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void com.redtv.tv.RedtvApp.onCreate() (SourceFile:1246)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.app.Instrumentation.callApplicationOnCreate(android.app.Application) (Instrumentation.java:1154)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.app.ActivityThread.handleBindApplication(android.app.ActivityThread$AppBindData) (ActivityThread.java:6034)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.app.ActivityThread.access$1100(android.app.ActivityThread, android.app.ActivityThread$AppBindData) (ActivityThread.java:207)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.app.ActivityThread$H.handleMessage(android.os.Message) (ActivityThread.java:1663)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.os.Handler.dispatchMessage(android.os.Message) (Handler.java:106)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.os.Looper.loop() (Looper.java:193)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.app.ActivityThread.main(java.lang.String[]) (ActivityThread.java:6838)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[]) (Method.java:-2)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run() (RuntimeInit.java:493)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void com.android.internal.os.ZygoteInit.main(java.lang.String[]) (ZygoteInit.java:860)
+10-24 20:29:37.959 I/com.redtv.tv(23200): Caused by: java.lang.ClassNotFoundException: Didn't find class "android.telephony.TelephonyCallback" on path: DexPathList[[zip file "/data/app/com.redtv.tv-Ef6AtJl_UuqY9yroB_4eDA==/base.apk"],nativeLibraryDirectories=[/data/app/com.redtv.tv-Ef6AtJl_UuqY9yroB_4eDA==/lib/x86_64, /system/lib64, /system/vendor/lib64]]
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at java.lang.Class dalvik.system.BaseDexClassLoader.findClass(java.lang.String) (BaseDexClassLoader.java:134)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String, boolean) (ClassLoader.java:379)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String) (ClassLoader.java:312)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void g6.d.<init>(android.content.Context, l6.b) (SourceFile:1)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void g6.a.<init>(android.content.Context, l6.b, int) (SourceFile:14)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void g6.m.<init>(android.content.Context, l6.b) (SourceFile:13)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at a6.g0 a6.i0.z(android.content.Context, z5.c) (SourceFile:253)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void a6.g0.O0(android.content.Context, z5.c) (SourceFile:1)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at a6.g0 a6.g0.N0(android.content.Context) (SourceFile:43)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void com.redtv.tv.RedtvApp.onCreate() (SourceFile:1246)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.app.Instrumentation.callApplicationOnCreate(android.app.Application) (Instrumentation.java:1154)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.app.ActivityThread.handleBindApplication(android.app.ActivityThread$AppBindData) (ActivityThread.java:6034)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.app.ActivityThread.access$1100(android.app.ActivityThread, android.app.ActivityThread$AppBindData) (ActivityThread.java:207)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.app.ActivityThread$H.handleMessage(android.os.Message) (ActivityThread.java:1663)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.os.Handler.dispatchMessage(android.os.Message) (Handler.java:106)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.os.Looper.loop() (Looper.java:193)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void android.app.ActivityThread.main(java.lang.String[]) (ActivityThread.java:6838)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[]) (Method.java:-2)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run() (RuntimeInit.java:493)
+10-24 20:29:37.959 I/com.redtv.tv(23200):   at void com.android.internal.os.ZygoteInit.main(java.lang.String[]) (ZygoteInit.java:860)
+10-24 20:29:37.959 I/com.redtv.tv(23200): 
+10-24 20:29:37.960 D/WM-PackageManagerHelper(23200): Skipping component enablement for androidx.work.impl.background.systemjob.SystemJobService
+10-24 20:29:37.960 D/WM-Schedulers(23200): Created SystemJobScheduler and enabled SystemJobService
+10-24 20:29:37.965 D/DataInitializer(23200): 现有活跃源数量: 19
+10-24 20:29:37.970 I/DataInitializer(23200): 数据库已有数据，跳过初始化
+10-24 20:29:37.970 I/ServiceLocator(23200): 数据初始化 完成，耗时 14ms
+10-24 20:29:37.972 I/ServiceLocator(23200): 站点角色 完成，耗时 0ms
+10-24 20:29:37.972 I/ServiceLocator(23200): 片库合并 完成，耗时 0ms
+10-24 20:29:37.973 I/ServiceLocator(23200): 红线清退 完成，耗时 1ms
+10-24 20:29:37.974 I/ServiceLocator(23200): 分类校正 完成，耗时 1ms
+10-24 20:29:37.974 I/ServiceLocator(23200): 封面替换 完成，耗时 0ms
+10-24 20:29:37.980 D/OpenGLRenderer(23200): Skia GL Pipeline
+10-24 20:29:37.996 I/Choreographer(23200): Skipped 82 frames!  The application may be doing too much work on its main thread.
+10-24 20:29:38.001 I/com.redtv.tv(23200): Rejecting re-init on previously-failed class java.lang.Class<k1.p>: java.lang.NoClassDefFoundError: Failed resolution of: Landroid/view/translation/ViewTranslationCallback;
+10-24 20:29:38.001 I/com.redtv.tv(23200):   at k1.y3 k1.a4.a(k1.a, e0.u, m0.c) (SourceFile:88)
+10-24 20:29:38.001 I/com.redtv.tv(23200):   at void k1.a.d() (SourceFile:28)
+10-24 20:29:38.001 I/com.redtv.tv(23200):   at void k1.a.onAttachedToWindow() (SourceFile:1)
+10-24 20:29:38.001 I/com.redtv.tv(23200):   at void android.view.View.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (View.java:18361)
+10-24 20:29:38.001 I/com.redtv.tv(23200):   at void android.view.ViewGroup.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (ViewGroup.java:3429)
+10-24 20:29:38.001 I/com.redtv.tv(23200):   at void android.view.ViewGroup.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (ViewGroup.java:3436)
+10-24 20:29:38.001 I/chatty  (23200): uid=10051(com.redtv.tv) identical 1 line
+10-24 20:29:38.001 I/com.redtv.tv(23200):   at void android.view.ViewGroup.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (ViewGroup.java:3436)
+10-24 20:29:38.001 I/com.redtv.tv(23200):   at void android.view.ViewRootImpl.performTraversals() (ViewRootImpl.java:1764)
+10-24 20:29:38.001 I/com.redtv.tv(23200):   at void android.view.ViewRootImpl.doTraversal() (ViewRootImpl.java:1463)
+10-24 20:29:38.001 I/com.redtv.tv(23200):   at void android.view.ViewRootImpl$TraversalRunnable.run() (ViewRootImpl.java:7190)
+10-24 20:29:38.001 I/com.redtv.tv(23200):   at void android.view.Choreographer$CallbackRecord.run(long) (Choreographer.java:949)
+10-24 20:29:38.001 I/com.redtv.tv(23200):   at void android.view.Choreographer.doCallbacks(int, long) (Choreographer.java:761)
+10-24 20:29:38.001 I/com.redtv.tv(23200):   at void android.view.Choreographer.doFrame(long, int) (Choreographer.java:696)
+10-24 20:29:38.001 I/com.redtv.tv(23200):   at void android.view.Choreographer$FrameDisplayEventReceiver.run() (Choreographer.java:935)
+10-24 20:29:38.001 I/com.redtv.tv(23200):   at void android.os.Handler.handleCallback(android.os.Message) (Handler.java:873)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void android.os.Handler.dispatchMessage(android.os.Message) (Handler.java:99)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void android.os.Looper.loop() (Looper.java:193)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void android.app.ActivityThread.main(java.lang.String[]) (ActivityThread.java:6838)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[]) (Method.java:-2)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run() (RuntimeInit.java:493)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void com.android.internal.os.ZygoteInit.main(java.lang.String[]) (ZygoteInit.java:860)
+10-24 20:29:38.002 I/com.redtv.tv(23200): Caused by: java.lang.ClassNotFoundException: Didn't find class "android.view.translation.ViewTranslationCallback" on path: DexPathList[[zip file "/data/app/com.redtv.tv-Ef6AtJl_UuqY9yroB_4eDA==/base.apk"],nativeLibraryDirectories=[/data/app/com.redtv.tv-Ef6AtJl_UuqY9yroB_4eDA==/lib/x86_64, /system/lib64, /system/vendor/lib64]]
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at java.lang.Class dalvik.system.BaseDexClassLoader.findClass(java.lang.String) (BaseDexClassLoader.java:134)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String, boolean) (ClassLoader.java:379)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String) (ClassLoader.java:312)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at k1.y3 k1.a4.a(k1.a, e0.u, m0.c) (SourceFile:88)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void k1.a.d() (SourceFile:28)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void k1.a.onAttachedToWindow() (SourceFile:1)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void android.view.View.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (View.java:18361)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void android.view.ViewGroup.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (ViewGroup.java:3429)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void android.view.ViewGroup.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (ViewGroup.java:3436)
+10-24 20:29:38.002 I/chatty  (23200): uid=10051(com.redtv.tv) identical 1 line
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void android.view.ViewGroup.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (ViewGroup.java:3436)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void android.view.ViewRootImpl.performTraversals() (ViewRootImpl.java:1764)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void android.view.ViewRootImpl.doTraversal() (ViewRootImpl.java:1463)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void android.view.ViewRootImpl$TraversalRunnable.run() (ViewRootImpl.java:7190)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void android.view.Choreographer$CallbackRecord.run(long) (Choreographer.java:949)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void android.view.Choreographer.doCallbacks(int, long) (Choreographer.java:761)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void android.view.Choreographer.doFrame(long, int) (Choreographer.java:696)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void android.view.Choreographer$FrameDisplayEventReceiver.run() (Choreographer.java:935)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void android.os.Handler.handleCallback(android.os.Message) (Handler.java:873)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void android.os.Handler.dispatchMessage(android.os.Message) (Handler.java:99)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void android.os.Looper.loop() (Looper.java:193)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void android.app.ActivityThread.main(java.lang.String[]) (ActivityThread.java:6838)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[]) (Method.java:-2)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run() (RuntimeInit.java:493)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void com.android.internal.os.ZygoteInit.main(java.lang.String[]) (ZygoteInit.java:860)
+10-24 20:29:38.002 I/com.redtv.tv(23200): 
+10-24 20:29:38.002 I/com.redtv.tv(23200): Rejecting re-init on previously-failed class java.lang.Class<k1.p>: java.lang.NoClassDefFoundError: Failed resolution of: Landroid/view/translation/ViewTranslationCallback;
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at k1.y3 k1.a4.a(k1.a, e0.u, m0.c) (SourceFile:88)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void k1.a.d() (SourceFile:28)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void k1.a.onAttachedToWindow() (SourceFile:1)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void android.view.View.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (View.java:18361)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void android.view.ViewGroup.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (ViewGroup.java:3429)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void android.view.ViewGroup.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (ViewGroup.java:3436)
+10-24 20:29:38.002 I/chatty  (23200): uid=10051(com.redtv.tv) identical 1 line
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void android.view.ViewGroup.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (ViewGroup.java:3436)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void android.view.ViewRootImpl.performTraversals() (ViewRootImpl.java:1764)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void android.view.ViewRootImpl.doTraversal() (ViewRootImpl.java:1463)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void android.view.ViewRootImpl$TraversalRunnable.run() (ViewRootImpl.java:7190)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void android.view.Choreographer$CallbackRecord.run(long) (Choreographer.java:949)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void android.view.Choreographer.doCallbacks(int, long) (Choreographer.java:761)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void android.view.Choreographer.doFrame(long, int) (Choreographer.java:696)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void android.view.Choreographer$FrameDisplayEventReceiver.run() (Choreographer.java:935)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void android.os.Handler.handleCallback(android.os.Message) (Handler.java:873)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void android.os.Handler.dispatchMessage(android.os.Message) (Handler.java:99)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void android.os.Looper.loop() (Looper.java:193)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void android.app.ActivityThread.main(java.lang.String[]) (ActivityThread.java:6838)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[]) (Method.java:-2)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run() (RuntimeInit.java:493)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void com.android.internal.os.ZygoteInit.main(java.lang.String[]) (ZygoteInit.java:860)
+10-24 20:29:38.002 I/com.redtv.tv(23200): Caused by: java.lang.ClassNotFoundException: Didn't find class "android.view.translation.ViewTranslationCallback" on path: DexPathList[[zip file "/data/app/com.redtv.tv-Ef6AtJl_UuqY9yroB_4eDA==/base.apk"],nativeLibraryDirectories=[/data/app/com.redtv.tv-Ef6AtJl_UuqY9yroB_4eDA==/lib/x86_64, /system/lib64, /system/vendor/lib64]]
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at java.lang.Class dalvik.system.BaseDexClassLoader.findClass(java.lang.String) (BaseDexClassLoader.java:134)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String, boolean) (ClassLoader.java:379)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String) (ClassLoader.java:312)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at k1.y3 k1.a4.a(k1.a, e0.u, m0.c) (SourceFile:88)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void k1.a.d() (SourceFile:28)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void k1.a.onAttachedToWindow() (SourceFile:1)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void android.view.View.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (View.java:18361)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void android.view.ViewGroup.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (ViewGroup.java:3429)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void android.view.ViewGroup.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (ViewGroup.java:3436)
+10-24 20:29:38.002 I/chatty  (23200): uid=10051(com.redtv.tv) identical 1 line
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void android.view.ViewGroup.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (ViewGroup.java:3436)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void android.view.ViewRootImpl.performTraversals() (ViewRootImpl.java:1764)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void android.view.ViewRootImpl.doTraversal() (ViewRootImpl.java:1463)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void android.view.ViewRootImpl$TraversalRunnable.run() (ViewRootImpl.java:7190)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void android.view.Choreographer$CallbackRecord.run(long) (Choreographer.java:949)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void android.view.Choreographer.doCallbacks(int, long) (Choreographer.java:761)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void android.view.Choreographer.doFrame(long, int) (Choreographer.java:696)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void android.view.Choreographer$FrameDisplayEventReceiver.run() (Choreographer.java:935)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void android.os.Handler.handleCallback(android.os.Message) (Handler.java:873)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void android.os.Handler.dispatchMessage(android.os.Message) (Handler.java:99)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void android.os.Looper.loop() (Looper.java:193)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void android.app.ActivityThread.main(java.lang.String[]) (ActivityThread.java:6838)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[]) (Method.java:-2)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run() (RuntimeInit.java:493)
+10-24 20:29:38.002 I/com.redtv.tv(23200):   at void com.android.internal.os.ZygoteInit.main(java.lang.String[]) (ZygoteInit.java:860)
+10-24 20:29:38.002 I/com.redtv.tv(23200): 
+10-24 20:29:38.020 D/Compose Focus(23200): Owner FocusChanged(true)
+10-24 20:29:38.028 I/RenderThread(23200): type=1400 audit(0.0:5986): avc: denied { read write } for name="fastpipe" dev="tmpfs" ino=2090 scontext=u:r:untrusted_app:s0:c51,c256,c512,c768 tcontext=u:object_r:device:s0 tclass=chr_file permissive=1
+10-24 20:29:38.028 I/RenderThread(23200): type=1400 audit(0.0:5987): avc: denied { open } for path="/dev/fastpipe" dev="tmpfs" ino=2090 scontext=u:r:untrusted_app:s0:c51,c256,c512,c768 tcontext=u:object_r:device:s0 tclass=chr_file permissive=1
+10-24 20:29:38.028 I/RenderThread(23200): type=1400 audit(0.0:5988): avc: denied { ioctl } for path="/dev/fastpipe" dev="tmpfs" ino=2090 ioctlcmd=6864 scontext=u:r:untrusted_app:s0:c51,c256,c512,c768 tcontext=u:object_r:device:s0 tclass=chr_file permissive=1
+10-24 20:29:38.030 W/com.redtv.tv(23200): Accessing hidden method Landroid/view/RenderNode;->getScaleX()F (dark greylist, linking)
+10-24 20:29:38.030 W/com.redtv.tv(23200): Accessing hidden method Landroid/view/RenderNode;->setOutline(Landroid/graphics/Outline;)Z (dark greylist, linking)
+10-24 20:29:38.030 W/com.redtv.tv(23200): Accessing hidden method Landroid/view/RenderNode;->setScaleX(F)Z (dark greylist, linking)
+10-24 20:29:38.030 W/com.redtv.tv(23200): Accessing hidden method Landroid/view/RenderNode;->setRotationX(F)Z (dark greylist, linking)
+10-24 20:29:38.030 W/com.redtv.tv(23200): Accessing hidden method Landroid/view/RenderNode;->getMatrix(Landroid/graphics/Matrix;)V (dark greylist, linking)
+10-24 20:29:38.031 W/com.redtv.tv(23200): Accessing hidden method Landroid/view/RenderNode;->getElevation()F (dark greylist, linking)
+10-24 20:29:38.031 W/com.redtv.tv(23200): Accessing hidden method Landroid/view/RenderNode;->getAlpha()F (dark greylist, linking)
+10-24 20:29:38.031 W/com.redtv.tv(23200): Accessing hidden method Landroid/view/RenderNode;->setRotationY(F)Z (dark greylist, linking)
+10-24 20:29:38.031 W/com.redtv.tv(23200): Accessing hidden method Landroid/view/RenderNode;->setPivotY(F)Z (dark greylist, linking)
+10-24 20:29:38.031 W/com.redtv.tv(23200): Accessing hidden method Landroid/view/RenderNode;->setTranslationX(F)Z (dark greylist, linking)
+10-24 20:29:38.031 W/com.redtv.tv(23200): Accessing hidden method Landroid/view/RenderNode;->setAlpha(F)Z (dark greylist, linking)
+10-24 20:29:38.031 W/com.redtv.tv(23200): Accessing hidden method Landroid/view/RenderNode;->setScaleY(F)Z (dark greylist, linking)
+10-24 20:29:38.031 W/com.redtv.tv(23200): Accessing hidden method Landroid/view/RenderNode;->setElevation(F)Z (dark greylist, linking)
+10-24 20:29:38.031 W/com.redtv.tv(23200): Accessing hidden method Landroid/view/RenderNode;->getClipToOutline()Z (dark greylist, linking)
+10-24 20:29:38.031 W/com.redtv.tv(23200): Accessing hidden method Landroid/view/RenderNode;->offsetTopAndBottom(I)Z (dark greylist, linking)
+10-24 20:29:38.031 W/com.redtv.tv(23200): Accessing hidden method Landroid/view/RenderNode;->setClipToOutline(Z)Z (dark greylist, linking)
+10-24 20:29:38.031 W/com.redtv.tv(23200): Accessing hidden method Landroid/view/RenderNode;->setLayerType(I)Z (dark greylist, linking)
+10-24 20:29:38.031 W/com.redtv.tv(23200): Accessing hidden method Landroid/view/RenderNode;->setLayerType(I)Z (dark greylist, linking)
+10-24 20:29:38.031 W/com.redtv.tv(23200): Accessing hidden method Landroid/view/RenderNode;->setRotation(F)Z (dark greylist, linking)
+10-24 20:29:38.031 W/com.redtv.tv(23200): Accessing hidden method Landroid/view/RenderNode;->setPivotX(F)Z (dark greylist, linking)
+10-24 20:29:38.031 W/com.redtv.tv(23200): Accessing hidden method Landroid/view/RenderNode;->setTranslationY(F)Z (dark greylist, linking)
+10-24 20:29:38.031 W/com.redtv.tv(23200): Accessing hidden method Landroid/view/RenderNode;->setCameraDistance(F)Z (dark greylist, linking)
+10-24 20:29:38.031 W/com.redtv.tv(23200): Accessing hidden method Landroid/view/RenderNode;->getScaleX()F (dark greylist, linking)
+10-24 20:29:38.046 W/View    (23200): requestLayout() improperly called by k1.d3{73f74a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 20:29:38.053 I/        (23200): fastpipe: Connect success
+10-24 20:29:38.058 I/        (23200): fastpipe: Connect success
+10-24 20:29:38.058 D/HostConnection(23200): HostRPC::connect sucess: app=com.redtv.tv, pid=23200, tid=23236, this=0x7638786175c0
+10-24 20:29:38.061 D/HostConnection(23200): queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:com.redtv.tv
+10-24 20:29:38.071 I/ConfigStore(23200): android::hardware::configstore::V1_0::ISurfaceFlingerConfigs::hasWideColorDisplay retrieved: 0
+10-24 20:29:38.071 I/ConfigStore(23200): android::hardware::configstore::V1_0::ISurfaceFlingerConfigs::hasHDRDisplay retrieved: 0
+10-24 20:29:38.071 I/OpenGLRenderer(23200): Initialized EGL, version 1.4
+10-24 20:29:38.071 D/OpenGLRenderer(23200): Swap behavior 1
+10-24 20:29:38.140 D/EGL_emulation(23200): eglCreateContext: 0x76388be4b4c0: maj 3 min 1 rcv 4
+10-24 20:29:38.154 E/eglCodecCommon(23200): glUtilsParamSize: unknow param 0x000082da
+10-24 20:29:38.154 E/eglCodecCommon(23200): glUtilsParamSize: unknow param 0x000082e5
+10-24 20:29:38.157 D/HostConnection(23200): ExtendedRCEncoderContext GL_VERSION return OpenGL ES 3.1 v1
+10-24 20:29:38.161 E/eglCodecCommon(23200): glUtilsParamSize: unknow param 0x000087fe
+10-24 20:29:38.162 D/skia    (23200): force disable skia program binary by wb!
+10-24 20:29:38.167 D/vndksupport(23200): Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 20:29:38.168 D/vndksupport(23200): Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 20:29:38.175 E/EGL_emulation(23200): tid 23236: eglSurfaceAttrib(1504): error 0x3009 (EGL_BAD_MATCH)
+10-24 20:29:38.175 W/OpenGLRenderer(23200): Failed to set EGL_SWAP_BEHAVIOR on surface 0x76388befdb00, error=EGL_BAD_MATCH
+10-24 20:29:38.252 D/HomePerf(23200): loadHome = 18 ms
+10-24 20:29:38.412 W/View    (23200): requestLayout() improperly called by k1.d3{73f74a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 20:29:38.425 D/HomeFocus(23200): attempt#1 touch=false viewFocused=true winFocused=true shown=true req=IllegalStateException target=resume-32
+10-24 20:29:38.481 W/com.redtv.tv(23200): Long monitor contention with owner DefaultDispatcher-worker-4 (23237) at java.nio.file.attribute.BasicFileAttributes sun.nio.fs.UnixFileSystemProvider.readAttributes(java.nio.file.Path, java.lang.Class, java.nio.file.LinkOption[])(UnixFileSystemProvider.java:136) waiters=1 in q6.e q6.h.p(java.lang.String) for 131ms
+10-24 20:29:38.485 W/com.redtv.tv(23200): Long monitor contention with owner DefaultDispatcher-worker-4 (23237) at java.nio.file.attribute.BasicFileAttributes sun.nio.fs.UnixFileSystemProvider.readAttributes(java.nio.file.Path, java.lang.Class, java.nio.file.LinkOption[])(UnixFileSystemProvider.java:136) waiters=7 in q6.e q6.h.p(java.lang.String) for 138ms
+10-24 20:29:38.490 W/com.redtv.tv(23200): Long monitor contention with owner DefaultDispatcher-worker-4 (23237) at java.nio.file.attribute.BasicFileAttributes sun.nio.fs.UnixFileSystemProvider.readAttributes(java.nio.file.Path, java.lang.Class, java.nio.file.LinkOption[])(UnixFileSystemProvider.java:136) waiters=18 in q6.e q6.h.p(java.lang.String) for 126ms
+10-24 20:29:38.497 W/com.redtv.tv(23200): Long monitor contention with owner DefaultDispatcher-worker-4 (23237) at java.nio.file.attribute.BasicFileAttributes sun.nio.fs.UnixFileSystemProvider.readAttributes(java.nio.file.Path, java.lang.Class, java.nio.file.LinkOption[])(UnixFileSystemProvider.java:136) waiters=29 in q6.e q6.h.p(java.lang.String) for 105ms
+10-24 20:29:38.501 W/com.redtv.tv(23200): Long monitor contention with owner DefaultDispatcher-worker-4 (23237) at java.nio.file.attribute.BasicFileAttributes sun.nio.fs.UnixFileSystemProvider.readAttributes(java.nio.file.Path, java.lang.Class, java.nio.file.LinkOption[])(UnixFileSystemProvider.java:136) waiters=36 in q6.e q6.h.p(java.lang.String) for 101ms
+10-24 20:29:39.054 D/HomeFocus(23200): 冷启动聚焦续播卡 成功（第 2 次，等窗口焦点 0ms）
+10-24 20:29:43.102 D/ProfileInstaller(23200): Installing profile for com.redtv.tv
+10-24 20:29:45.451 I/com.redtv.tv(23200): type=1400 audit(0.0:6048): avc: denied { call } for scontext=u:r:untrusted_app:s0:c51,c256,c512,c768 tcontext=u:r:su:s0 tclass=binder permissive=1
+10-24 20:29:52.359 I/ExoPlayerImpl(23200): Init 1dc0a26 [AndroidXMedia3/1.2.1] [marlin, 25060RK16C, REDMI, 28]
+10-24 20:29:52.429 W/View    (23200): requestLayout() improperly called by k1.d3{73f74a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 20:29:52.463 W/View    (23200): requestLayout() improperly called by k1.d3{73f74a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 20:29:52.474 I/com.redtv.tv(23200): Compiler allocated 6MB to compile void q7.c0.a(long, int, int, java.lang.String, i8.a, i8.a, q7.m0, e0.m, int, int)
+10-24 20:29:52.515 I/PlayStart(23200): 起播尝试 kind=HLS 探测0ms/0次 线路已花74ms 看门狗15000ms
+10-24 20:29:52.518 W/View    (23200): requestLayout() improperly called by k1.d3{73f74a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 20:29:52.519 D/NetworkSecurityConfig(23200): No Network Security Config specified, using platform default
+10-24 20:29:53.183 W/View    (23200): requestLayout() improperly called by k1.d3{73f74a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 20:29:57.449 W/VideoCapabilities(23200): Unrecognized profile 4 for video/hevc
+10-24 20:29:57.450 W/VideoCapabilities(23200): Unrecognized profile 4 for video/hevc
+10-24 20:29:57.454 I/VideoCapabilities(23200): Unsupported profile 4 for video/mp4v-es
+10-24 20:29:57.495 W/PlayerStall(23200): 首报5秒未在播：本集暂无进度留痕（判据 isPlaying=false，未起播与暂停同判）
+10-24 20:29:57.535 I/OMXClient(23200): IOmx service obtained
+10-24 20:29:57.863 D/SurfaceUtils(23200): connecting to surface 0x7638738a5010, reason connectToSurface
+10-24 20:29:57.863 I/MediaCodec(23200): [OMX.google.h264.decoder] setting surface generation to 23756801
+10-24 20:29:57.863 D/SurfaceUtils(23200): disconnecting from surface 0x7638738a5010, reason connectToSurface(reconnect)
+10-24 20:29:57.863 D/SurfaceUtils(23200): connecting to surface 0x7638738a5010, reason connectToSurface(reconnect)
+10-24 20:29:57.866 E/ACodec  (23200): [OMX.google.h264.decoder] setPortMode on output to DynamicANWBuffer failed w/ err -1010
+10-24 20:29:57.871 I/ACodec  (23200): codec does not support config priority (err -1010)
+10-24 20:29:57.920 I/OMXClient(23200): IOmx service obtained
+10-24 20:29:57.929 I/ACodec  (23200): codec does not support config priority (err -2147483648)
+10-24 20:29:57.978 D/MediaCodec(23200): [OMX.google.h264.decoder] setting dataspace on output surface to #104
+10-24 20:29:58.023 I/        (23200): fastpipe: Connect success
+10-24 20:29:58.023 D/HostConnection(23200): HostRPC::connect sucess: app=com.redtv.tv, pid=23200, tid=23343, this=0x76387331a740
+10-24 20:29:58.024 D/HostConnection(23200): queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:com.redtv.tv
+10-24 20:29:58.038 D/SoftwareRenderer(23200): setting dataspace on output surface to #104
+10-24 20:29:59.138 I/com.redtv.tv(23200): type=1400 audit(0.0:6090): avc: denied { call } for scontext=u:r:untrusted_app:s0:c51,c256,c512,c768 tcontext=u:r:su:s0 tclass=binder permissive=1
+10-24 20:30:00.520 I/PlayerStall(23200): 缓冲结束: 第1次 持续2s 累计卡顿2s
+10-24 20:30:30.632 W/View    (23200): requestLayout() improperly called by k1.d3{73f74a V.E...... ......ID 0,0-0,0} during layout: running second layout pass

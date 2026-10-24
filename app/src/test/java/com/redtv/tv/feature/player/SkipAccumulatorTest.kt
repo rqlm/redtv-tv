@@ -46,7 +46,30 @@ class SkipAccumulatorTest {
     fun `快退到底不出现负位置`() {
         val skip = SkipAccumulator()
         repeat(2) { skip.press(10_000L, -15) }
-        assertEquals(0L, skip.commitAt(0L))
+        assertEquals(0L, skip.commitAt(600_000L))
+    }
+
+    @Test
+    fun `时长未知时预览不给出落点`() {
+        val skip = SkipAccumulator()
+        skip.press(10_000L, 15)
+        assertNull(skip.peekAt(0L))
+    }
+
+    @Test
+    fun `时长未知时放弃本次落点`() {
+        val skip = SkipAccumulator()
+        skip.press(10_000L, 15)
+        assertNull(skip.commitAt(0L))
+        // 放弃也要清空累计，不能等时长可用了再把旧落点放出来
+        assertNull(skip.peekAt(600_000L))
+    }
+
+    @Test
+    fun `时长为 TIME_UNSET 时同样放弃本次落点`() {
+        val skip = SkipAccumulator()
+        skip.press(10_000L, 15)
+        assertNull(skip.commitAt(Long.MIN_VALUE))
     }
 
     @Test
