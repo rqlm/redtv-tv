@@ -10,8 +10,13 @@ device: 00efe0af (雷电 Android 9) / boot_id 65698d23-2bbd-4725-ab0d-87a215d5d8
 
 ## 包身份
 neg2 被测包（v0.4.73 旧包）: md5 84c5dad0772336abfc402f579468c8df  8184971 B  v0.4.73-offline vc77
-当前在装包（v0.4.74 测试包） : md5 401af39bb893481c769f7c488f590fad  8185006 B  v0.4.74-offline vc78
+测试期在装包（v0.4.74 测试包） : md5 401af39bb893481c769f7c488f590fad  8185006 B  v0.4.74-offline vc78
 本地构建产物 md5 同为 401af39bb893481c769f7c488f590fad
+
+## 收尾回装（保持「雷电在装==交付包」基线，供后续 FULLQA 轮使用）
+install -r -d release/redtv-tv-v0.4.73-offline.apk => Success
+adb pull base.apk: md5 84c5dad0772336abfc402f579468c8df / 8184971 B
+versionName=0.4.73-offline  versionCode=77
 
 ## URL 复原（5 条注入线路）
 diff --strip-trailing-cr orig_urls.txt now_urls_final.txt => IDENTICAL
