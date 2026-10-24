@@ -1,0 +1,39 @@
+# BUG3-D restoration check  2026-10-24 19:04 +0800
+
+## 18:56 首次复原核对（正向 5 轮 + 第一负向轮之后）
+built APK == installed base.apk: 401af39b... / 8185006 B
+URLs orig vs now: DIFF=IDENTICAL; normalized md5 b1f5e66e...（both）
+weights 全 0；video 32 遗留进度行 0
+
+device: 00efe0af (雷电 Android 9) / boot_id 65698d23-2bbd-4725-ab0d-87a215d5d82b
+        Physical size: 1920x1080 / Physical density: 280
+
+## 包身份
+neg2 被测包（v0.4.73 旧包）: md5 84c5dad0772336abfc402f579468c8df  8184971 B  v0.4.73-offline vc77
+当前在装包（v0.4.74 测试包） : md5 401af39bb893481c769f7c488f590fad  8185006 B  v0.4.74-offline vc78
+本地构建产物 md5 同为 401af39bb893481c769f7c488f590fad
+
+## URL 复原（5 条注入线路）
+diff --strip-trailing-cr orig_urls.txt now_urls_final.txt => IDENTICAL
+归一化排序后 md5: b1f5e66ea29890145756fc82cb3c4f31（orig_urls_norm.txt 与 now_urls_sorted_final.txt 一致）
+99343 |1078|31|https://vip1.lz-cdn6.com/20221203/34286_aeda2e65/index.m3u8
+349553|1713|39|https://c1.rrcdnbf5.com/video/qianxingzhe/第37集/index.m3u8
+643945|1529|21|https://play.modujx14.com/20240724/vjjEC2z4/index.m3u8
+644254|32  |46|https://play.modujx14.com/20240726/UgRPilgj/index.m3u8
+644457|677 |35|https://play.modujx14.com/20240723/7a6x4t4V/index.m3u8
+
+## 权重复原
+99343|1078|lzm3u8|0
+349553|1713|bfzym3u8|0
+643945|1529|modum3u8|0
+644254|32|modum3u8|0
+644457|677|modum3u8|0
+（neg2 判死一次曾置 644254=-25，已按测试前实测值 0 复原）
+
+## 进度行
+目标 5 部（video_id IN 32,677,1078,1529,1713）遗留进度行 = 0
+neg2 为进「继续观看」临时插入的 tb_watch_progress.id=2437（video 32 ep46）已删除，复查 count=0
+
+## v0.4.74 冒烟
+am start MainActivity 正常进首页；继续观看首卡回到 女子军魂 / 看到第32集（符合删行后排序）
+mCurrentFocus=com.redtv.tv/com.redtv.tv.MainActivity

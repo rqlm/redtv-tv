@@ -1,0 +1,39 @@
+# BUG3-D PlayerStall 逐轮日志（雷电 00efe0af / boot_id 65698d23-2bbd-4725-ab0d-87a215d5d82b）
+# 抓取方式：adb -s emulator-5554 logcat -d -v threadtime（每轮操作后当场抓取）
+# 持久化说明：neg / r32b 两轮有全量 logcat 落盘（b3d_neg_logcat.txt / b3d_r32b_logcat.txt）；
+#   r32 / r677 / r1078 / r1529 / r1713 五轮的全量文件未单独落盘（设备环形缓冲随后续轮覆盖），
+#   下面这五行由会话内实时输出逐字转录，时间戳与轮内截图时刻一致（误差 < 2s）。
+
+## r32  v0.4.74-offline  向着胜利前进 ep46  注入 http://127.0.0.1:9/dead.m3u8（明文被策略拦）
+10-24 18:46:17.921 19799 19799 W PlayerStall: 触发换线: [播放器报错 ERROR_CODE_IO_CLEARTEXT_NOT_PERMITTED] 续播点0s
+10-24 18:46:17.932 19799 19799 W PlayerStall: 换线终止: 集=46 候选线路=10 已判死=1 文案=本集暂无其他线路可播，请按返回键返回选集
+10-24 18:46:17.944 19799 19799 W PlayerStall: 落终态错误页: 本集暂无其他线路可播，请按返回键返回选集
+
+## r677  v0.4.74-offline  铁道游击队2战后篇 ep35  注入 https://127.0.0.1:9/dead.m3u8
+10-24 18:48:24.837 20068 20068 W PlayerStall: 触发换线: [播放器报错 ERROR_CODE_IO_NETWORK_CONNECTION_FAILED] 续播点0s
+10-24 18:48:24.849 20068 20068 W PlayerStall: 换线终止: 集=35 候选线路=26 已判死=1 文案=本集暂无其他线路可播，请按返回键返回选集
+10-24 18:48:24.861 20068 20068 W PlayerStall: 落终态错误页: 本集暂无其他线路可播，请按返回键返回选集
+
+## r1078  v0.4.74-offline  抗倭英雄戚继光 ep31  注入 https://127.0.0.1:9/dead.m3u8
+10-24 18:49:15.957 20476 20476 W PlayerStall: 触发换线: [播放器报错 ERROR_CODE_IO_NETWORK_CONNECTION_FAILED] 续播点0s
+10-24 18:49:15.968 20476 20476 W PlayerStall: 换线终止: 集=31 候选线路=6 已判死=1 文案=本集暂无其他线路可播，请按返回键返回选集
+10-24 18:49:15.979 20476 20476 W PlayerStall: 落终态错误页: 本集暂无其他线路可播，请按返回键返回选集
+
+## r1529  v0.4.74-offline  文房四宝 ep21  注入 https://127.0.0.1:9/dead.m3u8
+10-24 18:50:08.883 20800 20800 W PlayerStall: 触发换线: [播放器报错 ERROR_CODE_IO_NETWORK_CONNECTION_FAILED] 续播点0s
+10-24 18:50:08.894 20800 20800 W PlayerStall: 换线终止: 集=21 候选线路=9 已判死=1 文案=本集暂无其他线路可播，请按返回键返回选集
+10-24 18:50:08.905 20800 20800 W PlayerStall: 落终态错误页: 本集暂无其他线路可播，请按返回键返回选集
+
+## r1713  v0.4.74-offline  潜行者翟天临版 ep39  注入 https://127.0.0.1:9/dead.m3u8
+10-24 18:50:55.244 21121 21121 W PlayerStall: 触发换线: [播放器报错 ERROR_CODE_IO_NETWORK_CONNECTION_FAILED] 续播点0s
+10-24 18:50:55.257 21121 21121 W PlayerStall: 换线终止: 集=39 候选线路=18 已判死=1 文案=本集暂无其他线路可播，请按返回键返回选集
+10-24 18:50:55.271 21121 21121 W PlayerStall: 落终态错误页: 本集暂无其他线路可播，请按返回键返回选集
+
+## neg  负向对照 v0.4.73-offline（同一部片同一集，同一注入 https://127.0.0.1:9/dead.m3u8）
+10-24 18:52:02.325 21489 21489 W PlayerStall: 触发换线: [播放器报错 ERROR_CODE_IO_NETWORK_CONNECTION_FAILED] 续播点0s
+（无「换线终止」、无「落终态错误页」——旧包没有这两条日志；屏幕文案见 b3d_neg_err.xml）
+
+## r32b  重装 v0.4.74-offline 后复验（同片同集，同一注入）
+10-24 18:52:59.424 21843 21843 W PlayerStall: 触发换线: [播放器报错 ERROR_CODE_IO_NETWORK_CONNECTION_FAILED] 续播点0s
+10-24 18:52:59.436 21843 21843 W PlayerStall: 换线终止: 集=46 候选线路=10 已判死=1 文案=本集暂无其他线路可播，请按返回键返回选集
+10-24 18:52:59.450 21843 21843 W PlayerStall: 落终态错误页: 本集暂无其他线路可播，请按返回键返回选集

@@ -1,0 +1,106 @@
+--------- beginning of main
+10-24 18:50:02.292  1600  1608 I chatty  : uid=1000(system) FinalizerDaemon expire 17 lines
+10-24 18:50:02.292  1600  1608 W System  : A resource failed to call close. 
+10-24 19:03:25.951 22715 22715 I sh      : type=1400 audit(0.0:5625): avc: denied { getattr } for path="/system/bin/logcat" dev="sda2" ino=1790 scontext=u:r:su:s0 tcontext=u:object_r:logcat_exec:s0 tclass=file permissive=1
+10-24 19:03:25.951 22715 22715 I sh      : type=1400 audit(0.0:5626): avc: denied { execute } for name="logcat" dev="sda2" ino=1790 scontext=u:r:su:s0 tcontext=u:object_r:logcat_exec:s0 tclass=file permissive=1
+10-24 19:03:25.951 22715 22715 I sh      : type=1400 audit(0.0:5627): avc: denied { read open } for path="/system/bin/logcat" dev="sda2" ino=1790 scontext=u:r:su:s0 tcontext=u:object_r:logcat_exec:s0 tclass=file permissive=1
+10-24 19:03:25.951 22715 22715 I sh      : type=1400 audit(0.0:5628): avc: denied { execute_no_trans } for path="/system/bin/logcat" dev="sda2" ino=1790 scontext=u:r:su:s0 tcontext=u:object_r:logcat_exec:s0 tclass=file permissive=1
+10-24 19:03:25.951 22715 22715 I logcat  : type=1400 audit(0.0:5629): avc: denied { write } for name="logd" dev="tmpfs" ino=2100 scontext=u:r:su:s0 tcontext=u:object_r:logd_socket:s0 tclass=sock_file permissive=1
+10-24 19:03:26.096 22717 22717 I appproc : app_process main with argv: /system/bin com.android.commands.input.Input keyevent KEYCODE_DPAD_CENTER 
+10-24 19:03:26.096 22717 22717 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+10-24 19:03:26.104 22717 22717 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 19:03:26.111 22717 22717 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 19:03:26.117 22717 22717 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 19:03:26.129 22717 22717 I app_process: The ClassLoaderContext is a special shared library.
+10-24 19:03:26.129 22717 22717 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 19:03:26.130 22717 22717 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 19:03:26.130 22717 22717 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: No such file or directory
+10-24 19:03:26.130 22717 22717 D nativebridge: call UnloadNativeBridge! state=2
+10-24 19:03:26.137 22717 22717 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+10-24 19:03:26.137 22717 22717 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_DPAD_CENTER, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=37933629, downTime=37933629, deviceId=-1, source=0x101 }
+10-24 19:03:26.139 22717 22717 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_DPAD_CENTER, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=37933629, downTime=37933629, deviceId=-1, source=0x101 }
+10-24 19:03:26.140 22717 22717 D AndroidRuntime: Shutting down VM
+10-24 19:03:26.160 22599 22599 I ExoPlayerImpl: Init 9d55e7b [AndroidXMedia3/1.2.1] [marlin, 25060RK16C, REDMI, 28]
+10-24 19:03:26.198 22599 22599 W View    : requestLayout() improperly called by k1.d3{73f74a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 19:03:26.228 22599 22599 W View    : requestLayout() improperly called by k1.d3{73f74a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 19:03:26.245 22599 22604 I com.redtv.tv: Compiler allocated 6MB to compile void q7.b0.a(long, int, int, java.lang.String, i8.a, i8.a, q7.l0, e0.m, int, int)
+10-24 19:03:26.282 22599 22599 I PlayStart: 起播尝试 kind=HLS 探测0ms/0次 线路已花74ms 看门狗15000ms
+10-24 19:03:26.284 22599 22731 D NetworkSecurityConfig: No Network Security Config specified, using platform default
+10-24 19:03:26.285 22599 22599 W View    : requestLayout() improperly called by k1.d3{73f74a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 19:03:26.957 22599 22599 W View    : requestLayout() improperly called by k1.d3{73f74a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 19:03:28.262 22599 22642 W HlsAdSkimmer: 播放表读取异常，本轮不跳广告: Failed to connect to /127.0.0.1:9
+10-24 19:03:29.289 22599 22729 E ExoPlayerImplInternal: Playback error
+10-24 19:03:29.289 22599 22729 E ExoPlayerImplInternal:   k3.n: Source error
+10-24 19:03:29.289 22599 22729 E ExoPlayerImplInternal:       at k3.j0.k(SourceFile:17)
+10-24 19:03:29.289 22599 22729 E ExoPlayerImplInternal:       at k3.j0.handleMessage(SourceFile:358)
+10-24 19:03:29.289 22599 22729 E ExoPlayerImplInternal:       at android.os.Handler.dispatchMessage(Handler.java:102)
+10-24 19:03:29.289 22599 22729 E ExoPlayerImplInternal:       at android.os.Looper.loop(Looper.java:193)
+10-24 19:03:29.289 22599 22729 E ExoPlayerImplInternal:       at android.os.HandlerThread.run(HandlerThread.java:65)
+10-24 19:03:29.289 22599 22729 E ExoPlayerImplInternal:   Caused by: i3.v: java.net.ConnectException: Failed to connect to /127.0.0.1:9
+10-24 19:03:29.289 22599 22729 E ExoPlayerImplInternal:       at i3.q.j(SourceFile:528)
+10-24 19:03:29.289 22599 22729 E ExoPlayerImplInternal:       at i3.m.j(SourceFile:301)
+10-24 19:03:29.289 22599 22729 E ExoPlayerImplInternal:       at i3.b0.j(SourceFile:10)
+10-24 19:03:29.289 22599 22729 E ExoPlayerImplInternal:       at i3.j.a(SourceFile:1)
+10-24 19:03:29.289 22599 22729 E ExoPlayerImplInternal:       at x3.p.a(SourceFile:16)
+10-24 19:03:29.289 22599 22729 E ExoPlayerImplInternal:       at x3.j.run(SourceFile:1)
+10-24 19:03:29.289 22599 22729 E ExoPlayerImplInternal:       at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+10-24 19:03:29.289 22599 22729 E ExoPlayerImplInternal:       at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+10-24 19:03:29.289 22599 22729 E ExoPlayerImplInternal:       at java.lang.Thread.run(Thread.java:764)
+10-24 19:03:29.289 22599 22729 E ExoPlayerImplInternal:   Caused by: java.net.ConnectException: Failed to connect to /127.0.0.1:9
+10-24 19:03:29.289 22599 22729 E ExoPlayerImplInternal:       at com.android.okhttp.internal.io.RealConnection.connectSocket(RealConnection.java:143)
+10-24 19:03:29.289 22599 22729 E ExoPlayerImplInternal:       at com.android.okhttp.internal.io.RealConnection.connect(RealConnection.java:112)
+10-24 19:03:29.289 22599 22729 E ExoPlayerImplInternal:       at com.android.okhttp.internal.http.StreamAllocation.findConnection(StreamAllocation.java:184)
+10-24 19:03:29.289 22599 22729 E ExoPlayerImplInternal:       at com.android.okhttp.internal.http.StreamAllocation.findHealthyConnection(StreamAllocation.java:126)
+10-24 19:03:29.289 22599 22729 E ExoPlayerImplInternal:       at com.android.okhttp.internal.http.StreamAllocation.newStream(StreamAllocation.java:95)
+10-24 19:03:29.289 22599 22729 E ExoPlayerImplInternal:       at com.android.okhttp.internal.http.HttpEngine.connect(HttpEngine.java:281)
+10-24 19:03:29.289 22599 22729 E ExoPlayerImplInternal:       at com.android.okhttp.internal.http.HttpEngine.sendRequest(HttpEngine.java:224)
+10-24 19:03:29.289 22599 22729 E ExoPlayerImplInternal:       at com.android.okhttp.internal.huc.HttpURLConnectionImpl.execute(HttpURLConnectionImpl.java:466)
+10-24 19:03:29.289 22599 22729 E ExoPlayerImplInternal:       at com.android.okhttp.internal.huc.HttpURLConnectionImpl.connect(HttpURLConnectionImpl.java:132)
+10-24 19:03:29.289 22599 22729 E ExoPlayerImplInternal:       at com.android.okhttp.internal.huc.DelegatingHttpsURLConnection.connect(DelegatingHttpsURLConnection.java:89)
+10-24 19:03:29.289 22599 22729 E ExoPlayerImplInternal:       at com.android.okhttp.internal.huc.HttpsURLConnectionImpl.connect(HttpsURLConnectionImpl.java:26)
+10-24 19:03:29.289 22599 22729 E ExoPlayerImplInternal:       at i3.q.y(SourceFile:214)
+10-24 19:03:29.289 22599 22729 E ExoPlayerImplInternal:       at i3.q.x(SourceFile:55)
+10-24 19:03:29.289 22599 22729 E ExoPlayerImplInternal:       at i3.q.j(SourceFile:15)
+10-24 19:03:29.289 22599 22729 E ExoPlayerImplInternal:       ... 8 more
+10-24 19:03:29.303 22599 22599 W PlayerStall: 触发换线: [播放器报错 ERROR_CODE_IO_NETWORK_CONNECTION_FAILED] 续播点0s
+10-24 19:03:29.337  1600  1608 W System  : A resource failed to call close. 
+10-24 19:03:29.337  1600  1608 I chatty  : uid=1000(system) FinalizerDaemon identical 16 lines
+10-24 19:03:29.337  1600  1608 W System  : A resource failed to call close. 
+10-24 19:03:29.345 22599 22599 W View    : requestLayout() improperly called by k1.d3{73f74a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 19:03:35.288 22734 22734 I screencap: type=1400 audit(0.0:5632): avc: denied { setattr } for name="neg2_err.png" dev="sdc2" ino=1442388 scontext=u:r:su:s0 tcontext=u:object_r:media_rw_data_file:s0 tclass=file permissive=1
+10-24 19:03:35.288 22734 22734 I screencap: type=1400 audit(0.0:5633): avc: denied { call } for scontext=u:r:su:s0 tcontext=u:r:surfaceflinger:s0 tclass=binder permissive=1
+10-24 19:03:35.288  1478  1478 I Binder:1478_3: type=1400 audit(0.0:5634): avc: denied { transfer } for scontext=u:r:surfaceflinger:s0 tcontext=u:r:su:s0 tclass=binder permissive=1
+10-24 19:03:35.288 22734 22734 I screencap: type=1400 audit(0.0:5635): avc: denied { transfer } for scontext=u:r:su:s0 tcontext=u:r:surfaceflinger:s0 tclass=binder permissive=1
+10-24 19:03:35.304  1478  1478 I Binder:1478_3: type=1400 audit(0.0:5636): avc: denied { use } for path="/dev/ashmem" dev="tmpfs" ino=3097 scontext=u:r:su:s0 tcontext=u:r:hal_graphics_allocator_default:s0 tclass=fd permissive=1
+10-24 19:03:35.308 22734 22734 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 19:03:35.308 22734 22734 D vndksupport: Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 19:03:35.308 22734 22734 D vndksupport: Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 19:03:35.310 22734 22734 I         : fastpipe: Connect success
+10-24 19:03:35.311 22734 22734 I         : fastpipe: Connect success
+10-24 19:03:35.311 22734 22734 D HostConnection: HostRPC::connect sucess: app=screencap, pid=22734, tid=22734, this=0x763893ee4540
+10-24 19:03:35.311 22734 22734 D HostConnection: queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 19:03:35.402  1600  1614 E memtrack: Couldn't load memtrack module
+10-24 19:03:35.402  1600  1614 W android.os.Debug: failed to get memory consumption info: -1
+10-24 19:03:35.403  2179  2179 D MediaScannerReceiver: action: android.intent.action.MEDIA_SCANNER_SCAN_FILE path: /storage/emulated/0/neg2_err.png
+10-24 19:03:35.589 22743 22743 I appproc : app_process main with argv: /system/bin com.android.commands.uiautomator.Launcher dump /sdcard/neg2_err.xml 
+10-24 19:03:35.589 22743 22743 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+10-24 19:03:35.590 22743 22743 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 19:03:35.597 22743 22743 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 19:03:35.602 22743 22743 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 19:03:35.615 22743 22743 I app_process: The ClassLoaderContext is a special shared library.
+10-24 19:03:35.615 22743 22743 I app_process: The ClassLoaderContext is a special shared library.
+10-24 19:03:35.616 22743 22743 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 19:03:35.616 22743 22743 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 19:03:35.616 22743 22743 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: No such file or directory
+10-24 19:03:35.616 22743 22743 D nativebridge: call UnloadNativeBridge! state=2
+10-24 19:03:35.623 22743 22743 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+--------- beginning of system
+10-24 19:03:35.625  1600  1600 V SettingsProvider: Notifying for 0: content://settings/secure/accessibility_enabled
+10-24 19:03:36.628 22743 22743 I uiautomator: type=1400 audit(0.0:5653): avc: denied { read } for name="u:object_r:exported3_default_prop:s0" dev="tmpfs" ino=99 scontext=u:r:su:s0 tcontext=u:object_r:exported3_default_prop:s0 tclass=file permissive=1
+10-24 19:03:36.628 22743 22743 I uiautomator: type=1400 audit(0.0:5654): avc: denied { open } for path="/dev/__properties__/u:object_r:exported3_default_prop:s0" dev="tmpfs" ino=99 scontext=u:r:su:s0 tcontext=u:object_r:exported3_default_prop:s0 tclass=file permissive=1
+10-24 19:03:36.628 22743 22743 I uiautomator: type=1400 audit(0.0:5655): avc: denied { getattr } for path="/dev/__properties__/u:object_r:exported3_default_prop:s0" dev="tmpfs" ino=99 scontext=u:r:su:s0 tcontext=u:object_r:exported3_default_prop:s0 tclass=file permissive=1
+10-24 19:03:36.632 22743 22743 E AccessibilityInteractionClient: Duplicate node.
+10-24 19:03:36.643 22743 22743 W AccessibilityNodeInfoDumper: Fetch time: 10ms
+10-24 19:03:36.644  1600 11659 W WindowManager: removeWindowToken: Attempted to remove non-existing token: android.os.Binder@4905fcf
+10-24 19:03:36.644  1600  1600 V SettingsProvider: Notifying for 0: content://settings/secure/accessibility_enabled
+10-24 19:03:36.649 22743 22743 D AndroidRuntime: Shutting down VM

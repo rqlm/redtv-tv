@@ -1,0 +1,32 @@
+# BUG3-D neg2 负向对照身份件  2026-10-24 19:04 +0800
+
+## 被测包（测试前 adb pull 实测）
+path=/data/app/com.redtv.tv-TQUu3z-VhBw8BMpEf5Nd0g==/base.apk
+md5=84c5dad0772336abfc402f579468c8df  size=8184971 B
+versionName=0.4.73-offline  versionCode=77
+=> 与交付包 v0.4.73-offline（tag v0.4.73-offline）逐字节一致
+
+## 触发条件
+设备库 tb_play_line.id=644254（video 32 向着胜利前进 / ep46 / line modum3u8）注入
+play_url=https://127.0.0.1:9/dead.m3u8（注入前 weight=0，原始 URL 见 b3d_restore_check.txt）
+续播入口：首页「继续观看」首卡 = 向着胜利前进 / 看到第46集（临时进度行 id=2437,
+line_key=18#modum3u8, update_time=1792839765000；测试后已删除）
+按键：DPAD_CENTER 一次；logcat -c 起手，9 秒窗口
+
+## 观测（旧包应有的两件事）
+1) 错误页文案 = 旧文案
+   所有线路都无法播放，请稍后重试或按返回键更换线路   [420,412][1500,465]
+   按遥控器【确定】键将重试全部线路
+   重试
+2) PlayerStall 日志仅 1 行，无「换线终止」「落终态错误页」
+   10-24 19:03:29.303 22599 22599 W PlayerStall: 触发换线: [播放器报错 ERROR_CODE_IO_NETWORK_CONNECTION_FAILED] 续播点0s
+   grep -c PlayerStall = 1
+
+## 截图
+neg2_err.png  md5=6a06740e70af8d09fda449037ad47d6c  （旧文案屏；与 18:52 旧负向轮截图同 md5）
+home 锚：neg2_h10.xml（首卡 向着胜利前进 / 看到第46集，焦点 [33,568][366,1080]）
+
+## 与 v0.4.74 正向轮对照
+v0.4.74 同一条线路同一点位：文案=「本集暂无其他线路可播，请按返回键返回选集」
+且 PlayerStall 三行齐全（触发换线 / 换线终止 集=46 候选线路=10 已判死=1 / 落终态错误页）。
+=> 负向对照把「新文案 + 终态日志」这两个被改行为各打红一次；旧包不具备该行为。

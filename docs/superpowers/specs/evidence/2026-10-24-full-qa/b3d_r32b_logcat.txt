@@ -1,0 +1,741 @@
+--------- beginning of main
+10-24 18:50:02.292  1600  1608 I chatty  : uid=1000(system) FinalizerDaemon expire 17 lines
+10-24 18:50:02.292  1600  1608 W System  : A resource failed to call close. 
+10-24 18:52:35.315 21821 21821 I appproc : app_process main with argv: /system/bin com.android.commands.input.Input keyevent KEYCODE_WAKEUP 
+10-24 18:52:35.315 21821 21821 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+10-24 18:52:35.316 21821 21821 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 18:52:35.323 21821 21821 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 18:52:35.329 21821 21821 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 18:52:35.341 21821 21821 I app_process: The ClassLoaderContext is a special shared library.
+10-24 18:52:35.341 21821 21821 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 18:52:35.341 21821 21821 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 18:52:35.341 21821 21821 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: No such file or directory
+10-24 18:52:35.341 21821 21821 D nativebridge: call UnloadNativeBridge! state=2
+10-24 18:52:35.349 21821 21821 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+10-24 18:52:35.349 21821 21821 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_WAKEUP, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=37282841, downTime=37282841, deviceId=-1, source=0x101 }
+10-24 18:52:35.349 21821 21821 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_WAKEUP, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=37282841, downTime=37282841, deviceId=-1, source=0x101 }
+10-24 18:52:35.349 21821 21821 D AndroidRuntime: Shutting down VM
+10-24 18:52:35.472 21831 21831 I appproc : app_process main with argv: /system/bin com.android.commands.monkey.Monkey -p com.redtv.tv -c android.intent.category.LEANBACK_LAUNCHER 1 
+10-24 18:52:35.472 21831 21831 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+10-24 18:52:35.473 21831 21831 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 18:52:35.480 21831 21831 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 18:52:35.486 21831 21831 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 18:52:35.498 21831 21831 I app_process: The ClassLoaderContext is a special shared library.
+10-24 18:52:35.498 21831 21831 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 18:52:35.498 21831 21831 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 18:52:35.498 21831 21831 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: No such file or directory
+10-24 18:52:35.498 21831 21831 D nativebridge: call UnloadNativeBridge! state=2
+10-24 18:52:35.505 21831 21831 D AndroidRuntime: Calling main entry com.android.commands.monkey.Monkey
+10-24 18:52:35.505 21831 21831 W Monkey  : args: [-p, com.redtv.tv, -c, android.intent.category.LEANBACK_LAUNCHER, 1]
+10-24 18:52:35.505 21831 21831 W Monkey  :  arg: "-p"
+10-24 18:52:35.505 21831 21831 W Monkey  :  arg: "com.redtv.tv"
+10-24 18:52:35.505 21831 21831 W Monkey  :  arg: "-c"
+10-24 18:52:35.505 21831 21831 W Monkey  :  arg: "android.intent.category.LEANBACK_LAUNCHER"
+10-24 18:52:35.505 21831 21831 W Monkey  :  arg: "1"
+10-24 18:52:35.505 21831 21831 W Monkey  : data="com.redtv.tv"
+10-24 18:52:35.506 21831 21831 W Monkey  : data="android.intent.category.LEANBACK_LAUNCHER"
+--------- beginning of system
+10-24 18:52:35.511  1600  1615 W BroadcastQueue: Skipping deliver [background] BroadcastRecord{56c49cc u-1 android.net.conn.CONNECTIVITY_CHANGE} to ReceiverList{d5fc415 21831 (unknown name)/0/u-1 remote:dffe31e}: process gone or crashing
+10-24 18:52:35.512  1600  1654 I ActivityManager: START u0 {act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10200000 cmp=com.redtv.tv/.MainActivity} from uid 0
+10-24 18:52:35.512  1600  1654 W Binder  : Outgoing transactions from this process must be FLAG_ONEWAY
+10-24 18:52:35.512  1600  1654 W Binder  : java.lang.Throwable
+10-24 18:52:35.512  1600  1654 W Binder  : 	at android.os.BinderProxy.transact(Binder.java:1114)
+10-24 18:52:35.512  1600  1654 W Binder  : 	at android.app.IActivityController$Stub$Proxy.activityStarting(IActivityController.java:176)
+10-24 18:52:35.512  1600  1654 W Binder  : 	at com.android.server.am.ActivityStarter.startActivity(ActivityStarter.java:745)
+10-24 18:52:35.512  1600  1654 W Binder  : 	at com.android.server.am.ActivityStarter.startActivity(ActivityStarter.java:551)
+10-24 18:52:35.512  1600  1654 W Binder  : 	at com.android.server.am.ActivityStarter.startActivityMayWait(ActivityStarter.java:1156)
+10-24 18:52:35.512  1600  1654 W Binder  : 	at com.android.server.am.ActivityStarter.execute(ActivityStarter.java:490)
+10-24 18:52:35.512  1600  1654 W Binder  : 	at com.android.server.am.ActivityManagerService.startActivityAsUser(ActivityManagerService.java:5211)
+10-24 18:52:35.512  1600  1654 W Binder  : 	at com.android.server.am.ActivityManagerService.startActivityAsUser(ActivityManagerService.java:5112)
+10-24 18:52:35.512  1600  1654 W Binder  : 	at com.android.server.am.ActivityManagerService.startActivity(ActivityManagerService.java:5103)
+10-24 18:52:35.512  1600  1654 W Binder  : 	at android.app.IActivityManager$Stub.onTransact$startActivity$(IActivityManager.java:10088)
+10-24 18:52:35.512  1600  1654 W Binder  : 	at android.app.IActivityManager$Stub.onTransact(IActivityManager.java:122)
+10-24 18:52:35.512  1600  1654 W Binder  : 	at com.android.server.am.ActivityManagerService.onTransact(ActivityManagerService.java:3309)
+10-24 18:52:35.512  1600  1654 W Binder  : 	at android.os.Binder.execTransact(Binder.java:731)
+10-24 18:52:35.516 21831 21831 I Monkey  : Events injected: 1
+10-24 18:52:35.516  1600  1615 W SchedPolicy: add_tid_to_cgroup failed to write '2219' (No space left on device); fd=24
+10-24 18:52:35.516  2134  2134 W ContextImpl: Calling a method in the system process without a qualified user: android.app.ContextImpl.startService:1531 android.content.ContextWrapper.startService:664 android.content.ContextWrapper.startService:664 com.android.coreservice.CoreBroadcastReceiver.onReceive:45 android.app.ActivityThread.handleReceiver:3424 
+10-24 18:52:35.530 21831 21831 I Monkey  : ## Network stats: elapsed time=5ms (0ms mobile, 0ms wifi, 5ms not connected)
+10-24 18:52:35.532 21831 21831 I app_process: System.exit called, status: 0
+10-24 18:52:35.532 21831 21831 I AndroidRuntime: VM exiting with result code 0.
+10-24 18:52:35.533  1600  1600 V SettingsProvider: Notifying for 0: content://settings/system/accelerometer_rotation
+10-24 18:52:35.533  1600  1600 V SettingsProvider: Notifying for 0: content://settings/system/accelerometer_rotation
+10-24 18:52:35.539  1600  1617 I ActivityManager: Start proc 21843:com.redtv.tv/u0a51 for activity com.redtv.tv/.MainActivity
+10-24 18:52:35.545 21843 21843 I Zygote  : seccomp disabled by setenforce 0
+10-24 18:52:35.545 21843 21843 D nativebridge: call UnloadNativeBridge! state=1
+10-24 18:52:35.553  1600  3155 W SchedPolicy: add_tid_to_cgroup failed to write '21843' (No space left on device); fd=27
+10-24 18:52:35.579  2134  2134 W ContextImpl: Calling a method in the system process without a qualified user: android.app.ContextImpl.startService:1531 android.content.ContextWrapper.startService:664 android.content.ContextWrapper.startService:664 com.android.coreservice.CoreBroadcastReceiver.onReceive:54 android.app.ActivityThread.handleReceiver:3424 
+10-24 18:52:35.598 21843 21843 D libnativeloader: CrashArm64 config not exist or not readable: /system/vendor/firmware_mnt/idayi/CrashArm64
+10-24 18:52:35.635  1600  1730 D WIFI_AWARE_FACTORY: got request NetworkRequest [ TRACK_DEFAULT id=33, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Unwanted:  Uid: 10051] ] with score 60
+10-24 18:52:35.635  1600  1700 D WIFI    : got request NetworkRequest [ TRACK_DEFAULT id=33, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Unwanted:  Uid: 10051] ] with score 60
+10-24 18:52:35.635  1600  1700 D WIFI_UT : got request NetworkRequest [ TRACK_DEFAULT id=33, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Unwanted:  Uid: 10051] ] with score 60
+10-24 18:52:35.635  1600  1731 D Ethernet: got request NetworkRequest [ TRACK_DEFAULT id=33, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Unwanted:  Uid: 10051] ] with score 60
+10-24 18:52:35.635  1901  1901 D PhoneSwitcherNetworkRequstListener: got request NetworkRequest [ TRACK_DEFAULT id=33, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Unwanted:  Uid: 10051] ] with score 60
+10-24 18:52:35.636  1600  1608 W System  : A resource failed to call close. 
+10-24 18:52:35.636  1600  1608 I chatty  : uid=1000(system) FinalizerDaemon identical 19 lines
+10-24 18:52:35.636  1600  1608 W System  : A resource failed to call close. 
+10-24 18:52:35.680  1740 15537 W ziparchive: Unable to open '/data/app/com.redtv.tv-OLLoIeAwx2df5Pz7oxVF9A==/base.apk': No such file or directory
+10-24 18:52:35.680  1740 15537 E ndroid.systemu: Failed to open APK '/data/app/com.redtv.tv-OLLoIeAwx2df5Pz7oxVF9A==/base.apk' I/O error
+10-24 18:52:35.680  1740 15537 E ResourcesManager: failed to add asset path /data/app/com.redtv.tv-OLLoIeAwx2df5Pz7oxVF9A==/base.apk
+10-24 18:52:35.680  1740 15537 W PackageManager: Failure retrieving resources for com.redtv.tv
+10-24 18:52:35.680  1740 15537 W ziparchive: Unable to open '/data/app/com.redtv.tv-OLLoIeAwx2df5Pz7oxVF9A==/base.apk': No such file or directory
+10-24 18:52:35.680  1740 15537 E ndroid.systemu: Failed to open APK '/data/app/com.redtv.tv-OLLoIeAwx2df5Pz7oxVF9A==/base.apk' I/O error
+10-24 18:52:35.680  1740 15537 E ResourcesManager: failed to add asset path /data/app/com.redtv.tv-OLLoIeAwx2df5Pz7oxVF9A==/base.apk
+10-24 18:52:35.680  1740 15537 W PackageManager: Failure retrieving resources for com.redtv.tv
+10-24 18:52:35.689  1740 15537 W ziparchive: Unable to open '/data/app/com.redtv.tv-OLLoIeAwx2df5Pz7oxVF9A==/base.apk': No such file or directory
+10-24 18:52:35.689  1740 15537 E ndroid.systemu: Failed to open APK '/data/app/com.redtv.tv-OLLoIeAwx2df5Pz7oxVF9A==/base.apk' I/O error
+10-24 18:52:35.689  1740 15537 E ResourcesManager: failed to add asset path /data/app/com.redtv.tv-OLLoIeAwx2df5Pz7oxVF9A==/base.apk
+10-24 18:52:35.689  1740 15537 W PackageManager: Failure retrieving resources for com.redtv.tv
+10-24 18:52:35.709  1600  1608 W System  : A resource failed to call close. 
+10-24 18:52:35.709  1600  1608 I chatty  : uid=1000(system) FinalizerDaemon identical 18 lines
+10-24 18:52:35.709  1600  1608 W System  : A resource failed to call close. 
+10-24 18:52:36.091 21843 21843 I LibraryIntegrity: 片库体检[HEALTHY]: 片库完好
+10-24 18:52:36.093 21843 21863 I ServiceLocator: 采集调度迁移 完成，耗时 0ms
+10-24 18:52:36.094 21843 21863 I DataInitializer: 开始数据初始化
+10-24 18:52:36.096 21843 21843 I com.redtv.tv: Rejecting re-init on previously-failed class java.lang.Class<g3.t>: java.lang.NoClassDefFoundError: Failed resolution of: Landroid/telephony/TelephonyCallback;
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void g6.d.<init>(android.content.Context, l6.b) (SourceFile:1)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void g6.a.<init>(android.content.Context, l6.b, int) (SourceFile:14)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void g6.m.<init>(android.content.Context, l6.b) (SourceFile:13)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at a6.g0 a6.i0.z(android.content.Context, z5.c) (SourceFile:253)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void a6.g0.O0(android.content.Context, z5.c) (SourceFile:1)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at a6.g0 a6.g0.N0(android.content.Context) (SourceFile:43)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void com.redtv.tv.RedtvApp.onCreate() (SourceFile:1246)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.app.Instrumentation.callApplicationOnCreate(android.app.Application) (Instrumentation.java:1154)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.app.ActivityThread.handleBindApplication(android.app.ActivityThread$AppBindData) (ActivityThread.java:6034)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.app.ActivityThread.access$1100(android.app.ActivityThread, android.app.ActivityThread$AppBindData) (ActivityThread.java:207)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.app.ActivityThread$H.handleMessage(android.os.Message) (ActivityThread.java:1663)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.os.Handler.dispatchMessage(android.os.Message) (Handler.java:106)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.os.Looper.loop() (Looper.java:193)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.app.ActivityThread.main(java.lang.String[]) (ActivityThread.java:6838)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[]) (Method.java:-2)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run() (RuntimeInit.java:493)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void com.android.internal.os.ZygoteInit.main(java.lang.String[]) (ZygoteInit.java:860)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv: Caused by: java.lang.ClassNotFoundException: Didn't find class "android.telephony.TelephonyCallback" on path: DexPathList[[zip file "/data/app/com.redtv.tv-WGgQRBIzyt4hd5z9mxURYQ==/base.apk"],nativeLibraryDirectories=[/data/app/com.redtv.tv-WGgQRBIzyt4hd5z9mxURYQ==/lib/x86_64, /system/lib64, /system/vendor/lib64]]
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at java.lang.Class dalvik.system.BaseDexClassLoader.findClass(java.lang.String) (BaseDexClassLoader.java:134)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String, boolean) (ClassLoader.java:379)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String) (ClassLoader.java:312)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void g6.d.<init>(android.content.Context, l6.b) (SourceFile:1)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void g6.a.<init>(android.content.Context, l6.b, int) (SourceFile:14)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void g6.m.<init>(android.content.Context, l6.b) (SourceFile:13)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at a6.g0 a6.i0.z(android.content.Context, z5.c) (SourceFile:253)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void a6.g0.O0(android.content.Context, z5.c) (SourceFile:1)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at a6.g0 a6.g0.N0(android.content.Context) (SourceFile:43)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void com.redtv.tv.RedtvApp.onCreate() (SourceFile:1246)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.app.Instrumentation.callApplicationOnCreate(android.app.Application) (Instrumentation.java:1154)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.app.ActivityThread.handleBindApplication(android.app.ActivityThread$AppBindData) (ActivityThread.java:6034)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.app.ActivityThread.access$1100(android.app.ActivityThread, android.app.ActivityThread$AppBindData) (ActivityThread.java:207)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.app.ActivityThread$H.handleMessage(android.os.Message) (ActivityThread.java:1663)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.os.Handler.dispatchMessage(android.os.Message) (Handler.java:106)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.os.Looper.loop() (Looper.java:193)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.app.ActivityThread.main(java.lang.String[]) (ActivityThread.java:6838)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[]) (Method.java:-2)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run() (RuntimeInit.java:493)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void com.android.internal.os.ZygoteInit.main(java.lang.String[]) (ZygoteInit.java:860)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv: 
+10-24 18:52:36.096 21843 21843 I com.redtv.tv: Rejecting re-init on previously-failed class java.lang.Class<g3.t>: java.lang.NoClassDefFoundError: Failed resolution of: Landroid/telephony/TelephonyCallback;
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void g6.d.<init>(android.content.Context, l6.b) (SourceFile:1)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void g6.a.<init>(android.content.Context, l6.b, int) (SourceFile:14)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void g6.m.<init>(android.content.Context, l6.b) (SourceFile:13)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at a6.g0 a6.i0.z(android.content.Context, z5.c) (SourceFile:253)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void a6.g0.O0(android.content.Context, z5.c) (SourceFile:1)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at a6.g0 a6.g0.N0(android.content.Context) (SourceFile:43)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void com.redtv.tv.RedtvApp.onCreate() (SourceFile:1246)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.app.Instrumentation.callApplicationOnCreate(android.app.Application) (Instrumentation.java:1154)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.app.ActivityThread.handleBindApplication(android.app.ActivityThread$AppBindData) (ActivityThread.java:6034)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.app.ActivityThread.access$1100(android.app.ActivityThread, android.app.ActivityThread$AppBindData) (ActivityThread.java:207)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.app.ActivityThread$H.handleMessage(android.os.Message) (ActivityThread.java:1663)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.os.Handler.dispatchMessage(android.os.Message) (Handler.java:106)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.os.Looper.loop() (Looper.java:193)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.app.ActivityThread.main(java.lang.String[]) (ActivityThread.java:6838)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[]) (Method.java:-2)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run() (RuntimeInit.java:493)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void com.android.internal.os.ZygoteInit.main(java.lang.String[]) (ZygoteInit.java:860)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv: Caused by: java.lang.ClassNotFoundException: Didn't find class "android.telephony.TelephonyCallback" on path: DexPathList[[zip file "/data/app/com.redtv.tv-WGgQRBIzyt4hd5z9mxURYQ==/base.apk"],nativeLibraryDirectories=[/data/app/com.redtv.tv-WGgQRBIzyt4hd5z9mxURYQ==/lib/x86_64, /system/lib64, /system/vendor/lib64]]
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at java.lang.Class dalvik.system.BaseDexClassLoader.findClass(java.lang.String) (BaseDexClassLoader.java:134)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String, boolean) (ClassLoader.java:379)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String) (ClassLoader.java:312)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void g6.d.<init>(android.content.Context, l6.b) (SourceFile:1)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void g6.a.<init>(android.content.Context, l6.b, int) (SourceFile:14)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void g6.m.<init>(android.content.Context, l6.b) (SourceFile:13)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at a6.g0 a6.i0.z(android.content.Context, z5.c) (SourceFile:253)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void a6.g0.O0(android.content.Context, z5.c) (SourceFile:1)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at a6.g0 a6.g0.N0(android.content.Context) (SourceFile:43)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void com.redtv.tv.RedtvApp.onCreate() (SourceFile:1246)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.app.Instrumentation.callApplicationOnCreate(android.app.Application) (Instrumentation.java:1154)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.app.ActivityThread.handleBindApplication(android.app.ActivityThread$AppBindData) (ActivityThread.java:6034)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.app.ActivityThread.access$1100(android.app.ActivityThread, android.app.ActivityThread$AppBindData) (ActivityThread.java:207)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.app.ActivityThread$H.handleMessage(android.os.Message) (ActivityThread.java:1663)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.os.Handler.dispatchMessage(android.os.Message) (Handler.java:106)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.os.Looper.loop() (Looper.java:193)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.app.ActivityThread.main(java.lang.String[]) (ActivityThread.java:6838)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[]) (Method.java:-2)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run() (RuntimeInit.java:493)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void com.android.internal.os.ZygoteInit.main(java.lang.String[]) (ZygoteInit.java:860)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv: 
+10-24 18:52:36.096 21843 21843 I com.redtv.tv: Rejecting re-init on previously-failed class java.lang.Class<g3.t>: java.lang.NoClassDefFoundError: Failed resolution of: Landroid/telephony/TelephonyCallback;
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void g6.d.<init>(android.content.Context, l6.b) (SourceFile:1)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void g6.a.<init>(android.content.Context, l6.b, int) (SourceFile:14)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void g6.m.<init>(android.content.Context, l6.b) (SourceFile:13)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at a6.g0 a6.i0.z(android.content.Context, z5.c) (SourceFile:253)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void a6.g0.O0(android.content.Context, z5.c) (SourceFile:1)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at a6.g0 a6.g0.N0(android.content.Context) (SourceFile:43)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void com.redtv.tv.RedtvApp.onCreate() (SourceFile:1246)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.app.Instrumentation.callApplicationOnCreate(android.app.Application) (Instrumentation.java:1154)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.app.ActivityThread.handleBindApplication(android.app.ActivityThread$AppBindData) (ActivityThread.java:6034)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.app.ActivityThread.access$1100(android.app.ActivityThread, android.app.ActivityThread$AppBindData) (ActivityThread.java:207)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.app.ActivityThread$H.handleMessage(android.os.Message) (ActivityThread.java:1663)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.os.Handler.dispatchMessage(android.os.Message) (Handler.java:106)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.os.Looper.loop() (Looper.java:193)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.app.ActivityThread.main(java.lang.String[]) (ActivityThread.java:6838)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[]) (Method.java:-2)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run() (RuntimeInit.java:493)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void com.android.internal.os.ZygoteInit.main(java.lang.String[]) (ZygoteInit.java:860)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv: Caused by: java.lang.ClassNotFoundException: Didn't find class "android.telephony.TelephonyCallback" on path: DexPathList[[zip file "/data/app/com.redtv.tv-WGgQRBIzyt4hd5z9mxURYQ==/base.apk"],nativeLibraryDirectories=[/data/app/com.redtv.tv-WGgQRBIzyt4hd5z9mxURYQ==/lib/x86_64, /system/lib64, /system/vendor/lib64]]
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at java.lang.Class dalvik.system.BaseDexClassLoader.findClass(java.lang.String) (BaseDexClassLoader.java:134)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String, boolean) (ClassLoader.java:379)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String) (ClassLoader.java:312)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void g6.d.<init>(android.content.Context, l6.b) (SourceFile:1)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void g6.a.<init>(android.content.Context, l6.b, int) (SourceFile:14)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void g6.m.<init>(android.content.Context, l6.b) (SourceFile:13)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at a6.g0 a6.i0.z(android.content.Context, z5.c) (SourceFile:253)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void a6.g0.O0(android.content.Context, z5.c) (SourceFile:1)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at a6.g0 a6.g0.N0(android.content.Context) (SourceFile:43)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void com.redtv.tv.RedtvApp.onCreate() (SourceFile:1246)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.app.Instrumentation.callApplicationOnCreate(android.app.Application) (Instrumentation.java:1154)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.app.ActivityThread.handleBindApplication(android.app.ActivityThread$AppBindData) (ActivityThread.java:6034)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.app.ActivityThread.access$1100(android.app.ActivityThread, android.app.ActivityThread$AppBindData) (ActivityThread.java:207)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.app.ActivityThread$H.handleMessage(android.os.Message) (ActivityThread.java:1663)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.os.Handler.dispatchMessage(android.os.Message) (Handler.java:106)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.os.Looper.loop() (Looper.java:193)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.app.ActivityThread.main(java.lang.String[]) (ActivityThread.java:6838)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[]) (Method.java:-2)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run() (RuntimeInit.java:493)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void com.android.internal.os.ZygoteInit.main(java.lang.String[]) (ZygoteInit.java:860)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv: 
+10-24 18:52:36.096 21843 21843 I com.redtv.tv: Rejecting re-init on previously-failed class java.lang.Class<g3.t>: java.lang.NoClassDefFoundError: Failed resolution of: Landroid/telephony/TelephonyCallback;
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void g6.d.<init>(android.content.Context, l6.b) (SourceFile:1)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void g6.a.<init>(android.content.Context, l6.b, int) (SourceFile:14)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void g6.m.<init>(android.content.Context, l6.b) (SourceFile:13)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at a6.g0 a6.i0.z(android.content.Context, z5.c) (SourceFile:253)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void a6.g0.O0(android.content.Context, z5.c) (SourceFile:1)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at a6.g0 a6.g0.N0(android.content.Context) (SourceFile:43)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void com.redtv.tv.RedtvApp.onCreate() (SourceFile:1246)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.app.Instrumentation.callApplicationOnCreate(android.app.Application) (Instrumentation.java:1154)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.app.ActivityThread.handleBindApplication(android.app.ActivityThread$AppBindData) (ActivityThread.java:6034)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.app.ActivityThread.access$1100(android.app.ActivityThread, android.app.ActivityThread$AppBindData) (ActivityThread.java:207)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.app.ActivityThread$H.handleMessage(android.os.Message) (ActivityThread.java:1663)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.os.Handler.dispatchMessage(android.os.Message) (Handler.java:106)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.os.Looper.loop() (Looper.java:193)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.app.ActivityThread.main(java.lang.String[]) (ActivityThread.java:6838)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[]) (Method.java:-2)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run() (RuntimeInit.java:493)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void com.android.internal.os.ZygoteInit.main(java.lang.String[]) (ZygoteInit.java:860)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv: Caused by: java.lang.ClassNotFoundException: Didn't find class "android.telephony.TelephonyCallback" on path: DexPathList[[zip file "/data/app/com.redtv.tv-WGgQRBIzyt4hd5z9mxURYQ==/base.apk"],nativeLibraryDirectories=[/data/app/com.redtv.tv-WGgQRBIzyt4hd5z9mxURYQ==/lib/x86_64, /system/lib64, /system/vendor/lib64]]
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at java.lang.Class dalvik.system.BaseDexClassLoader.findClass(java.lang.String) (BaseDexClassLoader.java:134)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String, boolean) (ClassLoader.java:379)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String) (ClassLoader.java:312)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void g6.d.<init>(android.content.Context, l6.b) (SourceFile:1)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void g6.a.<init>(android.content.Context, l6.b, int) (SourceFile:14)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void g6.m.<init>(android.content.Context, l6.b) (SourceFile:13)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at a6.g0 a6.i0.z(android.content.Context, z5.c) (SourceFile:253)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void a6.g0.O0(android.content.Context, z5.c) (SourceFile:1)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at a6.g0 a6.g0.N0(android.content.Context) (SourceFile:43)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void com.redtv.tv.RedtvApp.onCreate() (SourceFile:1246)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.app.Instrumentation.callApplicationOnCreate(android.app.Application) (Instrumentation.java:1154)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.app.ActivityThread.handleBindApplication(android.app.ActivityThread$AppBindData) (ActivityThread.java:6034)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.app.ActivityThread.access$1100(android.app.ActivityThread, android.app.ActivityThread$AppBindData) (ActivityThread.java:207)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.app.ActivityThread$H.handleMessage(android.os.Message) (ActivityThread.java:1663)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.os.Handler.dispatchMessage(android.os.Message) (Handler.java:106)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.os.Looper.loop() (Looper.java:193)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void android.app.ActivityThread.main(java.lang.String[]) (ActivityThread.java:6838)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[]) (Method.java:-2)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run() (RuntimeInit.java:493)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv:   at void com.android.internal.os.ZygoteInit.main(java.lang.String[]) (ZygoteInit.java:860)
+10-24 18:52:36.096 21843 21843 I com.redtv.tv: 
+10-24 18:52:36.096 21843 21843 D WM-PackageManagerHelper: Skipping component enablement for androidx.work.impl.background.systemjob.SystemJobService
+10-24 18:52:36.096 21843 21843 D WM-Schedulers: Created SystemJobScheduler and enabled SystemJobService
+10-24 18:52:36.098 21843 21863 D DataInitializer: 现有活跃源数量: 19
+10-24 18:52:36.107 21843 21863 I DataInitializer: 数据库已有数据，跳过初始化
+10-24 18:52:36.107 21843 21863 I ServiceLocator: 数据初始化 完成，耗时 13ms
+10-24 18:52:36.109 21843 21863 I ServiceLocator: 站点角色 完成，耗时 1ms
+10-24 18:52:36.110 21843 21843 D OpenGLRenderer: Skia GL Pipeline
+10-24 18:52:36.110 21843 21863 I ServiceLocator: 片库合并 完成，耗时 1ms
+10-24 18:52:36.110  2134  2134 W ContextImpl: Calling a method in the system process without a qualified user: android.app.ContextImpl.startService:1531 android.content.ContextWrapper.startService:664 android.content.ContextWrapper.startService:664 com.android.coreservice.CoreBroadcastReceiver.onReceive:54 android.app.ActivityThread.handleReceiver:3424 
+10-24 18:52:36.144 21843 21863 I ServiceLocator: 红线清退 完成，耗时 34ms
+10-24 18:52:36.144 21843 21863 I ServiceLocator: 分类校正 完成，耗时 0ms
+10-24 18:52:36.145 21843 21863 I ServiceLocator: 封面替换 完成，耗时 1ms
+10-24 18:52:36.149 21843 21843 I Choreographer: Skipped 32 frames!  The application may be doing too much work on its main thread.
+10-24 18:52:36.153 21843 21843 I com.redtv.tv: Rejecting re-init on previously-failed class java.lang.Class<k1.p>: java.lang.NoClassDefFoundError: Failed resolution of: Landroid/view/translation/ViewTranslationCallback;
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at k1.y3 k1.a4.a(k1.a, e0.u, m0.c) (SourceFile:88)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void k1.a.d() (SourceFile:28)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void k1.a.onAttachedToWindow() (SourceFile:1)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.view.View.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (View.java:18361)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.view.ViewGroup.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (ViewGroup.java:3429)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.view.ViewGroup.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (ViewGroup.java:3436)
+10-24 18:52:36.154 21843 21843 I chatty  : uid=10051(com.redtv.tv) identical 1 line
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.view.ViewGroup.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (ViewGroup.java:3436)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.view.ViewRootImpl.performTraversals() (ViewRootImpl.java:1764)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.view.ViewRootImpl.doTraversal() (ViewRootImpl.java:1463)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.view.ViewRootImpl$TraversalRunnable.run() (ViewRootImpl.java:7190)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.view.Choreographer$CallbackRecord.run(long) (Choreographer.java:949)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.view.Choreographer.doCallbacks(int, long) (Choreographer.java:761)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.view.Choreographer.doFrame(long, int) (Choreographer.java:696)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.view.Choreographer$FrameDisplayEventReceiver.run() (Choreographer.java:935)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.os.Handler.handleCallback(android.os.Message) (Handler.java:873)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.os.Handler.dispatchMessage(android.os.Message) (Handler.java:99)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.os.Looper.loop() (Looper.java:193)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.app.ActivityThread.main(java.lang.String[]) (ActivityThread.java:6838)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[]) (Method.java:-2)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run() (RuntimeInit.java:493)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void com.android.internal.os.ZygoteInit.main(java.lang.String[]) (ZygoteInit.java:860)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv: Caused by: java.lang.ClassNotFoundException: Didn't find class "android.view.translation.ViewTranslationCallback" on path: DexPathList[[zip file "/data/app/com.redtv.tv-WGgQRBIzyt4hd5z9mxURYQ==/base.apk"],nativeLibraryDirectories=[/data/app/com.redtv.tv-WGgQRBIzyt4hd5z9mxURYQ==/lib/x86_64, /system/lib64, /system/vendor/lib64]]
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at java.lang.Class dalvik.system.BaseDexClassLoader.findClass(java.lang.String) (BaseDexClassLoader.java:134)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String, boolean) (ClassLoader.java:379)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String) (ClassLoader.java:312)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at k1.y3 k1.a4.a(k1.a, e0.u, m0.c) (SourceFile:88)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void k1.a.d() (SourceFile:28)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void k1.a.onAttachedToWindow() (SourceFile:1)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.view.View.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (View.java:18361)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.view.ViewGroup.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (ViewGroup.java:3429)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.view.ViewGroup.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (ViewGroup.java:3436)
+10-24 18:52:36.154 21843 21843 I chatty  : uid=10051(com.redtv.tv) identical 1 line
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.view.ViewGroup.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (ViewGroup.java:3436)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.view.ViewRootImpl.performTraversals() (ViewRootImpl.java:1764)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.view.ViewRootImpl.doTraversal() (ViewRootImpl.java:1463)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.view.ViewRootImpl$TraversalRunnable.run() (ViewRootImpl.java:7190)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.view.Choreographer$CallbackRecord.run(long) (Choreographer.java:949)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.view.Choreographer.doCallbacks(int, long) (Choreographer.java:761)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.view.Choreographer.doFrame(long, int) (Choreographer.java:696)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.view.Choreographer$FrameDisplayEventReceiver.run() (Choreographer.java:935)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.os.Handler.handleCallback(android.os.Message) (Handler.java:873)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.os.Handler.dispatchMessage(android.os.Message) (Handler.java:99)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.os.Looper.loop() (Looper.java:193)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.app.ActivityThread.main(java.lang.String[]) (ActivityThread.java:6838)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[]) (Method.java:-2)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run() (RuntimeInit.java:493)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void com.android.internal.os.ZygoteInit.main(java.lang.String[]) (ZygoteInit.java:860)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv: 
+10-24 18:52:36.154 21843 21843 I com.redtv.tv: Rejecting re-init on previously-failed class java.lang.Class<k1.p>: java.lang.NoClassDefFoundError: Failed resolution of: Landroid/view/translation/ViewTranslationCallback;
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at k1.y3 k1.a4.a(k1.a, e0.u, m0.c) (SourceFile:88)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void k1.a.d() (SourceFile:28)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void k1.a.onAttachedToWindow() (SourceFile:1)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.view.View.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (View.java:18361)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.view.ViewGroup.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (ViewGroup.java:3429)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.view.ViewGroup.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (ViewGroup.java:3436)
+10-24 18:52:36.154 21843 21843 I chatty  : uid=10051(com.redtv.tv) identical 1 line
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.view.ViewGroup.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (ViewGroup.java:3436)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.view.ViewRootImpl.performTraversals() (ViewRootImpl.java:1764)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.view.ViewRootImpl.doTraversal() (ViewRootImpl.java:1463)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.view.ViewRootImpl$TraversalRunnable.run() (ViewRootImpl.java:7190)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.view.Choreographer$CallbackRecord.run(long) (Choreographer.java:949)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.view.Choreographer.doCallbacks(int, long) (Choreographer.java:761)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.view.Choreographer.doFrame(long, int) (Choreographer.java:696)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.view.Choreographer$FrameDisplayEventReceiver.run() (Choreographer.java:935)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.os.Handler.handleCallback(android.os.Message) (Handler.java:873)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.os.Handler.dispatchMessage(android.os.Message) (Handler.java:99)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.os.Looper.loop() (Looper.java:193)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.app.ActivityThread.main(java.lang.String[]) (ActivityThread.java:6838)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[]) (Method.java:-2)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run() (RuntimeInit.java:493)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void com.android.internal.os.ZygoteInit.main(java.lang.String[]) (ZygoteInit.java:860)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv: Caused by: java.lang.ClassNotFoundException: Didn't find class "android.view.translation.ViewTranslationCallback" on path: DexPathList[[zip file "/data/app/com.redtv.tv-WGgQRBIzyt4hd5z9mxURYQ==/base.apk"],nativeLibraryDirectories=[/data/app/com.redtv.tv-WGgQRBIzyt4hd5z9mxURYQ==/lib/x86_64, /system/lib64, /system/vendor/lib64]]
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at java.lang.Class dalvik.system.BaseDexClassLoader.findClass(java.lang.String) (BaseDexClassLoader.java:134)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String, boolean) (ClassLoader.java:379)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String) (ClassLoader.java:312)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at k1.y3 k1.a4.a(k1.a, e0.u, m0.c) (SourceFile:88)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void k1.a.d() (SourceFile:28)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void k1.a.onAttachedToWindow() (SourceFile:1)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.view.View.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (View.java:18361)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.view.ViewGroup.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (ViewGroup.java:3429)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.view.ViewGroup.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (ViewGroup.java:3436)
+10-24 18:52:36.154 21843 21843 I chatty  : uid=10051(com.redtv.tv) identical 1 line
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.view.ViewGroup.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (ViewGroup.java:3436)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.view.ViewRootImpl.performTraversals() (ViewRootImpl.java:1764)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.view.ViewRootImpl.doTraversal() (ViewRootImpl.java:1463)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.view.ViewRootImpl$TraversalRunnable.run() (ViewRootImpl.java:7190)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.view.Choreographer$CallbackRecord.run(long) (Choreographer.java:949)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.view.Choreographer.doCallbacks(int, long) (Choreographer.java:761)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.view.Choreographer.doFrame(long, int) (Choreographer.java:696)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.view.Choreographer$FrameDisplayEventReceiver.run() (Choreographer.java:935)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.os.Handler.handleCallback(android.os.Message) (Handler.java:873)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.os.Handler.dispatchMessage(android.os.Message) (Handler.java:99)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.os.Looper.loop() (Looper.java:193)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void android.app.ActivityThread.main(java.lang.String[]) (ActivityThread.java:6838)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[]) (Method.java:-2)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run() (RuntimeInit.java:493)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv:   at void com.android.internal.os.ZygoteInit.main(java.lang.String[]) (ZygoteInit.java:860)
+10-24 18:52:36.154 21843 21843 I com.redtv.tv: 
+10-24 18:52:36.157  1600 20433 D AutofillManagerServiceImpl: Reset component for user 0 ()
+10-24 18:52:36.169 21843 21843 D Compose Focus: Owner FocusChanged(true)
+10-24 18:52:36.174 21843 21843 I RenderThread: type=1400 audit(0.0:5272): avc: denied { read write } for name="fastpipe" dev="tmpfs" ino=2090 scontext=u:r:untrusted_app:s0:c51,c256,c512,c768 tcontext=u:object_r:device:s0 tclass=chr_file permissive=1
+10-24 18:52:36.174 21843 21843 I RenderThread: type=1400 audit(0.0:5273): avc: denied { open } for path="/dev/fastpipe" dev="tmpfs" ino=2090 scontext=u:r:untrusted_app:s0:c51,c256,c512,c768 tcontext=u:object_r:device:s0 tclass=chr_file permissive=1
+10-24 18:52:36.174 21843 21843 I RenderThread: type=1400 audit(0.0:5274): avc: denied { ioctl } for path="/dev/fastpipe" dev="tmpfs" ino=2090 ioctlcmd=6864 scontext=u:r:untrusted_app:s0:c51,c256,c512,c768 tcontext=u:object_r:device:s0 tclass=chr_file permissive=1
+10-24 18:52:36.179 21843 21843 W com.redtv.tv: Accessing hidden method Landroid/view/RenderNode;->getScaleX()F (dark greylist, linking)
+10-24 18:52:36.179 21843 21843 W com.redtv.tv: Accessing hidden method Landroid/view/RenderNode;->setOutline(Landroid/graphics/Outline;)Z (dark greylist, linking)
+10-24 18:52:36.179 21843 21843 W com.redtv.tv: Accessing hidden method Landroid/view/RenderNode;->setScaleX(F)Z (dark greylist, linking)
+10-24 18:52:36.179 21843 21843 W com.redtv.tv: Accessing hidden method Landroid/view/RenderNode;->setRotationX(F)Z (dark greylist, linking)
+10-24 18:52:36.179 21843 21843 W com.redtv.tv: Accessing hidden method Landroid/view/RenderNode;->getMatrix(Landroid/graphics/Matrix;)V (dark greylist, linking)
+10-24 18:52:36.179 21843 21843 W com.redtv.tv: Accessing hidden method Landroid/view/RenderNode;->getElevation()F (dark greylist, linking)
+10-24 18:52:36.179 21843 21843 W com.redtv.tv: Accessing hidden method Landroid/view/RenderNode;->getAlpha()F (dark greylist, linking)
+10-24 18:52:36.179 21843 21843 W com.redtv.tv: Accessing hidden method Landroid/view/RenderNode;->setRotationY(F)Z (dark greylist, linking)
+10-24 18:52:36.179 21843 21843 W com.redtv.tv: Accessing hidden method Landroid/view/RenderNode;->setPivotY(F)Z (dark greylist, linking)
+10-24 18:52:36.179 21843 21843 W com.redtv.tv: Accessing hidden method Landroid/view/RenderNode;->setTranslationX(F)Z (dark greylist, linking)
+10-24 18:52:36.179 21843 21843 W com.redtv.tv: Accessing hidden method Landroid/view/RenderNode;->setAlpha(F)Z (dark greylist, linking)
+10-24 18:52:36.179 21843 21843 W com.redtv.tv: Accessing hidden method Landroid/view/RenderNode;->setScaleY(F)Z (dark greylist, linking)
+10-24 18:52:36.179 21843 21843 W com.redtv.tv: Accessing hidden method Landroid/view/RenderNode;->setElevation(F)Z (dark greylist, linking)
+10-24 18:52:36.179 21843 21843 W com.redtv.tv: Accessing hidden method Landroid/view/RenderNode;->getClipToOutline()Z (dark greylist, linking)
+10-24 18:52:36.179 21843 21843 W com.redtv.tv: Accessing hidden method Landroid/view/RenderNode;->offsetTopAndBottom(I)Z (dark greylist, linking)
+10-24 18:52:36.180 21843 21843 W com.redtv.tv: Accessing hidden method Landroid/view/RenderNode;->setClipToOutline(Z)Z (dark greylist, linking)
+10-24 18:52:36.180 21843 21843 W com.redtv.tv: Accessing hidden method Landroid/view/RenderNode;->setLayerType(I)Z (dark greylist, linking)
+10-24 18:52:36.180 21843 21843 W com.redtv.tv: Accessing hidden method Landroid/view/RenderNode;->setLayerType(I)Z (dark greylist, linking)
+10-24 18:52:36.180 21843 21843 W com.redtv.tv: Accessing hidden method Landroid/view/RenderNode;->setRotation(F)Z (dark greylist, linking)
+10-24 18:52:36.180 21843 21843 W com.redtv.tv: Accessing hidden method Landroid/view/RenderNode;->setPivotX(F)Z (dark greylist, linking)
+10-24 18:52:36.180 21843 21843 W com.redtv.tv: Accessing hidden method Landroid/view/RenderNode;->setTranslationY(F)Z (dark greylist, linking)
+10-24 18:52:36.180 21843 21843 W com.redtv.tv: Accessing hidden method Landroid/view/RenderNode;->setCameraDistance(F)Z (dark greylist, linking)
+10-24 18:52:36.180 21843 21843 W com.redtv.tv: Accessing hidden method Landroid/view/RenderNode;->getScaleX()F (dark greylist, linking)
+10-24 18:52:36.198 21843 21843 W View    : requestLayout() improperly called by k1.d3{73f74a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 18:52:36.202 21843 21878 I         : fastpipe: Connect success
+10-24 18:52:36.204 21843 21843 I RenderThread: type=1400 audit(0.0:5275): avc: denied { open } for path="/data/local/cfg-idayi/gl_force" dev="sdb2" ino=393548 scontext=u:r:untrusted_app:s0:c51,c256,c512,c768 tcontext=u:object_r:system_data_file:s0 tclass=file permissive=1
+10-24 18:52:36.205 21843 21878 I         : fastpipe: Connect success
+10-24 18:52:36.205 21843 21878 D HostConnection: HostRPC::connect sucess: app=com.redtv.tv, pid=21843, tid=21878, this=0x76387a1e19c0
+10-24 18:52:36.206 21843 21878 D HostConnection: queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:com.redtv.tv
+10-24 18:52:36.207 21843 21878 I ConfigStore: android::hardware::configstore::V1_0::ISurfaceFlingerConfigs::hasWideColorDisplay retrieved: 0
+10-24 18:52:36.207 21843 21878 I ConfigStore: android::hardware::configstore::V1_0::ISurfaceFlingerConfigs::hasHDRDisplay retrieved: 0
+10-24 18:52:36.207 21843 21878 I OpenGLRenderer: Initialized EGL, version 1.4
+10-24 18:52:36.207 21843 21878 D OpenGLRenderer: Swap behavior 1
+10-24 18:52:36.218 21843 21878 D EGL_emulation: eglCreateContext: 0x76388a24e140: maj 3 min 1 rcv 4
+10-24 18:52:36.223 21843 21878 E eglCodecCommon: glUtilsParamSize: unknow param 0x000082da
+10-24 18:52:36.223 21843 21878 E eglCodecCommon: glUtilsParamSize: unknow param 0x000082e5
+10-24 18:52:36.225 21843 21878 D HostConnection: ExtendedRCEncoderContext GL_VERSION return OpenGL ES 3.1 v1
+10-24 18:52:36.226 21843 21878 E eglCodecCommon: glUtilsParamSize: unknow param 0x000087fe
+10-24 18:52:36.226 21843 21878 D skia    : force disable skia program binary by wb!
+10-24 18:52:36.230 21843 21878 D vndksupport: Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 18:52:36.230 21843 21878 D vndksupport: Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 18:52:36.231 21843 21878 E EGL_emulation: tid 21878: eglSurfaceAttrib(1504): error 0x3009 (EGL_BAD_MATCH)
+10-24 18:52:36.231 21843 21878 W OpenGLRenderer: Failed to set EGL_SWAP_BEHAVIOR on surface 0x76387a568e80, error=EGL_BAD_MATCH
+10-24 18:52:36.256  1600  1614 I ActivityManager: Displayed com.redtv.tv/.MainActivity: +743ms
+10-24 18:52:36.256  2134  2134 W ContextImpl: Calling a method in the system process without a qualified user: android.app.ContextImpl.startService:1531 android.content.ContextWrapper.startService:664 android.content.ContextWrapper.startService:664 com.android.coreservice.CoreBroadcastReceiver.onReceive:70 android.app.ActivityThread.handleReceiver:3424 
+10-24 18:52:36.258  2134  2134 W ContextImpl: Calling a method in the system process without a qualified user: android.app.ContextImpl.startService:1531 android.content.ContextWrapper.startService:664 android.content.ContextWrapper.startService:664 com.android.coreservice.CoreBroadcastReceiver.onReceive:70 android.app.ActivityThread.handleReceiver:3424 
+10-24 18:52:36.271 21843 21843 D HomePerf: loadHome = 17 ms
+10-24 18:52:36.307  1478  1540 W SurfaceFlinger: Attempting to set client state on removed layer: Splash Screen com.redtv.tv#0
+10-24 18:52:36.307  1478  1540 W SurfaceFlinger: Attempting to destroy on removed layer: Splash Screen com.redtv.tv#0
+10-24 18:52:36.392 21843 21843 W View    : requestLayout() improperly called by k1.d3{73f74a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 18:52:36.404 21843 21843 D HomeFocus: attempt#1 touch=false viewFocused=true winFocused=true shown=true req=IllegalStateException target=resume-32
+10-24 18:52:36.419  1600  3155 W SchedPolicy: add_tid_to_cgroup failed to write '2219' (No space left on device); fd=25
+10-24 18:52:36.447 21843 21884 W com.redtv.tv: Long monitor contention with owner DefaultDispatcher-worker-1 (21863) at int java.util.regex.Matcher.groupCountImpl(long)(Matcher.java:-2) waiters=3 in q6.e q6.h.p(java.lang.String) for 111ms
+10-24 18:52:36.452 21843 21890 W com.redtv.tv: Long monitor contention with owner DefaultDispatcher-worker-1 (21863) at int java.util.regex.Matcher.groupCountImpl(long)(Matcher.java:-2) waiters=9 in q6.e q6.h.p(java.lang.String) for 113ms
+10-24 18:52:36.458 21843 21901 W com.redtv.tv: Long monitor contention with owner DefaultDispatcher-worker-1 (21863) at int java.util.regex.Matcher.groupCountImpl(long)(Matcher.java:-2) waiters=20 in q6.e q6.h.p(java.lang.String) for 114ms
+10-24 18:52:36.465  1600  1608 W System  : A resource failed to call close. 
+10-24 18:52:36.465  1600  1608 I chatty  : uid=1000(system) FinalizerDaemon identical 19 lines
+10-24 18:52:36.465  1600  1608 W System  : A resource failed to call close. 
+10-24 18:52:37.042 21843 21843 D HomeFocus: 冷启动聚焦续播卡 成功（第 2 次，等窗口焦点 0ms）
+10-24 18:52:37.950  1600  1630 W SchedPolicy: add_tid_to_cgroup failed to write '2547' (No space left on device); fd=25
+10-24 18:52:40.564  1475  1475 I ldinit  : type=1400 audit(0.0:5276): avc: denied { read } for name="partitions" dev="proc" ino=4026532046 scontext=u:r:ldinit:s0 tcontext=u:object_r:proc:s0 tclass=file permissive=1
+10-24 18:52:40.564  1475  1475 I ldinit  : type=1400 audit(0.0:5277): avc: denied { open } for path="/proc/partitions" dev="proc" ino=4026532046 scontext=u:r:ldinit:s0 tcontext=u:object_r:proc:s0 tclass=file permissive=1
+10-24 18:52:40.564  1475  1475 I ldinit  : type=1400 audit(0.0:5278): avc: denied { getattr } for path="/proc/partitions" dev="proc" ino=4026532046 scontext=u:r:ldinit:s0 tcontext=u:object_r:proc:s0 tclass=file permissive=1
+10-24 18:52:41.743 21843 21919 D ProfileInstaller: Installing profile for com.redtv.tv
+10-24 18:52:42.955  2547  2556 W System  : A resource failed to call close. 
+10-24 18:52:47.641 21920 21920 I sh      : type=1400 audit(0.0:5279): avc: denied { dac_override } for capability=1 scontext=u:r:su:s0 tcontext=u:r:su:s0 tclass=capability permissive=1
+10-24 18:52:47.641 21920 21920 I sh      : type=1400 audit(0.0:5280): avc: denied { execute_no_trans } for path="/system/bin/input" dev="sda2" ino=1554 scontext=u:r:su:s0 tcontext=u:object_r:system_file:s0 tclass=file permissive=1
+10-24 18:52:47.641 21920 21920 I input   : type=1400 audit(0.0:5281): avc: denied { getattr } for path="/system/bin/app_process64" dev="sda2" ino=1717 scontext=u:r:su:s0 tcontext=u:object_r:zygote_exec:s0 tclass=file permissive=1
+10-24 18:52:47.641 21920 21920 I input   : type=1400 audit(0.0:5282): avc: denied { execute } for name="app_process64" dev="sda2" ino=1717 scontext=u:r:su:s0 tcontext=u:object_r:zygote_exec:s0 tclass=file permissive=1
+10-24 18:52:47.641 21920 21920 I input   : type=1400 audit(0.0:5283): avc: denied { read open } for path="/system/bin/app_process64" dev="sda2" ino=1717 scontext=u:r:su:s0 tcontext=u:object_r:zygote_exec:s0 tclass=file permissive=1
+10-24 18:52:47.641 21920 21920 I input   : type=1400 audit(0.0:5284): avc: denied { execute_no_trans } for path="/system/bin/app_process64" dev="sda2" ino=1717 scontext=u:r:su:s0 tcontext=u:object_r:zygote_exec:s0 tclass=file permissive=1
+10-24 18:52:47.681 21920 21920 I app_process: type=1400 audit(0.0:5285): avc: denied { read } for name="u:object_r:default_prop:s0" dev="tmpfs" ino=89 scontext=u:r:su:s0 tcontext=u:object_r:default_prop:s0 tclass=file permissive=1
+10-24 18:52:47.681 21920 21920 I app_process: type=1400 audit(0.0:5286): avc: denied { open } for path="/dev/__properties__/u:object_r:default_prop:s0" dev="tmpfs" ino=89 scontext=u:r:su:s0 tcontext=u:object_r:default_prop:s0 tclass=file permissive=1
+10-24 18:52:47.699 21920 21920 I appproc : app_process main with argv: /system/bin com.android.commands.input.Input keyevent KEYCODE_DPAD_UP 
+10-24 18:52:47.699 21920 21920 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+10-24 18:52:47.700 21920 21920 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 18:52:47.740 21920 21920 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 18:52:47.746 21920 21920 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 18:52:47.758 21920 21920 I app_process: The ClassLoaderContext is a special shared library.
+10-24 18:52:47.758 21920 21920 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 18:52:47.758 21920 21920 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 18:52:47.759 21920 21920 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: No such file or directory
+10-24 18:52:47.759 21920 21920 D nativebridge: call UnloadNativeBridge! state=2
+10-24 18:52:47.766 21920 21920 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+10-24 18:52:47.766 21920 21920 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_DPAD_UP, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=37295258, downTime=37295258, deviceId=-1, source=0x101 }
+10-24 18:52:47.768 21920 21920 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_DPAD_UP, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=37295258, downTime=37295258, deviceId=-1, source=0x101 }
+10-24 18:52:47.769 21920 21920 D AndroidRuntime: Shutting down VM
+10-24 18:52:48.517 21930 21930 I appproc : app_process main with argv: /system/bin com.android.commands.input.Input keyevent KEYCODE_DPAD_DOWN 
+10-24 18:52:48.517 21930 21930 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+10-24 18:52:48.518 21930 21930 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 18:52:48.525 21930 21930 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 18:52:48.531 21930 21930 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 18:52:48.543 21930 21930 I app_process: The ClassLoaderContext is a special shared library.
+10-24 18:52:48.543 21930 21930 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 18:52:48.543 21930 21930 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 18:52:48.543 21930 21930 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: No such file or directory
+10-24 18:52:48.543 21930 21930 D nativebridge: call UnloadNativeBridge! state=2
+10-24 18:52:48.550 21930 21930 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+10-24 18:52:48.550 21930 21930 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_DPAD_DOWN, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=37296042, downTime=37296042, deviceId=-1, source=0x101 }
+10-24 18:52:48.552 21930 21930 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_DPAD_DOWN, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=37296042, downTime=37296042, deviceId=-1, source=0x101 }
+10-24 18:52:48.553 21930 21930 D AndroidRuntime: Shutting down VM
+10-24 18:52:49.526 21940 21940 I appproc : app_process main with argv: /system/bin com.android.commands.input.Input keyevent KEYCODE_DPAD_LEFT 
+10-24 18:52:49.526 21940 21940 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+10-24 18:52:49.527 21940 21940 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 18:52:49.534 21940 21940 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 18:52:49.540 21940 21940 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 18:52:49.552 21940 21940 I app_process: The ClassLoaderContext is a special shared library.
+10-24 18:52:49.552 21940 21940 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 18:52:49.552 21940 21940 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 18:52:49.552 21940 21940 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: No such file or directory
+10-24 18:52:49.552 21940 21940 D nativebridge: call UnloadNativeBridge! state=2
+10-24 18:52:49.559 21940 21940 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+10-24 18:52:49.559 21940 21940 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_DPAD_LEFT, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=37297051, downTime=37297051, deviceId=-1, source=0x101 }
+10-24 18:52:49.560 21940 21940 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_DPAD_LEFT, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=37297051, downTime=37297051, deviceId=-1, source=0x101 }
+10-24 18:52:49.561 21940 21940 D AndroidRuntime: Shutting down VM
+10-24 18:52:49.955 21950 21950 I appproc : app_process main with argv: /system/bin com.android.commands.input.Input keyevent KEYCODE_DPAD_LEFT 
+10-24 18:52:49.955 21950 21950 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+10-24 18:52:49.956 21950 21950 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 18:52:49.963 21950 21950 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 18:52:49.969 21950 21950 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 18:52:49.981 21950 21950 I app_process: The ClassLoaderContext is a special shared library.
+10-24 18:52:49.981 21950 21950 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 18:52:49.981 21950 21950 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 18:52:49.981 21950 21950 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: No such file or directory
+10-24 18:52:49.981 21950 21950 D nativebridge: call UnloadNativeBridge! state=2
+10-24 18:52:49.988 21950 21950 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+10-24 18:52:49.988 21950 21950 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_DPAD_LEFT, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=37297480, downTime=37297480, deviceId=-1, source=0x101 }
+10-24 18:52:49.990 21950 21950 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_DPAD_LEFT, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=37297480, downTime=37297480, deviceId=-1, source=0x101 }
+10-24 18:52:49.990 21950 21950 D AndroidRuntime: Shutting down VM
+10-24 18:52:50.393 21960 21960 I appproc : app_process main with argv: /system/bin com.android.commands.input.Input keyevent KEYCODE_DPAD_LEFT 
+10-24 18:52:50.393 21960 21960 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+10-24 18:52:50.395 21960 21960 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 18:52:50.402 21960 21960 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 18:52:50.407 21960 21960 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 18:52:50.420 21960 21960 I app_process: The ClassLoaderContext is a special shared library.
+10-24 18:52:50.420 21960 21960 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 18:52:50.420 21960 21960 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 18:52:50.420 21960 21960 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: No such file or directory
+10-24 18:52:50.420 21960 21960 D nativebridge: call UnloadNativeBridge! state=2
+10-24 18:52:50.427 21960 21960 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+10-24 18:52:50.427 21960 21960 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_DPAD_LEFT, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=37297919, downTime=37297919, deviceId=-1, source=0x101 }
+10-24 18:52:50.429 21960 21960 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_DPAD_LEFT, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=37297919, downTime=37297919, deviceId=-1, source=0x101 }
+10-24 18:52:50.429 21960 21960 D AndroidRuntime: Shutting down VM
+10-24 18:52:50.827 21970 21970 I appproc : app_process main with argv: /system/bin com.android.commands.input.Input keyevent KEYCODE_DPAD_LEFT 
+10-24 18:52:50.827 21970 21970 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+10-24 18:52:50.828 21970 21970 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 18:52:50.835 21970 21970 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 18:52:50.841 21970 21970 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 18:52:50.853 21970 21970 I app_process: The ClassLoaderContext is a special shared library.
+10-24 18:52:50.853 21970 21970 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 18:52:50.853 21970 21970 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 18:52:50.853 21970 21970 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: No such file or directory
+10-24 18:52:50.853 21970 21970 D nativebridge: call UnloadNativeBridge! state=2
+10-24 18:52:50.860 21970 21970 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+10-24 18:52:50.860 21970 21970 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_DPAD_LEFT, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=37298352, downTime=37298352, deviceId=-1, source=0x101 }
+10-24 18:52:50.862 21970 21970 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_DPAD_LEFT, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=37298352, downTime=37298352, deviceId=-1, source=0x101 }
+10-24 18:52:50.862 21970 21970 D AndroidRuntime: Shutting down VM
+10-24 18:52:51.262 21980 21980 I appproc : app_process main with argv: /system/bin com.android.commands.input.Input keyevent KEYCODE_DPAD_LEFT 
+10-24 18:52:51.262 21980 21980 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+10-24 18:52:51.263 21980 21980 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 18:52:51.270 21980 21980 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 18:52:51.275 21980 21980 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 18:52:51.288 21980 21980 I app_process: The ClassLoaderContext is a special shared library.
+10-24 18:52:51.288 21980 21980 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 18:52:51.288 21980 21980 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 18:52:51.288 21980 21980 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: No such file or directory
+10-24 18:52:51.288 21980 21980 D nativebridge: call UnloadNativeBridge! state=2
+10-24 18:52:51.295 21980 21980 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+10-24 18:52:51.295 21980 21980 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_DPAD_LEFT, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=37298787, downTime=37298787, deviceId=-1, source=0x101 }
+10-24 18:52:51.296 21980 21980 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_DPAD_LEFT, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=37298787, downTime=37298787, deviceId=-1, source=0x101 }
+10-24 18:52:51.297 21980 21980 D AndroidRuntime: Shutting down VM
+10-24 18:52:51.696 21990 21990 I appproc : app_process main with argv: /system/bin com.android.commands.input.Input keyevent KEYCODE_DPAD_LEFT 
+10-24 18:52:51.696 21990 21990 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+10-24 18:52:51.698 21990 21990 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 18:52:51.705 21990 21990 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 18:52:51.710 21990 21990 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 18:52:51.723 21990 21990 I app_process: The ClassLoaderContext is a special shared library.
+10-24 18:52:51.723 21990 21990 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 18:52:51.723 21990 21990 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 18:52:51.723 21990 21990 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: No such file or directory
+10-24 18:52:51.723 21990 21990 D nativebridge: call UnloadNativeBridge! state=2
+10-24 18:52:51.730 21990 21990 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+10-24 18:52:51.730 21990 21990 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_DPAD_LEFT, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=37299222, downTime=37299222, deviceId=-1, source=0x101 }
+10-24 18:52:51.732 21990 21990 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_DPAD_LEFT, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=37299222, downTime=37299222, deviceId=-1, source=0x101 }
+10-24 18:52:51.733 21990 21990 D AndroidRuntime: Shutting down VM
+10-24 18:52:52.160 22000 22000 I appproc : app_process main with argv: /system/bin com.android.commands.input.Input keyevent KEYCODE_DPAD_LEFT 
+10-24 18:52:52.160 22000 22000 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+10-24 18:52:52.161 22000 22000 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 18:52:52.168 22000 22000 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 18:52:52.174 22000 22000 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 18:52:52.186 22000 22000 I app_process: The ClassLoaderContext is a special shared library.
+10-24 18:52:52.186 22000 22000 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 18:52:52.186 22000 22000 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 18:52:52.186 22000 22000 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: No such file or directory
+10-24 18:52:52.186 22000 22000 D nativebridge: call UnloadNativeBridge! state=2
+10-24 18:52:52.193 22000 22000 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+10-24 18:52:52.193 22000 22000 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_DPAD_LEFT, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=37299685, downTime=37299685, deviceId=-1, source=0x101 }
+10-24 18:52:52.195 22000 22000 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_DPAD_LEFT, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=37299685, downTime=37299685, deviceId=-1, source=0x101 }
+10-24 18:52:52.195 22000 22000 D AndroidRuntime: Shutting down VM
+10-24 18:52:52.592 22010 22010 I appproc : app_process main with argv: /system/bin com.android.commands.input.Input keyevent KEYCODE_DPAD_LEFT 
+10-24 18:52:52.592 22010 22010 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+10-24 18:52:52.593 22010 22010 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 18:52:52.600 22010 22010 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 18:52:52.605 22010 22010 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 18:52:52.618 22010 22010 I app_process: The ClassLoaderContext is a special shared library.
+10-24 18:52:52.618 22010 22010 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 18:52:52.618 22010 22010 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 18:52:52.618 22010 22010 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: No such file or directory
+10-24 18:52:52.618 22010 22010 D nativebridge: call UnloadNativeBridge! state=2
+10-24 18:52:52.625 22010 22010 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+10-24 18:52:52.625 22010 22010 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_DPAD_LEFT, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=37300117, downTime=37300117, deviceId=-1, source=0x101 }
+10-24 18:52:52.627 22010 22010 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_DPAD_LEFT, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=37300117, downTime=37300117, deviceId=-1, source=0x101 }
+10-24 18:52:52.627 22010 22010 D AndroidRuntime: Shutting down VM
+10-24 18:52:53.023 22020 22020 I appproc : app_process main with argv: /system/bin com.android.commands.input.Input keyevent KEYCODE_DPAD_LEFT 
+10-24 18:52:53.024 22020 22020 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+10-24 18:52:53.025 22020 22020 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 18:52:53.032 22020 22020 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 18:52:53.037 22020 22020 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 18:52:53.050 22020 22020 I app_process: The ClassLoaderContext is a special shared library.
+10-24 18:52:53.050 22020 22020 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 18:52:53.050 22020 22020 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 18:52:53.050 22020 22020 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: No such file or directory
+10-24 18:52:53.050 22020 22020 D nativebridge: call UnloadNativeBridge! state=2
+10-24 18:52:53.057 22020 22020 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+10-24 18:52:53.057 22020 22020 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_DPAD_LEFT, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=37300549, downTime=37300549, deviceId=-1, source=0x101 }
+10-24 18:52:53.059 22020 22020 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_DPAD_LEFT, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=37300549, downTime=37300549, deviceId=-1, source=0x101 }
+10-24 18:52:53.059 22020 22020 D AndroidRuntime: Shutting down VM
+10-24 18:52:53.458 22030 22030 I appproc : app_process main with argv: /system/bin com.android.commands.input.Input keyevent KEYCODE_DPAD_LEFT 
+10-24 18:52:53.458 22030 22030 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+10-24 18:52:53.459 22030 22030 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 18:52:53.466 22030 22030 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 18:52:53.472 22030 22030 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 18:52:53.484 22030 22030 I app_process: The ClassLoaderContext is a special shared library.
+10-24 18:52:53.484 22030 22030 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 18:52:53.484 22030 22030 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 18:52:53.484 22030 22030 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: No such file or directory
+10-24 18:52:53.484 22030 22030 D nativebridge: call UnloadNativeBridge! state=2
+10-24 18:52:53.491 22030 22030 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+10-24 18:52:53.491 22030 22030 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_DPAD_LEFT, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=37300983, downTime=37300983, deviceId=-1, source=0x101 }
+10-24 18:52:53.493 22030 22030 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_DPAD_LEFT, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=37300983, downTime=37300983, deviceId=-1, source=0x101 }
+10-24 18:52:53.493 22030 22030 D AndroidRuntime: Shutting down VM
+10-24 18:52:54.910 22040 22040 I appproc : app_process main with argv: /system/bin com.android.commands.uiautomator.Launcher dump /sdcard/b3_r32b_home.xml 
+10-24 18:52:54.910 22040 22040 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+10-24 18:52:54.912 22040 22040 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 18:52:54.919 22040 22040 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 18:52:54.924 22040 22040 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 18:52:54.936 22040 22040 I app_process: The ClassLoaderContext is a special shared library.
+10-24 18:52:54.936 22040 22040 I app_process: The ClassLoaderContext is a special shared library.
+10-24 18:52:54.937 22040 22040 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 18:52:54.937 22040 22040 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 18:52:54.937 22040 22040 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: No such file or directory
+10-24 18:52:54.937 22040 22040 D nativebridge: call UnloadNativeBridge! state=2
+10-24 18:52:54.941 22040 22040 I uiautomator: type=1400 audit(0.0:5300): avc: denied { transfer } for scontext=u:r:su:s0 tcontext=u:r:system_server:s0 tclass=binder permissive=1
+10-24 18:52:54.941  1600  1600 I system_server: type=1400 audit(0.0:5301): avc: denied { call } for scontext=u:r:system_server:s0 tcontext=u:r:su:s0 tclass=binder permissive=1
+10-24 18:52:54.941  1600  1600 I system_server: type=1400 audit(0.0:5302): avc: denied { transfer } for scontext=u:r:system_server:s0 tcontext=u:r:su:s0 tclass=binder permissive=1
+10-24 18:52:54.944 22040 22040 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+10-24 18:52:54.946  1600  1600 V SettingsProvider: Notifying for 0: content://settings/secure/accessibility_enabled
+10-24 18:52:55.948 21843 21843 I com.redtv.tv: type=1400 audit(0.0:5303): avc: denied { call } for scontext=u:r:untrusted_app:s0:c51,c256,c512,c768 tcontext=u:r:su:s0 tclass=binder permissive=1
+10-24 18:52:55.948 22040 22040 I uiautomator: type=1400 audit(0.0:5304): avc: denied { read } for name="u:object_r:exported3_default_prop:s0" dev="tmpfs" ino=99 scontext=u:r:su:s0 tcontext=u:object_r:exported3_default_prop:s0 tclass=file permissive=1
+10-24 18:52:55.948 22040 22040 I uiautomator: type=1400 audit(0.0:5305): avc: denied { open } for path="/dev/__properties__/u:object_r:exported3_default_prop:s0" dev="tmpfs" ino=99 scontext=u:r:su:s0 tcontext=u:object_r:exported3_default_prop:s0 tclass=file permissive=1
+10-24 18:52:55.948 22040 22040 I uiautomator: type=1400 audit(0.0:5306): avc: denied { getattr } for path="/dev/__properties__/u:object_r:exported3_default_prop:s0" dev="tmpfs" ino=99 scontext=u:r:su:s0 tcontext=u:object_r:exported3_default_prop:s0 tclass=file permissive=1
+10-24 18:52:55.948 22040 22040 I uiautomator: type=1400 audit(0.0:5307): avc: denied { read } for name="primary" dev="tmpfs" ino=246 scontext=u:r:su:s0 tcontext=u:object_r:storage_file:s0 tclass=lnk_file permissive=1
+10-24 18:52:55.948 22040 22040 I uiautomator: type=1400 audit(0.0:5308): avc: denied { search } for name="/" dev="tmpfs" ino=225 scontext=u:r:su:s0 tcontext=u:object_r:tmpfs:s0 tclass=dir permissive=1
+10-24 18:52:55.948 22040 22040 I uiautomator: type=1400 audit(0.0:5309): avc: denied { search } for name="user" dev="tmpfs" ino=234 scontext=u:r:su:s0 tcontext=u:object_r:mnt_user_file:s0 tclass=dir permissive=1
+10-24 18:52:55.955 22040 22040 W AccessibilityNodeInfoDumper: Fetch time: 2ms
+10-24 18:52:55.955  1600  3155 W WindowManager: removeWindowToken: Attempted to remove non-existing token: android.os.Binder@5f94ee1
+10-24 18:52:55.956  1600  1600 V SettingsProvider: Notifying for 0: content://settings/secure/accessibility_enabled
+10-24 18:52:55.961 22040 22040 D AndroidRuntime: Shutting down VM
+10-24 18:52:56.266 22057 22057 I appproc : app_process main with argv: /system/bin com.android.commands.input.Input keyevent KEYCODE_DPAD_CENTER 
+10-24 18:52:56.266 22057 22057 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+10-24 18:52:56.267 22057 22057 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 18:52:56.274 22057 22057 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 18:52:56.280 22057 22057 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 18:52:56.292 22057 22057 I app_process: The ClassLoaderContext is a special shared library.
+10-24 18:52:56.292 22057 22057 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 18:52:56.292 22057 22057 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 18:52:56.292 22057 22057 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: No such file or directory
+10-24 18:52:56.292 22057 22057 D nativebridge: call UnloadNativeBridge! state=2
+10-24 18:52:56.299 22057 22057 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+10-24 18:52:56.299 22057 22057 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_DPAD_CENTER, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=37303791, downTime=37303791, deviceId=-1, source=0x101 }
+10-24 18:52:56.301 22057 22057 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_DPAD_CENTER, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=37303791, downTime=37303791, deviceId=-1, source=0x101 }
+10-24 18:52:56.302 22057 22057 D AndroidRuntime: Shutting down VM
+10-24 18:52:56.309 21843 21843 I ExoPlayerImpl: Init 2cd3956 [AndroidXMedia3/1.2.1] [marlin, 25060RK16C, REDMI, 28]
+10-24 18:52:56.340 21843 21843 W View    : requestLayout() improperly called by k1.d3{73f74a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 18:52:56.376 21843 21843 W View    : requestLayout() improperly called by k1.d3{73f74a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 18:52:56.390 21843 21849 I com.redtv.tv: Compiler allocated 6MB to compile void q7.b0.a(long, int, int, java.lang.String, i8.a, i8.a, q7.l0, e0.m, int, int)
+10-24 18:52:56.395 21843 21843 I PlayStart: 起播尝试 kind=HLS 探测0ms/0次 线路已花37ms 看门狗15000ms
+10-24 18:52:56.398 21843 21843 W View    : requestLayout() improperly called by k1.d3{73f74a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 18:52:56.398 21843 22071 D NetworkSecurityConfig: No Network Security Config specified, using platform default
+10-24 18:52:57.075 21843 21843 W View    : requestLayout() improperly called by k1.d3{73f74a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 18:52:58.363  1600  1614 E memtrack: Couldn't load memtrack module
+10-24 18:52:58.363  1600  1614 W android.os.Debug: failed to get memory consumption info: -1
+10-24 18:52:58.410 21843 21887 W HlsAdSkimmer: 播放表读取异常，本轮不跳广告: Failed to connect to /127.0.0.1:9
+10-24 18:52:59.405 21843 22069 E ExoPlayerImplInternal: Playback error
+10-24 18:52:59.405 21843 22069 E ExoPlayerImplInternal:   k3.n: Source error
+10-24 18:52:59.405 21843 22069 E ExoPlayerImplInternal:       at k3.j0.k(SourceFile:17)
+10-24 18:52:59.405 21843 22069 E ExoPlayerImplInternal:       at k3.j0.handleMessage(SourceFile:358)
+10-24 18:52:59.405 21843 22069 E ExoPlayerImplInternal:       at android.os.Handler.dispatchMessage(Handler.java:102)
+10-24 18:52:59.405 21843 22069 E ExoPlayerImplInternal:       at android.os.Looper.loop(Looper.java:193)
+10-24 18:52:59.405 21843 22069 E ExoPlayerImplInternal:       at android.os.HandlerThread.run(HandlerThread.java:65)
+10-24 18:52:59.405 21843 22069 E ExoPlayerImplInternal:   Caused by: i3.v: java.net.ConnectException: Failed to connect to /127.0.0.1:9
+10-24 18:52:59.405 21843 22069 E ExoPlayerImplInternal:       at i3.q.j(SourceFile:528)
+10-24 18:52:59.405 21843 22069 E ExoPlayerImplInternal:       at i3.m.j(SourceFile:301)
+10-24 18:52:59.405 21843 22069 E ExoPlayerImplInternal:       at i3.b0.j(SourceFile:10)
+10-24 18:52:59.405 21843 22069 E ExoPlayerImplInternal:       at i3.j.a(SourceFile:1)
+10-24 18:52:59.405 21843 22069 E ExoPlayerImplInternal:       at x3.p.a(SourceFile:16)
+10-24 18:52:59.405 21843 22069 E ExoPlayerImplInternal:       at x3.j.run(SourceFile:1)
+10-24 18:52:59.405 21843 22069 E ExoPlayerImplInternal:       at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+10-24 18:52:59.405 21843 22069 E ExoPlayerImplInternal:       at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+10-24 18:52:59.405 21843 22069 E ExoPlayerImplInternal:       at java.lang.Thread.run(Thread.java:764)
+10-24 18:52:59.405 21843 22069 E ExoPlayerImplInternal:   Caused by: java.net.ConnectException: Failed to connect to /127.0.0.1:9
+10-24 18:52:59.405 21843 22069 E ExoPlayerImplInternal:       at com.android.okhttp.internal.io.RealConnection.connectSocket(RealConnection.java:143)
+10-24 18:52:59.405 21843 22069 E ExoPlayerImplInternal:       at com.android.okhttp.internal.io.RealConnection.connect(RealConnection.java:112)
+10-24 18:52:59.405 21843 22069 E ExoPlayerImplInternal:       at com.android.okhttp.internal.http.StreamAllocation.findConnection(StreamAllocation.java:184)
+10-24 18:52:59.405 21843 22069 E ExoPlayerImplInternal:       at com.android.okhttp.internal.http.StreamAllocation.findHealthyConnection(StreamAllocation.java:126)
+10-24 18:52:59.405 21843 22069 E ExoPlayerImplInternal:       at com.android.okhttp.internal.http.StreamAllocation.newStream(StreamAllocation.java:95)
+10-24 18:52:59.405 21843 22069 E ExoPlayerImplInternal:       at com.android.okhttp.internal.http.HttpEngine.connect(HttpEngine.java:281)
+10-24 18:52:59.405 21843 22069 E ExoPlayerImplInternal:       at com.android.okhttp.internal.http.HttpEngine.sendRequest(HttpEngine.java:224)
+10-24 18:52:59.405 21843 22069 E ExoPlayerImplInternal:       at com.android.okhttp.internal.huc.HttpURLConnectionImpl.execute(HttpURLConnectionImpl.java:466)
+10-24 18:52:59.405 21843 22069 E ExoPlayerImplInternal:       at com.android.okhttp.internal.huc.HttpURLConnectionImpl.connect(HttpURLConnectionImpl.java:132)
+10-24 18:52:59.405 21843 22069 E ExoPlayerImplInternal:       at com.android.okhttp.internal.huc.DelegatingHttpsURLConnection.connect(DelegatingHttpsURLConnection.java:89)
+10-24 18:52:59.405 21843 22069 E ExoPlayerImplInternal:       at com.android.okhttp.internal.huc.HttpsURLConnectionImpl.connect(HttpsURLConnectionImpl.java:26)
+10-24 18:52:59.405 21843 22069 E ExoPlayerImplInternal:       at i3.q.y(SourceFile:214)
+10-24 18:52:59.405 21843 22069 E ExoPlayerImplInternal:       at i3.q.x(SourceFile:55)
+10-24 18:52:59.405 21843 22069 E ExoPlayerImplInternal:       at i3.q.j(SourceFile:15)
+10-24 18:52:59.405 21843 22069 E ExoPlayerImplInternal:       ... 8 more
+10-24 18:52:59.424 21843 21843 W PlayerStall: 触发换线: [播放器报错 ERROR_CODE_IO_NETWORK_CONNECTION_FAILED] 续播点0s
+10-24 18:52:59.436 21843 21843 W PlayerStall: 换线终止: 集=46 候选线路=10 已判死=1 文案=本集暂无其他线路可播，请按返回键返回选集
+10-24 18:52:59.450 21843 21843 W PlayerStall: 落终态错误页: 本集暂无其他线路可播，请按返回键返回选集
+10-24 18:52:59.453 21843 21843 W View    : requestLayout() improperly called by k1.d3{73f74a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 18:52:59.456  1600  1608 W System  : A resource failed to call close. 
+10-24 18:52:59.457  1600  1608 I chatty  : uid=1000(system) FinalizerDaemon identical 16 lines
+10-24 18:52:59.457  1600  1608 W System  : A resource failed to call close. 
+10-24 18:53:06.408 14429 14429 I <-host-15: type=1400 audit(0.0:5334): avc: denied { read } for path="socket:[472621]" dev="sockfs" ino=472621 scontext=u:r:su:s0 tcontext=u:r:su:s0 tclass=tcp_socket permissive=1
+10-24 18:53:06.408 14429 14429 I ->host-15: type=1400 audit(0.0:5335): avc: denied { write } for path="socket:[472621]" dev="sockfs" ino=472621 scontext=u:r:su:s0 tcontext=u:r:su:s0 tclass=tcp_socket permissive=1
+10-24 18:53:06.408 22075 22075 I sh      : type=1400 audit(0.0:5336): avc: denied { write search } for name="tmp" dev="sdb2" ino=393218 scontext=u:r:su:s0 tcontext=u:object_r:shell_data_file:s0 tclass=dir permissive=1
+10-24 18:53:06.408 22075 22075 I sh      : type=1400 audit(0.0:5337): avc: denied { getattr } for path="/data/local/tmp" dev="sdb2" ino=393218 scontext=u:r:su:s0 tcontext=u:object_r:shell_data_file:s0 tclass=dir permissive=1
+10-24 18:53:06.491 22078 22078 I screencap: type=1400 audit(0.0:5338): avc: denied { setattr } for name="b3_r32b_err.png" dev="sdc2" ino=1442374 scontext=u:r:su:s0 tcontext=u:object_r:media_rw_data_file:s0 tclass=file permissive=1
+10-24 18:53:06.504 22078 22078 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 18:53:06.504 22078 22078 D vndksupport: Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 18:53:06.504 22078 22078 D vndksupport: Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 18:53:06.509 22078 22078 I         : fastpipe: Connect success
+10-24 18:53:06.512 22078 22078 I         : fastpipe: Connect success
+10-24 18:53:06.512 22078 22078 D HostConnection: HostRPC::connect sucess: app=screencap, pid=22078, tid=22078, this=0x763893ee4540
+10-24 18:53:06.512 22078 22078 D HostConnection: queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 18:53:06.597  2179  2179 D MediaScannerReceiver: action: android.intent.action.MEDIA_SCANNER_SCAN_FILE path: /storage/emulated/0/b3_r32b_err.png
+10-24 18:53:06.778 22087 22087 I appproc : app_process main with argv: /system/bin com.android.commands.uiautomator.Launcher dump /sdcard/b3_r32b_err.xml 
+10-24 18:53:06.778 22087 22087 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+10-24 18:53:06.779 22087 22087 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 18:53:06.786 22087 22087 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 18:53:06.792 22087 22087 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 18:53:06.804 22087 22087 I app_process: The ClassLoaderContext is a special shared library.
+10-24 18:53:06.804 22087 22087 I app_process: The ClassLoaderContext is a special shared library.
+10-24 18:53:06.804 22087 22087 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 18:53:06.804 22087 22087 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 18:53:06.804 22087 22087 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: No such file or directory
+10-24 18:53:06.804 22087 22087 D nativebridge: call UnloadNativeBridge! state=2
+10-24 18:53:06.811 22087 22087 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+10-24 18:53:06.813  1600  1600 V SettingsProvider: Notifying for 0: content://settings/secure/accessibility_enabled
+10-24 18:53:07.814 22087 22087 I uiautomator: type=1400 audit(0.0:5362): avc: denied { create } for name="b3_r32b_err.xml" scontext=u:r:su:s0 tcontext=u:object_r:sdcardfs:s0 tclass=file permissive=1
+10-24 18:53:07.814 22087 22087 I uiautomator: type=1400 audit(0.0:5363): avc: denied { write } for path="/storage/emulated/0/b3_r32b_err.xml" dev="sdcardfs" ino=1442375 scontext=u:r:su:s0 tcontext=u:object_r:sdcardfs:s0 tclass=file permissive=1
+10-24 18:53:07.819 22087 22087 E AccessibilityInteractionClient: Duplicate node.
+10-24 18:53:07.827 22087 22087 W AccessibilityNodeInfoDumper: Fetch time: 7ms
+10-24 18:53:07.830  1600 21401 W WindowManager: removeWindowToken: Attempted to remove non-existing token: android.os.Binder@f5cddde
+10-24 18:53:07.830  1600  1600 V SettingsProvider: Notifying for 0: content://settings/secure/accessibility_enabled
+10-24 18:53:07.838 22087 22087 D AndroidRuntime: Shutting down VM
+10-24 18:53:07.978 22100 22100 I sh      : type=1400 audit(0.0:5364): avc: denied { getattr } for path="/system/bin/logcat" dev="sda2" ino=1790 scontext=u:r:su:s0 tcontext=u:object_r:logcat_exec:s0 tclass=file permissive=1
+10-24 18:53:07.978 22100 22100 I sh      : type=1400 audit(0.0:5365): avc: denied { execute } for name="logcat" dev="sda2" ino=1790 scontext=u:r:su:s0 tcontext=u:object_r:logcat_exec:s0 tclass=file permissive=1
+10-24 18:53:07.978 22100 22100 I sh      : type=1400 audit(0.0:5366): avc: denied { read open } for path="/system/bin/logcat" dev="sda2" ino=1790 scontext=u:r:su:s0 tcontext=u:object_r:logcat_exec:s0 tclass=file permissive=1
