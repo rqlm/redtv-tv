@@ -1,0 +1,88 @@
+# FULLQA-C 原始取证记录（2026-10-24，雷电 emulator-5554）
+# 采集来源：adb shell date / logcat / dumpsys jobscheduler / 导出库 exp20261024.db
+# 本文件只记录命令回显，不做加工。
+
+## 0. 设备时间与包身份
+$ adb -s emulator-5554 shell date
+Sat Oct 24 21:02:59 CST 2026
+
+$ adb -s emulator-5554 shell dumpsys package com.redtv.tv | grep -E "firstInstallTime|lastUpdateTime|versionName|versionCode"
+versionCode=78 minSdk=21 targetSdk=34
+    versionName=0.4.74-offline
+    firstInstallTime=2026-10-10 18:31:44
+    lastUpdateTime=2026-10-24 20:44:21
+
+## 1. 随包模型（HEAD 源码 app/src/main/assets/filter_model.txt）
+$ grep -nE "^(block_threshold|feature_count|quota)" app/src/main/assets/filter_model.txt
+14:feature_count=1500
+15:block_threshold=1.01
+（权重段 1500 行；md5 9c2b178b06425d4f10a924eb8eeae58e）
+
+## 2. 设备侧模型加载日志（logcat 覆盖 20:56:44 起）
+$ adb -s emulator-5554 logcat -d -v time | grep -E "FilterModelSource"
+10-24 20:57:25.336 I/FilterModelSource(24035): 过滤模型就位：特征 1500 条，阈值 1.01
+
+## 3. WorkManager 采集任务历史（dumpsys jobscheduler）
+$ adb -s emulator-5554 shell dumpsys jobscheduler | grep -A 40 "com.redtv.tv" | head -120
+u0a51 / com.redtv.tv:
+    1x pending 1x active-top
+    1x canceled
+  Max concurrency: 1 total, 1 foreground
+
+Current stats at 2026-10-24-14-39-22 (-6h23m31s960ms) over +6h23m31s960ms:
+  1000 / android:
+    1x pending 1x active
+    1x canceled
+  u0a51 / com.redtv.tv:
+    1x pending 1% 1x active-top
+    1x canceled
+  Max concurrency: 1 total, 1 foreground
+
+  Job history:
+    -12h30m29s726ms   START: #1000/801 android/com.android.server.pm.BackgroundDexOptService
+    -12h30m24s505ms  STOP-P: #1000/801 android/com.android.server.pm.BackgroundDexOptService app called jobFinished
+    -12h28m30s425ms   START: #u0a51/57 com.redtv.tv/androidx.work.impl.background.systemjob.SystemJobService
+    -12h27m20s568ms  STOP-P: #u0a51/57 com.redtv.tv/androidx.work.impl.background.systemjob.SystemJobService app called jobFinished
+     -8h25m49s697ms   START: #1000/20537 android/com.android.server.backup.KeyValueBackupJob
+     -8h25m49s637ms  STOP-P: #1000/20537 android/com.android.server.backup.KeyValueBackupJob onStartJob returned false
+     -6h23m31s960ms   START: #u0a51/58 com.redtv.tv/androidx.work.impl.background.systemjob.SystemJobService
+     -6h20m31s463ms  STOP-P: #u0a51/58 com.redtv.tv/androidx.work.impl.background.systemjob.SystemJobService app called jobFinished
+     -2h17m23s343ms   START: #1000/20537 android/com.android.server.backup.KeyValueBackupJob
+     -2h17m23s281ms   STOP-P: #1000/20537 android/com.android.server.backup.KeyValueBackupJob onStartJob returned false
+
+（以 21:02:53 为基准换算）
+  #u0a51/57  START 08:34:23 → STOP 08:35:33   （70s）
+  #u0a51/58  START 14:39:22 → STOP 14:42:22   （180s，含 600s 段上限内的正常结束）
+  两次均早于 HEAD 包安装时刻 20:44:21
+
+## 4. 导出库计数（exp20261024.db，20:50 导出快照）
+$ sqlite3 exp20261024.db "SELECT count(*) FROM tb_video WHERE deleted=0 AND status=1;"
+1296
+$ sqlite3 exp20261024.db "SELECT count(*) FROM tb_video WHERE deleted=0 AND status=0;"
+0
+$ sqlite3 exp20261024.db "SELECT count(*) FROM tb_video WHERE deleted=1;"
+468
+$ sqlite3 exp20261024.db "SELECT count(*) FROM tb_source_cursor;"
+57
+
+## 5. 采集游标最近更新（tb_source_cursor 按 update_time 倒序）
+$ sqlite3 exp20261024.db "SELECT * FROM tb_source_cursor ORDER BY rowid DESC LIMIT 6;"
+19|0||1792822929000|1|1792824142963
+19|13|国产剧|1792820785000|1|1792824137673
+19|2|电视剧|0|1|1792824135484
+18|0||1792823089000|1|1792824134092
+18|26|国产剧|1792821316000|1|1792824129776
+18|8|连续剧|0|1|1792824126568
+
+$ sqlite3 exp20261024.db "SELECT datetime(1792824142963/1000,'unixepoch','+8 hours');"
+2026-10-24 14:42:22
+
+## 6. 复查窗口算术（用于 DEF-R-A 复核）
+$ sqlite3 exp20261024.db "SELECT create_time ... LIMIT 1 OFFSET 99; / OFFSET 100;"
+1792460810288   （第 100 新，2026-10-20 09:46:50）
+1792460808803   （第 101 新）
+$ sqlite3 exp20261024.db "SELECT max(create_time) FROM tb_video WHERE deleted=0 AND status=1;"
+1792731039777   （2026-10-23 12:50:39）
+$ sqlite3 exp20261024.db "SELECT count(*) FROM tb_video WHERE deleted=0 AND status=1 AND create_time > 1792731039777;"
+0
+待查总数 418（设备设置页「待查 418 部」与 SQL count 同值）

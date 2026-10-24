@@ -1,0 +1,157 @@
+# FULLQA-REGRESS 原始取证记录（2026-10-24，雷电 emulator-5554）
+# 轮次：r1-ld（HEAD 包）
+# 本文件只记录命令回显与截图清单，不做加工。
+
+## 0. 设备与包身份（起手/收手各一次）
+$ adb -s emulator-5554 shell date
+Sat Oct 24 21:16:00 CST 2026
+
+$ adb -s emulator-5554 shell "getprop ro.product.model; getprop ro.build.version.sdk; cat /proc/sys/kernel/random/boot_id"
+25060RK16C
+28
+65698d23-2bbd-4725-ab0d-87a215d5d82b
+
+$ adb -s emulator-5554 shell "dumpsys package com.redtv.tv | grep -E 'versionCode|versionName|firstInstallTime|lastUpdateTime'"
+    versionCode=78 minSdk=21 targetSdk=34
+    versionName=0.4.74-offline
+    firstInstallTime=2026-10-10 18:31:44
+    lastUpdateTime=2026-10-24 20:44:21
+（包 md5 a8ddc836e28d1e0493c3145c61682fa8 / 8,185,266 B，由 FULLQA-B0 起手 adb pull 复认；本轮未换包）
+
+## 1. 截图清单（C:/tmp/fullqa2/，界面截图不入库）
+21:04:52 rg0_start.png            111752
+21:04:54 rg1_home.png            1493393
+21:05:04 rg2_down1.png           1470211
+21:05:05 rg3_down2.png           1861589
+21:05:17 rg4_detail.png            54013
+21:05:32 rg5_playing.png         1008561
+21:05:43 rg6_pause.png            793611
+21:05:47 rg7_resume.png          1219685
+21:06:04 rg8_rewind_bubble.png    869671
+21:06:07 rg9_fast_bubble.png     1805613
+21:06:09 rg10_after_commit.png     61540
+21:07:02 rg11_ep11.png           1425864
+21:07:12 rg12_ff3_bubble.png     1737036
+21:07:14 rg13_ff3_after.png      1037927
+21:07:32 rg14_next_bubble.png      57263
+21:07:39 rg15_ep12_playing.png    125962
+21:07:40 rg16_prev_bubble.png      56167
+21:07:46 rg17_ep11_playing.png    140087
+21:08:51 rg18_back1_osd_hidden.png 478110
+21:09:15 rg19_detail_entry_osd.png 51707
+21:09:17 rg20_back1_osd_hidden.png 17278
+21:09:29 rg21_after_wait.png     1701296
+21:09:40 rg22_back2_detail.png    478110
+21:09:59 rg23_down_line_row.png   483090
+21:10:13 rg24_line_selected.png   478677
+21:10:14 rg25_up_play.png         478251
+21:11:07 rg26_yhm_playing.png    1438890
+21:11:39 rg27_back_to_detail.png  478251
+21:11:41 rg28_focus_tym.png       483008
+21:11:50 rg29_tym_selected.png    478190
+21:12:11 rg30_tym_playing.png    1778242
+21:12:53 rg31_ep2.png              56364
+21:12:56 rg32_ep1.png             278247
+21:13:08 rg33_first_ep_bubble.png 584281
+21:13:58 rg34_first_ep_bubble_a.png 729123
+21:13:58 rg35_first_ep_bubble_b.png 737260
+
+关键帧 md5：
+46d5444cc57e0613dfa7f4934e5b936b *rg18_back1_osd_hidden.png
+46d5444cc57e0613dfa7f4934e5b936b *rg22_back2_detail.png
+cf9da3a61e3e3e9449a493e47383048b *rg23_down_line_row.png
+35a1985d138589cad1f745646edbf9f6 *rg24_line_selected.png
+5cae376a12273d7d033b2a90a6c6a1d4 *rg25_up_play.png
+5cae376a12273d7d033b2a90a6c6a1d4 *rg27_back_to_detail.png
+1036165086bd5b00d1bd3e5069c07965 *rg29_tym_selected.png
+84bf1976c8f4979b26aa2ce2f92f38f0 *rg31_ep2.png
+9d185de456bc4c566566eb4311baa054 *rg32_ep1.png
+b891edbe3181289a81225da8e606946f *rg34_first_ep_bubble_a.png
+887cd4b55cf6219bb2f76e7f769c4130 *rg20_back1_osd_hidden.png
+
+## 2. 播放器日志（logcat -d -v time -s PlayStart/PlayerStall/HlsAdSkimmer/AndroidRuntime，覆盖 21:05–21:13）
+10-24 21:05:18.587 I/PlayStart(24035): 起播尝试 kind=HLS 探测0ms/0次 线路已花58ms 看门狗15000ms
+10-24 21:05:23.598 W/PlayerStall(24035): 首报5秒未在播：本集暂无进度留痕（判据 isPlaying=false，未起播与暂停同判）
+10-24 21:05:24.616 I/PlayerStall(24035): 缓冲结束: 第1次 持续2s 累计卡顿2s
+10-24 21:06:11.219 I/PlayStart(24035): 起播尝试 kind=HLS 探测0ms/0次 线路已花42ms 看门狗15000ms
+10-24 21:07:34.910 I/PlayStart(24035): 起播尝试 kind=HLS 探测0ms/0次 线路已花8ms 看门狗15000ms
+10-24 21:07:38.924 I/PlayerStall(24035): 缓冲结束: 第1次 持续1s 累计卡顿1s
+10-24 21:07:42.363 I/PlayStart(24035): 起播尝试 kind=HLS 探测0ms/0次 线路已花17ms 看门狗15000ms
+10-24 21:09:14.354 I/PlayStart(24035): 起播尝试 kind=HLS 探测0ms/0次 线路已花30ms 看门狗15000ms
+10-24 21:09:19.374 W/PlayerStall(24035): 首报5秒未在播：本集暂无进度留痕（判据 isPlaying=false，未起播与暂停同判）
+10-24 21:09:27.419 I/PlayerStall(24035): 缓冲结束: 第1次 持续1s 累计卡顿1s
+10-24 21:10:45.204 I/PlayStart(24035): 起播尝试 kind=HLS 探测0ms/0次 线路已花29ms 看门狗15000ms
+10-24 21:10:50.207 W/PlayerStall(24035): 首报5秒未在播：本集暂无进度留痕（判据 isPlaying=false，未起播与暂停同判）
+10-24 21:10:50.313 W/PlayerStall(24035): 触发换线: [播放器报错 ERROR_CODE_IO_NETWORK_CONNECTION_FAILED] 续播点0s
+10-24 21:10:50.353 I/PlayStart(24035): 起播尝试 kind=HLS 探测0ms/0次 线路已花29ms 看门狗15000ms
+10-24 21:11:53.937 I/PlayStart(24035): 起播尝试 kind=HLS 探测0ms/0次 线路已花30ms 看门狗15000ms
+10-24 21:11:58.991 I/PlayerStall(24035): 缓冲结束: 第1次 持续3s 累计卡顿3s
+10-24 21:12:39.911 I/PlayStart(24035): 起播尝试 kind=HLS 探测0ms/0次 线路已花11ms 看门狗15000ms
+10-24 21:12:41.741 I/PlayStart(24035): 起播尝试 kind=HLS 探测0ms/0次 线路已花18ms 看门狗15000ms
+10-24 21:12:43.578 I/PlayStart(24035): 起播尝试 kind=HLS 探测0ms/0次 线路已花44ms 看门狗15000ms
+10-24 21:12:45.384 I/PlayStart(24035): 起播尝试 kind=HLS 探测0ms/0次 线路已花41ms 看门狗15000ms
+10-24 21:12:47.198 I/PlayStart(24035): 起播尝试 kind=HLS 探测0ms/0次 线路已花45ms 看门狗15000ms
+10-24 21:12:49.043 I/PlayStart(24035): 起播尝试 kind=HLS 探测0ms/0次 线路已花44ms 看门狗15000ms
+10-24 21:12:50.849 I/PlayStart(24035): 起播尝试 kind=HLS 探测0ms/0次 线路已花41ms 看门狗15000ms
+10-24 21:12:52.621 I/PlayStart(24035): 起播尝试 kind=HLS 探测0ms/0次 线路已花13ms 看门狗15000ms
+10-24 21:12:54.482 I/PlayStart(24035): 起播尝试 kind=HLS 探测0ms/0次 线路已花55ms 看门狗15000ms
+10-24 21:12:56.541 I/PlayStart(24035): 起播尝试 kind=HLS 探测0ms/0次 线路已花16ms 看门狗15000ms
+
+## 3. 全量日志计数（rg_logcat.txt，2120 行）
+$ grep -c 'FATAL EXCEPTION' /sdcard/rg_logcat.txt   → 0
+$ grep -c 'ANR in com.redtv.tv' /sdcard/rg_logcat.txt → 0
+$ grep -c '所有线路都无法播放' /sdcard/rg_logcat.txt → 0
+$ grep -c '触发换线' /sdcard/rg_logcat.txt → 1（21:10:50.313，手动选 yhm3u8 后的真实网络失败）
+$ grep -c '起播尝试' /sdcard/rg_logcat.txt → 18
+（18 = 首播 1 + 尾端自动续集 1 + DOWN/UP 2 + 详情页二次进入 1 + yhm3u8 失败后回退 2 + 手动 tym3u8 1 + 连按 UP 10 次 10；
+  ep1 上三次按【上】均未产生起播尝试）
+
+## 4. 设备库核对（root shell 直读 /data/data/com.redtv.tv/databases/redtv.db）
+# 4.1 进度行（按播放中先后两次读取）
+$ select video_id,episode_index,position_sec,duration_sec,line_key,update_time from tb_watch_progress order by update_time desc limit 2;
+1775|11|17|490|16#jsm3u8|1792847470353     # yhm3u8 失败后自动回退，落 16#jsm3u8
+1533|32|2719|2719|4#dyttm3u8|1792837718396
+
+$ select video_id,episode_index,position_sec,duration_sec,line_key,update_time from tb_watch_progress order by update_time desc limit 2;
+1775|11|63|490|19#tym3u8|1792847533937     # 手动选 tym3u8 后
+
+# 4.2 收手时同一行的最新状态（已切到第1集继续播放）
+$ select video_id,episode_index,position_sec,duration_sec,line_key,update_time,datetime(...) from tb_watch_progress where video_id=1775;
+1775|1|362|417|19#tym3u8|1792847941546|2026-10-24 21:19:01
+
+# 4.3 《赤途医心》(video_id=1775) 线路权重（解释换线落点）
+$ select source_site_id||'#'||line_name as key,max(weight) ... group by source_site_id,line_name order by max(weight) desc;
+16#jsm3u8|100
+19#tym3u8|90
+14#hnm3u8|80
+12#jinyingm3u8|70
+4#dyttm3u8|60
+15#hym3u8|50
+2#hhm3u8|40
+1#dbm3u8|30
+8#snm3u8|20
+2#hhyun|10
+4#dytt|10
+9#zuidam3u8|10
+10#sdm3u8|10
+11#wjm3u8|10
+12#jinyingyun|10
+13#gsyun|10
+14#hnyun|10
+16#jsyun|-40
+13#gsm3u8|-50
+17#yhm3u8|-75
+
+## 5. 结构件（uiautomator dump）
+# 5.1 rg22_back2_detail.xml（两次 BACK 的落点=详情页）
+text="‹ 返回"
+text="赤途医心"
+text="2026 · 中国大陆 · 革命历史"
+text="2026年神经外科主任医师萧楚澄，意外穿越至1934年长征战场。…（全文见 XML）"
+text="继续播放 第11集"
+text="播放线路（自动选择最流畅的）"
+text="jsm3u8"
+
+# 5.2 rg23_line_row.xml（详情页按【下】后的焦点节点）
+<node index="2" ... clickable="true" focusable="true" focused="true" ... bounds="[506,790][742,879]">
+（坐标对应线路行第 3 个 chip「yhm3u8」；选中态仍是 jsm3u8）

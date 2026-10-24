@@ -1,0 +1,14 @@
+10-24 11:13:01.609 11665 11665 I PlayStart: 起播尝试 kind=PROGRESSIVE 探测703ms/1次 线路已花767ms 看门狗15000ms
+10-24 11:13:02.368 11665 11665 W PlayerStall: 触发换线: [播放器报错 ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED] 续播点814s
+10-24 11:13:02.411 11665 11665 I PlayStart: 起播尝试 kind=HLS 探测0ms/0次 线路已花31ms 看门狗15000ms
+10-24 11:13:05.373 11665 11715 W HlsAdSkimmer: 播放表响应 HTTP 404，本轮不跳广告: https://vodcnd11.uvjtih.cn/20260117…(路径共 58 字符)
+10-24 11:14:07.364 11665 11665 I ExoPlayerImpl: Release 989eefb [AndroidXMedia3/1.2.1] [marlin, 25060RK16C, REDMI, 28] [media3.common, media3.exoplayer, media3.decoder, media3.ui, media3.exoplayer.hls, media3.datasource, media3.extractor]
+10-24 11:14:47.723 11665 11665 D HomeFocus: restore 结束 landed=true attempts=1 key=grid-1738 req=ok
+10-24 11:15:21.787 11665 11665 D HomeFocus: restore 结束 landed=true attempts=1 key=grid-1738 req=ok
+10-24 11:15:25.470 11665 13401 W LineSpeed: 测速读播放表异常: java.security.cert.CertPathValidatorException: Trust anchor for certification path not found.
+10-24 11:15:26.231 11665 13400 W LineSpeed: 测速异常，按 0 字节计: 17#yhm3u8 SSL handshake aborted: ssl=0x76387a6bf608: I/O error during system call, Connection reset by peer
+10-24 11:15:29.824 11665 11665 D LineSpeed: 《女子军魂》测速完成：3#ffm3u8=142KB/s, 5#lzm3u8=129KB/s, 4#dyttm3u8=115KB/s, 6#bfzym3u8=96KB/s, 8#snm3u8=92KB/s, 9#zuidam3u8=80KB/s, 10#sdm3u8=59KB/s, 5#liangzi=1KB/s, 3#feifan=0KB/s, 4#dytt=0KB/s, 11#wjm3u8=0KB/s, 17#yhm3u8=0KB/s
+10-24 11:16:31.326 11665 11665 I PlayStart: 起播尝试 kind=HLS 探测0ms/0次 线路已花18ms 看门狗15000ms
+10-24 11:16:33.590 11665 11665 I HlsAdSkimmer: 本集中插广告 2 段: 303-329s, 2426-2452s
+10-24 11:17:27.051 11665 11665 I ExoPlayerImpl: Release 23592a3 [AndroidXMedia3/1.2.1] [marlin, 25060RK16C, REDMI, 28] [media3.common, media3.exoplayer, media3.decoder, media3.ui, media3.exoplayer.hls, media3.datasource, media3.extractor]
+10-24 11:17:28.557 11665 11665 D HomeFocus: restore 结束 landed=true attempts=1 key=grid-1533 req=ok

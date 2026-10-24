@@ -1,0 +1,884 @@
+--------- beginning of main
+10-24 11:01:28.302  1600  1608 I chatty  : uid=1000(system) FinalizerDaemon expire 14 lines
+10-24 11:01:28.302  1600  1608 W System  : A resource failed to call close. 
+10-24 11:01:34.667 12576 12576 I appproc : app_process main with argv: /system/bin com.android.commands.input.Input keyevent 4 
+10-24 11:01:34.667 12576 12576 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-24 11:01:34.669 12576 12576 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 11:01:34.677 12576 12576 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 11:01:34.682 12576 12576 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 11:01:34.691 12576 12576 I main    : type=1400 audit(0.0:874): avc: denied { mounton } for path="/proc/cpuinfo" dev="proc" ino=4026531992 scontext=u:r:shell:s0 tcontext=u:object_r:proc_cpuinfo:s0 tclass=file permissive=1
+10-24 11:01:34.695 12576 12576 I app_process: The ClassLoaderContext is a special shared library.
+10-24 11:01:34.695 12576 12576 W app_process: Could not create mount namespace.
+10-24 11:01:34.695 12576 12576 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 11:01:34.695 12576 12576 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 11:01:34.695 12576 12576 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-24 11:01:34.695 12576 12576 D nativebridge: call UnloadNativeBridge! state=2
+10-24 11:01:34.702 12576 12576 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+10-24 11:01:34.703 12576 12576 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_BACK, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=9022195, downTime=9022195, deviceId=-1, source=0x101 }
+10-24 11:01:34.711 12576 12576 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_BACK, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=9022195, downTime=9022195, deviceId=-1, source=0x101 }
+--------- beginning of system
+10-24 11:01:34.715  1600  1616 D AutofillManagerService: onBackKeyPressed()
+10-24 11:01:34.720 12576 12576 D AndroidRuntime: Shutting down VM
+10-24 11:01:34.737 11665 11665 W View    : requestLayout() improperly called by k1.d3{eb324b5 V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 11:01:34.747 11665 11665 W View    : requestLayout() improperly called by k1.d3{eb324b5 V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 11:01:34.872 11665 11665 D HomeFocus: restore 结束 landed=true attempts=1 key=grid-1738 req=ok
+10-24 11:01:35.463 11665 11665 W View    : requestLayout() improperly called by k1.d3{eb324b5 V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 11:01:35.868 12587 12587 I appproc : app_process main with argv: /system/bin com.android.commands.uiautomator.Launcher dump /sdcard/w.xml 
+10-24 11:01:35.868 12587 12587 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-24 11:01:35.869 12587 12587 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 11:01:35.878 12587 12587 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 11:01:35.884 12587 12587 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 11:01:35.897 12587 12587 I app_process: The ClassLoaderContext is a special shared library.
+10-24 11:01:35.898 12587 12587 I app_process: The ClassLoaderContext is a special shared library.
+10-24 11:01:35.898 12587 12587 W app_process: Could not create mount namespace.
+10-24 11:01:35.898 12587 12587 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 11:01:35.898 12587 12587 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 11:01:35.898 12587 12587 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-24 11:01:35.898 12587 12587 D nativebridge: call UnloadNativeBridge! state=2
+10-24 11:01:35.906 12587 12587 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+10-24 11:01:35.912  1600  1600 V SettingsProvider: Notifying for 0: content://settings/secure/accessibility_enabled
+10-24 11:01:36.921 12587 12587 W AccessibilityNodeInfoDumper: Fetch time: 2ms
+10-24 11:01:36.921  1600  3155 W WindowManager: removeWindowToken: Attempted to remove non-existing token: android.os.Binder@7c2b056
+10-24 11:01:36.923  1600  1600 V SettingsProvider: Notifying for 0: content://settings/secure/accessibility_enabled
+10-24 11:01:36.931 12587 12587 D AndroidRuntime: Shutting down VM
+10-24 11:01:37.109 12603 12603 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 11:01:37.109 12603 12603 D vndksupport: Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 11:01:37.109 12603 12603 D vndksupport: Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 11:01:37.116 12603 12603 I         : fastpipe: Connect success
+10-24 11:01:37.119 12603 12603 I         : fastpipe: Connect success
+10-24 11:01:37.119 12603 12603 D HostConnection: HostRPC::connect sucess: app=screencap, pid=12603, tid=12603, this=0x763893ee4540
+10-24 11:01:37.119 12603 12603 D HostConnection: queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 11:01:46.778  1600  1608 W System  : A resource failed to call close. 
+10-24 11:01:46.792  1600  1608 I chatty  : uid=1000(system) FinalizerDaemon identical 14 lines
+10-24 11:01:46.792  1600  1608 W System  : A resource failed to call close. 
+10-24 11:01:47.110  1454  1562 V QCamera_Camera: getCameraInfo
+10-24 11:01:47.110  1454  1562 V QCamera_BaseCamera: getCameraInfo
+10-24 11:01:47.112  1454  1562 V QCamera_Camera: getCameraInfo
+10-24 11:01:47.112  1454  1562 V QCamera_BaseCamera: getCameraInfo
+10-24 11:01:48.084  1600  2910 E memtrack: Couldn't load memtrack module
+10-24 11:01:48.084  1600  2910 W android.os.Debug: failed to get memory consumption info: -1
+10-24 11:01:48.323  1600  1608 W System  : A resource failed to call close. 
+10-24 11:01:48.323  1600  1608 I chatty  : uid=1000(system) FinalizerDaemon identical 17 lines
+10-24 11:01:48.323  1600  1608 W System  : A resource failed to call close. 
+10-24 11:01:52.878  1467  1467 I health@2.0-serv: type=1400 audit(0.0:875): avc: denied { read } for scontext=u:r:init:s0 tcontext=u:r:init:s0 tclass=netlink_kobject_uevent_socket permissive=1
+10-24 11:01:54.995 12607 12607 I appproc : app_process main with argv: /system/bin com.android.commands.input.Input keyevent 21 
+10-24 11:01:54.995 12607 12607 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-24 11:01:54.996 12607 12607 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 11:01:55.004 12607 12607 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 11:01:55.010 12607 12607 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 11:01:55.023 12607 12607 I app_process: The ClassLoaderContext is a special shared library.
+10-24 11:01:55.023 12607 12607 W app_process: Could not create mount namespace.
+10-24 11:01:55.023 12607 12607 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 11:01:55.024 12607 12607 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 11:01:55.024 12607 12607 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-24 11:01:55.024 12607 12607 D nativebridge: call UnloadNativeBridge! state=2
+10-24 11:01:55.031 12607 12607 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+10-24 11:01:55.031 12607 12607 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_DPAD_LEFT, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=9042523, downTime=9042523, deviceId=-1, source=0x101 }
+10-24 11:01:55.040 12607 12607 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_DPAD_LEFT, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=9042523, downTime=9042523, deviceId=-1, source=0x101 }
+10-24 11:01:55.048 12607 12607 D AndroidRuntime: Shutting down VM
+10-24 11:01:56.214 12617 12617 I appproc : app_process main with argv: /system/bin com.android.commands.uiautomator.Launcher dump /sdcard/w.xml 
+10-24 11:01:56.214 12617 12617 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-24 11:01:56.216 12617 12617 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 11:01:56.224 12617 12617 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 11:01:56.230 12617 12617 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 11:01:56.243 12617 12617 I app_process: The ClassLoaderContext is a special shared library.
+10-24 11:01:56.244 12617 12617 I app_process: The ClassLoaderContext is a special shared library.
+10-24 11:01:56.244 12617 12617 W app_process: Could not create mount namespace.
+10-24 11:01:56.244 12617 12617 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 11:01:56.244 12617 12617 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 11:01:56.244 12617 12617 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-24 11:01:56.244 12617 12617 D nativebridge: call UnloadNativeBridge! state=2
+10-24 11:01:56.252 12617 12617 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+10-24 11:01:56.260  1600  1600 V SettingsProvider: Notifying for 0: content://settings/secure/accessibility_enabled
+10-24 11:01:57.266 12617 12617 W AccessibilityNodeInfoDumper: Fetch time: 2ms
+10-24 11:01:57.266  1600  2910 W WindowManager: removeWindowToken: Attempted to remove non-existing token: android.os.Binder@832695c
+10-24 11:01:57.267  1600  1600 V SettingsProvider: Notifying for 0: content://settings/secure/accessibility_enabled
+10-24 11:01:57.320 12617 12617 D AndroidRuntime: Shutting down VM
+10-24 11:01:57.555 12631 12631 I appproc : app_process main with argv: /system/bin com.android.commands.input.Input keyevent 23 
+10-24 11:01:57.555 12631 12631 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-24 11:01:57.557 12631 12631 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 11:01:57.566 12631 12631 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 11:01:57.571 12631 12631 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 11:01:57.586 12631 12631 I app_process: The ClassLoaderContext is a special shared library.
+10-24 11:01:57.586 12631 12631 W app_process: Could not create mount namespace.
+10-24 11:01:57.586 12631 12631 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 11:01:57.586 12631 12631 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 11:01:57.586 12631 12631 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-24 11:01:57.586 12631 12631 D nativebridge: call UnloadNativeBridge! state=2
+10-24 11:01:57.593 12631 12631 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+10-24 11:01:57.594 12631 12631 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_DPAD_CENTER, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=9045085, downTime=9045085, deviceId=-1, source=0x101 }
+10-24 11:01:57.602 12631 12631 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_DPAD_CENTER, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=9045085, downTime=9045085, deviceId=-1, source=0x101 }
+10-24 11:01:57.611 12631 12631 D AndroidRuntime: Shutting down VM
+10-24 11:01:57.628 11665 11665 W View    : requestLayout() improperly called by k1.d3{eb324b5 V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 11:01:57.648 11665 11665 I chatty  : uid=10051(com.redtv.tv) identical 1 line
+10-24 11:01:58.361 11665 11665 W View    : requestLayout() improperly called by k1.d3{eb324b5 V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 11:01:59.756 12642 12642 I appproc : app_process main with argv: /system/bin com.android.commands.uiautomator.Launcher dump /sdcard/w.xml 
+10-24 11:01:59.756 12642 12642 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-24 11:01:59.758 12642 12642 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 11:01:59.766 12642 12642 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 11:01:59.772 12642 12642 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 11:01:59.785 12642 12642 I app_process: The ClassLoaderContext is a special shared library.
+10-24 11:01:59.785 12642 12642 I app_process: The ClassLoaderContext is a special shared library.
+10-24 11:01:59.785 12642 12642 W app_process: Could not create mount namespace.
+10-24 11:01:59.785 12642 12642 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 11:01:59.785 12642 12642 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 11:01:59.785 12642 12642 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-24 11:01:59.785 12642 12642 D nativebridge: call UnloadNativeBridge! state=2
+10-24 11:01:59.793 12642 12642 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+10-24 11:01:59.799  1600  1600 V SettingsProvider: Notifying for 0: content://settings/secure/accessibility_enabled
+10-24 11:01:59.807  1466  1537 D EmuHWC2 : sent 48 syncs in 60s
+10-24 11:02:00.806 12642 12642 W AccessibilityNodeInfoDumper: Fetch time: 1ms
+10-24 11:02:00.807  1600  1880 W WindowManager: removeWindowToken: Attempted to remove non-existing token: android.os.Binder@9f435eb
+10-24 11:02:00.810  1600  1600 V SettingsProvider: Notifying for 0: content://settings/secure/accessibility_enabled
+10-24 11:02:00.816 12642 12642 D AndroidRuntime: Shutting down VM
+10-24 11:02:00.985 12658 12658 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 11:02:00.985 12658 12658 D vndksupport: Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 11:02:00.985 12658 12658 D vndksupport: Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 11:02:00.990 12658 12658 I         : fastpipe: Connect success
+10-24 11:02:00.993 12658 12658 I         : fastpipe: Connect success
+10-24 11:02:00.993 12658 12658 D HostConnection: HostRPC::connect sucess: app=screencap, pid=12658, tid=12658, this=0x763893ee4540
+10-24 11:02:00.993 12658 12658 D HostConnection: queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 11:02:08.354  1600  1608 W System  : A resource failed to call close. 
+10-24 11:02:22.478  1494  1517 E storaged: getDiskStats failed with result NOT_SUPPORTED and size 0
+10-24 11:02:30.457  1600  1608 I chatty  : uid=1000(system) FinalizerDaemon identical 35 lines
+10-24 11:02:30.457  1600  1608 W System  : A resource failed to call close. 
+10-24 11:02:40.643 12662 12662 I appproc : app_process main with argv: /system/bin com.android.commands.input.Input keyevent 20 
+10-24 11:02:40.643 12662 12662 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-24 11:02:40.644 12662 12662 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 11:02:40.749 12662 12662 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 11:02:40.755 12662 12662 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 11:02:40.768 12662 12662 I app_process: The ClassLoaderContext is a special shared library.
+10-24 11:02:40.768 12662 12662 W app_process: Could not create mount namespace.
+10-24 11:02:40.768 12662 12662 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 11:02:40.768 12662 12662 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 11:02:40.769 12662 12662 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-24 11:02:40.769 12662 12662 D nativebridge: call UnloadNativeBridge! state=2
+10-24 11:02:40.777 12662 12662 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+10-24 11:02:40.777 12662 12662 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_DPAD_DOWN, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=9088269, downTime=9088269, deviceId=-1, source=0x101 }
+10-24 11:02:40.787 12662 12662 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_DPAD_DOWN, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=9088269, downTime=9088269, deviceId=-1, source=0x101 }
+10-24 11:02:40.795 12662 12662 D AndroidRuntime: Shutting down VM
+10-24 11:02:41.929 12672 12672 I appproc : app_process main with argv: /system/bin com.android.commands.uiautomator.Launcher dump /sdcard/w.xml 
+10-24 11:02:41.929 12672 12672 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-24 11:02:41.930 12672 12672 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 11:02:41.938 12672 12672 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 11:02:41.943 12672 12672 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 11:02:41.957 12672 12672 I app_process: The ClassLoaderContext is a special shared library.
+10-24 11:02:41.957 12672 12672 I app_process: The ClassLoaderContext is a special shared library.
+10-24 11:02:41.957 12672 12672 W app_process: Could not create mount namespace.
+10-24 11:02:41.957 12672 12672 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 11:02:41.957 12672 12672 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 11:02:41.957 12672 12672 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-24 11:02:41.957 12672 12672 D nativebridge: call UnloadNativeBridge! state=2
+10-24 11:02:41.965 12672 12672 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+10-24 11:02:41.972  1600  1600 V SettingsProvider: Notifying for 0: content://settings/secure/accessibility_enabled
+10-24 11:02:42.980 12672 12672 W AccessibilityNodeInfoDumper: Fetch time: 5ms
+10-24 11:02:42.980  1600  2910 W WindowManager: removeWindowToken: Attempted to remove non-existing token: android.os.Binder@3de45c7
+10-24 11:02:42.980  1600  1600 V SettingsProvider: Notifying for 0: content://settings/secure/accessibility_enabled
+10-24 11:02:42.993 12672 12672 D AndroidRuntime: Shutting down VM
+10-24 11:02:43.224 12688 12688 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 11:02:43.224 12688 12688 D vndksupport: Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 11:02:43.224 12688 12688 D vndksupport: Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 11:02:43.229 12688 12688 I         : fastpipe: Connect success
+10-24 11:02:43.232 12688 12688 I         : fastpipe: Connect success
+10-24 11:02:43.232 12688 12688 D HostConnection: HostRPC::connect sucess: app=screencap, pid=12688, tid=12688, this=0x763893ee4540
+10-24 11:02:43.233 12688 12688 D HostConnection: queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 11:02:48.179  1600  1886 E memtrack: Couldn't load memtrack module
+10-24 11:02:48.179  1600  1886 W android.os.Debug: failed to get memory consumption info: -1
+10-24 11:02:55.129 12690 12690 I appproc : app_process main with argv: /system/bin com.android.commands.input.Input keyevent 23 
+10-24 11:02:55.129 12690 12690 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-24 11:02:55.131 12690 12690 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 11:02:55.139 12690 12690 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 11:02:55.145 12690 12690 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 11:02:55.160 12690 12690 I app_process: The ClassLoaderContext is a special shared library.
+10-24 11:02:55.160 12690 12690 W app_process: Could not create mount namespace.
+10-24 11:02:55.160 12690 12690 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 11:02:55.160 12690 12690 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 11:02:55.160 12690 12690 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-24 11:02:55.160 12690 12690 D nativebridge: call UnloadNativeBridge! state=2
+10-24 11:02:55.169 12690 12690 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+10-24 11:02:55.169 12690 12690 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_DPAD_CENTER, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=9102661, downTime=9102661, deviceId=-1, source=0x101 }
+10-24 11:02:55.180 12690 12690 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_DPAD_CENTER, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=9102661, downTime=9102661, deviceId=-1, source=0x101 }
+10-24 11:02:55.187 12690 12690 D AndroidRuntime: Shutting down VM
+10-24 11:02:57.359 12700 12700 I appproc : app_process main with argv: /system/bin com.android.commands.uiautomator.Launcher dump /sdcard/w.xml 
+10-24 11:02:57.360 12700 12700 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-24 11:02:57.361 12700 12700 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 11:02:57.369 12700 12700 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 11:02:57.375 12700 12700 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 11:02:57.389 12700 12700 I app_process: The ClassLoaderContext is a special shared library.
+10-24 11:02:57.389 12700 12700 I app_process: The ClassLoaderContext is a special shared library.
+10-24 11:02:57.389 12700 12700 W app_process: Could not create mount namespace.
+10-24 11:02:57.389 12700 12700 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 11:02:57.389 12700 12700 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 11:02:57.389 12700 12700 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-24 11:02:57.389 12700 12700 D nativebridge: call UnloadNativeBridge! state=2
+10-24 11:02:57.399 12700 12700 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+10-24 11:02:57.406  1600  1600 V SettingsProvider: Notifying for 0: content://settings/secure/accessibility_enabled
+10-24 11:02:58.411 12700 12700 W AccessibilityNodeInfoDumper: Fetch time: 2ms
+10-24 11:02:58.411  1600  1886 W WindowManager: removeWindowToken: Attempted to remove non-existing token: android.os.Binder@94a192
+10-24 11:02:58.411  1600  1600 V SettingsProvider: Notifying for 0: content://settings/secure/accessibility_enabled
+10-24 11:02:58.428 12700 12700 D AndroidRuntime: Shutting down VM
+10-24 11:02:58.600 12715 12715 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 11:02:58.600 12715 12715 D vndksupport: Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 11:02:58.600 12715 12715 D vndksupport: Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 11:02:58.605 12715 12715 I         : fastpipe: Connect success
+10-24 11:02:58.608 12715 12715 I         : fastpipe: Connect success
+10-24 11:02:58.608 12715 12715 D HostConnection: HostRPC::connect sucess: app=screencap, pid=12715, tid=12715, this=0x763893ee4540
+10-24 11:02:58.608 12715 12715 D HostConnection: queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 11:03:00.004  1740  1740 I RenderThread: type=1400 audit(0.0:876): avc: denied { ioctl } for path="/dev/fastpipe" dev="tmpfs" ino=2090 ioctlcmd=6867 scontext=u:r:platform_app:s0:c512,c768 tcontext=u:object_r:device:s0 tclass=chr_file permissive=1
+10-24 11:03:00.007  1466  1537 D EmuHWC2 : sent 48 syncs in 60s
+10-24 11:03:07.746  1600  1608 W System  : A resource failed to call close. 
+10-24 11:03:22.478  1494  1517 E storaged: getDiskStats failed with result NOT_SUPPORTED and size 0
+10-24 11:03:30.558  1600  1608 I chatty  : uid=1000(system) FinalizerDaemon identical 35 lines
+10-24 11:03:30.558  1600  1608 W System  : A resource failed to call close. 
+10-24 11:03:48.274  1600  3155 E memtrack: Couldn't load memtrack module
+10-24 11:03:48.274  1600  3155 W android.os.Debug: failed to get memory consumption info: -1
+10-24 11:04:00.041  1466  1537 D EmuHWC2 : sent 6 syncs in 60s
+10-24 11:04:05.335  1495  1495 W wificond: Scan already started
+10-24 11:04:06.336  1600  1886 D WificondControl: Scan result ready event
+10-24 11:04:08.462  1600  1608 W System  : A resource failed to call close. 
+10-24 11:04:08.462  1600  1608 I chatty  : uid=1000(system) FinalizerDaemon identical 17 lines
+10-24 11:04:08.462  1600  1608 W System  : A resource failed to call close. 
+10-24 11:04:18.777 12721 12721 I appproc : app_process main with argv: /system/bin com.android.commands.input.Input keyevent 20 
+10-24 11:04:18.777 12721 12721 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-24 11:04:18.778 12721 12721 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 11:04:18.787 12721 12721 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 11:04:18.793 12721 12721 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 11:04:18.806 12721 12721 I app_process: The ClassLoaderContext is a special shared library.
+10-24 11:04:18.806 12721 12721 W app_process: Could not create mount namespace.
+10-24 11:04:18.806 12721 12721 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 11:04:18.806 12721 12721 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 11:04:18.806 12721 12721 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-24 11:04:18.806 12721 12721 D nativebridge: call UnloadNativeBridge! state=2
+10-24 11:04:18.813 12721 12721 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+10-24 11:04:18.814 12721 12721 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_DPAD_DOWN, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=9186305, downTime=9186305, deviceId=-1, source=0x101 }
+10-24 11:04:18.825 12721 12721 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_DPAD_DOWN, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=9186305, downTime=9186305, deviceId=-1, source=0x101 }
+10-24 11:04:18.833 12721 12721 D AndroidRuntime: Shutting down VM
+10-24 11:04:19.973 12732 12732 I appproc : app_process main with argv: /system/bin com.android.commands.uiautomator.Launcher dump /sdcard/w.xml 
+10-24 11:04:19.973 12732 12732 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-24 11:04:19.975 12732 12732 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 11:04:19.983 12732 12732 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 11:04:19.988 12732 12732 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 11:04:20.002 12732 12732 I app_process: The ClassLoaderContext is a special shared library.
+10-24 11:04:20.002 12732 12732 I app_process: The ClassLoaderContext is a special shared library.
+10-24 11:04:20.002 12732 12732 W app_process: Could not create mount namespace.
+10-24 11:04:20.002 12732 12732 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 11:04:20.002 12732 12732 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 11:04:20.002 12732 12732 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-24 11:04:20.002 12732 12732 D nativebridge: call UnloadNativeBridge! state=2
+10-24 11:04:20.010 12732 12732 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+10-24 11:04:20.017  1600  1600 V SettingsProvider: Notifying for 0: content://settings/secure/accessibility_enabled
+10-24 11:04:21.023 12732 12732 W AccessibilityNodeInfoDumper: Fetch time: 2ms
+10-24 11:04:21.024  1600  2910 W WindowManager: removeWindowToken: Attempted to remove non-existing token: android.os.Binder@510e18c
+10-24 11:04:21.024  1600  1600 V SettingsProvider: Notifying for 0: content://settings/secure/accessibility_enabled
+10-24 11:04:21.033 12732 12732 D AndroidRuntime: Shutting down VM
+10-24 11:04:22.478  1494  1517 E storaged: getDiskStats failed with result NOT_SUPPORTED and size 0
+10-24 11:04:28.492  1600  1608 W System  : A resource failed to call close. 
+10-24 11:04:28.492  1600  1608 I chatty  : uid=1000(system) FinalizerDaemon identical 17 lines
+10-24 11:04:28.492  1600  1608 W System  : A resource failed to call close. 
+10-24 11:04:30.480 12749 12749 I appproc : app_process main with argv: /system/bin com.android.commands.input.Input keyevent 21 
+10-24 11:04:30.481 12749 12749 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-24 11:04:30.482 12749 12749 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 11:04:30.491 12749 12749 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 11:04:30.496 12749 12749 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 11:04:30.513 12749 12749 I app_process: The ClassLoaderContext is a special shared library.
+10-24 11:04:30.513 12749 12749 W app_process: Could not create mount namespace.
+10-24 11:04:30.513 12749 12749 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 11:04:30.513 12749 12749 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 11:04:30.513 12749 12749 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-24 11:04:30.513 12749 12749 D nativebridge: call UnloadNativeBridge! state=2
+10-24 11:04:30.522 12749 12749 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+10-24 11:04:30.522 12749 12749 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_DPAD_LEFT, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=9198014, downTime=9198014, deviceId=-1, source=0x101 }
+10-24 11:04:30.531 12749 12749 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_DPAD_LEFT, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=9198014, downTime=9198014, deviceId=-1, source=0x101 }
+10-24 11:04:30.540 12749 12749 D AndroidRuntime: Shutting down VM
+10-24 11:04:31.679 12759 12759 I appproc : app_process main with argv: /system/bin com.android.commands.uiautomator.Launcher dump /sdcard/w.xml 
+10-24 11:04:31.679 12759 12759 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-24 11:04:31.680 12759 12759 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 11:04:31.689 12759 12759 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 11:04:31.694 12759 12759 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 11:04:31.708 12759 12759 I app_process: The ClassLoaderContext is a special shared library.
+10-24 11:04:31.708 12759 12759 I app_process: The ClassLoaderContext is a special shared library.
+10-24 11:04:31.708 12759 12759 W app_process: Could not create mount namespace.
+10-24 11:04:31.708 12759 12759 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 11:04:31.708 12759 12759 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 11:04:31.708 12759 12759 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-24 11:04:31.708 12759 12759 D nativebridge: call UnloadNativeBridge! state=2
+10-24 11:04:31.715 12759 12759 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+10-24 11:04:31.723  1600  1600 V SettingsProvider: Notifying for 0: content://settings/secure/accessibility_enabled
+10-24 11:04:32.728 12759 12759 W AccessibilityNodeInfoDumper: Fetch time: 2ms
+10-24 11:04:32.729  1600  2910 W WindowManager: removeWindowToken: Attempted to remove non-existing token: android.os.Binder@2f26fdb
+10-24 11:04:32.729  1600  1600 V SettingsProvider: Notifying for 0: content://settings/secure/accessibility_enabled
+10-24 11:04:32.738 12759 12759 D AndroidRuntime: Shutting down VM
+10-24 11:04:32.998 12774 12774 I appproc : app_process main with argv: /system/bin com.android.commands.input.Input keyevent 23 
+10-24 11:04:32.998 12774 12774 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-24 11:04:32.999 12774 12774 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 11:04:33.007 12774 12774 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 11:04:33.013 12774 12774 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 11:04:33.026 12774 12774 I app_process: The ClassLoaderContext is a special shared library.
+10-24 11:04:33.026 12774 12774 W app_process: Could not create mount namespace.
+10-24 11:04:33.026 12774 12774 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 11:04:33.026 12774 12774 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 11:04:33.026 12774 12774 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-24 11:04:33.026 12774 12774 D nativebridge: call UnloadNativeBridge! state=2
+10-24 11:04:33.034 12774 12774 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+10-24 11:04:33.034 12774 12774 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_DPAD_CENTER, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=9200526, downTime=9200526, deviceId=-1, source=0x101 }
+10-24 11:04:33.043 12774 12774 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_DPAD_CENTER, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=9200526, downTime=9200526, deviceId=-1, source=0x101 }
+10-24 11:04:33.051 12774 12774 D AndroidRuntime: Shutting down VM
+10-24 11:04:33.059 11665 11665 I ExoPlayerImpl: Init 519b3e9 [AndroidXMedia3/1.2.1] [marlin, 25060RK16C, REDMI, 28]
+10-24 11:04:33.079 11665 11665 W View    : requestLayout() improperly called by k1.d3{eb324b5 V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 11:04:33.109  1600  1608 W System  : A resource failed to call close. 
+10-24 11:04:33.109  1600  1608 I chatty  : uid=1000(system) FinalizerDaemon identical 3 lines
+10-24 11:04:33.109  1600  1608 W System  : A resource failed to call close. 
+10-24 11:04:33.109 11665 11665 W View    : requestLayout() improperly called by k1.d3{eb324b5 V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 11:04:33.109  1600  1608 W System  : A resource failed to call close. 
+10-24 11:04:33.109  1600  1608 I chatty  : uid=1000(system) FinalizerDaemon identical 12 lines
+10-24 11:04:33.109  1600  1608 W System  : A resource failed to call close. 
+10-24 11:04:33.126 11665 11665 I PlayStart: 起播尝试 kind=HLS 探测0ms/0次 线路已花33ms 看门狗15000ms
+10-24 11:04:33.128 11665 11665 W View    : requestLayout() improperly called by k1.d3{eb324b5 V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 11:04:33.810 11665 11665 W View    : requestLayout() improperly called by k1.d3{eb324b5 V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 11:04:35.612 11665 12797 I OMXClient: IOmx service obtained
+10-24 11:04:35.612  1496  1552 I OMXMaster: makeComponentInstance(OMX.google.h264.decoder) in omx@1.0-service process
+10-24 11:04:35.612  1496  1552 D LDDec   : createSoftOMXComponent OMX.google.h264.decoder
+10-24 11:04:35.612  1496  1552 D LDDec   : LDDec init 0x0 1, 320
+10-24 11:04:35.612 11665 12796 D SurfaceUtils: connecting to surface 0x76387a030010, reason connectToSurface
+10-24 11:04:35.613 11665 12796 I MediaCodec: [OMX.google.h264.decoder] setting surface generation to 11944971
+10-24 11:04:35.613 11665 12796 D SurfaceUtils: disconnecting from surface 0x76387a030010, reason connectToSurface(reconnect)
+10-24 11:04:35.613 11665 12796 D SurfaceUtils: connecting to surface 0x76387a030010, reason connectToSurface(reconnect)
+10-24 11:04:35.614 11665 12797 E ACodec  : [OMX.google.h264.decoder] setPortMode on output to DynamicANWBuffer failed w/ err -1010
+10-24 11:04:35.614  1496  1552 W OMXNodeInstance: [0xf562c8a0:google.h264.decoder] component does not support metadata mode; using fallback
+10-24 11:04:35.614  1496  1552 W OMXNodeInstance: [0xf562c8a0:google.h264.decoder] component does not support metadata mode; using fallback
+10-24 11:04:35.614  1496  1552 D SoftVideoDecoderOMXComponent: Color Aspects preference: 1 
+10-24 11:04:35.614 11665 12797 I ACodec  : codec does not support config priority (err -1010)
+10-24 11:04:35.614  1496  1552 E OMXNodeInstance: setConfig(0xf562c8a0:google.h264.decoder, ConfigPriority(0x6f800002)) ERROR: UnsupportedIndex(0x8000101a)
+10-24 11:04:35.614  1496  1552 E OMXNodeInstance: getConfig(0xf562c8a0:google.h264.decoder, ConfigAndroidVendorExtension(0x6f100004)) ERROR: UnsupportedIndex(0x8000101a)
+10-24 11:04:35.614  1496  1552 E OMXNodeInstance: getConfig(0xf562c8a0:google.h264.decoder, ??(0x7f000003)) ERROR: UnsupportedSetting(0x80001019)
+10-24 11:04:35.618 11665 11665 I RenderThread: type=1400 audit(0.0:877): avc: denied { ioctl } for path="/dev/fastpipe" dev="tmpfs" ino=2090 ioctlcmd=6867 scontext=u:r:untrusted_app:s0:c51,c256,c512,c768 tcontext=u:object_r:device:s0 tclass=chr_file permissive=1
+10-24 11:04:35.622  1439  1439 W AshmemAllocator: ashmem_create_region(3110400) returning hidl_memory(0x76391702c100, 3110400)
+10-24 11:04:35.624  1496  1496 I le.h264.decoder: type=1400 audit(0.0:878): avc: denied { ioctl } for path="/dev/fastpipe" dev="tmpfs" ino=2090 ioctlcmd=6867 scontext=u:r:mediacodec:s0 tcontext=u:object_r:device:s0 tclass=chr_file permissive=1
+10-24 11:04:35.626  1439  1439 I chatty  : uid=1000(system) allocator@1.0-s expire 30 lines
+10-24 11:04:35.627  1439  1439 W AshmemAllocator: ashmem_create_region(3110400) returning hidl_memory(0x76391702c100, 3110400)
+10-24 11:04:35.628  1496 12798 D LDDec   : initDecoder OMX.google.h264.decoder init
+10-24 11:04:35.629 11665 12800 I OMXClient: IOmx service obtained
+10-24 11:04:35.629  1496  1552 I OMXMaster: makeComponentInstance(OMX.google.aac.decoder) in omx@1.0-service process
+10-24 11:04:35.630  1496 11239 E OMXNodeInstance: setConfig(0xf562cd80:google.aac.decoder, ConfigPriority(0x6f800002)) ERROR: Undefined(0x80001001)
+10-24 11:04:35.630 11665 12800 I ACodec  : codec does not support config priority (err -2147483648)
+10-24 11:04:35.630  1496 11239 E OMXNodeInstance: getConfig(0xf562cd80:google.aac.decoder, ConfigAndroidVendorExtension(0x6f100004)) ERROR: Undefined(0x80001001)
+10-24 11:04:35.630  1439  1439 W AshmemAllocator: ashmem_create_region(8192) returning hidl_memory(0x76391702c100, 8192)
+10-24 11:04:35.630  1439  1439 I chatty  : uid=1000(system) allocator@1.0-s identical 2 lines
+10-24 11:04:35.630  1439  1439 W AshmemAllocator: ashmem_create_region(8192) returning hidl_memory(0x76391702c100, 8192)
+10-24 11:04:35.631  1439  1439 W AshmemAllocator: ashmem_create_region(32768) returning hidl_memory(0x76391702c100, 32768)
+10-24 11:04:35.631  1439  1439 I chatty  : uid=1000(system) allocator@1.0-s identical 2 lines
+10-24 11:04:35.631  1439  1439 W AshmemAllocator: ashmem_create_region(32768) returning hidl_memory(0x76391702c100, 32768)
+10-24 11:04:35.652  1496 12798 D SoftVideoDecoderOMXComponent: Color Aspects preference: 1 
+10-24 11:04:35.670  1496 11239 E OMXNodeInstance: getConfig(0xf562c8a0:google.h264.decoder, ??(0x7f000003)) ERROR: UnsupportedSetting(0x80001019)
+10-24 11:04:35.674  1496 11239 E OMXNodeInstance: getConfig(0xf562c8a0:google.h264.decoder, ??(0x7f000003)) ERROR: UnsupportedSetting(0x80001019)
+10-24 11:04:35.674 11665 12796 D MediaCodec: [OMX.google.h264.decoder] setting dataspace on output surface to #104
+10-24 11:04:36.055  1496 12801 I SoftAAC2: Reconfiguring decoder: 0->44100 Hz, 0->2 channels
+10-24 11:04:36.056  1439  1439 W AshmemAllocator: ashmem_create_region(32768) returning hidl_memory(0x76391702c100, 32768)
+10-24 11:04:36.057  1439  1439 I chatty  : uid=1000(system) allocator@1.0-s identical 2 lines
+10-24 11:04:36.057  1439  1439 W AshmemAllocator: ashmem_create_region(32768) returning hidl_memory(0x76391702c100, 32768)
+10-24 11:04:36.066  1476  1476 W AudioFlinger: createTrack_l(): mismatch between requested flags (00000008) and output flags (00000002)
+10-24 11:04:36.066  1476  1476 D AudioFlinger: Client defaulted notificationFrames to 3675 for frameCount 11025
+10-24 11:04:36.094  1478  2092 W MapperHal: buffer descriptor with invalid usage bits 0x2000
+10-24 11:04:36.114  1478  1478 I Binder:1478_3: type=1400 audit(0.0:879): avc: denied { read write } for path="/dev/fastpipe" dev="tmpfs" ino=2090 scontext=u:r:untrusted_app:s0:c51,c256,c512,c768 tcontext=u:object_r:device:s0 tclass=chr_file permissive=1
+10-24 11:04:36.114 11665 11665 I MediaCodec_loop: type=1400 audit(0.0:880): avc: denied { open } for path="/dev/fastpipe" dev="tmpfs" ino=2090 scontext=u:r:untrusted_app:s0:c51,c256,c512,c768 tcontext=u:object_r:device:s0 tclass=chr_file permissive=1
+10-24 11:04:36.138 11665 12796 I         : fastpipe: Connect success
+10-24 11:04:36.139 11665 12796 D HostConnection: HostRPC::connect sucess: app=com.redtv.tv, pid=11665, tid=12796, this=0x7638744f8140
+10-24 11:04:36.140 11665 12796 D HostConnection: queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:com.redtv.tv
+10-24 11:04:36.145 11665 12796 D SoftwareRenderer: setting dataspace on output surface to #104
+10-24 11:04:36.148  1448  1448 I writer  : type=1400 audit(0.0:881): avc: denied { ioctl } for path="/dev/fastpipe" dev="tmpfs" ino=2090 ioctlcmd=6869 scontext=u:r:hal_audio_default:s0 tcontext=u:object_r:device:s0 tclass=chr_file permissive=1
+10-24 11:04:36.150  1478  2092 W MapperHal: buffer descriptor with invalid usage bits 0x2000
+10-24 11:04:36.151  1448  2725 D audio_hw_hal: raw_start_output_stream, stream=0xf624c000, sampleRate=48000, channel=2, bps=16, bufSize=4096
+10-24 11:04:36.181  1478  2092 W MapperHal: buffer descriptor with invalid usage bits 0x2000
+10-24 11:04:36.191  1478  1478 I surfaceflinger: type=1400 audit(0.0:882): avc: denied { read write } for path="/dev/fastpipe" dev="tmpfs" ino=2090 scontext=u:r:hal_graphics_composer_default:s0 tcontext=u:object_r:device:s0 tclass=chr_file permissive=1
+10-24 11:04:36.218  1478  1687 W MapperHal: buffer descriptor with invalid usage bits 0x2000
+10-24 11:04:36.266  1478  2092 W MapperHal: buffer descriptor with invalid usage bits 0x2000
+10-24 11:04:36.669 11665 11715 W HlsAdSkimmer: 播放表响应 HTTP 404，本轮不跳广告: https://vodcnd11.uvjtih.cn/20260117…(路径共 58 字符)
+10-24 11:04:39.232 12807 12807 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 11:04:39.232 12807 12807 D vndksupport: Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 11:04:39.233 12807 12807 D vndksupport: Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 11:04:39.239 12807 12807 I         : fastpipe: Connect success
+10-24 11:04:39.242 12807 12807 I         : fastpipe: Connect success
+10-24 11:04:39.243 12807 12807 D HostConnection: HostRPC::connect sucess: app=screencap, pid=12807, tid=12807, this=0x763893ee4540
+10-24 11:04:39.243 12807 12807 D HostConnection: queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 11:04:43.318  1476  1581 D AudioFlinger: mixer(0xf3483640) throttle end: throttle time(30)
+10-24 11:04:48.374  1600  2910 E memtrack: Couldn't load memtrack module
+10-24 11:04:48.374  1600  2910 W android.os.Debug: failed to get memory consumption info: -1
+10-24 11:04:54.965  1476  1581 D AudioFlinger: mixer(0xf3483640) throttle end: throttle time(10)
+10-24 11:04:59.640 12814 12814 I appproc : app_process main with argv: /system/bin com.android.commands.input.Input keyevent 23 
+10-24 11:04:59.640 12814 12814 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-24 11:04:59.641 12814 12814 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 11:04:59.656 12814 12814 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 11:04:59.661 12814 12814 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 11:04:59.676 12814 12814 I app_process: The ClassLoaderContext is a special shared library.
+10-24 11:04:59.677 12814 12814 W app_process: Could not create mount namespace.
+10-24 11:04:59.677 12814 12814 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 11:04:59.677 12814 12814 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 11:04:59.677 12814 12814 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-24 11:04:59.677 12814 12814 D nativebridge: call UnloadNativeBridge! state=2
+10-24 11:04:59.684  1600  1600 I InputDispatcher: type=1400 audit(0.0:883): avc: denied { call } for scontext=u:r:system_server:s0 tcontext=u:r:init:s0 tclass=binder permissive=1
+10-24 11:04:59.685 12814 12814 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+10-24 11:04:59.686 12814 12814 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_DPAD_CENTER, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=9227177, downTime=9227177, deviceId=-1, source=0x101 }
+10-24 11:04:59.694 12814 12814 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_DPAD_CENTER, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=9227177, downTime=9227177, deviceId=-1, source=0x101 }
+10-24 11:04:59.699 11665 11665 W View    : requestLayout() improperly called by k1.d3{eb324b5 V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 11:04:59.705 12814 12814 D AndroidRuntime: Shutting down VM
+10-24 11:04:59.720  1600  1608 W System  : A resource failed to call close. 
+10-24 11:04:59.720  1600  1608 I chatty  : uid=1000(system) FinalizerDaemon identical 15 lines
+10-24 11:04:59.720  1600  1608 W System  : A resource failed to call close. 
+10-24 11:05:00.842 12824 12824 I appproc : app_process main with argv: /system/bin com.android.commands.uiautomator.Launcher dump /sdcard/w.xml 
+10-24 11:05:00.842 12824 12824 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-24 11:05:00.844 12824 12824 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 11:05:00.854 12824 12824 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 11:05:00.859 12824 12824 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 11:05:00.873 12824 12824 I app_process: The ClassLoaderContext is a special shared library.
+10-24 11:05:00.873 12824 12824 I app_process: The ClassLoaderContext is a special shared library.
+10-24 11:05:00.873 12824 12824 W app_process: Could not create mount namespace.
+10-24 11:05:00.873 12824 12824 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 11:05:00.873 12824 12824 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 11:05:00.874 12824 12824 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-24 11:05:00.874 12824 12824 D nativebridge: call UnloadNativeBridge! state=2
+10-24 11:05:00.881 12824 12824 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+10-24 11:05:00.894  1600  1600 V SettingsProvider: Notifying for 0: content://settings/secure/accessibility_enabled
+10-24 11:05:01.691  1466  1537 D EmuHWC2 : sent 48 syncs in 62s
+10-24 11:05:01.897 12824 12824 E AccessibilityInteractionClient: Duplicate node.
+10-24 11:05:01.934 12824 12824 W AccessibilityNodeInfoDumper: Fetch time: 35ms
+10-24 11:05:01.939  1600  2910 W WindowManager: removeWindowToken: Attempted to remove non-existing token: android.os.Binder@b163090
+10-24 11:05:01.939  1600  1600 V SettingsProvider: Notifying for 0: content://settings/secure/accessibility_enabled
+10-24 11:05:01.949 12824 12824 D AndroidRuntime: Shutting down VM
+10-24 11:05:02.113 12839 12839 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 11:05:02.113 12839 12839 D vndksupport: Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 11:05:02.114 12839 12839 D vndksupport: Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 11:05:02.118 12839 12839 I         : fastpipe: Connect success
+10-24 11:05:02.121 12839 12839 I         : fastpipe: Connect success
+10-24 11:05:02.121 12839 12839 D HostConnection: HostRPC::connect sucess: app=screencap, pid=12839, tid=12839, this=0x763893ee4540
+10-24 11:05:02.122 12839 12839 D HostConnection: queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 11:05:02.703  1448  1448 D audio_hw_hal: log_func, out_standby
+10-24 11:05:02.703  1448  1448 D audio_hw_hal: raw_close_output_stream, dev=0xf5e18000, stream =0xf624c000
+10-24 11:05:02.703  1448  1448 D audio_hw_hal: raw_close_output_stream, stream=0xf624c000,  success!
+10-24 11:05:16.095 12841 12841 I appproc : app_process main with argv: /system/bin com.android.commands.input.Input keyevent 23 
+10-24 11:05:16.095 12841 12841 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-24 11:05:16.097 12841 12841 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 11:05:16.105 12841 12841 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 11:05:16.110 12841 12841 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 11:05:16.123 12841 12841 I app_process: The ClassLoaderContext is a special shared library.
+10-24 11:05:16.123 12841 12841 W app_process: Could not create mount namespace.
+10-24 11:05:16.123 12841 12841 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 11:05:16.124 12841 12841 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 11:05:16.124 12841 12841 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-24 11:05:16.124 12841 12841 D nativebridge: call UnloadNativeBridge! state=2
+10-24 11:05:16.131 12841 12841 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+10-24 11:05:16.131 12841 12841 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_DPAD_CENTER, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=9243623, downTime=9243623, deviceId=-1, source=0x101 }
+10-24 11:05:16.140 11665 12784 D AudioTrack: correcting timestamp time for pause, currentTimeNanos: 9227255227098 < limitNs: 9243590622619 < mStartNs: 9243632622619
+10-24 11:05:16.141 12841 12841 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_DPAD_CENTER, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=9243623, downTime=9243623, deviceId=-1, source=0x101 }
+10-24 11:05:16.141  1448  2725 D audio_hw_hal: raw_start_output_stream, stream=0xf624c000, sampleRate=48000, channel=2, bps=16, bufSize=4096
+10-24 11:05:16.150 12841 12841 D AndroidRuntime: Shutting down VM
+10-24 11:05:16.172  1600  1608 W System  : A resource failed to call close. 
+10-24 11:05:16.172  1600  1608 I chatty  : uid=1000(system) FinalizerDaemon identical 17 lines
+10-24 11:05:16.172  1600  1608 W System  : A resource failed to call close. 
+10-24 11:05:17.289 12853 12853 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 11:05:17.289 12853 12853 D vndksupport: Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 11:05:17.289 12853 12853 D vndksupport: Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 11:05:17.294 12853 12853 I         : fastpipe: Connect success
+10-24 11:05:17.297 12853 12853 I         : fastpipe: Connect success
+10-24 11:05:17.297 12853 12853 D HostConnection: HostRPC::connect sucess: app=screencap, pid=12853, tid=12853, this=0x763893ee4540
+10-24 11:05:17.297 12853 12853 D HostConnection: queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 11:05:22.479  1494  1517 E storaged: getDiskStats failed with result NOT_SUPPORTED and size 0
+10-24 11:05:22.478  1494  1494 I storaged: type=1400 audit(0.0:884): avc: denied { call } for scontext=u:r:storaged:s0 tcontext=u:r:init:s0 tclass=binder permissive=1
+10-24 11:05:48.403  1600  2910 E memtrack: Couldn't load memtrack module
+10-24 11:05:48.403  1600  2910 W android.os.Debug: failed to get memory consumption info: -1
+10-24 11:05:48.589  1600  1608 W System  : A resource failed to call close. 
+10-24 11:05:48.589  1600  1608 I chatty  : uid=1000(system) FinalizerDaemon identical 18 lines
+10-24 11:05:48.589  1600  1608 W System  : A resource failed to call close. 
+10-24 11:05:57.839 12857 12857 I appproc : app_process main with argv: /system/bin com.android.commands.uiautomator.Launcher dump /sdcard/w.xml 
+10-24 11:05:57.839 12857 12857 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-24 11:05:57.840 12857 12857 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 11:05:57.848 12857 12857 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 11:05:57.854 12857 12857 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 11:05:57.867 12857 12857 I app_process: The ClassLoaderContext is a special shared library.
+10-24 11:05:57.868 12857 12857 I app_process: The ClassLoaderContext is a special shared library.
+10-24 11:05:57.868 12857 12857 W app_process: Could not create mount namespace.
+10-24 11:05:57.868 12857 12857 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 11:05:57.868 12857 12857 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 11:05:57.868 12857 12857 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-24 11:05:57.868 12857 12857 D nativebridge: call UnloadNativeBridge! state=2
+10-24 11:05:57.876 12857 12857 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+10-24 11:05:57.883  1600  1600 V SettingsProvider: Notifying for 0: content://settings/secure/accessibility_enabled
+10-24 11:05:58.887 12857 12857 E AccessibilityInteractionClient: Duplicate node.
+10-24 11:05:58.890 12857 12857 W AccessibilityNodeInfoDumper: Fetch time: 2ms
+10-24 11:05:58.890  1600  2910 W WindowManager: removeWindowToken: Attempted to remove non-existing token: android.os.Binder@fae3daf
+10-24 11:05:58.890  1600  1600 V SettingsProvider: Notifying for 0: content://settings/secure/accessibility_enabled
+10-24 11:05:58.934 12857 12857 D AndroidRuntime: Shutting down VM
+10-24 11:05:59.129 12873 12873 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 11:05:59.129 12873 12873 D vndksupport: Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 11:05:59.130 12873 12873 D vndksupport: Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 11:05:59.134 12873 12873 I         : fastpipe: Connect success
+10-24 11:05:59.137 12873 12873 I         : fastpipe: Connect success
+10-24 11:05:59.137 12873 12873 D HostConnection: HostRPC::connect sucess: app=screencap, pid=12873, tid=12873, this=0x763893ee4540
+10-24 11:05:59.138 12873 12873 D HostConnection: queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 11:06:10.764  1600  1608 W System  : A resource failed to call close. 
+10-24 11:06:10.764  1600  1608 I chatty  : uid=1000(system) FinalizerDaemon identical 15 lines
+10-24 11:06:10.764  1600  1608 W System  : A resource failed to call close. 
+10-24 11:06:13.665 12878 12878 I appproc : app_process main with argv: /system/bin com.android.commands.input.Input keyevent 23 
+10-24 11:06:13.665 12878 12878 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-24 11:06:13.666 12878 12878 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 11:06:13.674 12878 12878 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 11:06:13.679 12878 12878 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 11:06:13.694 12878 12878 I app_process: The ClassLoaderContext is a special shared library.
+10-24 11:06:13.694 12878 12878 W app_process: Could not create mount namespace.
+10-24 11:06:13.694 12878 12878 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 11:06:13.694 12878 12878 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 11:06:13.694 12878 12878 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-24 11:06:13.694 12878 12878 D nativebridge: call UnloadNativeBridge! state=2
+10-24 11:06:13.702 12878 12878 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+10-24 11:06:13.702 12878 12878 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_DPAD_CENTER, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=9301194, downTime=9301194, deviceId=-1, source=0x101 }
+10-24 11:06:13.712 12878 12878 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_DPAD_CENTER, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=9301194, downTime=9301194, deviceId=-1, source=0x101 }
+10-24 11:06:13.720 12878 12878 D AndroidRuntime: Shutting down VM
+10-24 11:06:13.730 11665 11665 W View    : requestLayout() improperly called by k1.d3{eb324b5 V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 11:06:14.724  1466  1537 D EmuHWC2 : sent 90 syncs in 73s
+10-24 11:06:14.866 12888 12888 I appproc : app_process main with argv: /system/bin com.android.commands.uiautomator.Launcher dump /sdcard/w.xml 
+10-24 11:06:14.866 12888 12888 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-24 11:06:14.867 12888 12888 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 11:06:14.875 12888 12888 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 11:06:14.881 12888 12888 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 11:06:14.897 12888 12888 I app_process: The ClassLoaderContext is a special shared library.
+10-24 11:06:14.897 12888 12888 I app_process: The ClassLoaderContext is a special shared library.
+10-24 11:06:14.897 12888 12888 W app_process: Could not create mount namespace.
+10-24 11:06:14.897 12888 12888 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 11:06:14.897 12888 12888 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 11:06:14.897 12888 12888 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-24 11:06:14.897 12888 12888 D nativebridge: call UnloadNativeBridge! state=2
+10-24 11:06:14.906 12888 12888 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+10-24 11:06:14.915  1600  1600 V SettingsProvider: Notifying for 0: content://settings/secure/accessibility_enabled
+10-24 11:06:15.919 12888 12888 E AccessibilityInteractionClient: Duplicate node.
+10-24 11:06:15.922 12888 12888 W AccessibilityNodeInfoDumper: Fetch time: 2ms
+10-24 11:06:15.923  1600  1886 W WindowManager: removeWindowToken: Attempted to remove non-existing token: android.os.Binder@5ab05cb
+10-24 11:06:15.926  1600  1600 V SettingsProvider: Notifying for 0: content://settings/secure/accessibility_enabled
+10-24 11:06:15.931 12888 12888 D AndroidRuntime: Shutting down VM
+10-24 11:06:16.122 12903 12903 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 11:06:16.122 12903 12903 D vndksupport: Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 11:06:16.122 12903 12903 D vndksupport: Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 11:06:16.127 12903 12903 I         : fastpipe: Connect success
+10-24 11:06:16.130 12903 12903 I         : fastpipe: Connect success
+10-24 11:06:16.130 12903 12903 D HostConnection: HostRPC::connect sucess: app=screencap, pid=12903, tid=12903, this=0x763893ee4540
+10-24 11:06:16.130 12903 12903 D HostConnection: queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 11:06:16.729  1448  1448 D audio_hw_hal: log_func, out_standby
+10-24 11:06:16.729  1448  1448 D audio_hw_hal: raw_close_output_stream, dev=0xf5e18000, stream =0xf624c000
+10-24 11:06:16.729  1448  1448 D audio_hw_hal: raw_close_output_stream, stream=0xf624c000,  success!
+10-24 11:06:22.479  1494  1517 E storaged: getDiskStats failed with result NOT_SUPPORTED and size 0
+10-24 11:06:24.841 12905 12905 I appproc : app_process main with argv: /system/bin com.android.commands.input.Input keyevent 4 
+10-24 11:06:24.841 12905 12905 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-24 11:06:24.842 12905 12905 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 11:06:24.850 12905 12905 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 11:06:24.855 12905 12905 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 11:06:24.868 12905 12905 I app_process: The ClassLoaderContext is a special shared library.
+10-24 11:06:24.868 12905 12905 W app_process: Could not create mount namespace.
+10-24 11:06:24.868 12905 12905 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 11:06:24.868 12905 12905 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 11:06:24.868 12905 12905 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-24 11:06:24.868 12905 12905 D nativebridge: call UnloadNativeBridge! state=2
+10-24 11:06:24.875 12905 12905 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+10-24 11:06:24.875 12905 12905 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_BACK, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=9312367, downTime=9312367, deviceId=-1, source=0x101 }
+10-24 11:06:24.883 12905 12905 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_BACK, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=9312367, downTime=9312367, deviceId=-1, source=0x101 }
+10-24 11:06:24.887  1600  1616 D AutofillManagerService: onBackKeyPressed()
+10-24 11:06:24.891 12905 12905 D AndroidRuntime: Shutting down VM
+10-24 11:06:27.024 12915 12915 I appproc : app_process main with argv: /system/bin com.android.commands.uiautomator.Launcher dump /sdcard/w.xml 
+10-24 11:06:27.024 12915 12915 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-24 11:06:27.025 12915 12915 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 11:06:27.035 12915 12915 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 11:06:27.040 12915 12915 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 11:06:27.054 12915 12915 I app_process: The ClassLoaderContext is a special shared library.
+10-24 11:06:27.054 12915 12915 I app_process: The ClassLoaderContext is a special shared library.
+10-24 11:06:27.054 12915 12915 W app_process: Could not create mount namespace.
+10-24 11:06:27.054 12915 12915 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 11:06:27.054 12915 12915 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 11:06:27.054 12915 12915 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-24 11:06:27.054 12915 12915 D nativebridge: call UnloadNativeBridge! state=2
+10-24 11:06:27.062 12915 12915 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+10-24 11:06:27.068  1600  1600 V SettingsProvider: Notifying for 0: content://settings/secure/accessibility_enabled
+10-24 11:06:28.071 12915 12915 E AccessibilityInteractionClient: Duplicate node.
+10-24 11:06:28.074 12915 12915 W AccessibilityNodeInfoDumper: Fetch time: 2ms
+10-24 11:06:28.074  1600  2910 W WindowManager: removeWindowToken: Attempted to remove non-existing token: android.os.Binder@b6233a7
+10-24 11:06:28.074  1600  1600 V SettingsProvider: Notifying for 0: content://settings/secure/accessibility_enabled
+10-24 11:06:28.083 12915 12915 D AndroidRuntime: Shutting down VM
+10-24 11:06:28.282 12931 12931 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 11:06:28.282 12931 12931 D vndksupport: Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 11:06:28.282 12931 12931 D vndksupport: Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 11:06:28.287 12931 12931 I         : fastpipe: Connect success
+10-24 11:06:28.290 12931 12931 I         : fastpipe: Connect success
+10-24 11:06:28.291 12931 12931 D HostConnection: HostRPC::connect sucess: app=screencap, pid=12931, tid=12931, this=0x763893ee4540
+10-24 11:06:28.291 12931 12931 D HostConnection: queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 11:06:28.664  1600  1608 W System  : A resource failed to call close. 
+10-24 11:06:45.335  1495  1495 W wificond: Scan already started
+10-24 11:06:28.664  1600  1608 I chatty  : uid=1000(system) FinalizerDaemon identical 18 lines
+10-24 11:06:28.664  1600  1608 W System  : A resource failed to call close. 
+10-24 11:06:46.336  1600  2910 D WificondControl: Scan result ready event
+10-24 11:06:48.489  1600  2910 E memtrack: Couldn't load memtrack module
+10-24 11:06:48.489  1600  2910 W android.os.Debug: failed to get memory consumption info: -1
+10-24 11:06:48.704  1466  1466 I composer@2.1-se: type=1400 audit(0.0:885): avc: denied { ioctl } for path="/dev/fastpipe" dev="tmpfs" ino=2090 ioctlcmd=6867 scontext=u:r:hal_graphics_composer_default:s0 tcontext=u:object_r:device:s0 tclass=chr_file permissive=1
+10-24 11:06:49.938  1475  1475 I ldinit  : type=1400 audit(0.0:886): avc: denied { read } for name="partitions" dev="proc" ino=4026532046 scontext=u:r:ldinit:s0 tcontext=u:object_r:proc:s0 tclass=file permissive=1
+10-24 11:06:49.938  1475  1475 I ldinit  : type=1400 audit(0.0:887): avc: denied { open } for path="/proc/partitions" dev="proc" ino=4026532046 scontext=u:r:ldinit:s0 tcontext=u:object_r:proc:s0 tclass=file permissive=1
+10-24 11:06:49.938  1475  1475 I ldinit  : type=1400 audit(0.0:888): avc: denied { getattr } for path="/proc/partitions" dev="proc" ino=4026532046 scontext=u:r:ldinit:s0 tcontext=u:object_r:proc:s0 tclass=file permissive=1
+10-24 11:06:50.806  1600  1608 W System  : A resource failed to call close. 
+10-24 11:06:50.806  1600  1608 I chatty  : uid=1000(system) FinalizerDaemon identical 15 lines
+10-24 11:06:50.806  1600  1608 W System  : A resource failed to call close. 
+10-24 11:07:04.485 12935 12935 I appproc : app_process main with argv: /system/bin com.android.commands.uiautomator.Launcher dump /sdcard/w.xml 
+10-24 11:07:04.485 12935 12935 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-24 11:07:04.487 12935 12935 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 11:07:04.510 12935 12935 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 11:07:04.515 12935 12935 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 11:07:04.529 12935 12935 I app_process: The ClassLoaderContext is a special shared library.
+10-24 11:07:04.529 12935 12935 I app_process: The ClassLoaderContext is a special shared library.
+10-24 11:07:04.529 12935 12935 W app_process: Could not create mount namespace.
+10-24 11:07:04.529 12935 12935 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 11:07:04.529 12935 12935 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 11:07:04.529 12935 12935 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-24 11:07:04.529 12935 12935 D nativebridge: call UnloadNativeBridge! state=2
+10-24 11:07:04.537 12935 12935 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+10-24 11:07:04.544  1600  1600 V SettingsProvider: Notifying for 0: content://settings/secure/accessibility_enabled
+10-24 11:07:04.554  1478  1478 I surfaceflinger: type=1400 audit(0.0:889): avc: denied { ioctl } for path="/dev/fastpipe" dev="tmpfs" ino=2090 ioctlcmd=6867 scontext=u:r:surfaceflinger:s0 tcontext=u:object_r:device:s0 tclass=chr_file permissive=1
+10-24 11:07:05.548 12935 12935 E AccessibilityInteractionClient: Duplicate node.
+10-24 11:07:05.551 12935 12935 W AccessibilityNodeInfoDumper: Fetch time: 2ms
+10-24 11:07:05.552  1600  1886 W WindowManager: removeWindowToken: Attempted to remove non-existing token: android.os.Binder@b9eddc0
+10-24 11:07:05.552  1600  1600 V SettingsProvider: Notifying for 0: content://settings/secure/accessibility_enabled
+10-24 11:07:05.564 12935 12935 D AndroidRuntime: Shutting down VM
+10-24 11:07:05.795 12949 12949 I appproc : app_process main with argv: /system/bin com.android.commands.input.Input keyevent 23 
+10-24 11:07:05.795 12949 12949 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-24 11:07:05.796 12949 12949 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 11:07:05.803 12949 12949 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 11:07:05.809 12949 12949 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 11:07:05.821 12949 12949 I app_process: The ClassLoaderContext is a special shared library.
+10-24 11:07:05.821 12949 12949 W app_process: Could not create mount namespace.
+10-24 11:07:05.821 12949 12949 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 11:07:05.822 12949 12949 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 11:07:05.822 12949 12949 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-24 11:07:05.822 12949 12949 D nativebridge: call UnloadNativeBridge! state=2
+10-24 11:07:05.829 12949 12949 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+10-24 11:07:05.829 12949 12949 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_DPAD_CENTER, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=9353321, downTime=9353321, deviceId=-1, source=0x101 }
+10-24 11:07:05.834  1448  1448 I writer  : type=1400 audit(0.0:890): avc: denied { ioctl } for path="/dev/fastpipe" dev="tmpfs" ino=2090 ioctlcmd=6867 scontext=u:r:hal_audio_default:s0 tcontext=u:object_r:device:s0 tclass=chr_file permissive=1
+10-24 11:07:05.839 11665 12784 D AudioTrack: correcting timestamp time for pause, currentTimeNanos: 9301278500008 < limitNs: 9353289210983 < mStartNs: 9353331210983
+10-24 11:07:05.839 12949 12949 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_DPAD_CENTER, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=9353321, downTime=9353321, deviceId=-1, source=0x101 }
+10-24 11:07:05.839  1448  2725 D audio_hw_hal: raw_start_output_stream, stream=0xf624c000, sampleRate=48000, channel=2, bps=16, bufSize=4096
+10-24 11:07:05.844 11665 11665 W View    : requestLayout() improperly called by k1.d3{eb324b5 V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 11:07:05.850 12949 12949 D AndroidRuntime: Shutting down VM
+10-24 11:07:08.003 12959 12959 I appproc : app_process main with argv: /system/bin com.android.commands.input.Input keyevent 4 
+10-24 11:07:08.003 12959 12959 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-24 11:07:08.004 12959 12959 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 11:07:08.012 12959 12959 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 11:07:08.017 12959 12959 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 11:07:08.030 12959 12959 I app_process: The ClassLoaderContext is a special shared library.
+10-24 11:07:08.030 12959 12959 W app_process: Could not create mount namespace.
+10-24 11:07:08.030 12959 12959 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 11:07:08.030 12959 12959 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 11:07:08.030 12959 12959 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-24 11:07:08.030 12959 12959 D nativebridge: call UnloadNativeBridge! state=2
+10-24 11:07:08.039 12959 12959 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+10-24 11:07:08.039 12959 12959 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_BACK, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=9355531, downTime=9355531, deviceId=-1, source=0x101 }
+10-24 11:07:08.048 12959 12959 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_BACK, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=9355531, downTime=9355531, deviceId=-1, source=0x101 }
+10-24 11:07:08.052  1600  1616 D AutofillManagerService: onBackKeyPressed()
+10-24 11:07:08.056 12959 12959 D AndroidRuntime: Shutting down VM
+10-24 11:07:10.194 12969 12969 I appproc : app_process main with argv: /system/bin com.android.commands.uiautomator.Launcher dump /sdcard/w.xml 
+10-24 11:07:10.194 12969 12969 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-24 11:07:10.195 12969 12969 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 11:07:10.203 12969 12969 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 11:07:10.209 12969 12969 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 11:07:10.222 12969 12969 I app_process: The ClassLoaderContext is a special shared library.
+10-24 11:07:10.223 12969 12969 I app_process: The ClassLoaderContext is a special shared library.
+10-24 11:07:10.223 12969 12969 W app_process: Could not create mount namespace.
+10-24 11:07:10.223 12969 12969 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 11:07:10.223 12969 12969 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 11:07:10.223 12969 12969 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-24 11:07:10.223 12969 12969 D nativebridge: call UnloadNativeBridge! state=2
+10-24 11:07:10.231 12969 12969 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+10-24 11:07:10.238  1600  1600 V SettingsProvider: Notifying for 0: content://settings/secure/accessibility_enabled
+10-24 11:07:10.908  1600  1608 W System  : A resource failed to call close. 
+10-24 11:07:10.910  1600  1608 I chatty  : uid=1000(system) FinalizerDaemon identical 18 lines
+10-24 11:07:10.910  1600  1608 W System  : A resource failed to call close. 
+10-24 11:07:11.240 12969 12969 E AccessibilityInteractionClient: Duplicate node.
+10-24 11:07:11.243 12969 12969 W AccessibilityNodeInfoDumper: Fetch time: 2ms
+10-24 11:07:11.243  1600  2910 W WindowManager: removeWindowToken: Attempted to remove non-existing token: android.os.Binder@e7415ec
+10-24 11:07:11.243  1600  1600 V SettingsProvider: Notifying for 0: content://settings/secure/accessibility_enabled
+10-24 11:07:11.253 12969 12969 D AndroidRuntime: Shutting down VM
+10-24 11:07:22.479  1494  1517 E storaged: getDiskStats failed with result NOT_SUPPORTED and size 0
+10-24 11:07:23.194  1476  1581 D AudioFlinger: mixer(0xf3483640) throttle end: throttle time(9)
+10-24 11:07:31.796 12985 12985 I appproc : app_process main with argv: /system/bin com.android.commands.input.Input keyevent 4 
+10-24 11:07:31.796 12985 12985 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-24 11:07:31.797 12985 12985 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 11:07:31.805 12985 12985 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 11:07:31.810 12985 12985 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 11:07:31.822 12985 12985 I app_process: The ClassLoaderContext is a special shared library.
+10-24 11:07:31.823 12985 12985 W app_process: Could not create mount namespace.
+10-24 11:07:31.823 12985 12985 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 11:07:31.823 12985 12985 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 11:07:31.823 12985 12985 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-24 11:07:31.823 12985 12985 D nativebridge: call UnloadNativeBridge! state=2
+10-24 11:07:31.837 12985 12985 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+10-24 11:07:31.838 12985 12985 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_BACK, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=9379329, downTime=9379329, deviceId=-1, source=0x101 }
+10-24 11:07:31.847 12985 12985 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_BACK, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=9379329, downTime=9379329, deviceId=-1, source=0x101 }
+10-24 11:07:31.851  1600  1616 D AutofillManagerService: onBackKeyPressed()
+10-24 11:07:31.856 12985 12985 D AndroidRuntime: Shutting down VM
+10-24 11:07:31.868  1600  1608 W System  : A resource failed to call close. 
+10-24 11:07:31.868  1600  1608 I chatty  : uid=1000(system) FinalizerDaemon identical 15 lines
+10-24 11:07:31.868  1600  1608 W System  : A resource failed to call close. 
+10-24 11:07:31.874 11665 11665 W View    : requestLayout() improperly called by k1.d3{eb324b5 V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 11:07:32.633 11665 12995 I         : fastpipe: Connect success
+10-24 11:07:32.634 11665 12995 D HostConnection: HostRPC::connect sucess: app=com.redtv.tv, pid=11665, tid=12995, this=0x76388888bf00
+10-24 11:07:32.634 11665 12995 D HostConnection: queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:com.redtv.tv
+10-24 11:07:32.706 11665 12995 D EGL_emulation: eglCreateContext: 0x76388a24da80: maj 3 min 1 rcv 4
+10-24 11:07:32.764 11665 12995 E EGL_emulation: eglQueryContext 32c0  EGL_BAD_ATTRIBUTE
+10-24 11:07:32.764 11665 12995 E EGL_emulation: tid 12995: eglQueryContext(2069): error 0x3004 (EGL_BAD_ATTRIBUTE)
+10-24 11:07:32.765 11665 12796 D SurfaceUtils: connecting to surface 0x763888912010, reason connectToSurface
+10-24 11:07:32.765 11665 12796 I MediaCodec: [OMX.google.h264.decoder] setting surface generation to 11944972
+10-24 11:07:32.765 11665 12796 D SurfaceUtils: disconnecting from surface 0x763888912010, reason connectToSurface(reconnect)
+10-24 11:07:32.765 11665 12796 D SurfaceUtils: connecting to surface 0x763888912010, reason connectToSurface(reconnect)
+10-24 11:07:32.765 11665 12796 D SurfaceUtils: disconnecting from surface 0x76387a030010, reason disconnectFromSurface
+10-24 11:07:32.766 11665 11665 I ExoPlayerImpl: Release 519b3e9 [AndroidXMedia3/1.2.1] [marlin, 25060RK16C, REDMI, 28] [media3.common, media3.exoplayer, media3.decoder, media3.ui, media3.exoplayer.hls, media3.datasource, media3.extractor]
+10-24 11:07:32.774  1496  1551 D LDDec   : ~LDDec deinit 0xf5621310 0
+10-24 11:07:32.774 11665 12796 D SurfaceUtils: disconnecting from surface 0x763888912010, reason disconnectFromSurface
+10-24 11:07:32.781 11665 12796 I         : fastpipe: close connect
+10-24 11:07:32.786 11665 11665 W View    : requestLayout() improperly called by k1.d3{eb324b5 V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 11:07:32.900 11665 12995 I         : fastpipe: close connect
+10-24 11:07:34.027 12998 12998 I appproc : app_process main with argv: /system/bin com.android.commands.uiautomator.Launcher dump /sdcard/w.xml 
+10-24 11:07:34.027 12998 12998 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-24 11:07:34.028 12998 12998 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 11:07:34.035 12998 12998 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 11:07:34.041 12998 12998 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 11:07:34.053 12998 12998 I app_process: The ClassLoaderContext is a special shared library.
+10-24 11:07:34.053 12998 12998 I app_process: The ClassLoaderContext is a special shared library.
+10-24 11:07:34.053 12998 12998 W app_process: Could not create mount namespace.
+10-24 11:07:34.053 12998 12998 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 11:07:34.054 12998 12998 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 11:07:34.054 12998 12998 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-24 11:07:34.054 12998 12998 D nativebridge: call UnloadNativeBridge! state=2
+10-24 11:07:34.061 12998 12998 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+10-24 11:07:34.072  1600  1600 V SettingsProvider: Notifying for 0: content://settings/secure/accessibility_enabled
+10-24 11:07:34.074  1466  1537 D EmuHWC2 : sent 294 syncs in 79s
+10-24 11:07:34.876  1448  1448 D audio_hw_hal: log_func, out_standby
+10-24 11:07:34.877  1448  1448 D audio_hw_hal: raw_close_output_stream, dev=0xf5e18000, stream =0xf624c000
+10-24 11:07:34.877  1448  1448 D audio_hw_hal: raw_close_output_stream, stream=0xf624c000,  success!
+10-24 11:07:35.086 12998 12998 W AccessibilityNodeInfoDumper: Fetch time: 3ms
+10-24 11:07:35.087  1600  2200 W WindowManager: removeWindowToken: Attempted to remove non-existing token: android.os.Binder@e82a4d8
+10-24 11:07:35.094  1600  1600 V SettingsProvider: Notifying for 0: content://settings/secure/accessibility_enabled
+10-24 11:07:35.099 12998 12998 D AndroidRuntime: Shutting down VM
+10-24 11:07:35.268  1465  1465 I HwBinder:1465_2: type=1400 audit(0.0:891): avc: denied { ioctl } for path="/dev/fastpipe" dev="tmpfs" ino=2090 ioctlcmd=6869 scontext=u:r:hal_graphics_allocator_default:s0 tcontext=u:object_r:device:s0 tclass=chr_file permissive=1
+10-24 11:07:35.274  1465  1465 I HwBinder:1465_2: type=1400 audit(0.0:892): avc: denied { read write } for name="fastpipe" dev="tmpfs" ino=2090 scontext=u:r:hal_graphics_allocator_default:s0 tcontext=u:object_r:device:s0 tclass=chr_file permissive=1
+10-24 11:07:35.274  1465  1465 I HwBinder:1465_2: type=1400 audit(0.0:893): avc: denied { open } for path="/dev/fastpipe" dev="tmpfs" ino=2090 scontext=u:r:hal_graphics_allocator_default:s0 tcontext=u:object_r:device:s0 tclass=chr_file permissive=1
+10-24 11:07:35.278  1465  1465 I HwBinder:1465_2: type=1400 audit(0.0:894): avc: denied { read write } for path="/dev/fastpipe" dev="tmpfs" ino=2090 scontext=u:r:surfaceflinger:s0 tcontext=u:object_r:device:s0 tclass=chr_file permissive=1
+10-24 11:07:35.298  1478  1478 I Binder:1478_3: type=1400 audit(0.0:895): avc: denied { getattr } for path="/dev/fastpipe" dev="tmpfs" ino=2090 scontext=u:r:surfaceflinger:s0 tcontext=u:object_r:device:s0 tclass=chr_file permissive=1
+10-24 11:07:35.301 13013 13013 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 11:07:35.302 13013 13013 D vndksupport: Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 11:07:35.302 13013 13013 D vndksupport: Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 11:07:35.303 13013 13013 I         : fastpipe: Connect success
+10-24 11:07:35.304 13013 13013 I         : fastpipe: Connect success
+10-24 11:07:35.304 13013 13013 D HostConnection: HostRPC::connect sucess: app=screencap, pid=13013, tid=13013, this=0x763893ee4540
+10-24 11:07:35.305 13013 13013 D HostConnection: queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 11:07:48.572  1600  2910 E memtrack: Couldn't load memtrack module
+10-24 11:07:48.572  1600  2910 W android.os.Debug: failed to get memory consumption info: -1
+10-24 11:07:49.055 13015 13015 I appproc : app_process main with argv: /system/bin com.android.commands.input.Input keyevent 4 
+10-24 11:07:49.055 13015 13015 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-24 11:07:49.056 13015 13015 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 11:07:49.065 13015 13015 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 11:07:49.071 13015 13015 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 11:07:49.084 13015 13015 I app_process: The ClassLoaderContext is a special shared library.
+10-24 11:07:49.084 13015 13015 W app_process: Could not create mount namespace.
+10-24 11:07:49.084 13015 13015 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 11:07:49.084 13015 13015 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 11:07:49.084 13015 13015 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-24 11:07:49.084 13015 13015 D nativebridge: call UnloadNativeBridge! state=2
+10-24 11:07:49.091 13015 13015 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+10-24 11:07:49.091 13015 13015 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_BACK, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=9396583, downTime=9396583, deviceId=-1, source=0x101 }
+10-24 11:07:49.099 13015 13015 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_BACK, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=9396583, downTime=9396583, deviceId=-1, source=0x101 }
+10-24 11:07:49.103  1600  1616 D AutofillManagerService: onBackKeyPressed()
+10-24 11:07:49.108 13015 13015 D AndroidRuntime: Shutting down VM
+10-24 11:07:49.130 11665 11665 W View    : requestLayout() improperly called by k1.d3{eb324b5 V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 11:07:49.144 11665 11665 W View    : requestLayout() improperly called by k1.d3{eb324b5 V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 11:07:49.264 11665 11665 D HomeFocus: restore 结束 landed=true attempts=1 key=grid-1738 req=ok
+10-24 11:07:49.874 11665 11665 W View    : requestLayout() improperly called by k1.d3{eb324b5 V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 11:07:50.981  1600  1608 W System  : A resource failed to call close. 
+10-24 11:07:50.981  1600  1608 I chatty  : uid=1000(system) FinalizerDaemon identical 20 lines
+10-24 11:07:50.981  1600  1608 W System  : A resource failed to call close. 
+10-24 11:07:51.259 13026 13026 I appproc : app_process main with argv: /system/bin com.android.commands.uiautomator.Launcher dump /sdcard/w.xml 
+10-24 11:07:51.259 13026 13026 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-24 11:07:51.261 13026 13026 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 11:07:51.268 13026 13026 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 11:07:51.274 13026 13026 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 11:07:51.287 13026 13026 I app_process: The ClassLoaderContext is a special shared library.
+10-24 11:07:51.287 13026 13026 I app_process: The ClassLoaderContext is a special shared library.
+10-24 11:07:51.287 13026 13026 W app_process: Could not create mount namespace.
+10-24 11:07:51.287 13026 13026 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 11:07:51.288 13026 13026 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 11:07:51.288 13026 13026 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-24 11:07:51.288 13026 13026 D nativebridge: call UnloadNativeBridge! state=2
+10-24 11:07:51.296 13026 13026 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+10-24 11:07:51.301  1600  1600 V SettingsProvider: Notifying for 0: content://settings/secure/accessibility_enabled
+10-24 11:07:52.311 13026 13026 W AccessibilityNodeInfoDumper: Fetch time: 2ms
+10-24 11:07:52.312  1600  2910 W WindowManager: removeWindowToken: Attempted to remove non-existing token: android.os.Binder@9e93684
+10-24 11:07:52.318  1600  1600 V SettingsProvider: Notifying for 0: content://settings/secure/accessibility_enabled
+10-24 11:07:52.324 13026 13026 D AndroidRuntime: Shutting down VM
+10-24 11:07:52.522 13042 13042 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 11:07:52.522 13042 13042 D vndksupport: Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 11:07:52.522 13042 13042 D vndksupport: Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 11:07:52.526 13042 13042 I         : fastpipe: Connect success
+10-24 11:07:52.529 13042 13042 I         : fastpipe: Connect success
+10-24 11:07:52.529 13042 13042 D HostConnection: HostRPC::connect sucess: app=screencap, pid=13042, tid=13042, this=0x763893ee4540
+10-24 11:07:52.530 13042 13042 D HostConnection: queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 11:08:02.508 13044 13044 I appproc : app_process main with argv: /system/bin com.android.commands.input.Input keyevent 23 
+10-24 11:08:02.509 13044 13044 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-24 11:08:02.511 13044 13044 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 11:08:02.522 13044 13044 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 11:08:02.528 13044 13044 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 11:08:02.544 13044 13044 I app_process: The ClassLoaderContext is a special shared library.
+10-24 11:08:02.544 13044 13044 W app_process: Could not create mount namespace.
+10-24 11:08:02.544 13044 13044 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 11:08:02.545 13044 13044 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 11:08:02.545 13044 13044 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-24 11:08:02.545 13044 13044 D nativebridge: call UnloadNativeBridge! state=2
+10-24 11:08:02.553 13044 13044 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+10-24 11:08:02.554 13044 13044 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_DPAD_CENTER, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=9410046, downTime=9410046, deviceId=-1, source=0x101 }
+10-24 11:08:02.563 13044 13044 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_DPAD_CENTER, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=9410046, downTime=9410046, deviceId=-1, source=0x101 }
+10-24 11:08:02.574 13044 13044 D AndroidRuntime: Shutting down VM
+10-24 11:08:02.578 11665 11665 W View    : requestLayout() improperly called by k1.d3{eb324b5 V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 11:08:02.608 11665 11665 I chatty  : uid=10051(com.redtv.tv) identical 1 line
+10-24 11:08:03.296 11665 11665 W View    : requestLayout() improperly called by k1.d3{eb324b5 V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 11:08:05.743 13057 13057 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 11:08:05.743 13057 13057 D vndksupport: Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 11:08:05.743 13057 13057 D vndksupport: Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 11:08:05.748 13057 13057 I         : fastpipe: Connect success
+10-24 11:08:05.751 13057 13057 I         : fastpipe: Connect success
+10-24 11:08:05.751 13057 13057 D HostConnection: HostRPC::connect sucess: app=screencap, pid=13057, tid=13057, this=0x763893ee4540
+10-24 11:08:05.752 13057 13057 D HostConnection: queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 11:08:06.014 13059 13059 I appproc : app_process main with argv: /system/bin com.android.commands.uiautomator.Launcher dump /sdcard/w.xml 
+10-24 11:08:06.015 13059 13059 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-24 11:08:06.016 13059 13059 E cutils-trace: Error opening trace file: No such file or directory (2)
+10-24 11:08:06.024 13059 13059 V libnb   : enter native_bridge2_isCompatibleWith 3
+10-24 11:08:06.030 13059 13059 I libnb   : Found /system/lib64/libhoudini.so version 3
+10-24 11:08:06.043 13059 13059 I app_process: The ClassLoaderContext is a special shared library.
+10-24 11:08:06.043 13059 13059 I app_process: The ClassLoaderContext is a special shared library.
+10-24 11:08:06.043 13059 13059 W app_process: Could not create mount namespace.
+10-24 11:08:06.043 13059 13059 D nativebridge: PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 11:08:06.043 13059 13059 W nativebridge: Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 11:08:06.043 13059 13059 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-24 11:08:06.043 13059 13059 D nativebridge: call UnloadNativeBridge! state=2
+10-24 11:08:06.051 13059 13059 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+10-24 11:08:06.057  1600  1600 V SettingsProvider: Notifying for 0: content://settings/secure/accessibility_enabled
+10-24 11:08:07.064 13059 13059 W AccessibilityNodeInfoDumper: Fetch time: 1ms
+10-24 11:08:07.064  1600  2910 W WindowManager: removeWindowToken: Attempted to remove non-existing token: android.os.Binder@695b469
+10-24 11:08:07.065  1600  1600 V SettingsProvider: Notifying for 0: content://settings/secure/accessibility_enabled
+10-24 11:08:07.073 13059 13059 D AndroidRuntime: Shutting down VM
+10-24 11:08:11.011  1600  1608 W System  : A resource failed to call close. 
+10-24 11:08:22.479  1494  1517 E storaged: getDiskStats failed with result NOT_SUPPORTED and size 0
+10-24 11:08:11.012  1600  1608 I chatty  : uid=1000(system) FinalizerDaemon identical 14 lines
+10-24 11:08:11.012  1600  1608 W System  : A resource failed to call close. 
+10-24 11:08:48.658  1600  2200 E memtrack: Couldn't load memtrack module
+10-24 11:08:48.658  1600  2200 W android.os.Debug: failed to get memory consumption info: -1
+10-24 11:08:51.041  1466  1537 D EmuHWC2 : sent 54 syncs in 77s
+10-24 11:09:08.879  1600  1608 W System  : A resource failed to call close. 
+10-24 11:09:22.480  1494  1517 E storaged: getDiskStats failed with result NOT_SUPPORTED and size 0
+10-24 11:09:25.343  1495  1495 W wificond: Scan already started
+10-24 11:09:08.879  1600  1608 I chatty  : uid=1000(system) FinalizerDaemon identical 20 lines
+10-24 11:09:08.879  1600  1608 W System  : A resource failed to call close. 
+10-24 11:09:26.344  1600  2200 D WificondControl: Scan result ready event
+10-24 11:09:31.098  1600  1608 W System  : A resource failed to call close. 
+10-24 11:09:31.098  1600  1608 I chatty  : uid=1000(system) FinalizerDaemon identical 15 lines
+10-24 11:09:31.098  1600  1608 W System  : A resource failed to call close. 
+10-24 11:09:48.762  1600  1886 E memtrack: Couldn't load memtrack module
+10-24 11:09:48.762  1600  1886 W android.os.Debug: failed to get memory consumption info: -1
+10-24 11:09:51.124  1466  1537 D EmuHWC2 : sent 12 syncs in 60s

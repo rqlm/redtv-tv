@@ -1,0 +1,60 @@
+10-24 11:00:09.736 W/nativebridge(12510): Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-24 11:00:09.736 D/nativebridge(12510): call UnloadNativeBridge! state=2
+10-24 11:00:09.743 D/AndroidRuntime(12510): Calling main entry com.android.commands.input.Input
+10-24 11:00:09.743 I/Input   (12510): injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_DPAD_DOWN, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=8937235, downTime=8937235, deviceId=-1, source=0x101 }
+10-24 11:00:09.751 I/Input   (12510): injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_DPAD_DOWN, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=8937235, downTime=8937235, deviceId=-1, source=0x101 }
+10-24 11:00:09.763 D/AndroidRuntime(12510): Shutting down VM
+10-24 11:00:10.898 I/appproc (12520): app_process main with argv: /system/bin com.android.commands.uiautomator.Launcher dump /sdcard/w.xml 
+10-24 11:00:10.898 D/AndroidRuntime(12520): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-24 11:00:10.900 E/cutils-trace(12520): Error opening trace file: No such file or directory (2)
+10-24 11:00:10.907 V/libnb   (12520): enter native_bridge2_isCompatibleWith 3
+10-24 11:00:10.913 I/libnb   (12520): Found /system/lib64/libhoudini.so version 3
+10-24 11:00:10.926 I/app_process(12520): The ClassLoaderContext is a special shared library.
+10-24 11:00:10.926 I/app_process(12520): The ClassLoaderContext is a special shared library.
+10-24 11:00:10.926 W/app_process(12520): Could not create mount namespace.
+10-24 11:00:10.926 D/nativebridge(12520): PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 11:00:10.926 W/nativebridge(12520): Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 11:00:10.926 W/nativebridge(12520): Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-24 11:00:10.926 D/nativebridge(12520): call UnloadNativeBridge! state=2
+10-24 11:00:10.935 D/AndroidRuntime(12520): Calling main entry com.android.commands.uiautomator.Launcher
+10-24 11:00:10.944 V/SettingsProvider( 1600): Notifying for 0: content://settings/secure/accessibility_enabled
+10-24 11:00:11.999 W/AccessibilityNodeInfoDumper(12520): Fetch time: 51ms
+10-24 11:00:12.000 W/WindowManager( 1600): removeWindowToken: Attempted to remove non-existing token: android.os.Binder@17b0a3d
+10-24 11:00:12.001 V/SettingsProvider( 1600): Notifying for 0: content://settings/secure/accessibility_enabled
+10-24 11:00:12.012 D/AndroidRuntime(12520): Shutting down VM
+10-24 11:00:18.944 E/cutils-trace(12536): Error opening trace file: No such file or directory (2)
+10-24 11:00:18.945 D/vndksupport(12536): Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 11:00:18.945 D/vndksupport(12536): Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 11:00:18.949 I/        (12536): fastpipe: Connect success
+10-24 11:00:18.952 I/        (12536): fastpipe: Connect success
+10-24 11:00:18.953 D/HostConnection(12536): HostRPC::connect sucess: app=screencap, pid=12536, tid=12536, this=0x763893ee4540
+10-24 11:00:18.953 D/HostConnection(12536): queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 11:00:19.152 I/appproc (12538): app_process main with argv: /system/bin com.android.commands.uiautomator.Launcher dump /sdcard/w.xml 
+10-24 11:00:19.152 D/AndroidRuntime(12538): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+10-24 11:00:19.154 E/cutils-trace(12538): Error opening trace file: No such file or directory (2)
+10-24 11:00:19.161 V/libnb   (12538): enter native_bridge2_isCompatibleWith 3
+10-24 11:00:19.167 I/libnb   (12538): Found /system/lib64/libhoudini.so version 3
+10-24 11:00:19.180 I/app_process(12538): The ClassLoaderContext is a special shared library.
+10-24 11:00:19.180 I/app_process(12538): The ClassLoaderContext is a special shared library.
+10-24 11:00:19.180 W/app_process(12538): Could not create mount namespace.
+10-24 11:00:19.180 D/nativebridge(12538): PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 11:00:19.180 W/nativebridge(12538): Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 11:00:19.180 W/nativebridge(12538): Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: Operation not permitted
+10-24 11:00:19.180 D/nativebridge(12538): call UnloadNativeBridge! state=2
+10-24 11:00:19.188 D/AndroidRuntime(12538): Calling main entry com.android.commands.uiautomator.Launcher
+10-24 11:00:19.194 V/SettingsProvider( 1600): Notifying for 0: content://settings/secure/accessibility_enabled
+10-24 11:00:20.201 W/AccessibilityNodeInfoDumper(12538): Fetch time: 1ms
+10-24 11:00:20.202 W/WindowManager( 1600): removeWindowToken: Attempted to remove non-existing token: android.os.Binder@e503100
+10-24 11:00:20.202 V/SettingsProvider( 1600): Notifying for 0: content://settings/secure/accessibility_enabled
+10-24 11:00:20.243 D/AndroidRuntime(12538): Shutting down VM
+10-24 11:00:22.478 E/storaged( 1494): getDiskStats failed with result NOT_SUPPORTED and size 0
+10-24 11:00:28.111 W/System  ( 1600): A resource failed to call close. 
+10-24 11:00:28.112 I/chatty  ( 1600): uid=1000(system) FinalizerDaemon identical 16 lines
+10-24 11:00:28.112 W/System  ( 1600): A resource failed to call close. 
+10-24 11:00:30.012 E/cutils-trace(12553): Error opening trace file: No such file or directory (2)
+10-24 11:00:30.013 D/vndksupport(12553): Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 11:00:30.013 D/vndksupport(12553): Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 11:00:30.017 I/        (12553): fastpipe: Connect success
+10-24 11:00:30.020 I/        (12553): fastpipe: Connect success
+10-24 11:00:30.021 D/HostConnection(12553): HostRPC::connect sucess: app=screencap, pid=12553, tid=12553, this=0x763893ee4540
+10-24 11:00:30.021 D/HostConnection(12553): queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap

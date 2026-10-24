@@ -1,0 +1,42 @@
+FULLQA-0 起手身份断言（雷电 × 交付包 v0.4.73-offline）
+记录时刻：2026-10-24 10:57:08（本机 date，Asia 本地时区）
+本轮范围：用户批准「确认按正常交互范围执行」——只跑正常交互，故障注入类继续挂未覆盖。
+
+一、设备身份
+- serial: 192.168.1.52:5555（`adb devices -l` 同时在列的还有 emulator-5554；本轮只碰前者，`127.0.0.1:5555` 外来 com.jiandian 实例禁止触碰）
+- ro.product.model: 25060RK16C
+- ro.build.version.sdk: 28 / release: 9（Android 9）
+- boot_id: 65698d23-2bbd-4725-ab0d-87a215d5d82b
+  ⇒ 与 2026-10-24 上午「交付包装机行为验收轮」的 identity_start 同一 boot_id，本轮期间没有重启。
+
+二、在装包复认（判版本只认 md5）
+- `pm path`: /data/app/com.redtv.tv-OLLoIeAwx2df5Pz7oxVF9A==/base.apk
+- adb pull 到 C:/tmp/fullqa_base.apk：8,184,971 bytes
+- 设备侧 md5: 84c5dad0772336abfc402f579468c8df
+- 仓库归档 md5（release/redtv-tv-v0.4.73-offline.apk）: 84c5dad0772336abfc402f579468c8df
+  ⇒ 逐字节相同，在装 == 交付包。
+- dumpsys package: versionCode=77 / versionName=0.4.73-offline / minSdk=21 targetSdk=34
+- flags=[ HAS_CODE ALLOW_CLEAR_USER_DATA ]（无 DEBUGGABLE ⇒ 非调试包，run-as 通道关闭，设备库无法直接取，片库基线只能走 UI 计数口径）
+- firstInstallTime=2026-10-10 18:31:44（未变 ⇒ 全程覆盖安装，没有清过数据）
+- lastUpdateTime=2026-10-24 08:32:25
+
+三、片库基线（UI 口径，替代取不到库文件的行级统计）
+- 起手停在首页顶部：轮播大卡《特赦1959》「2019 · 解放战争 · 39集 按【确定】开始观看」，搜索框占位「简单点」位于 [42,42][252,124]，「设置」位于 [1770,57][1846,102]
+- 「继续观看」标题 [42,758][222,811]，一屏内 6 张卡（最右一张被裁在 1920 边界）：看到第1集 / 看到第10集 / 看到第1集 / 看到第1集 / 看到第1集 / 看到第1集
+- dump 里 focused="true" 节点 0 个（Compose 金框在 uiautomator 里不可靠，见既有仪器口径）
+- 基线件：q0_home_dump.xml（11,783 B，10:57 抓）+ q0_home_1057.png
+
+四、片库基线补数（设置页 UI 口径，11:00–11:04 实读）
+- 设置页左列六格全渲染：影视接口「19 个」/ 已看完（无计数＝0 部）/ 采集复查「待查 418 部」/ 存储空间「图片缓存 42.7 MB」/ 片库备份「导出 / 恢复」/ 关于「0.4.73-offline」
+  ⇒ 版本徽章在交付包上读到的就是 0.4.73-offline，与 md5 复认一致。
+- 基线判据数字：**待查 418 部**（FULLQA-R 跑完采集/交互后须回读同值或按已知口径解释差额）、**已看完 0 部**（FULLQA-F1 播完末集后应变成 1 部，是 ENDW-1 的正向判据）。
+- 右栏「采集复查」组内入口卡：「采后复查 / 待查 418 部 / ›」，说明文案「接口自己采回来的新片子进这里，逐条看过再决定留不留；退掉的片子不会再被采回来。」（q0_reviewpane_dump.xml）
+- 本轮 logcat 起手已 `logcat -c`；11:04 读 FATAL EXCEPTION 计数 = 0。
+  ⚠️ 仪器口径（新学，别再踩）：`grep -cE "FATAL|AndroidRuntime"` 在 11:04 给 30，逐条看全是 `D/AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000`——**我每敲一条 `adb shell input` / `uiautomator dump` 就产生 3 行**。崩溃判据只能用 `grep -c "FATAL EXCEPTION"`，或用 app pid 过滤。
+- 新学仪器口径：设置页左列分组**靠焦点切换**（`SettingRailItem.onFocusChanged → onFocus()`，`clickable` 只做 `moveFocus(Right)`），所以 `input tap` 点左列不会换右栏内容——本轮改走【左】回轨 +【下】到目标格，落地正常（focused 边界 [28,395][511,537] == 采集复查格）。这不是缺陷：本产品的输入设备是遥控器。
+
+五、本轮不做的事（先写死，免得中途手滑）
+- 不点任何带清退/覆盖性质的按钮：采后复查页「清退这一部」只取证存在性；「标记已复核」的二次确认只走到弹层，不完成第二按
+- 不做片库备份「恢复」（只允许导出）
+- 不改设备网络配置、不装变体包
+- 不 bump 版本、不打 tag、不 push、不提交代码（中途发现缺陷只取证停下报告）
