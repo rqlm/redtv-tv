@@ -8,6 +8,10 @@ local.properties
 # 根目录测试截图（不入库）
 /*.png
 
+# 界面截图（用户 2026-10-23 裁定：只随交付件 zip 走，不进 git）
+# README §界面 与 docs/PROJECT_GUIDE.md §5 里的 ![]() 链接在新克隆里是空的，这是已知状态，不是遗漏
+docs/screenshots/
+
 # 设备取证的现场产物（截图/logcat/库副本），只作本地档案，随轮次增长到几百 MB
 # 不加这条的话一次 `git add -A` 就会把它们整批收进仓
 .test/

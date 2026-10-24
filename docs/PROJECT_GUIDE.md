@@ -107,7 +107,7 @@ redtv-tv/
 ├── docs/
 │   ├── PROJECT_GUIDE.md           # 本文
 │   ├── route-d-library-backup.md  # 片库备份/恢复路线与验证记录
-│   ├── screenshots/               # 7 张界面截图
+│   ├── screenshots/               # 7 张界面截图（本地档案，不入库）
 │   └── superpowers/               # 规格、计划、审查报告（非证据）
 ├── RELEASES.md                    # 逐版本发布记录、门禁与验证结论
 ├── settings.gradle.kts / build.gradle.kts / gradle.properties
@@ -194,10 +194,11 @@ redtv-tv/
 **截图当刻没有留"设备在装包 md5"的当场读数**，而本仓口径是判在装版本只认 APK md5（版本号会说谎），
 所以这几张图当作**界面长什么样**的参考可以，当作**某个包的身份证据**不行。
 需要把画面钉死到某个包时，按 §10 的设备轮重拍并附 `adb shell pm path` → `adb pull` → 本机 MD5 三件读数。
-这 7 张 PNG 与交付件同批，**本次文档提交没有把它们收进 git**（`git status` 里仍是未跟踪状态；`.gitignore` 并没有排除 `docs/screenshots/`，
-仓里的设备取证件 `docs/superpowers/specs/evidence/**/*.png` 反而是入库的——两者口径本就不同）。
-所以新克隆的仓库里下面这些 `![]()` 图片链接是空的，看图以交付件 `redtv-tv-v0.4.72-source-and-docs-20261022.zip`（17,358,872 B）里的 `redtv-tv/docs/screenshots/` 为准；
-要让它们进仓，一条 `git add docs/screenshots/` 即可（7 张合计 4,417,448 B，会永久留在历史里，需用户点头）。
+这 7 张 PNG 与交付件同批，**按用户 2026-10-23 裁定不进 git**（`docs/screenshots/` 已写进 `.gitignore`，
+防的就是后续一次批量 `git add` 把它们误收进历史）——注意仓里的设备取证件 `docs/superpowers/specs/evidence/**/*.png`
+反而是入库的，两者口径本就不同。
+所以新克隆的仓库里下面这些 `![]()` 图片链接是空的，看图以交付件 `redtv-tv-v0.4.72-source-and-docs-20261022.zip`（17,358,872 B）里的 `redtv-tv/docs/screenshots/` 为准（7 张合计 4,417,448 B）。
+要改成入库口径需用户重新裁定。
 
 | 截图 | 内容 |
 |---|---|

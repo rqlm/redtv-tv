@@ -62,7 +62,7 @@ release 签名从仓库外的 `~/.gradle/redtv-signing.properties` 读取；仓�
 app/src/main/            源码、AndroidManifest.xml、assets、res
 app/schemas/             Room schema
 docs/PROJECT_GUIDE.md    接口文档 / 功能说明 / 播放流程 / JSON 示例 / 已知问题
-docs/screenshots/        7 张界面截图
+docs/screenshots/        7 张界面截图（本地档案，不入库）
 docs/route-d-library-backup.md
 RELEASES.md              逐版本发布与验证记录
 tools/trainer/           电脑端模型训练器（不参与 APK）
@@ -74,8 +74,8 @@ release/                 当前版本 APK
 截图采集于 2026-10-22（雷电模拟器 / Android 9 / 1920×1080），对应 **v0.4.72-offline**，
 随源码包 `redtv-tv-v0.4.72-source-and-docs-20261022.zip` 一并交付；逐张说明见
 [docs/PROJECT_GUIDE.md](docs/PROJECT_GUIDE.md) §5。
-这 7 张 PNG **目前没有收进 git**（仍未跟踪，`.gitignore` 也没排除它们），新克隆里下面的图片链接是空的，
-看图以上述 zip 为准；要进仓需用户点头后一条 `git add docs/screenshots/`。
+这 7 张 PNG 按用户 2026-10-23 裁定**不进 git**（`docs/screenshots/` 已写进 `.gitignore`，防止后续批量 `git add` 误收），
+所以新克隆里下面的图片链接是空的，看图以上述交付件 zip 为准；要改这个口径需用户重新裁定。
 
 ![首页](docs/screenshots/01-home.png)
 ![播放器](docs/screenshots/05-player-controls.png)
