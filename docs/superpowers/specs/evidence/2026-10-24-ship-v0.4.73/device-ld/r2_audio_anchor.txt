@@ -1,0 +1,7 @@
+# r2 音频锚点 09:59:14
+  ID:55 -- type:android.media.AudioTrack -- u/pid:10051/3167 -- state:started -- attr:AudioAttributes: usage=USAGE_MEDIA content=CONTENT_TYPE_UNKNOWN flags=0x200 tags= bundle=null
+10-24 08:33:54:883 player piid:31 state:started
+10-24 09:41:26:873 player piid:39 state:started
+10-24 09:41:50:612 player piid:47 state:started
+10-24 09:42:40:641 player piid:47 state:started
+10-24 09:58:08:712 player piid:55 state:started

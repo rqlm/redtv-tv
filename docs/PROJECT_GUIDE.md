@@ -50,7 +50,7 @@
 | 预置片库 | `assets/redtv.db`，15,364,096 字节，MD5 `7d1e24f77b5f9e7b0342c29f839ab00f`（与上一版逐字节相同） |
 | 随包过滤模型 | `assets/filter_model.txt`，46,011 字节，MD5 `9c2b178b06425d4f10a924eb8eeae58e`（与上一版逐字节相同） |
 | Git 提交 | tag `v0.4.73-offline` 所指；上一版 `150e3ec32c6f517c5bd011860aaf024162a9dd18`（v0.4.72，从未打 tag） |
-| 远端状态 | 未 push；tag `v0.4.73-offline` 打在本地工作分支 `feat/play-start-budget` 的落版提交上（`master` 仍在 `150e3ec`＝v0.4.72，是否快进待用户放行）|
+| 远端状态 | 未 push。**2026-10-24 用户放行合线**：`master` 已从 `150e3ec`（v0.4.72）纯快进到本版落版提交 `1d801ac`（即 tag `v0.4.73-offline` 所指）；快进前的位置 `150e3ec` 仍可由 `git reflog master` 找回。工作分支 `feat/play-start-budget` 与 `feat/home-catalog-paging` 保留未删。落版之后 `master` 上继续的提交只动文档与取证件——判交付包口径以 tag 为准，核对代码态用 `git diff --name-only v0.4.73-offline..master -- app/src`（应为空）|
 
 > 判断设备上装的是不是这一版，只看 **APK 的 MD5**（版本号可能因重打包而说谎）。
 > 取法：`adb shell pm path com.redtv.tv` → `adb pull <base.apk>` → 本机算 MD5。
@@ -566,7 +566,7 @@ adb install -r release/redtv-tv-v0.4.73-offline.apk
 
 ### 11.5 工程与交付
 
-- 当前提交未 push、未打 tag；远端 `master` 与本地已分叉，按项目裁定不再自动同步。
+- 交付包提交已打轻量 tag `v0.4.73-offline`、**未 push**；GitHub 远端按 2026-10-15 裁定不再同步（本轮未探测远端，不声明其当前状态）。
 - 源码包**不包含**：`.git`、构建产物、`.test` 证据、`docs/superpowers/specs/evidence`
   下的二进制证据（约 413MB）、历史版本 APK、签名密钥与 `local.properties`。
 - 图片证据与逐轮 logcat 保留在开发机的 `.test` 与证据目录，不在本源码包内。

@@ -1,0 +1,7 @@
+--- 设备 base.apk（adb pull）---
+84c5dad0772336abfc402f579468c8df  /c/tmp/ship73_base.apk
+8184971 B
+--- 本机归档 release/redtv-tv-v0.4.73-offline.apk ---
+84c5dad0772336abfc402f579468c8df *release/redtv-tv-v0.4.73-offline.apk
+8184971 B
+结论：逐字节相同（md5 与体积双对）⇒ 设备在装 == 交付包本体

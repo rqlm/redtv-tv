@@ -1,0 +1,57 @@
+Applications Memory Usage (in Kilobytes):
+Uptime: 5150558 Realtime: 5150558
+
+** MEMINFO in pid 3167 [com.redtv.tv] **
+                   Pss  Private  Private  SwapPss     Heap     Heap     Heap
+                 Total    Dirty    Clean    Dirty     Size    Alloc     Free
+                ------   ------   ------   ------   ------   ------   ------
+  Native Heap    23298    23192        0        0    43008    23859    19148
+  Dalvik Heap     8105     8020        0        0    15349     7675     7674
+ Dalvik Other     6217     6216        0        0                           
+        Stack      228      228        0        0                           
+       Ashmem        2        0        0        0                           
+    Other dev       12        0       12        0                           
+     .so mmap     5190      172     1360        0                           
+    .apk mmap      504        0      156        0                           
+    .ttf mmap      488        0      456        0                           
+    .dex mmap     8871        4     6548        0                           
+    .oat mmap     2913        0     1212        0                           
+    .art mmap     2984     1272      728        0                           
+   Other mmap     8912        4     8484        0                           
+      Unknown     1096     1052        0        0                           
+        TOTAL    68820    40160    18956        0    58357    31534    26822
+ 
+ App Summary
+                       Pss(KB)
+                        ------
+           Java Heap:    10020
+         Native Heap:    23192
+                Code:     9908
+               Stack:      228
+            Graphics:        0
+       Private Other:    15768
+              System:     9704
+ 
+               TOTAL:    68820       TOTAL SWAP PSS:        0
+ 
+ Objects
+               Views:      409         ViewRootImpl:        1
+         AppContexts:        4           Activities:        1
+              Assets:        2        AssetManagers:        0
+       Local Binders:       14        Proxy Binders:       30
+       Parcel memory:        9         Parcel count:       36
+    Death Recipients:        0      OpenSSL Sockets:        2
+            WebViews:        0
+ 
+ SQL
+         MEMORY_USED:     3300
+  PAGECACHE_OVERFLOW:     2566          MALLOC_SIZE:      117
+ 
+ DATABASES
+      pgsz     dbsz   Lookaside(b)          cache  Dbname
+         4    78268             44         3/40/5  /data/user/0/com.redtv.tv/databases/redtv.db
+         4        8                         0/0/0    (attached) temp
+         4    78268            109      115/25/10  /data/user/0/com.redtv.tv/databases/redtv.db (3)
+         4      104            109       17/55/13  /data/user/0/com.redtv.tv/no_backup/androidx.work.workdb
+         4        8                         0/0/0    (attached) temp
+         4      104             34         2/18/3  /data/user/0/com.redtv.tv/no_backup/androidx.work.workdb (2)

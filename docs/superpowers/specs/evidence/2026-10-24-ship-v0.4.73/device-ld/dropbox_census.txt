@@ -1,0 +1,11 @@
+# dropbox 普查 2026-10-24 10:07:07（原件 /tmp/db.txt 同内容）
+条目总数: 151
+按 tag 分组:
+    142 system_server_wtf
+      7 SYSTEM_BOOT
+      1 system_server_watchdog
+      1 system_app_anr
+data_app_crash 计数: 0
+data_app_anr 计数: 0
+含 com.redtv.tv 的行:
+2389:  0.2% 11810/com.redtv.tv: 0.1% user + 0.1% kernel / faults: 461 minor

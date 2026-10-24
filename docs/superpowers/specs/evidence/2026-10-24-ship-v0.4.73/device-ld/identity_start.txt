@@ -1,0 +1,15 @@
+=== 起手身份（2026-10-24 09:47:23）===
+device=192.168.1.52:5555
+serial=192.168.1.52:5555
+model=25060RK16C
+sdk=28
+boot_id=65698d23-2bbd-4725-ab0d-87a215d5d82b
+uptime=4571.05 27200.35
+--- 在装包 ---
+    versionCode=77 minSdk=21 targetSdk=34
+    versionName=0.4.73-offline
+    flags=[ HAS_CODE ALLOW_CLEAR_USER_DATA ]
+    firstInstallTime=2026-10-10 18:31:44
+    lastUpdateTime=2026-10-24 08:32:25
+--- base.apk 路径 ---
+package:/data/app/com.redtv.tv-OLLoIeAwx2df5Pz7oxVF9A==/base.apk

@@ -1,0 +1,73 @@
+=== chunk 1 09:49:16 dump_size=13025 texts_uniq=16 ===
+text="1集"
+text="25集"
+text="28集"
+  ...
+text="浴血忠魂"
+text="血战青龙寨"
+text="雪豹特战"
+=== chunk 2 09:49:23 dump_size=13018 texts_uniq=16 ===
+text="25集"
+text="28集"
+text="35集"
+  ...
+text="野火春风“逗”古城（TV版）"
+text="锻刀之绝地重生"
+text="面具背后"
+=== chunk 3 09:49:30 dump_size=12965 texts_uniq=16 ===
+text="22集"
+text="23集"
+text="35集"
+  ...
+text="玉碎"
+text="翡翠凤凰"
+text="血色迷雾"
+=== chunk 4 09:49:38 dump_size=12956 texts_uniq=15 ===
+text="20集"
+text="25集"
+text="30集"
+  ...
+text="长城红"
+text="雪狼"
+text="黄河英雄"
+=== chunk 5 09:49:57 dump_size=12974 texts_uniq=15 ===
+text="蚂蚱"
+text="迷魂谷"
+text="铁血战狼"
+text="风声传奇"
+=== chunk 6 09:50:04 dump_size=12971 texts_uniq=15 ===
+text="激战江南"
+text="终极征服"
+text="迷雾重重"
+text="铁血将军"
+=== chunk 7 09:50:12 dump_size=12965 texts_uniq=17 ===
+text="神枪之倒刺"
+text="铁血刀锋"
+text="雪豹"
+text="黑夜天使"
+=== chunk 8 09:50:19 dump_size=12977 texts_uniq=15 ===
+text="渡江"
+text="红日"
+text="解放区的天"
+text="解放大西南"
+=== chunk 9 09:50:27 dump_size=12968 texts_uniq=16 ===
+text="薄冰"
+text="身份的证明"
+text="邮差"
+text="铁血茶城"
+=== chunk 10 09:50:34 dump_size=12983 texts_uniq=17 ===
+text="暗哨"
+text="永不消逝的电波"
+text="特殊使命"
+text="黎明前的暗战"
+=== chunk11 bytes=12959 uniq_texts=16
+chunk11 titles: 11集|18集|20集|26集|30集|3集|8集|军礼|喋血英魂|回到顶部|朱德元帅|杀出绝地|秋白之死|羊城风暴|肖劲光大将|赵世炎|
+=== chunk12 bytes=12947 uniq_texts=16
+chunk12 titles: 27集|30集|32集|33集|36集|38集|46集|回到顶部|大道薪火|大镇反|暗夜与黎明|梅花红桃|烽火燃情|画眉|铁在烧|领袖|
+=== chunk13 bytes=12947 uniq_texts=15
+chunk13 titles: 24集|28集|30集|32集|36集|41集|伏弩|冰是睡着的水|利剑|历史的使命|回到顶部|夜隼|枪花|秘密列车|突围突围|
+=== chunk14 bytes=13007 uniq_texts=17
+chunk14 titles: 101集|22集|26集|30集|32集|36集|38集|42集|回到顶部|开国领袖毛泽东|我是传奇|狙击部队|绝地刀锋|虎刺红|虎口拔牙|走出硝烟的女人|龙城1937|
+=== chunk15 bytes=13007 uniq_texts=17
+chunk15 titles: 101集|22集|26集|30集|32集|36集|38集|42集|回到顶部|开国领袖毛泽东|我是传奇|狙击部队|绝地刀锋|虎刺红|虎口拔牙|走出硝烟的女人|龙城1937|
+PLATEAU_CHUNK=15
