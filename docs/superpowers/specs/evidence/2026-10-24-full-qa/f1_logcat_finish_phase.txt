@@ -1,0 +1,1094 @@
+--------- beginning of main
+10-24 18:27:19.894 I/app_process(19006): type=1400 audit(0.0:4231): avc: denied { read } for name="u:object_r:system_prop:s0" dev="tmpfs" ino=150 scontext=u:r:su:s0 tcontext=u:object_r:system_prop:s0 tclass=file permissive=1
+10-24 18:27:19.894 I/app_process(19006): type=1400 audit(0.0:4232): avc: denied { open } for path="/dev/__properties__/u:object_r:system_prop:s0" dev="tmpfs" ino=150 scontext=u:r:su:s0 tcontext=u:object_r:system_prop:s0 tclass=file permissive=1
+10-24 18:27:19.894 I/app_process(19006): type=1400 audit(0.0:4233): avc: denied { getattr } for path="/dev/__properties__/u:object_r:system_prop:s0" dev="tmpfs" ino=150 scontext=u:r:su:s0 tcontext=u:object_r:system_prop:s0 tclass=file permissive=1
+10-24 18:27:19.898 I/app_process(19006): type=1400 audit(0.0:4234): avc: denied { getattr } for path="/data/dalvik-cache/x86_64" dev="sdb2" ino=131082 scontext=u:r:su:s0 tcontext=u:object_r:dalvikcache_data_file:s0 tclass=dir permissive=1
+10-24 18:27:19.898 I/app_process(19006): type=1400 audit(0.0:4235): avc: denied { read } for name="system@framework@boot.vdex" dev="sdb2" ino=131088 scontext=u:r:su:s0 tcontext=u:object_r:dalvikcache_data_file:s0 tclass=lnk_file permissive=1
+10-24 18:27:19.899 I/appproc (19006): app_process main with argv: /system/bin com.android.commands.monkey.Monkey -p com.redtv.tv -c android.intent.category.LEANBACK_LAUNCHER 1 
+10-24 18:27:19.899 D/AndroidRuntime(19006): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+10-24 18:27:19.900 E/cutils-trace(19006): Error opening trace file: No such file or directory (2)
+10-24 18:27:19.936 V/libnb   (19006): enter native_bridge2_isCompatibleWith 3
+10-24 18:27:19.941 I/libnb   (19006): Found /system/lib64/libhoudini.so version 3
+10-24 18:27:20.007 I/app_process(19006): The ClassLoaderContext is a special shared library.
+10-24 18:27:20.008 D/nativebridge(19006): PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 18:27:20.008 W/nativebridge(19006): Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 18:27:20.008 W/nativebridge(19006): Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: No such file or directory
+10-24 18:27:20.008 D/nativebridge(19006): call UnloadNativeBridge! state=2
+10-24 18:27:20.020 D/AndroidRuntime(19006): Calling main entry com.android.commands.monkey.Monkey
+10-24 18:27:20.020 W/Monkey  (19006): args: [-p, com.redtv.tv, -c, android.intent.category.LEANBACK_LAUNCHER, 1]
+10-24 18:27:20.020 W/Monkey  (19006):  arg: "-p"
+10-24 18:27:20.021 W/Monkey  (19006):  arg: "com.redtv.tv"
+10-24 18:27:20.021 W/Monkey  (19006):  arg: "-c"
+10-24 18:27:20.021 W/Monkey  (19006):  arg: "android.intent.category.LEANBACK_LAUNCHER"
+10-24 18:27:20.021 W/Monkey  (19006):  arg: "1"
+10-24 18:27:20.021 W/Monkey  (19006): data="com.redtv.tv"
+10-24 18:27:20.021 W/Monkey  (19006): data="android.intent.category.LEANBACK_LAUNCHER"
+--------- beginning of system
+10-24 18:27:20.104 W/BroadcastQueue( 1600): Skipping deliver [background] BroadcastRecord{40ccaec u-1 android.net.conn.CONNECTIVITY_CHANGE} to ReceiverList{dce7eb5 19006 (unknown name)/0/u-1 remote:8b4f73e}: process gone or crashing
+10-24 18:27:20.143 I/ActivityManager( 1600): START u0 {act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10200000 cmp=com.redtv.tv/.MainActivity} from uid 0
+10-24 18:27:20.144 W/Binder  ( 1600): Outgoing transactions from this process must be FLAG_ONEWAY
+10-24 18:27:20.144 W/Binder  ( 1600): java.lang.Throwable
+10-24 18:27:20.144 W/Binder  ( 1600): 	at android.os.BinderProxy.transact(Binder.java:1114)
+10-24 18:27:20.144 W/Binder  ( 1600): 	at android.app.IActivityController$Stub$Proxy.activityStarting(IActivityController.java:176)
+10-24 18:27:20.144 W/Binder  ( 1600): 	at com.android.server.am.ActivityStarter.startActivity(ActivityStarter.java:745)
+10-24 18:27:20.144 W/Binder  ( 1600): 	at com.android.server.am.ActivityStarter.startActivity(ActivityStarter.java:551)
+10-24 18:27:20.144 W/Binder  ( 1600): 	at com.android.server.am.ActivityStarter.startActivityMayWait(ActivityStarter.java:1156)
+10-24 18:27:20.144 W/Binder  ( 1600): 	at com.android.server.am.ActivityStarter.execute(ActivityStarter.java:490)
+10-24 18:27:20.144 W/Binder  ( 1600): 	at com.android.server.am.ActivityManagerService.startActivityAsUser(ActivityManagerService.java:5211)
+10-24 18:27:20.144 W/Binder  ( 1600): 	at com.android.server.am.ActivityManagerService.startActivityAsUser(ActivityManagerService.java:5112)
+10-24 18:27:20.144 W/Binder  ( 1600): 	at com.android.server.am.ActivityManagerService.startActivity(ActivityManagerService.java:5103)
+10-24 18:27:20.144 W/Binder  ( 1600): 	at android.app.IActivityManager$Stub.onTransact$startActivity$(IActivityManager.java:10088)
+10-24 18:27:20.144 W/Binder  ( 1600): 	at android.app.IActivityManager$Stub.onTransact(IActivityManager.java:122)
+10-24 18:27:20.144 W/Binder  ( 1600): 	at com.android.server.am.ActivityManagerService.onTransact(ActivityManagerService.java:3309)
+10-24 18:27:20.144 W/Binder  ( 1600): 	at android.os.Binder.execTransact(Binder.java:731)
+10-24 18:27:20.156 D/EmuHWC2 ( 1466): sent 36 syncs in 61s
+10-24 18:27:20.161 W/SchedPolicy( 1600): add_tid_to_cgroup failed to write '2219' (No space left on device); fd=24
+10-24 18:27:20.161 I/Monkey  (19006): Events injected: 1
+10-24 18:27:20.161 W/ContextImpl( 2134): Calling a method in the system process without a qualified user: android.app.ContextImpl.startService:1531 android.content.ContextWrapper.startService:664 android.content.ContextWrapper.startService:664 com.android.coreservice.CoreBroadcastReceiver.onReceive:45 android.app.ActivityThread.handleReceiver:3424 
+10-24 18:27:20.163 I/Monkey  (19006): ## Network stats: elapsed time=32ms (0ms mobile, 0ms wifi, 32ms not connected)
+10-24 18:27:20.166 I/app_process(19006): System.exit called, status: 0
+10-24 18:27:20.166 I/AndroidRuntime(19006): VM exiting with result code 0.
+10-24 18:27:20.246 W/ActivityManager( 1600): Slow operation: 62ms so far, now at startProcess: done starting proc!
+10-24 18:27:20.247 V/SettingsProvider( 1600): Notifying for 0: content://settings/system/accelerometer_rotation
+10-24 18:27:20.247 W/ActivityManager( 1600): Slow operation: 60ms so far, now at startProcess: asking zygote to start proc
+10-24 18:27:20.247 V/SettingsProvider( 1600): Notifying for 0: content://settings/system/accelerometer_rotation
+10-24 18:27:20.273 W/ActivityManager( 1600): Slow operation: 86ms so far, now at startProcess: returned from zygote!
+10-24 18:27:20.273 W/ActivityManager( 1600): Slow operation: 86ms so far, now at startProcess: done updating battery stats
+10-24 18:27:20.273 W/ActivityManager( 1600): Slow operation: 86ms so far, now at startProcess: building log message
+10-24 18:27:20.273 I/ActivityManager( 1600): Start proc 19019:com.redtv.tv/u0a51 for activity com.redtv.tv/.MainActivity
+10-24 18:27:20.273 W/ActivityManager( 1600): Slow operation: 86ms so far, now at startProcess: starting to update pids map
+10-24 18:27:20.273 W/ActivityManager( 1600): Slow operation: 86ms so far, now at startProcess: done updating pids map
+10-24 18:27:20.360 I/Zygote  (19019): seccomp disabled by setenforce 0
+10-24 18:27:20.393 D/nativebridge(19019): call UnloadNativeBridge! state=1
+10-24 18:27:20.427 W/System  ( 1600): A resource failed to call close. 
+10-24 18:27:20.427 I/chatty  ( 1600): uid=1000(system) FinalizerDaemon identical 20 lines
+10-24 18:27:20.427 W/System  ( 1600): A resource failed to call close. 
+10-24 18:27:20.432 W/SchedPolicy( 1600): add_tid_to_cgroup failed to write '19019' (No space left on device); fd=27
+10-24 18:27:20.510 W/ContextImpl( 2134): Calling a method in the system process without a qualified user: android.app.ContextImpl.startService:1531 android.content.ContextWrapper.startService:664 android.content.ContextWrapper.startService:664 com.android.coreservice.CoreBroadcastReceiver.onReceive:54 android.app.ActivityThread.handleReceiver:3424 
+10-24 18:27:20.654 D/libnativeloader(19019): CrashArm64 config not exist or not readable: /system/vendor/firmware_mnt/idayi/CrashArm64
+10-24 18:27:20.741 D/WIFI    ( 1600): got request NetworkRequest [ TRACK_DEFAULT id=19, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Unwanted:  Uid: 10051] ] with score 60
+10-24 18:27:20.741 D/WIFI_AWARE_FACTORY( 1600): got request NetworkRequest [ TRACK_DEFAULT id=19, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Unwanted:  Uid: 10051] ] with score 60
+10-24 18:27:20.741 D/WIFI_UT ( 1600): got request NetworkRequest [ TRACK_DEFAULT id=19, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Unwanted:  Uid: 10051] ] with score 60
+10-24 18:27:20.742 D/Ethernet( 1600): got request NetworkRequest [ TRACK_DEFAULT id=19, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Unwanted:  Uid: 10051] ] with score 60
+10-24 18:27:20.762 D/PhoneSwitcherNetworkRequstListener( 1901): got request NetworkRequest [ TRACK_DEFAULT id=19, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Unwanted:  Uid: 10051] ] with score 60
+10-24 18:27:20.846 I/system_server( 1600): Background concurrent copying GC freed 208099(7MB) AllocSpace objects, 22(440KB) LOS objects, 42% free, 11MB/19MB, paused 13.331ms total 84.023ms
+10-24 18:27:20.862 W/System  ( 1600): A resource failed to call close. 
+10-24 18:27:20.862 I/chatty  ( 1600): uid=1000(system) FinalizerDaemon identical 19 lines
+10-24 18:27:20.862 W/System  ( 1600): A resource failed to call close. 
+10-24 18:27:24.164 I/storaged( 1494): type=1400 audit(0.0:4257): avc: denied { call } for scontext=u:r:storaged:s0 tcontext=u:r:init:s0 tclass=binder permissive=1
+10-24 18:27:24.168 E/storaged( 1494): getDiskStats failed with result NOT_SUPPORTED and size 0
+10-24 18:27:25.078 I/LibraryIntegrity(19019): 片库体检[HEALTHY]: 片库完好
+10-24 18:27:25.110 I/ServiceLocator(19019): 采集调度迁移 完成，耗时 18ms
+10-24 18:27:25.110 I/DataInitializer(19019): 开始数据初始化
+10-24 18:27:25.143 I/com.redtv.tv(19019): Rejecting re-init on previously-failed class java.lang.Class<g3.t>: java.lang.NoClassDefFoundError: Failed resolution of: Landroid/telephony/TelephonyCallback;
+10-24 18:27:25.143 I/com.redtv.tv(19019):   at void g6.d.<init>(android.content.Context, l6.b) (SourceFile:1)
+10-24 18:27:25.143 I/com.redtv.tv(19019):   at void g6.a.<init>(android.content.Context, l6.b, int) (SourceFile:14)
+10-24 18:27:25.143 I/com.redtv.tv(19019):   at void g6.m.<init>(android.content.Context, l6.b) (SourceFile:13)
+10-24 18:27:25.143 I/com.redtv.tv(19019):   at a6.g0 a6.i0.z(android.content.Context, z5.c) (SourceFile:253)
+10-24 18:27:25.143 I/com.redtv.tv(19019):   at void a6.g0.O0(android.content.Context, z5.c) (SourceFile:1)
+10-24 18:27:25.143 I/com.redtv.tv(19019):   at a6.g0 a6.g0.N0(android.content.Context) (SourceFile:43)
+10-24 18:27:25.143 I/com.redtv.tv(19019):   at void com.redtv.tv.RedtvApp.onCreate() (SourceFile:1246)
+10-24 18:27:25.143 I/com.redtv.tv(19019):   at void android.app.Instrumentation.callApplicationOnCreate(android.app.Application) (Instrumentation.java:1154)
+10-24 18:27:25.143 I/com.redtv.tv(19019):   at void android.app.ActivityThread.handleBindApplication(android.app.ActivityThread$AppBindData) (ActivityThread.java:6034)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.app.ActivityThread.access$1100(android.app.ActivityThread, android.app.ActivityThread$AppBindData) (ActivityThread.java:207)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.app.ActivityThread$H.handleMessage(android.os.Message) (ActivityThread.java:1663)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.os.Handler.dispatchMessage(android.os.Message) (Handler.java:106)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.os.Looper.loop() (Looper.java:193)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.app.ActivityThread.main(java.lang.String[]) (ActivityThread.java:6838)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[]) (Method.java:-2)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run() (RuntimeInit.java:493)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void com.android.internal.os.ZygoteInit.main(java.lang.String[]) (ZygoteInit.java:860)
+10-24 18:27:25.144 I/com.redtv.tv(19019): Caused by: java.lang.ClassNotFoundException: Didn't find class "android.telephony.TelephonyCallback" on path: DexPathList[[zip file "/data/app/com.redtv.tv-OLLoIeAwx2df5Pz7oxVF9A==/base.apk"],nativeLibraryDirectories=[/data/app/com.redtv.tv-OLLoIeAwx2df5Pz7oxVF9A==/lib/x86_64, /system/lib64, /system/vendor/lib64]]
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at java.lang.Class dalvik.system.BaseDexClassLoader.findClass(java.lang.String) (BaseDexClassLoader.java:134)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String, boolean) (ClassLoader.java:379)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String) (ClassLoader.java:312)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void g6.d.<init>(android.content.Context, l6.b) (SourceFile:1)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void g6.a.<init>(android.content.Context, l6.b, int) (SourceFile:14)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void g6.m.<init>(android.content.Context, l6.b) (SourceFile:13)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at a6.g0 a6.i0.z(android.content.Context, z5.c) (SourceFile:253)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void a6.g0.O0(android.content.Context, z5.c) (SourceFile:1)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at a6.g0 a6.g0.N0(android.content.Context) (SourceFile:43)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void com.redtv.tv.RedtvApp.onCreate() (SourceFile:1246)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.app.Instrumentation.callApplicationOnCreate(android.app.Application) (Instrumentation.java:1154)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.app.ActivityThread.handleBindApplication(android.app.ActivityThread$AppBindData) (ActivityThread.java:6034)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.app.ActivityThread.access$1100(android.app.ActivityThread, android.app.ActivityThread$AppBindData) (ActivityThread.java:207)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.app.ActivityThread$H.handleMessage(android.os.Message) (ActivityThread.java:1663)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.os.Handler.dispatchMessage(android.os.Message) (Handler.java:106)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.os.Looper.loop() (Looper.java:193)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.app.ActivityThread.main(java.lang.String[]) (ActivityThread.java:6838)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[]) (Method.java:-2)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run() (RuntimeInit.java:493)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void com.android.internal.os.ZygoteInit.main(java.lang.String[]) (ZygoteInit.java:860)
+10-24 18:27:25.144 I/com.redtv.tv(19019): 
+10-24 18:27:25.144 I/com.redtv.tv(19019): Rejecting re-init on previously-failed class java.lang.Class<g3.t>: java.lang.NoClassDefFoundError: Failed resolution of: Landroid/telephony/TelephonyCallback;
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void g6.d.<init>(android.content.Context, l6.b) (SourceFile:1)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void g6.a.<init>(android.content.Context, l6.b, int) (SourceFile:14)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void g6.m.<init>(android.content.Context, l6.b) (SourceFile:13)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at a6.g0 a6.i0.z(android.content.Context, z5.c) (SourceFile:253)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void a6.g0.O0(android.content.Context, z5.c) (SourceFile:1)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at a6.g0 a6.g0.N0(android.content.Context) (SourceFile:43)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void com.redtv.tv.RedtvApp.onCreate() (SourceFile:1246)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.app.Instrumentation.callApplicationOnCreate(android.app.Application) (Instrumentation.java:1154)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.app.ActivityThread.handleBindApplication(android.app.ActivityThread$AppBindData) (ActivityThread.java:6034)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.app.ActivityThread.access$1100(android.app.ActivityThread, android.app.ActivityThread$AppBindData) (ActivityThread.java:207)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.app.ActivityThread$H.handleMessage(android.os.Message) (ActivityThread.java:1663)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.os.Handler.dispatchMessage(android.os.Message) (Handler.java:106)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.os.Looper.loop() (Looper.java:193)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.app.ActivityThread.main(java.lang.String[]) (ActivityThread.java:6838)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[]) (Method.java:-2)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run() (RuntimeInit.java:493)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void com.android.internal.os.ZygoteInit.main(java.lang.String[]) (ZygoteInit.java:860)
+10-24 18:27:25.144 I/com.redtv.tv(19019): Caused by: java.lang.ClassNotFoundException: Didn't find class "android.telephony.TelephonyCallback" on path: DexPathList[[zip file "/data/app/com.redtv.tv-OLLoIeAwx2df5Pz7oxVF9A==/base.apk"],nativeLibraryDirectories=[/data/app/com.redtv.tv-OLLoIeAwx2df5Pz7oxVF9A==/lib/x86_64, /system/lib64, /system/vendor/lib64]]
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at java.lang.Class dalvik.system.BaseDexClassLoader.findClass(java.lang.String) (BaseDexClassLoader.java:134)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String, boolean) (ClassLoader.java:379)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String) (ClassLoader.java:312)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void g6.d.<init>(android.content.Context, l6.b) (SourceFile:1)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void g6.a.<init>(android.content.Context, l6.b, int) (SourceFile:14)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void g6.m.<init>(android.content.Context, l6.b) (SourceFile:13)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at a6.g0 a6.i0.z(android.content.Context, z5.c) (SourceFile:253)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void a6.g0.O0(android.content.Context, z5.c) (SourceFile:1)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at a6.g0 a6.g0.N0(android.content.Context) (SourceFile:43)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void com.redtv.tv.RedtvApp.onCreate() (SourceFile:1246)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.app.Instrumentation.callApplicationOnCreate(android.app.Application) (Instrumentation.java:1154)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.app.ActivityThread.handleBindApplication(android.app.ActivityThread$AppBindData) (ActivityThread.java:6034)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.app.ActivityThread.access$1100(android.app.ActivityThread, android.app.ActivityThread$AppBindData) (ActivityThread.java:207)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.app.ActivityThread$H.handleMessage(android.os.Message) (ActivityThread.java:1663)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.os.Handler.dispatchMessage(android.os.Message) (Handler.java:106)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.os.Looper.loop() (Looper.java:193)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.app.ActivityThread.main(java.lang.String[]) (ActivityThread.java:6838)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[]) (Method.java:-2)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run() (RuntimeInit.java:493)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void com.android.internal.os.ZygoteInit.main(java.lang.String[]) (ZygoteInit.java:860)
+10-24 18:27:25.144 I/com.redtv.tv(19019): 
+10-24 18:27:25.144 I/com.redtv.tv(19019): Rejecting re-init on previously-failed class java.lang.Class<g3.t>: java.lang.NoClassDefFoundError: Failed resolution of: Landroid/telephony/TelephonyCallback;
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void g6.d.<init>(android.content.Context, l6.b) (SourceFile:1)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void g6.a.<init>(android.content.Context, l6.b, int) (SourceFile:14)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void g6.m.<init>(android.content.Context, l6.b) (SourceFile:13)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at a6.g0 a6.i0.z(android.content.Context, z5.c) (SourceFile:253)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void a6.g0.O0(android.content.Context, z5.c) (SourceFile:1)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at a6.g0 a6.g0.N0(android.content.Context) (SourceFile:43)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void com.redtv.tv.RedtvApp.onCreate() (SourceFile:1246)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.app.Instrumentation.callApplicationOnCreate(android.app.Application) (Instrumentation.java:1154)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.app.ActivityThread.handleBindApplication(android.app.ActivityThread$AppBindData) (ActivityThread.java:6034)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.app.ActivityThread.access$1100(android.app.ActivityThread, android.app.ActivityThread$AppBindData) (ActivityThread.java:207)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.app.ActivityThread$H.handleMessage(android.os.Message) (ActivityThread.java:1663)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.os.Handler.dispatchMessage(android.os.Message) (Handler.java:106)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.os.Looper.loop() (Looper.java:193)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.app.ActivityThread.main(java.lang.String[]) (ActivityThread.java:6838)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[]) (Method.java:-2)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run() (RuntimeInit.java:493)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void com.android.internal.os.ZygoteInit.main(java.lang.String[]) (ZygoteInit.java:860)
+10-24 18:27:25.144 I/com.redtv.tv(19019): Caused by: java.lang.ClassNotFoundException: Didn't find class "android.telephony.TelephonyCallback" on path: DexPathList[[zip file "/data/app/com.redtv.tv-OLLoIeAwx2df5Pz7oxVF9A==/base.apk"],nativeLibraryDirectories=[/data/app/com.redtv.tv-OLLoIeAwx2df5Pz7oxVF9A==/lib/x86_64, /system/lib64, /system/vendor/lib64]]
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at java.lang.Class dalvik.system.BaseDexClassLoader.findClass(java.lang.String) (BaseDexClassLoader.java:134)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String, boolean) (ClassLoader.java:379)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String) (ClassLoader.java:312)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void g6.d.<init>(android.content.Context, l6.b) (SourceFile:1)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void g6.a.<init>(android.content.Context, l6.b, int) (SourceFile:14)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void g6.m.<init>(android.content.Context, l6.b) (SourceFile:13)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at a6.g0 a6.i0.z(android.content.Context, z5.c) (SourceFile:253)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void a6.g0.O0(android.content.Context, z5.c) (SourceFile:1)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at a6.g0 a6.g0.N0(android.content.Context) (SourceFile:43)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void com.redtv.tv.RedtvApp.onCreate() (SourceFile:1246)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.app.Instrumentation.callApplicationOnCreate(android.app.Application) (Instrumentation.java:1154)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.app.ActivityThread.handleBindApplication(android.app.ActivityThread$AppBindData) (ActivityThread.java:6034)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.app.ActivityThread.access$1100(android.app.ActivityThread, android.app.ActivityThread$AppBindData) (ActivityThread.java:207)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.app.ActivityThread$H.handleMessage(android.os.Message) (ActivityThread.java:1663)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.os.Handler.dispatchMessage(android.os.Message) (Handler.java:106)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.os.Looper.loop() (Looper.java:193)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.app.ActivityThread.main(java.lang.String[]) (ActivityThread.java:6838)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[]) (Method.java:-2)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run() (RuntimeInit.java:493)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void com.android.internal.os.ZygoteInit.main(java.lang.String[]) (ZygoteInit.java:860)
+10-24 18:27:25.144 I/com.redtv.tv(19019): 
+10-24 18:27:25.144 I/com.redtv.tv(19019): Rejecting re-init on previously-failed class java.lang.Class<g3.t>: java.lang.NoClassDefFoundError: Failed resolution of: Landroid/telephony/TelephonyCallback;
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void g6.d.<init>(android.content.Context, l6.b) (SourceFile:1)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void g6.a.<init>(android.content.Context, l6.b, int) (SourceFile:14)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void g6.m.<init>(android.content.Context, l6.b) (SourceFile:13)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at a6.g0 a6.i0.z(android.content.Context, z5.c) (SourceFile:253)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void a6.g0.O0(android.content.Context, z5.c) (SourceFile:1)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at a6.g0 a6.g0.N0(android.content.Context) (SourceFile:43)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void com.redtv.tv.RedtvApp.onCreate() (SourceFile:1246)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.app.Instrumentation.callApplicationOnCreate(android.app.Application) (Instrumentation.java:1154)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.app.ActivityThread.handleBindApplication(android.app.ActivityThread$AppBindData) (ActivityThread.java:6034)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.app.ActivityThread.access$1100(android.app.ActivityThread, android.app.ActivityThread$AppBindData) (ActivityThread.java:207)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.app.ActivityThread$H.handleMessage(android.os.Message) (ActivityThread.java:1663)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.os.Handler.dispatchMessage(android.os.Message) (Handler.java:106)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.os.Looper.loop() (Looper.java:193)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.app.ActivityThread.main(java.lang.String[]) (ActivityThread.java:6838)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[]) (Method.java:-2)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run() (RuntimeInit.java:493)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void com.android.internal.os.ZygoteInit.main(java.lang.String[]) (ZygoteInit.java:860)
+10-24 18:27:25.144 I/com.redtv.tv(19019): Caused by: java.lang.ClassNotFoundException: Didn't find class "android.telephony.TelephonyCallback" on path: DexPathList[[zip file "/data/app/com.redtv.tv-OLLoIeAwx2df5Pz7oxVF9A==/base.apk"],nativeLibraryDirectories=[/data/app/com.redtv.tv-OLLoIeAwx2df5Pz7oxVF9A==/lib/x86_64, /system/lib64, /system/vendor/lib64]]
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at java.lang.Class dalvik.system.BaseDexClassLoader.findClass(java.lang.String) (BaseDexClassLoader.java:134)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String, boolean) (ClassLoader.java:379)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String) (ClassLoader.java:312)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void g6.d.<init>(android.content.Context, l6.b) (SourceFile:1)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void g6.a.<init>(android.content.Context, l6.b, int) (SourceFile:14)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void g6.m.<init>(android.content.Context, l6.b) (SourceFile:13)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at a6.g0 a6.i0.z(android.content.Context, z5.c) (SourceFile:253)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void a6.g0.O0(android.content.Context, z5.c) (SourceFile:1)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at a6.g0 a6.g0.N0(android.content.Context) (SourceFile:43)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void com.redtv.tv.RedtvApp.onCreate() (SourceFile:1246)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.app.Instrumentation.callApplicationOnCreate(android.app.Application) (Instrumentation.java:1154)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.app.ActivityThread.handleBindApplication(android.app.ActivityThread$AppBindData) (ActivityThread.java:6034)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.app.ActivityThread.access$1100(android.app.ActivityThread, android.app.ActivityThread$AppBindData) (ActivityThread.java:207)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.app.ActivityThread$H.handleMessage(android.os.Message) (ActivityThread.java:1663)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.os.Handler.dispatchMessage(android.os.Message) (Handler.java:106)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.os.Looper.loop() (Looper.java:193)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void android.app.ActivityThread.main(java.lang.String[]) (ActivityThread.java:6838)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[]) (Method.java:-2)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run() (RuntimeInit.java:493)
+10-24 18:27:25.144 I/com.redtv.tv(19019):   at void com.android.internal.os.ZygoteInit.main(java.lang.String[]) (ZygoteInit.java:860)
+10-24 18:27:25.144 I/com.redtv.tv(19019): 
+10-24 18:27:25.168 D/WM-PackageManagerHelper(19019): Skipping component enablement for androidx.work.impl.background.systemjob.SystemJobService
+10-24 18:27:25.168 D/WM-Schedulers(19019): Created SystemJobScheduler and enabled SystemJobService
+10-24 18:27:25.195 D/DataInitializer(19019): 现有活跃源数量: 19
+10-24 18:27:25.197 I/DataInitializer(19019): 数据库已有数据，跳过初始化
+10-24 18:27:25.197 I/ServiceLocator(19019): 数据初始化 完成，耗时 87ms
+10-24 18:27:25.223 I/ServiceLocator(19019): 站点角色 完成，耗时 25ms
+10-24 18:27:25.230 I/ServiceLocator(19019): 片库合并 完成，耗时 7ms
+10-24 18:27:25.231 I/ServiceLocator(19019): 红线清退 完成，耗时 1ms
+10-24 18:27:25.260 I/ServiceLocator(19019): 分类校正 完成，耗时 29ms
+10-24 18:27:25.264 I/ServiceLocator(19019): 封面替换 完成，耗时 4ms
+10-24 18:27:25.280 D/OpenGLRenderer(19019): Skia GL Pipeline
+10-24 18:27:25.280 W/ContextImpl( 2134): Calling a method in the system process without a qualified user: android.app.ContextImpl.startService:1531 android.content.ContextWrapper.startService:664 android.content.ContextWrapper.startService:664 com.android.coreservice.CoreBroadcastReceiver.onReceive:54 android.app.ActivityThread.handleReceiver:3424 
+10-24 18:27:25.330 I/Choreographer(19019): Skipped 277 frames!  The application may be doing too much work on its main thread.
+10-24 18:27:25.348 I/com.redtv.tv(19019): Rejecting re-init on previously-failed class java.lang.Class<k1.p>: java.lang.NoClassDefFoundError: Failed resolution of: Landroid/view/translation/ViewTranslationCallback;
+10-24 18:27:25.348 I/com.redtv.tv(19019):   at k1.y3 k1.a4.a(k1.a, e0.u, m0.c) (SourceFile:88)
+10-24 18:27:25.348 I/com.redtv.tv(19019):   at void k1.a.d() (SourceFile:28)
+10-24 18:27:25.348 I/com.redtv.tv(19019):   at void k1.a.onAttachedToWindow() (SourceFile:1)
+10-24 18:27:25.348 I/com.redtv.tv(19019):   at void android.view.View.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (View.java:18361)
+10-24 18:27:25.348 I/com.redtv.tv(19019):   at void android.view.ViewGroup.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (ViewGroup.java:3429)
+10-24 18:27:25.348 I/com.redtv.tv(19019):   at void android.view.ViewGroup.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (ViewGroup.java:3436)
+10-24 18:27:25.348 I/chatty  (19019): uid=10051(com.redtv.tv) identical 1 line
+10-24 18:27:25.348 I/com.redtv.tv(19019):   at void android.view.ViewGroup.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (ViewGroup.java:3436)
+10-24 18:27:25.348 I/com.redtv.tv(19019):   at void android.view.ViewRootImpl.performTraversals() (ViewRootImpl.java:1764)
+10-24 18:27:25.348 I/com.redtv.tv(19019):   at void android.view.ViewRootImpl.doTraversal() (ViewRootImpl.java:1463)
+10-24 18:27:25.348 I/com.redtv.tv(19019):   at void android.view.ViewRootImpl$TraversalRunnable.run() (ViewRootImpl.java:7190)
+10-24 18:27:25.348 I/com.redtv.tv(19019):   at void android.view.Choreographer$CallbackRecord.run(long) (Choreographer.java:949)
+10-24 18:27:25.348 I/com.redtv.tv(19019):   at void android.view.Choreographer.doCallbacks(int, long) (Choreographer.java:761)
+10-24 18:27:25.348 I/com.redtv.tv(19019):   at void android.view.Choreographer.doFrame(long, int) (Choreographer.java:696)
+10-24 18:27:25.348 I/com.redtv.tv(19019):   at void android.view.Choreographer$FrameDisplayEventReceiver.run() (Choreographer.java:935)
+10-24 18:27:25.348 I/com.redtv.tv(19019):   at void android.os.Handler.handleCallback(android.os.Message) (Handler.java:873)
+10-24 18:27:25.348 I/com.redtv.tv(19019):   at void android.os.Handler.dispatchMessage(android.os.Message) (Handler.java:99)
+10-24 18:27:25.348 I/com.redtv.tv(19019):   at void android.os.Looper.loop() (Looper.java:193)
+10-24 18:27:25.348 I/com.redtv.tv(19019):   at void android.app.ActivityThread.main(java.lang.String[]) (ActivityThread.java:6838)
+10-24 18:27:25.348 I/com.redtv.tv(19019):   at java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[]) (Method.java:-2)
+10-24 18:27:25.348 I/com.redtv.tv(19019):   at void com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run() (RuntimeInit.java:493)
+10-24 18:27:25.348 I/com.redtv.tv(19019):   at void com.android.internal.os.ZygoteInit.main(java.lang.String[]) (ZygoteInit.java:860)
+10-24 18:27:25.348 I/com.redtv.tv(19019): Caused by: java.lang.ClassNotFoundException: Didn't find class "android.view.translation.ViewTranslationCallback" on path: DexPathList[[zip file "/data/app/com.redtv.tv-OLLoIeAwx2df5Pz7oxVF9A==/base.apk"],nativeLibraryDirectories=[/data/app/com.redtv.tv-OLLoIeAwx2df5Pz7oxVF9A==/lib/x86_64, /system/lib64, /system/vendor/lib64]]
+10-24 18:27:25.348 I/com.redtv.tv(19019):   at java.lang.Class dalvik.system.BaseDexClassLoader.findClass(java.lang.String) (BaseDexClassLoader.java:134)
+10-24 18:27:25.348 I/com.redtv.tv(19019):   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String, boolean) (ClassLoader.java:379)
+10-24 18:27:25.348 I/com.redtv.tv(19019):   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String) (ClassLoader.java:312)
+10-24 18:27:25.348 I/com.redtv.tv(19019):   at k1.y3 k1.a4.a(k1.a, e0.u, m0.c) (SourceFile:88)
+10-24 18:27:25.348 I/com.redtv.tv(19019):   at void k1.a.d() (SourceFile:28)
+10-24 18:27:25.348 I/com.redtv.tv(19019):   at void k1.a.onAttachedToWindow() (SourceFile:1)
+10-24 18:27:25.348 I/com.redtv.tv(19019):   at void android.view.View.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (View.java:18361)
+10-24 18:27:25.348 I/com.redtv.tv(19019):   at void android.view.ViewGroup.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (ViewGroup.java:3429)
+10-24 18:27:25.348 I/com.redtv.tv(19019):   at void android.view.ViewGroup.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (ViewGroup.java:3436)
+10-24 18:27:25.348 I/chatty  (19019): uid=10051(com.redtv.tv) identical 1 line
+10-24 18:27:25.348 I/com.redtv.tv(19019):   at void android.view.ViewGroup.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (ViewGroup.java:3436)
+10-24 18:27:25.348 I/com.redtv.tv(19019):   at void android.view.ViewRootImpl.performTraversals() (ViewRootImpl.java:1764)
+10-24 18:27:25.348 I/com.redtv.tv(19019):   at void android.view.ViewRootImpl.doTraversal() (ViewRootImpl.java:1463)
+10-24 18:27:25.348 I/com.redtv.tv(19019):   at void android.view.ViewRootImpl$TraversalRunnable.run() (ViewRootImpl.java:7190)
+10-24 18:27:25.348 I/com.redtv.tv(19019):   at void android.view.Choreographer$CallbackRecord.run(long) (Choreographer.java:949)
+10-24 18:27:25.348 I/com.redtv.tv(19019):   at void android.view.Choreographer.doCallbacks(int, long) (Choreographer.java:761)
+10-24 18:27:25.348 I/com.redtv.tv(19019):   at void android.view.Choreographer.doFrame(long, int) (Choreographer.java:696)
+10-24 18:27:25.348 I/com.redtv.tv(19019):   at void android.view.Choreographer$FrameDisplayEventReceiver.run() (Choreographer.java:935)
+10-24 18:27:25.348 I/com.redtv.tv(19019):   at void android.os.Handler.handleCallback(android.os.Message) (Handler.java:873)
+10-24 18:27:25.348 I/com.redtv.tv(19019):   at void android.os.Handler.dispatchMessage(android.os.Message) (Handler.java:99)
+10-24 18:27:25.348 I/com.redtv.tv(19019):   at void android.os.Looper.loop() (Looper.java:193)
+10-24 18:27:25.348 I/com.redtv.tv(19019):   at void android.app.ActivityThread.main(java.lang.String[]) (ActivityThread.java:6838)
+10-24 18:27:25.348 I/com.redtv.tv(19019):   at java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[]) (Method.java:-2)
+10-24 18:27:25.348 I/com.redtv.tv(19019):   at void com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run() (RuntimeInit.java:493)
+10-24 18:27:25.348 I/com.redtv.tv(19019):   at void com.android.internal.os.ZygoteInit.main(java.lang.String[]) (ZygoteInit.java:860)
+10-24 18:27:25.348 I/com.redtv.tv(19019): 
+10-24 18:27:25.349 I/com.redtv.tv(19019): Rejecting re-init on previously-failed class java.lang.Class<k1.p>: java.lang.NoClassDefFoundError: Failed resolution of: Landroid/view/translation/ViewTranslationCallback;
+10-24 18:27:25.349 I/com.redtv.tv(19019):   at k1.y3 k1.a4.a(k1.a, e0.u, m0.c) (SourceFile:88)
+10-24 18:27:25.349 I/com.redtv.tv(19019):   at void k1.a.d() (SourceFile:28)
+10-24 18:27:25.349 I/com.redtv.tv(19019):   at void k1.a.onAttachedToWindow() (SourceFile:1)
+10-24 18:27:25.349 I/com.redtv.tv(19019):   at void android.view.View.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (View.java:18361)
+10-24 18:27:25.349 I/com.redtv.tv(19019):   at void android.view.ViewGroup.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (ViewGroup.java:3429)
+10-24 18:27:25.349 I/com.redtv.tv(19019):   at void android.view.ViewGroup.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (ViewGroup.java:3436)
+10-24 18:27:25.349 I/chatty  (19019): uid=10051(com.redtv.tv) identical 1 line
+10-24 18:27:25.349 I/com.redtv.tv(19019):   at void android.view.ViewGroup.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (ViewGroup.java:3436)
+10-24 18:27:25.349 I/com.redtv.tv(19019):   at void android.view.ViewRootImpl.performTraversals() (ViewRootImpl.java:1764)
+10-24 18:27:25.349 I/com.redtv.tv(19019):   at void android.view.ViewRootImpl.doTraversal() (ViewRootImpl.java:1463)
+10-24 18:27:25.349 I/com.redtv.tv(19019):   at void android.view.ViewRootImpl$TraversalRunnable.run() (ViewRootImpl.java:7190)
+10-24 18:27:25.349 I/com.redtv.tv(19019):   at void android.view.Choreographer$CallbackRecord.run(long) (Choreographer.java:949)
+10-24 18:27:25.349 I/com.redtv.tv(19019):   at void android.view.Choreographer.doCallbacks(int, long) (Choreographer.java:761)
+10-24 18:27:25.349 I/com.redtv.tv(19019):   at void android.view.Choreographer.doFrame(long, int) (Choreographer.java:696)
+10-24 18:27:25.349 I/com.redtv.tv(19019):   at void android.view.Choreographer$FrameDisplayEventReceiver.run() (Choreographer.java:935)
+10-24 18:27:25.349 I/com.redtv.tv(19019):   at void android.os.Handler.handleCallback(android.os.Message) (Handler.java:873)
+10-24 18:27:25.349 I/com.redtv.tv(19019):   at void android.os.Handler.dispatchMessage(android.os.Message) (Handler.java:99)
+10-24 18:27:25.349 I/com.redtv.tv(19019):   at void android.os.Looper.loop() (Looper.java:193)
+10-24 18:27:25.349 I/com.redtv.tv(19019):   at void android.app.ActivityThread.main(java.lang.String[]) (ActivityThread.java:6838)
+10-24 18:27:25.349 I/com.redtv.tv(19019):   at java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[]) (Method.java:-2)
+10-24 18:27:25.349 I/com.redtv.tv(19019):   at void com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run() (RuntimeInit.java:493)
+10-24 18:27:25.349 I/com.redtv.tv(19019):   at void com.android.internal.os.ZygoteInit.main(java.lang.String[]) (ZygoteInit.java:860)
+10-24 18:27:25.349 I/com.redtv.tv(19019): Caused by: java.lang.ClassNotFoundException: Didn't find class "android.view.translation.ViewTranslationCallback" on path: DexPathList[[zip file "/data/app/com.redtv.tv-OLLoIeAwx2df5Pz7oxVF9A==/base.apk"],nativeLibraryDirectories=[/data/app/com.redtv.tv-OLLoIeAwx2df5Pz7oxVF9A==/lib/x86_64, /system/lib64, /system/vendor/lib64]]
+10-24 18:27:25.349 I/com.redtv.tv(19019):   at java.lang.Class dalvik.system.BaseDexClassLoader.findClass(java.lang.String) (BaseDexClassLoader.java:134)
+10-24 18:27:25.349 I/com.redtv.tv(19019):   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String, boolean) (ClassLoader.java:379)
+10-24 18:27:25.349 I/com.redtv.tv(19019):   at java.lang.Class java.lang.ClassLoader.loadClass(java.lang.String) (ClassLoader.java:312)
+10-24 18:27:25.349 I/com.redtv.tv(19019):   at k1.y3 k1.a4.a(k1.a, e0.u, m0.c) (SourceFile:88)
+10-24 18:27:25.349 I/com.redtv.tv(19019):   at void k1.a.d() (SourceFile:28)
+10-24 18:27:25.349 I/com.redtv.tv(19019):   at void k1.a.onAttachedToWindow() (SourceFile:1)
+10-24 18:27:25.349 I/com.redtv.tv(19019):   at void android.view.View.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (View.java:18361)
+10-24 18:27:25.349 I/com.redtv.tv(19019):   at void android.view.ViewGroup.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (ViewGroup.java:3429)
+10-24 18:27:25.349 I/com.redtv.tv(19019):   at void android.view.ViewGroup.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (ViewGroup.java:3436)
+10-24 18:27:25.349 I/chatty  (19019): uid=10051(com.redtv.tv) identical 1 line
+10-24 18:27:25.349 I/com.redtv.tv(19019):   at void android.view.ViewGroup.dispatchAttachedToWindow(android.view.View$AttachInfo, int) (ViewGroup.java:3436)
+10-24 18:27:25.349 I/com.redtv.tv(19019):   at void android.view.ViewRootImpl.performTraversals() (ViewRootImpl.java:1764)
+10-24 18:27:25.349 I/com.redtv.tv(19019):   at void android.view.ViewRootImpl.doTraversal() (ViewRootImpl.java:1463)
+10-24 18:27:25.349 I/com.redtv.tv(19019):   at void android.view.ViewRootImpl$TraversalRunnable.run() (ViewRootImpl.java:7190)
+10-24 18:27:25.349 I/com.redtv.tv(19019):   at void android.view.Choreographer$CallbackRecord.run(long) (Choreographer.java:949)
+10-24 18:27:25.349 I/com.redtv.tv(19019):   at void android.view.Choreographer.doCallbacks(int, long) (Choreographer.java:761)
+10-24 18:27:25.349 I/com.redtv.tv(19019):   at void android.view.Choreographer.doFrame(long, int) (Choreographer.java:696)
+10-24 18:27:25.349 I/com.redtv.tv(19019):   at void android.view.Choreographer$FrameDisplayEventReceiver.run() (Choreographer.java:935)
+10-24 18:27:25.349 I/com.redtv.tv(19019):   at void android.os.Handler.handleCallback(android.os.Message) (Handler.java:873)
+10-24 18:27:25.349 I/com.redtv.tv(19019):   at void android.os.Handler.dispatchMessage(android.os.Message) (Handler.java:99)
+10-24 18:27:25.349 I/com.redtv.tv(19019):   at void android.os.Looper.loop() (Looper.java:193)
+10-24 18:27:25.349 I/com.redtv.tv(19019):   at void android.app.ActivityThread.main(java.lang.String[]) (ActivityThread.java:6838)
+10-24 18:27:25.349 I/com.redtv.tv(19019):   at java.lang.Object java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[]) (Method.java:-2)
+10-24 18:27:25.349 I/com.redtv.tv(19019):   at void com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run() (RuntimeInit.java:493)
+10-24 18:27:25.349 I/com.redtv.tv(19019):   at void com.android.internal.os.ZygoteInit.main(java.lang.String[]) (ZygoteInit.java:860)
+10-24 18:27:25.349 I/com.redtv.tv(19019): 
+10-24 18:27:25.374 D/Compose Focus(19019): Owner FocusChanged(true)
+10-24 18:27:25.391 I/RenderThread(19019): type=1400 audit(0.0:4258): avc: denied { read write } for name="fastpipe" dev="tmpfs" ino=2090 scontext=u:r:untrusted_app:s0:c51,c256,c512,c768 tcontext=u:object_r:device:s0 tclass=chr_file permissive=1
+10-24 18:27:25.391 I/RenderThread(19019): type=1400 audit(0.0:4259): avc: denied { open } for path="/dev/fastpipe" dev="tmpfs" ino=2090 scontext=u:r:untrusted_app:s0:c51,c256,c512,c768 tcontext=u:object_r:device:s0 tclass=chr_file permissive=1
+10-24 18:27:25.391 I/RenderThread(19019): type=1400 audit(0.0:4260): avc: denied { ioctl } for path="/dev/fastpipe" dev="tmpfs" ino=2090 ioctlcmd=6864 scontext=u:r:untrusted_app:s0:c51,c256,c512,c768 tcontext=u:object_r:device:s0 tclass=chr_file permissive=1
+10-24 18:27:25.391 W/com.redtv.tv(19019): Accessing hidden method Landroid/view/RenderNode;->getScaleX()F (dark greylist, linking)
+10-24 18:27:25.391 W/com.redtv.tv(19019): Accessing hidden method Landroid/view/RenderNode;->setOutline(Landroid/graphics/Outline;)Z (dark greylist, linking)
+10-24 18:27:25.391 W/com.redtv.tv(19019): Accessing hidden method Landroid/view/RenderNode;->setScaleX(F)Z (dark greylist, linking)
+10-24 18:27:25.391 W/com.redtv.tv(19019): Accessing hidden method Landroid/view/RenderNode;->setRotationX(F)Z (dark greylist, linking)
+10-24 18:27:25.391 W/com.redtv.tv(19019): Accessing hidden method Landroid/view/RenderNode;->getMatrix(Landroid/graphics/Matrix;)V (dark greylist, linking)
+10-24 18:27:25.391 W/com.redtv.tv(19019): Accessing hidden method Landroid/view/RenderNode;->getElevation()F (dark greylist, linking)
+10-24 18:27:25.391 W/com.redtv.tv(19019): Accessing hidden method Landroid/view/RenderNode;->getAlpha()F (dark greylist, linking)
+10-24 18:27:25.391 W/com.redtv.tv(19019): Accessing hidden method Landroid/view/RenderNode;->setRotationY(F)Z (dark greylist, linking)
+10-24 18:27:25.391 W/com.redtv.tv(19019): Accessing hidden method Landroid/view/RenderNode;->setPivotY(F)Z (dark greylist, linking)
+10-24 18:27:25.391 W/com.redtv.tv(19019): Accessing hidden method Landroid/view/RenderNode;->setTranslationX(F)Z (dark greylist, linking)
+10-24 18:27:25.391 W/com.redtv.tv(19019): Accessing hidden method Landroid/view/RenderNode;->setAlpha(F)Z (dark greylist, linking)
+10-24 18:27:25.391 W/com.redtv.tv(19019): Accessing hidden method Landroid/view/RenderNode;->setScaleY(F)Z (dark greylist, linking)
+10-24 18:27:25.392 W/com.redtv.tv(19019): Accessing hidden method Landroid/view/RenderNode;->setElevation(F)Z (dark greylist, linking)
+10-24 18:27:25.392 W/com.redtv.tv(19019): Accessing hidden method Landroid/view/RenderNode;->getClipToOutline()Z (dark greylist, linking)
+10-24 18:27:25.392 W/com.redtv.tv(19019): Accessing hidden method Landroid/view/RenderNode;->offsetTopAndBottom(I)Z (dark greylist, linking)
+10-24 18:27:25.392 W/com.redtv.tv(19019): Accessing hidden method Landroid/view/RenderNode;->setClipToOutline(Z)Z (dark greylist, linking)
+10-24 18:27:25.392 W/com.redtv.tv(19019): Accessing hidden method Landroid/view/RenderNode;->setLayerType(I)Z (dark greylist, linking)
+10-24 18:27:25.392 W/com.redtv.tv(19019): Accessing hidden method Landroid/view/RenderNode;->setLayerType(I)Z (dark greylist, linking)
+10-24 18:27:25.392 W/com.redtv.tv(19019): Accessing hidden method Landroid/view/RenderNode;->setRotation(F)Z (dark greylist, linking)
+10-24 18:27:25.392 W/com.redtv.tv(19019): Accessing hidden method Landroid/view/RenderNode;->setPivotX(F)Z (dark greylist, linking)
+10-24 18:27:25.392 W/com.redtv.tv(19019): Accessing hidden method Landroid/view/RenderNode;->setTranslationY(F)Z (dark greylist, linking)
+10-24 18:27:25.392 W/com.redtv.tv(19019): Accessing hidden method Landroid/view/RenderNode;->setCameraDistance(F)Z (dark greylist, linking)
+10-24 18:27:25.392 W/com.redtv.tv(19019): Accessing hidden method Landroid/view/RenderNode;->getScaleX()F (dark greylist, linking)
+10-24 18:27:25.396 I/        (19019): fastpipe: Connect success
+10-24 18:27:25.397 I/        (19019): fastpipe: Connect success
+10-24 18:27:25.397 D/HostConnection(19019): HostRPC::connect sucess: app=com.redtv.tv, pid=19019, tid=19053, this=0x76388bfd45c0
+10-24 18:27:25.398 D/HostConnection(19019): queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:com.redtv.tv
+10-24 18:27:25.398 W/View    (19019): requestLayout() improperly called by k1.d3{73f74a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 18:27:25.408 I/ConfigStore(19019): android::hardware::configstore::V1_0::ISurfaceFlingerConfigs::hasWideColorDisplay retrieved: 0
+10-24 18:27:25.409 I/ConfigStore(19019): android::hardware::configstore::V1_0::ISurfaceFlingerConfigs::hasHDRDisplay retrieved: 0
+10-24 18:27:25.409 I/OpenGLRenderer(19019): Initialized EGL, version 1.4
+10-24 18:27:25.409 D/OpenGLRenderer(19019): Swap behavior 1
+10-24 18:27:25.418 D/EGL_emulation(19019): eglCreateContext: 0x76388be4b4c0: maj 3 min 1 rcv 4
+10-24 18:27:25.440 E/eglCodecCommon(19019): glUtilsParamSize: unknow param 0x000082da
+10-24 18:27:25.440 E/eglCodecCommon(19019): glUtilsParamSize: unknow param 0x000082e5
+10-24 18:27:25.443 D/HostConnection(19019): ExtendedRCEncoderContext GL_VERSION return OpenGL ES 3.1 v1
+10-24 18:27:25.466 E/eglCodecCommon(19019): glUtilsParamSize: unknow param 0x000087fe
+10-24 18:27:25.466 D/skia    (19019): force disable skia program binary by wb!
+10-24 18:27:25.471 D/vndksupport(19019): Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 18:27:25.471 D/vndksupport(19019): Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 18:27:25.493 E/EGL_emulation(19019): tid 19053: eglSurfaceAttrib(1504): error 0x3009 (EGL_BAD_MATCH)
+10-24 18:27:25.493 W/OpenGLRenderer(19019): Failed to set EGL_SWAP_BEHAVIOR on surface 0x76388bf17980, error=EGL_BAD_MATCH
+10-24 18:27:25.534 I/android.anim.lf( 1600): type=1400 audit(0.0:4261): avc: denied { call } for scontext=u:r:system_server:s0 tcontext=u:r:init:s0 tclass=binder permissive=1
+10-24 18:27:25.534 W/ContextImpl( 2134): Calling a method in the system process without a qualified user: android.app.ContextImpl.startService:1531 android.content.ContextWrapper.startService:664 android.content.ContextWrapper.startService:664 com.android.coreservice.CoreBroadcastReceiver.onReceive:70 android.app.ActivityThread.handleReceiver:3424 
+10-24 18:27:25.551 W/ContextImpl( 2134): Calling a method in the system process without a qualified user: android.app.ContextImpl.startService:1531 android.content.ContextWrapper.startService:664 android.content.ContextWrapper.startService:664 com.android.coreservice.CoreBroadcastReceiver.onReceive:70 android.app.ActivityThread.handleReceiver:3424 
+10-24 18:27:25.554 D/HomePerf(19019): loadHome = 22 ms
+10-24 18:27:25.583 I/ActivityManager( 1600): Displayed com.redtv.tv/.MainActivity: +5s398ms
+10-24 18:27:25.591 W/SurfaceFlinger( 1478): Attempting to set client state on removed layer: Splash Screen com.redtv.tv#0
+10-24 18:27:25.591 W/SurfaceFlinger( 1478): Attempting to destroy on removed layer: Splash Screen com.redtv.tv#0
+10-24 18:27:25.730 W/System  ( 1600): A resource failed to call close. 
+10-24 18:27:25.731 I/chatty  ( 1600): uid=1000(system) FinalizerDaemon identical 22 lines
+10-24 18:27:25.731 W/System  ( 1600): A resource failed to call close. 
+10-24 18:27:25.999 D/NetworkSecurityConfig(19019): No Network Security Config specified, using platform default
+10-24 18:27:26.053 W/com.redtv.tv(19019): Long monitor contention with owner DefaultDispatcher-worker-3 (19040) at void i9.x.<clinit>()(SourceFile:1) waiters=0 in java.lang.Object v7.k.getValue() for 176ms
+10-24 18:27:26.080 W/View    (19019): requestLayout() improperly called by k1.d3{73f74a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 18:27:26.092 D/HomeFocus(19019): attempt#1 touch=false viewFocused=true winFocused=true shown=true req=IllegalStateException target=resume-1533
+10-24 18:27:26.093 I/Choreographer(19019): Skipped 31 frames!  The application may be doing too much work on its main thread.
+10-24 18:27:26.238 I/screencap(19091): type=1400 audit(0.0:4262): avc: denied { search } for name="/" dev="tmpfs" ino=225 scontext=u:r:su:s0 tcontext=u:object_r:tmpfs:s0 tclass=dir permissive=1
+10-24 18:27:26.238 I/screencap(19091): type=1400 audit(0.0:4263): avc: denied { search } for name="user" dev="tmpfs" ino=234 scontext=u:r:su:s0 tcontext=u:object_r:mnt_user_file:s0 tclass=dir permissive=1
+10-24 18:27:26.238 I/screencap(19091): type=1400 audit(0.0:4264): avc: denied { read } for name="primary" dev="tmpfs" ino=10003 scontext=u:r:su:s0 tcontext=u:object_r:mnt_user_file:s0 tclass=lnk_file permissive=1
+10-24 18:27:26.238 I/screencap(19091): type=1400 audit(0.0:4265): avc: denied { search } for name="/" dev="sdcardfs" ino=2 scontext=u:r:su:s0 tcontext=u:object_r:sdcardfs:s0 tclass=dir permissive=1
+10-24 18:27:26.238 I/screencap(19091): type=1400 audit(0.0:4266): avc: denied { search } for name="0" dev="sdc2" ino=1441793 scontext=u:r:su:s0 tcontext=u:object_r:media_rw_data_file:s0 tclass=dir permissive=1
+10-24 18:27:26.252 E/cutils-trace(19091): Error opening trace file: No such file or directory (2)
+10-24 18:27:26.253 D/vndksupport(19091): Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 18:27:26.253 D/vndksupport(19091): Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 18:27:26.256 I/        (19091): fastpipe: Connect success
+10-24 18:27:26.257 I/        (19091): fastpipe: Connect success
+10-24 18:27:26.257 D/HostConnection(19091): HostRPC::connect sucess: app=screencap, pid=19091, tid=19091, this=0x763893ee4540
+10-24 18:27:26.258 D/HostConnection(19091): queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 18:27:26.442 W/SchedPolicy( 1600): add_tid_to_cgroup failed to write '2219' (No space left on device); fd=25
+10-24 18:27:26.586 D/MediaScannerReceiver( 2179): action: android.intent.action.MEDIA_SCANNER_SCAN_FILE path: /storage/emulated/0/f1_cold_home.png
+10-24 18:27:26.757 D/HomeFocus(19019): 冷启动聚焦续播卡 成功（第 2 次，等窗口焦点 0ms）
+10-24 18:27:26.775 I/com.redtv.tv(19019): Background concurrent copying GC freed 81433(4MB) AllocSpace objects, 76(1524KB) LOS objects, 50% free, 7MB/14MB, paused 16.188ms total 57.803ms
+10-24 18:27:30.518 I/ldinit  ( 1475): type=1400 audit(0.0:4302): avc: denied { read } for name="partitions" dev="proc" ino=4026532046 scontext=u:r:ldinit:s0 tcontext=u:object_r:proc:s0 tclass=file permissive=1
+10-24 18:27:30.518 I/ldinit  ( 1475): type=1400 audit(0.0:4303): avc: denied { open } for path="/proc/partitions" dev="proc" ino=4026532046 scontext=u:r:ldinit:s0 tcontext=u:object_r:proc:s0 tclass=file permissive=1
+10-24 18:27:30.518 I/ldinit  ( 1475): type=1400 audit(0.0:4304): avc: denied { getattr } for path="/proc/partitions" dev="proc" ino=4026532046 scontext=u:r:ldinit:s0 tcontext=u:object_r:proc:s0 tclass=file permissive=1
+10-24 18:27:31.092 D/ProfileInstaller(19019): Skipping profile installation for com.redtv.tv
+10-24 18:27:34.388 I/input   (19111): type=1400 audit(0.0:4305): avc: denied { getattr } for path="/system/bin/app_process64" dev="sda2" ino=1717 scontext=u:r:su:s0 tcontext=u:object_r:zygote_exec:s0 tclass=file permissive=1
+10-24 18:27:34.388 I/input   (19111): type=1400 audit(0.0:4306): avc: denied { execute } for name="app_process64" dev="sda2" ino=1717 scontext=u:r:su:s0 tcontext=u:object_r:zygote_exec:s0 tclass=file permissive=1
+10-24 18:27:34.388 I/input   (19111): type=1400 audit(0.0:4307): avc: denied { read open } for path="/system/bin/app_process64" dev="sda2" ino=1717 scontext=u:r:su:s0 tcontext=u:object_r:zygote_exec:s0 tclass=file permissive=1
+10-24 18:27:34.388 I/input   (19111): type=1400 audit(0.0:4308): avc: denied { execute_no_trans } for path="/system/bin/app_process64" dev="sda2" ino=1717 scontext=u:r:su:s0 tcontext=u:object_r:zygote_exec:s0 tclass=file permissive=1
+10-24 18:27:34.431 I/app_process(19111): type=1400 audit(0.0:4309): avc: denied { read } for name="u:object_r:exported2_system_prop:s0" dev="tmpfs" ino=97 scontext=u:r:su:s0 tcontext=u:object_r:exported2_system_prop:s0 tclass=file permissive=1
+10-24 18:27:34.431 I/app_process(19111): type=1400 audit(0.0:4310): avc: denied { open } for path="/dev/__properties__/u:object_r:exported2_system_prop:s0" dev="tmpfs" ino=97 scontext=u:r:su:s0 tcontext=u:object_r:exported2_system_prop:s0 tclass=file permissive=1
+10-24 18:27:34.431 I/app_process(19111): type=1400 audit(0.0:4311): avc: denied { getattr } for path="/dev/__properties__/u:object_r:exported2_system_prop:s0" dev="tmpfs" ino=97 scontext=u:r:su:s0 tcontext=u:object_r:exported2_system_prop:s0 tclass=file permissive=1
+10-24 18:27:34.436 I/appproc (19111): app_process main with argv: /system/bin com.android.commands.input.Input keyevent 23 
+10-24 18:27:34.436 D/AndroidRuntime(19111): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+10-24 18:27:34.437 E/cutils-trace(19111): Error opening trace file: No such file or directory (2)
+10-24 18:27:34.445 V/libnb   (19111): enter native_bridge2_isCompatibleWith 3
+10-24 18:27:34.451 I/libnb   (19111): Found /system/lib64/libhoudini.so version 3
+10-24 18:27:34.480 I/app_process(19111): The ClassLoaderContext is a special shared library.
+10-24 18:27:34.480 D/nativebridge(19111): PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 18:27:34.481 W/nativebridge(19111): Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 18:27:34.481 W/nativebridge(19111): Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: No such file or directory
+10-24 18:27:34.481 D/nativebridge(19111): call UnloadNativeBridge! state=2
+10-24 18:27:34.510 D/AndroidRuntime(19111): Calling main entry com.android.commands.input.Input
+10-24 18:27:34.511 I/Input   (19111): injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_DPAD_CENTER, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=35782002, downTime=35782002, deviceId=-1, source=0x101 }
+10-24 18:27:34.512 I/Input   (19111): injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_DPAD_CENTER, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=35782002, downTime=35782002, deviceId=-1, source=0x101 }
+10-24 18:27:34.525 D/AndroidRuntime(19111): Shutting down VM
+10-24 18:27:34.528 I/ExoPlayerImpl(19019): Init 5adf9d4 [AndroidXMedia3/1.2.1] [marlin, 25060RK16C, REDMI, 28]
+10-24 18:27:34.658 W/View    (19019): requestLayout() improperly called by k1.d3{73f74a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 18:27:34.712 I/com.redtv.tv(19019): Compiler allocated 6MB to compile void q7.b0.a(long, int, int, java.lang.String, i8.a, i8.a, q7.l0, e0.m, int, int)
+10-24 18:27:34.719 W/View    (19019): requestLayout() improperly called by k1.d3{73f74a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 18:27:34.729 I/PlayStart(19019): 起播尝试 kind=HLS 探测0ms/0次 线路已花55ms 看门狗15000ms
+10-24 18:27:34.732 W/View    (19019): requestLayout() improperly called by k1.d3{73f74a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 18:27:35.424 W/View    (19019): requestLayout() improperly called by k1.d3{73f74a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 18:27:37.604 W/VideoCapabilities(19019): Unrecognized profile 4 for video/hevc
+10-24 18:27:37.604 W/VideoCapabilities(19019): Unrecognized profile 4 for video/hevc
+10-24 18:27:37.606 I/VideoCapabilities(19019): Unsupported profile 4 for video/mp4v-es
+10-24 18:27:37.618 I/OMXClient(19019): IOmx service obtained
+10-24 18:27:37.618 I/OMXMaster( 1496): makeComponentInstance(OMX.google.h264.decoder) in omx@1.0-service process
+10-24 18:27:37.618 D/LDDec   ( 1496): createSoftOMXComponent OMX.google.h264.decoder
+10-24 18:27:37.618 D/LDDec   ( 1496): LDDec init 0x0 2, 320
+10-24 18:27:37.619 D/SurfaceUtils(19019): connecting to surface 0x76387425b010, reason connectToSurface
+10-24 18:27:37.619 I/MediaCodec(19019): [OMX.google.h264.decoder] setting surface generation to 19475457
+10-24 18:27:37.619 D/SurfaceUtils(19019): disconnecting from surface 0x76387425b010, reason connectToSurface(reconnect)
+10-24 18:27:37.619 D/SurfaceUtils(19019): connecting to surface 0x76387425b010, reason connectToSurface(reconnect)
+10-24 18:27:37.619 W/OMXNodeInstance( 1496): [0xf5249060:google.h264.decoder] component does not support metadata mode; using fallback
+10-24 18:27:37.619 E/ACodec  (19019): [OMX.google.h264.decoder] setPortMode on output to DynamicANWBuffer failed w/ err -1010
+10-24 18:27:37.619 W/OMXNodeInstance( 1496): [0xf5249060:google.h264.decoder] component does not support metadata mode; using fallback
+10-24 18:27:37.620 D/SoftVideoDecoderOMXComponent( 1496): Color Aspects preference: 1 
+10-24 18:27:37.620 E/OMXNodeInstance( 1496): setConfig(0xf5249060:google.h264.decoder, ConfigPriority(0x6f800002)) ERROR: UnsupportedIndex(0x8000101a)
+10-24 18:27:37.620 I/ACodec  (19019): codec does not support config priority (err -1010)
+10-24 18:27:37.620 E/OMXNodeInstance( 1496): getConfig(0xf5249060:google.h264.decoder, ConfigAndroidVendorExtension(0x6f100004)) ERROR: UnsupportedIndex(0x8000101a)
+10-24 18:27:37.620 E/OMXNodeInstance( 1496): getConfig(0xf5249060:google.h264.decoder, ??(0x7f000003)) ERROR: UnsupportedSetting(0x80001019)
+10-24 18:27:37.628 I/surfaceflinger( 1478): type=1400 audit(0.0:4320): avc: denied { ioctl } for path="/dev/fastpipe" dev="tmpfs" ino=2090 ioctlcmd=6867 scontext=u:r:surfaceflinger:s0 tcontext=u:object_r:device:s0 tclass=chr_file permissive=1
+10-24 18:27:37.631 I/composer@2.1-se( 1466): type=1400 audit(0.0:4321): avc: denied { ioctl } for path="/dev/fastpipe" dev="tmpfs" ino=2090 ioctlcmd=6867 scontext=u:r:hal_graphics_composer_default:s0 tcontext=u:object_r:device:s0 tclass=chr_file permissive=1
+10-24 18:27:37.631 W/AshmemAllocator( 1439): ashmem_create_region(3110400) returning hidl_memory(0x76391702c100, 3110400)
+10-24 18:27:37.648 I/le.h264.decoder( 1496): type=1400 audit(0.0:4322): avc: denied { read write } for name="fastpipe" dev="tmpfs" ino=2090 scontext=u:r:mediacodec:s0 tcontext=u:object_r:device:s0 tclass=chr_file permissive=1
+10-24 18:27:37.648 I/le.h264.decoder( 1496): type=1400 audit(0.0:4323): avc: denied { open } for path="/dev/fastpipe" dev="tmpfs" ino=2090 scontext=u:r:mediacodec:s0 tcontext=u:object_r:device:s0 tclass=chr_file permissive=1
+10-24 18:27:37.650 W/AshmemAllocator( 1439): ashmem_create_region(3110400) returning hidl_memory(0x76391702c100, 3110400)
+10-24 18:27:37.653 I/chatty  ( 1439): uid=1000(system) allocator@1.0-s identical 29 lines
+10-24 18:27:37.653 W/AshmemAllocator( 1439): ashmem_create_region(3110400) returning hidl_memory(0x76391702c100, 3110400)
+10-24 18:27:37.654 D/LDDec   ( 1496): initDecoder OMX.google.h264.decoder init
+10-24 18:27:37.669 I/        ( 1496): fastpipe: Connect success
+10-24 18:27:37.669 D/        ( 1496): HostRPC::connect sucess: app=media.codec, pid=1496, tid=19136, puid=10, this=0xf5620ff0
+10-24 18:27:37.670 I/OMXClient(19019): IOmx service obtained
+10-24 18:27:37.670 I/OMXMaster( 1496): makeComponentInstance(OMX.google.aac.decoder) in omx@1.0-service process
+10-24 18:27:37.670 D/SoftVideoDecoderOMXComponent( 1496): Color Aspects preference: 1 
+10-24 18:27:37.671 E/OMXNodeInstance( 1496): setConfig(0xf562cb40:google.aac.decoder, ConfigPriority(0x6f800002)) ERROR: Undefined(0x80001001)
+10-24 18:27:37.671 I/ACodec  (19019): codec does not support config priority (err -2147483648)
+10-24 18:27:37.672 E/OMXNodeInstance( 1496): getConfig(0xf5249060:google.h264.decoder, ??(0x7f000003)) ERROR: UnsupportedSetting(0x80001019)
+10-24 18:27:37.672 E/OMXNodeInstance( 1496): getConfig(0xf562cb40:google.aac.decoder, ConfigAndroidVendorExtension(0x6f100004)) ERROR: Undefined(0x80001001)
+10-24 18:27:37.672 E/OMXNodeInstance( 1496): getConfig(0xf5249060:google.h264.decoder, ??(0x7f000003)) ERROR: UnsupportedSetting(0x80001019)
+10-24 18:27:37.672 W/AshmemAllocator( 1439): ashmem_create_region(8192) returning hidl_memory(0x76391702c100, 8192)
+10-24 18:27:37.672 I/chatty  ( 1439): uid=1000(system) allocator@1.0-s identical 2 lines
+10-24 18:27:37.673 W/AshmemAllocator( 1439): ashmem_create_region(8192) returning hidl_memory(0x76391702c100, 8192)
+10-24 18:27:37.673 W/AshmemAllocator( 1439): ashmem_create_region(32768) returning hidl_memory(0x76391702c100, 32768)
+10-24 18:27:37.673 I/chatty  ( 1439): uid=1000(system) allocator@1.0-s identical 2 lines
+10-24 18:27:37.673 W/AshmemAllocator( 1439): ashmem_create_region(32768) returning hidl_memory(0x76391702c100, 32768)
+10-24 18:27:37.693 D/MediaCodec(19019): [OMX.google.h264.decoder] setting dataspace on output surface to #104
+10-24 18:27:38.215 I/HlsAdSkimmer(19019): 本集中插广告 2 段: 296-315s, 1516-1532s
+10-24 18:27:38.551 I/sh      (19142): type=1400 audit(0.0:4324): avc: denied { execute_no_trans } for path="/system/bin/screencap" dev="sda2" ino=1675 scontext=u:r:su:s0 tcontext=u:object_r:system_file:s0 tclass=file permissive=1
+10-24 18:27:38.553 I/SoftAAC2( 1496): Reconfiguring decoder: 0->44100 Hz, 0->2 channels
+10-24 18:27:38.554 W/AshmemAllocator( 1439): ashmem_create_region(32768) returning hidl_memory(0x76391702c100, 32768)
+10-24 18:27:38.554 I/chatty  ( 1439): uid=1000(system) allocator@1.0-s identical 2 lines
+10-24 18:27:38.554 W/AshmemAllocator( 1439): ashmem_create_region(32768) returning hidl_memory(0x76391702c100, 32768)
+10-24 18:27:38.564 W/AudioFlinger( 1476): createTrack_l(): mismatch between requested flags (00000008) and output flags (00000002)
+10-24 18:27:38.564 D/AudioFlinger( 1476): Client defaulted notificationFrames to 3675 for frameCount 11025
+10-24 18:27:38.625 W/MapperHal( 1478): buffer descriptor with invalid usage bits 0x2000
+10-24 18:27:38.651 I/Binder:1478_3( 1478): type=1400 audit(0.0:4330): avc: denied { getattr } for path="/dev/fastpipe" dev="tmpfs" ino=2090 scontext=u:r:surfaceflinger:s0 tcontext=u:object_r:device:s0 tclass=chr_file permissive=1
+10-24 18:27:38.662 E/cutils-trace(19142): Error opening trace file: No such file or directory (2)
+10-24 18:27:38.662 D/vndksupport(19142): Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 18:27:38.663 D/vndksupport(19142): Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 18:27:38.665 I/        (19142): fastpipe: Connect success
+10-24 18:27:38.666 I/        (19142): fastpipe: Connect success
+10-24 18:27:38.666 D/HostConnection(19142): HostRPC::connect sucess: app=screencap, pid=19142, tid=19142, this=0x763893ee4540
+10-24 18:27:38.667 D/HostConnection(19142): queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 18:27:38.674 I/        (19019): fastpipe: Connect success
+10-24 18:27:38.674 D/HostConnection(19019): HostRPC::connect sucess: app=com.redtv.tv, pid=19019, tid=19133, this=0x76387a3ea200
+10-24 18:27:38.690 D/HostConnection(19019): queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:com.redtv.tv
+10-24 18:27:38.713 D/SoftwareRenderer(19019): setting dataspace on output surface to #104
+10-24 18:27:38.716 D/audio_hw_hal( 1448): raw_start_output_stream, stream=0xf624c000, sampleRate=48000, channel=2, bps=16, bufSize=4096
+10-24 18:27:38.726 W/MapperHal( 1478): buffer descriptor with invalid usage bits 0x2000
+10-24 18:27:38.728 I/surfaceflinger( 1478): type=1400 audit(0.0:4331): avc: denied { read write } for path="/dev/fastpipe" dev="tmpfs" ino=2090 scontext=u:r:hal_graphics_composer_default:s0 tcontext=u:object_r:device:s0 tclass=chr_file permissive=1
+10-24 18:27:38.765 W/MapperHal( 1478): buffer descriptor with invalid usage bits 0x2000
+10-24 18:27:38.784 E/memtrack( 1600): Couldn't load memtrack module
+10-24 18:27:38.784 W/android.os.Debug( 1600): failed to get memory consumption info: -1
+10-24 18:27:38.785 D/MediaScannerReceiver( 2179): action: android.intent.action.MEDIA_SCANNER_SCAN_FILE path: /storage/emulated/0/f1_resume_end.png
+10-24 18:27:38.804 W/MapperHal( 1478): buffer descriptor with invalid usage bits 0x2000
+10-24 18:27:41.885 W/System  ( 1600): A resource failed to call close. 
+10-24 18:27:41.885 I/chatty  ( 1600): uid=1000(system) FinalizerDaemon identical 19 lines
+10-24 18:27:41.885 W/System  ( 1600): A resource failed to call close. 
+10-24 18:27:48.121 I/sh      (19151): type=1400 audit(0.0:4332): avc: denied { getattr } for path="/system/bin/toybox" dev="sda2" ino=1759 scontext=u:r:su:s0 tcontext=u:object_r:toolbox_exec:s0 tclass=file permissive=1
+10-24 18:27:48.124 I/sh      (19151): type=1400 audit(0.0:4333): avc: denied { execute } for name="toybox" dev="sda2" ino=1759 scontext=u:r:su:s0 tcontext=u:object_r:toolbox_exec:s0 tclass=file permissive=1
+10-24 18:27:48.124 I/sh      (19153): type=1400 audit(0.0:4334): avc: denied { read open } for path="/system/bin/toybox" dev="sda2" ino=1759 scontext=u:r:su:s0 tcontext=u:object_r:toolbox_exec:s0 tclass=file permissive=1
+10-24 18:27:48.124 I/sh      (19153): type=1400 audit(0.0:4335): avc: denied { execute_no_trans } for path="/system/bin/toybox" dev="sda2" ino=1759 scontext=u:r:su:s0 tcontext=u:object_r:toolbox_exec:s0 tclass=file permissive=1
+10-24 18:27:48.164 I/le.h264.decoder( 1496): type=1400 audit(0.0:4336): avc: denied { ioctl } for path="/dev/fastpipe" dev="tmpfs" ino=2090 ioctlcmd=6867 scontext=u:r:mediacodec:s0 tcontext=u:object_r:device:s0 tclass=chr_file permissive=1
+10-24 18:28:00.000 E/memtrack( 1600): Couldn't load memtrack module
+10-24 18:28:00.000 W/android.os.Debug( 1600): failed to get memory consumption info: -1
+10-24 18:28:03.781 D/AudioFlinger( 1476): mixer(0xf3483640) throttle end: throttle time(10)
+10-24 18:28:05.335 W/wificond( 1495): Scan already started
+10-24 18:28:05.655 D/AudioFlinger( 1476): mixer(0xf3483640) throttle end: throttle time(10)
+10-24 18:28:06.336 D/WificondControl( 1600): Scan result ready event
+10-24 18:28:11.274 I/health@2.0-serv( 1467): type=1400 audit(0.0:4337): avc: denied { read } for scontext=u:r:init:s0 tcontext=u:r:init:s0 tclass=netlink_kobject_uevent_socket permissive=1
+10-24 18:28:14.249 E/memtrack( 1600): Couldn't load memtrack module
+10-24 18:28:14.249 W/android.os.Debug( 1600): failed to get memory consumption info: -1
+10-24 18:28:21.953 W/System  ( 1600): A resource failed to call close. 
+10-24 18:28:21.954 I/chatty  ( 1600): uid=1000(system) FinalizerDaemon identical 17 lines
+10-24 18:28:21.954 W/System  ( 1600): A resource failed to call close. 
+10-24 18:28:24.168 E/storaged( 1494): getDiskStats failed with result NOT_SUPPORTED and size 0
+10-24 18:28:38.111 D/AudioTrack(19019): stop() called with 2629632 frames delivered
+10-24 18:28:38.151 I/screencap(19156): type=1400 audit(0.0:4338): avc: denied { search } for name="0" dev="sdc2" ino=1441793 scontext=u:r:su:s0 tcontext=u:object_r:media_rw_data_file:s0 tclass=dir permissive=1
+10-24 18:28:38.151 I/screencap(19156): type=1400 audit(0.0:4339): avc: denied { read open } for path="/data/media/0" dev="sdc2" ino=1441793 scontext=u:r:su:s0 tcontext=u:object_r:media_rw_data_file:s0 tclass=dir permissive=1
+10-24 18:28:38.151 I/screencap(19156): type=1400 audit(0.0:4340): avc: denied { write } for name="0" dev="sdc2" ino=1441793 scontext=u:r:su:s0 tcontext=u:object_r:media_rw_data_file:s0 tclass=dir permissive=1
+10-24 18:28:38.151 I/screencap(19156): type=1400 audit(0.0:4341): avc: denied { add_name } for name="burst_1.png" scontext=u:r:su:s0 tcontext=u:object_r:media_rw_data_file:s0 tclass=dir permissive=1
+10-24 18:28:38.151 I/screencap(19156): type=1400 audit(0.0:4342): avc: denied { create } for name="burst_1.png" scontext=u:r:su:s0 tcontext=u:object_r:media_rw_data_file:s0 tclass=file permissive=1
+10-24 18:28:38.151 I/screencap(19156): type=1400 audit(0.0:4343): avc: denied { setattr } for name="burst_1.png" dev="sdc2" ino=1442351 scontext=u:r:su:s0 tcontext=u:object_r:media_rw_data_file:s0 tclass=file permissive=1
+10-24 18:28:38.151 I/screencap(19156): type=1400 audit(0.0:4344): avc: denied { write open } for path="/data/media/0/burst_1.png" dev="sdc2" ino=1442351 scontext=u:r:su:s0 tcontext=u:object_r:media_rw_data_file:s0 tclass=file permissive=1
+10-24 18:28:38.183 E/cutils-trace(19156): Error opening trace file: No such file or directory (2)
+10-24 18:28:38.183 D/vndksupport(19156): Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 18:28:38.183 D/vndksupport(19156): Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 18:28:38.185 I/        (19156): fastpipe: Connect success
+10-24 18:28:38.185 I/        (19156): fastpipe: Connect success
+10-24 18:28:38.186 D/HostConnection(19156): HostRPC::connect sucess: app=screencap, pid=19156, tid=19156, this=0x763893ee4540
+10-24 18:28:38.186 D/HostConnection(19156): queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 18:28:38.283 D/MediaScannerReceiver( 2179): action: android.intent.action.MEDIA_SCANNER_SCAN_FILE path: /storage/emulated/0/burst_1.png
+10-24 18:28:38.428 W/View    (19019): requestLayout() improperly called by k1.d3{73f74a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 18:28:38.684 E/cutils-trace(19166): Error opening trace file: No such file or directory (2)
+10-24 18:28:38.684 D/vndksupport(19166): Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 18:28:38.685 D/vndksupport(19166): Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 18:28:38.689 I/        (19166): fastpipe: Connect success
+10-24 18:28:38.692 I/        (19166): fastpipe: Connect success
+10-24 18:28:38.692 D/HostConnection(19166): HostRPC::connect sucess: app=screencap, pid=19166, tid=19166, this=0x763893ee4540
+10-24 18:28:38.692 D/HostConnection(19166): queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 18:28:38.793 D/MediaScannerReceiver( 2179): action: android.intent.action.MEDIA_SCANNER_SCAN_FILE path: /storage/emulated/0/burst_2.png
+10-24 18:28:39.185 E/cutils-trace(19175): Error opening trace file: No such file or directory (2)
+10-24 18:28:39.185 D/vndksupport(19175): Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 18:28:39.185 D/vndksupport(19175): Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 18:28:39.222 I/        (19175): fastpipe: Connect success
+10-24 18:28:39.225 I/        (19175): fastpipe: Connect success
+10-24 18:28:39.226 D/HostConnection(19175): HostRPC::connect sucess: app=screencap, pid=19175, tid=19175, this=0x763893ee4540
+10-24 18:28:39.226 D/HostConnection(19175): queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 18:28:39.325 D/MediaScannerReceiver( 2179): action: android.intent.action.MEDIA_SCANNER_SCAN_FILE path: /storage/emulated/0/burst_3.png
+10-24 18:28:39.730 E/cutils-trace(19184): Error opening trace file: No such file or directory (2)
+10-24 18:28:39.730 D/vndksupport(19184): Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 18:28:39.730 D/vndksupport(19184): Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 18:28:39.735 I/        (19184): fastpipe: Connect success
+10-24 18:28:39.738 I/        (19184): fastpipe: Connect success
+10-24 18:28:39.738 D/HostConnection(19184): HostRPC::connect sucess: app=screencap, pid=19184, tid=19184, this=0x763893ee4540
+10-24 18:28:39.738 D/HostConnection(19184): queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 18:28:39.868 D/MediaScannerReceiver( 2179): action: android.intent.action.MEDIA_SCANNER_SCAN_FILE path: /storage/emulated/0/burst_4.png
+10-24 18:28:40.259 E/cutils-trace(19193): Error opening trace file: No such file or directory (2)
+10-24 18:28:40.259 D/vndksupport(19193): Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 18:28:40.260 D/vndksupport(19193): Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 18:28:40.264 I/        (19193): fastpipe: Connect success
+10-24 18:28:40.267 I/        (19193): fastpipe: Connect success
+10-24 18:28:40.267 D/HostConnection(19193): HostRPC::connect sucess: app=screencap, pid=19193, tid=19193, this=0x763893ee4540
+10-24 18:28:40.268 D/HostConnection(19193): queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 18:28:40.290 D/EmuHWC2 ( 1466): sent 36 syncs in 80s
+10-24 18:28:40.366 D/MediaScannerReceiver( 2179): action: android.intent.action.MEDIA_SCANNER_SCAN_FILE path: /storage/emulated/0/burst_5.png
+10-24 18:28:40.774 E/cutils-trace(19202): Error opening trace file: No such file or directory (2)
+10-24 18:28:40.774 D/vndksupport(19202): Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 18:28:40.774 D/vndksupport(19202): Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 18:28:40.779 I/        (19202): fastpipe: Connect success
+10-24 18:28:40.782 I/        (19202): fastpipe: Connect success
+10-24 18:28:40.782 D/HostConnection(19202): HostRPC::connect sucess: app=screencap, pid=19202, tid=19202, this=0x763893ee4540
+10-24 18:28:40.782 D/HostConnection(19202): queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 18:28:40.884 D/MediaScannerReceiver( 2179): action: android.intent.action.MEDIA_SCANNER_SCAN_FILE path: /storage/emulated/0/burst_6.png
+10-24 18:28:41.286 E/cutils-trace(19211): Error opening trace file: No such file or directory (2)
+10-24 18:28:41.287 D/vndksupport(19211): Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 18:28:41.287 D/vndksupport(19211): Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 18:28:41.291 I/        (19211): fastpipe: Connect success
+10-24 18:28:41.294 I/        (19211): fastpipe: Connect success
+10-24 18:28:41.294 D/HostConnection(19211): HostRPC::connect sucess: app=screencap, pid=19211, tid=19211, this=0x763893ee4540
+10-24 18:28:41.295 D/HostConnection(19211): queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 18:28:41.375 D/audio_hw_hal( 1448): log_func, out_standby
+10-24 18:28:41.375 D/audio_hw_hal( 1448): raw_close_output_stream, dev=0xf5e18000, stream =0xf624c000
+10-24 18:28:41.375 D/audio_hw_hal( 1448): raw_close_output_stream, stream=0xf624c000,  success!
+10-24 18:28:41.425 D/MediaScannerReceiver( 2179): action: android.intent.action.MEDIA_SCANNER_SCAN_FILE path: /storage/emulated/0/burst_7.png
+10-24 18:28:41.443 W/View    (19019): requestLayout() improperly called by k1.d3{73f74a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 18:28:41.522 W/View    (19019): requestLayout() improperly called by k1.d3{73f74a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 18:28:41.872 E/cutils-trace(19220): Error opening trace file: No such file or directory (2)
+10-24 18:28:41.872 D/vndksupport(19220): Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 18:28:41.872 D/vndksupport(19220): Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 18:28:41.877 I/        (19220): fastpipe: Connect success
+10-24 18:28:41.880 I/        (19220): fastpipe: Connect success
+10-24 18:28:41.880 D/HostConnection(19220): HostRPC::connect sucess: app=screencap, pid=19220, tid=19220, this=0x763893ee4540
+10-24 18:28:41.880 D/HostConnection(19220): queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 18:28:42.053 D/MediaScannerReceiver( 2179): action: android.intent.action.MEDIA_SCANNER_SCAN_FILE path: /storage/emulated/0/burst_8.png
+10-24 18:28:42.174 I/        (19019): fastpipe: Connect success
+10-24 18:28:42.175 D/HostConnection(19019): HostRPC::connect sucess: app=com.redtv.tv, pid=19019, tid=19229, this=0x76387a492a80
+10-24 18:28:42.175 D/HostConnection(19019): queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:com.redtv.tv
+10-24 18:28:42.199 D/EGL_emulation(19019): eglCreateContext: 0x76388a24fac0: maj 3 min 1 rcv 4
+10-24 18:28:42.218 E/EGL_emulation(19019): eglQueryContext 32c0  EGL_BAD_ATTRIBUTE
+10-24 18:28:42.218 E/EGL_emulation(19019): tid 19229: eglQueryContext(2069): error 0x3004 (EGL_BAD_ATTRIBUTE)
+10-24 18:28:42.218 D/SurfaceUtils(19019): connecting to surface 0x76388be53010, reason connectToSurface
+10-24 18:28:42.218 I/MediaCodec(19019): [OMX.google.h264.decoder] setting surface generation to 19475458
+10-24 18:28:42.218 D/SurfaceUtils(19019): disconnecting from surface 0x76388be53010, reason connectToSurface(reconnect)
+10-24 18:28:42.218 D/SurfaceUtils(19019): connecting to surface 0x76388be53010, reason connectToSurface(reconnect)
+10-24 18:28:42.218 D/SurfaceUtils(19019): disconnecting from surface 0x76387425b010, reason disconnectFromSurface
+10-24 18:28:42.220 I/ExoPlayerImpl(19019): Release 5adf9d4 [AndroidXMedia3/1.2.1] [marlin, 25060RK16C, REDMI, 28] [media3.common, media3.exoplayer, media3.decoder, media3.ui, media3.exoplayer.hls, media3.datasource, media3.extractor]
+10-24 18:28:42.228 D/LDDec   ( 1496): ~LDDec deinit 0xf5620ff0 1
+10-24 18:28:42.228 D/        ( 1496): freeChannelId holdpipe: 1
+10-24 18:28:42.231 I/        ( 1496): fastpipe: close connect
+10-24 18:28:42.232 D/SurfaceUtils(19019): disconnecting from surface 0x76388be53010, reason disconnectFromSurface
+10-24 18:28:42.238 I/        (19019): fastpipe: close connect
+10-24 18:28:42.244 W/View    (19019): requestLayout() improperly called by k1.d3{73f74a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 18:28:42.248 I/        (19019): fastpipe: close connect
+10-24 18:28:42.451 E/cutils-trace(19231): Error opening trace file: No such file or directory (2)
+10-24 18:28:42.451 D/vndksupport(19231): Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 18:28:42.451 D/vndksupport(19231): Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 18:28:42.456 I/        (19231): fastpipe: Connect success
+10-24 18:28:42.459 I/        (19231): fastpipe: Connect success
+10-24 18:28:42.459 D/HostConnection(19231): HostRPC::connect sucess: app=screencap, pid=19231, tid=19231, this=0x763893ee4540
+10-24 18:28:42.459 D/HostConnection(19231): queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 18:28:42.628 D/MediaScannerReceiver( 2179): action: android.intent.action.MEDIA_SCANNER_SCAN_FILE path: /storage/emulated/0/burst_9.png
+10-24 18:28:43.024 E/cutils-trace(19240): Error opening trace file: No such file or directory (2)
+10-24 18:28:43.024 D/vndksupport(19240): Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 18:28:43.024 D/vndksupport(19240): Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 18:28:43.029 I/        (19240): fastpipe: Connect success
+10-24 18:28:43.031 I/        (19240): fastpipe: Connect success
+10-24 18:28:43.032 D/HostConnection(19240): HostRPC::connect sucess: app=screencap, pid=19240, tid=19240, this=0x763893ee4540
+10-24 18:28:43.032 D/HostConnection(19240): queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 18:28:43.172 D/MediaScannerReceiver( 2179): action: android.intent.action.MEDIA_SCANNER_SCAN_FILE path: /storage/emulated/0/burst_10.png
+10-24 18:28:43.568 E/cutils-trace(19249): Error opening trace file: No such file or directory (2)
+10-24 18:28:43.568 D/vndksupport(19249): Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 18:28:43.569 D/vndksupport(19249): Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 18:28:43.573 I/        (19249): fastpipe: Connect success
+10-24 18:28:43.576 I/        (19249): fastpipe: Connect success
+10-24 18:28:43.576 D/HostConnection(19249): HostRPC::connect sucess: app=screencap, pid=19249, tid=19249, this=0x763893ee4540
+10-24 18:28:43.577 D/HostConnection(19249): queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 18:28:43.721 D/MediaScannerReceiver( 2179): action: android.intent.action.MEDIA_SCANNER_SCAN_FILE path: /storage/emulated/0/burst_11.png
+10-24 18:28:44.136 E/cutils-trace(19258): Error opening trace file: No such file or directory (2)
+10-24 18:28:44.137 D/vndksupport(19258): Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 18:28:44.137 D/vndksupport(19258): Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 18:28:44.141 I/        (19258): fastpipe: Connect success
+10-24 18:28:44.144 I/        (19258): fastpipe: Connect success
+10-24 18:28:44.144 D/HostConnection(19258): HostRPC::connect sucess: app=screencap, pid=19258, tid=19258, this=0x763893ee4540
+10-24 18:28:44.144 D/HostConnection(19258): queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 18:28:44.287 D/MediaScannerReceiver( 2179): action: android.intent.action.MEDIA_SCANNER_SCAN_FILE path: /storage/emulated/0/burst_12.png
+10-24 18:28:44.673 E/cutils-trace(19267): Error opening trace file: No such file or directory (2)
+10-24 18:28:44.673 D/vndksupport(19267): Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 18:28:44.673 D/vndksupport(19267): Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 18:28:44.678 I/        (19267): fastpipe: Connect success
+10-24 18:28:44.681 I/        (19267): fastpipe: Connect success
+10-24 18:28:44.681 D/HostConnection(19267): HostRPC::connect sucess: app=screencap, pid=19267, tid=19267, this=0x763893ee4540
+10-24 18:28:44.681 D/HostConnection(19267): queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 18:28:44.854 D/MediaScannerReceiver( 2179): action: android.intent.action.MEDIA_SCANNER_SCAN_FILE path: /storage/emulated/0/burst_13.png
+10-24 18:28:45.271 E/cutils-trace(19276): Error opening trace file: No such file or directory (2)
+10-24 18:28:45.271 D/vndksupport(19276): Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 18:28:45.271 D/vndksupport(19276): Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 18:28:45.276 I/        (19276): fastpipe: Connect success
+10-24 18:28:45.279 I/        (19276): fastpipe: Connect success
+10-24 18:28:45.279 D/HostConnection(19276): HostRPC::connect sucess: app=screencap, pid=19276, tid=19276, this=0x763893ee4540
+10-24 18:28:45.279 D/HostConnection(19276): queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 18:28:45.422 D/MediaScannerReceiver( 2179): action: android.intent.action.MEDIA_SCANNER_SCAN_FILE path: /storage/emulated/0/burst_14.png
+10-24 18:28:45.818 E/cutils-trace(19285): Error opening trace file: No such file or directory (2)
+10-24 18:28:45.818 D/vndksupport(19285): Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 18:28:45.819 D/vndksupport(19285): Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 18:28:45.823 I/        (19285): fastpipe: Connect success
+10-24 18:28:45.826 I/        (19285): fastpipe: Connect success
+10-24 18:28:45.826 D/HostConnection(19285): HostRPC::connect sucess: app=screencap, pid=19285, tid=19285, this=0x763893ee4540
+10-24 18:28:45.826 D/HostConnection(19285): queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 18:28:45.999 D/MediaScannerReceiver( 2179): action: android.intent.action.MEDIA_SCANNER_SCAN_FILE path: /storage/emulated/0/burst_15.png
+10-24 18:28:46.395 E/cutils-trace(19294): Error opening trace file: No such file or directory (2)
+10-24 18:28:46.395 D/vndksupport(19294): Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 18:28:46.395 D/vndksupport(19294): Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 18:28:46.399 I/        (19294): fastpipe: Connect success
+10-24 18:28:46.402 I/        (19294): fastpipe: Connect success
+10-24 18:28:46.403 D/HostConnection(19294): HostRPC::connect sucess: app=screencap, pid=19294, tid=19294, this=0x763893ee4540
+10-24 18:28:46.403 D/HostConnection(19294): queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 18:28:46.575 D/MediaScannerReceiver( 2179): action: android.intent.action.MEDIA_SCANNER_SCAN_FILE path: /storage/emulated/0/burst_16.png
+10-24 18:28:46.971 E/cutils-trace(19303): Error opening trace file: No such file or directory (2)
+10-24 18:28:46.971 D/vndksupport(19303): Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 18:28:46.971 D/vndksupport(19303): Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 18:28:46.975 I/        (19303): fastpipe: Connect success
+10-24 18:28:46.978 I/        (19303): fastpipe: Connect success
+10-24 18:28:46.978 D/HostConnection(19303): HostRPC::connect sucess: app=screencap, pid=19303, tid=19303, this=0x763893ee4540
+10-24 18:28:46.979 D/HostConnection(19303): queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 18:28:47.120 D/MediaScannerReceiver( 2179): action: android.intent.action.MEDIA_SCANNER_SCAN_FILE path: /storage/emulated/0/burst_17.png
+10-24 18:28:47.517 E/cutils-trace(19312): Error opening trace file: No such file or directory (2)
+10-24 18:28:47.517 D/vndksupport(19312): Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 18:28:47.517 D/vndksupport(19312): Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 18:28:47.521 I/        (19312): fastpipe: Connect success
+10-24 18:28:47.524 I/        (19312): fastpipe: Connect success
+10-24 18:28:47.524 D/HostConnection(19312): HostRPC::connect sucess: app=screencap, pid=19312, tid=19312, this=0x763893ee4540
+10-24 18:28:47.525 D/HostConnection(19312): queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 18:28:47.668 D/MediaScannerReceiver( 2179): action: android.intent.action.MEDIA_SCANNER_SCAN_FILE path: /storage/emulated/0/burst_18.png
+10-24 18:28:48.065 E/cutils-trace(19321): Error opening trace file: No such file or directory (2)
+10-24 18:28:48.065 D/vndksupport(19321): Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 18:28:48.065 D/vndksupport(19321): Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 18:28:48.069 I/        (19321): fastpipe: Connect success
+10-24 18:28:48.072 I/        (19321): fastpipe: Connect success
+10-24 18:28:48.073 D/HostConnection(19321): HostRPC::connect sucess: app=screencap, pid=19321, tid=19321, this=0x763893ee4540
+10-24 18:28:48.073 D/HostConnection(19321): queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 18:28:48.246 D/MediaScannerReceiver( 2179): action: android.intent.action.MEDIA_SCANNER_SCAN_FILE path: /storage/emulated/0/burst_19.png
+10-24 18:28:48.668 E/cutils-trace(19330): Error opening trace file: No such file or directory (2)
+10-24 18:28:48.668 D/vndksupport(19330): Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 18:28:48.668 D/vndksupport(19330): Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 18:28:48.673 I/        (19330): fastpipe: Connect success
+10-24 18:28:48.675 I/        (19330): fastpipe: Connect success
+10-24 18:28:48.676 D/HostConnection(19330): HostRPC::connect sucess: app=screencap, pid=19330, tid=19330, this=0x763893ee4540
+10-24 18:28:48.676 D/HostConnection(19330): queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 18:28:48.820 D/MediaScannerReceiver( 2179): action: android.intent.action.MEDIA_SCANNER_SCAN_FILE path: /storage/emulated/0/burst_20.png
+10-24 18:28:49.216 E/cutils-trace(19339): Error opening trace file: No such file or directory (2)
+10-24 18:28:49.217 D/vndksupport(19339): Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 18:28:49.217 D/vndksupport(19339): Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 18:28:49.221 I/        (19339): fastpipe: Connect success
+10-24 18:28:49.224 I/        (19339): fastpipe: Connect success
+10-24 18:28:49.224 D/HostConnection(19339): HostRPC::connect sucess: app=screencap, pid=19339, tid=19339, this=0x763893ee4540
+10-24 18:28:49.224 D/HostConnection(19339): queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 18:28:49.399 D/MediaScannerReceiver( 2179): action: android.intent.action.MEDIA_SCANNER_SCAN_FILE path: /storage/emulated/0/burst_21.png
+10-24 18:28:49.795 E/cutils-trace(19348): Error opening trace file: No such file or directory (2)
+10-24 18:28:49.795 D/vndksupport(19348): Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 18:28:49.795 D/vndksupport(19348): Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 18:28:49.800 I/        (19348): fastpipe: Connect success
+10-24 18:28:49.802 I/        (19348): fastpipe: Connect success
+10-24 18:28:49.803 D/HostConnection(19348): HostRPC::connect sucess: app=screencap, pid=19348, tid=19348, this=0x763893ee4540
+10-24 18:28:49.803 D/HostConnection(19348): queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 18:28:49.958 D/MediaScannerReceiver( 2179): action: android.intent.action.MEDIA_SCANNER_SCAN_FILE path: /storage/emulated/0/burst_22.png
+10-24 18:28:50.344 E/cutils-trace(19357): Error opening trace file: No such file or directory (2)
+10-24 18:28:50.344 D/vndksupport(19357): Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 18:28:50.344 D/vndksupport(19357): Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 18:28:50.348 I/        (19357): fastpipe: Connect success
+10-24 18:28:50.351 I/        (19357): fastpipe: Connect success
+10-24 18:28:50.352 D/HostConnection(19357): HostRPC::connect sucess: app=screencap, pid=19357, tid=19357, this=0x763893ee4540
+10-24 18:28:50.352 D/HostConnection(19357): queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 18:28:50.526 D/MediaScannerReceiver( 2179): action: android.intent.action.MEDIA_SCANNER_SCAN_FILE path: /storage/emulated/0/burst_23.png
+10-24 18:28:50.921 E/cutils-trace(19366): Error opening trace file: No such file or directory (2)
+10-24 18:28:50.921 D/vndksupport(19366): Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 18:28:50.922 D/vndksupport(19366): Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 18:28:50.926 I/        (19366): fastpipe: Connect success
+10-24 18:28:50.929 I/        (19366): fastpipe: Connect success
+10-24 18:28:50.929 D/HostConnection(19366): HostRPC::connect sucess: app=screencap, pid=19366, tid=19366, this=0x763893ee4540
+10-24 18:28:50.929 D/HostConnection(19366): queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 18:28:51.101 D/MediaScannerReceiver( 2179): action: android.intent.action.MEDIA_SCANNER_SCAN_FILE path: /storage/emulated/0/burst_24.png
+10-24 18:28:51.517 E/cutils-trace(19375): Error opening trace file: No such file or directory (2)
+10-24 18:28:51.517 D/vndksupport(19375): Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 18:28:51.518 D/vndksupport(19375): Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 18:28:51.522 I/        (19375): fastpipe: Connect success
+10-24 18:28:51.525 I/        (19375): fastpipe: Connect success
+10-24 18:28:51.525 D/HostConnection(19375): HostRPC::connect sucess: app=screencap, pid=19375, tid=19375, this=0x763893ee4540
+10-24 18:28:51.525 D/HostConnection(19375): queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 18:28:51.667 D/MediaScannerReceiver( 2179): action: android.intent.action.MEDIA_SCANNER_SCAN_FILE path: /storage/emulated/0/burst_25.png
+10-24 18:28:52.093 E/cutils-trace(19384): Error opening trace file: No such file or directory (2)
+10-24 18:28:52.093 D/vndksupport(19384): Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 18:28:52.093 D/vndksupport(19384): Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 18:28:52.098 I/        (19384): fastpipe: Connect success
+10-24 18:28:52.100 I/        (19384): fastpipe: Connect success
+10-24 18:28:52.101 D/HostConnection(19384): HostRPC::connect sucess: app=screencap, pid=19384, tid=19384, this=0x763893ee4540
+10-24 18:28:52.101 D/HostConnection(19384): queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 18:28:52.244 D/MediaScannerReceiver( 2179): action: android.intent.action.MEDIA_SCANNER_SCAN_FILE path: /storage/emulated/0/burst_26.png
+10-24 18:28:52.641 E/cutils-trace(19393): Error opening trace file: No such file or directory (2)
+10-24 18:28:52.641 D/vndksupport(19393): Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 18:28:52.642 D/vndksupport(19393): Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 18:28:52.646 I/        (19393): fastpipe: Connect success
+10-24 18:28:52.649 I/        (19393): fastpipe: Connect success
+10-24 18:28:52.649 D/HostConnection(19393): HostRPC::connect sucess: app=screencap, pid=19393, tid=19393, this=0x763893ee4540
+10-24 18:28:52.649 D/HostConnection(19393): queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 18:28:52.793 D/MediaScannerReceiver( 2179): action: android.intent.action.MEDIA_SCANNER_SCAN_FILE path: /storage/emulated/0/burst_27.png
+10-24 18:28:53.189 E/cutils-trace(19402): Error opening trace file: No such file or directory (2)
+10-24 18:28:53.189 D/vndksupport(19402): Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 18:28:53.189 D/vndksupport(19402): Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 18:28:53.194 I/        (19402): fastpipe: Connect success
+10-24 18:28:53.197 I/        (19402): fastpipe: Connect success
+10-24 18:28:53.197 D/HostConnection(19402): HostRPC::connect sucess: app=screencap, pid=19402, tid=19402, this=0x763893ee4540
+10-24 18:28:53.197 D/HostConnection(19402): queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 18:28:53.371 D/MediaScannerReceiver( 2179): action: android.intent.action.MEDIA_SCANNER_SCAN_FILE path: /storage/emulated/0/burst_28.png
+10-24 18:28:53.798 E/cutils-trace(19411): Error opening trace file: No such file or directory (2)
+10-24 18:28:53.798 D/vndksupport(19411): Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 18:28:53.798 D/vndksupport(19411): Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 18:28:53.802 I/        (19411): fastpipe: Connect success
+10-24 18:28:53.805 I/        (19411): fastpipe: Connect success
+10-24 18:28:53.806 D/HostConnection(19411): HostRPC::connect sucess: app=screencap, pid=19411, tid=19411, this=0x763893ee4540
+10-24 18:28:53.806 D/HostConnection(19411): queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 18:28:53.955 D/MediaScannerReceiver( 2179): action: android.intent.action.MEDIA_SCANNER_SCAN_FILE path: /storage/emulated/0/burst_29.png
+10-24 18:28:54.371 E/cutils-trace(19420): Error opening trace file: No such file or directory (2)
+10-24 18:28:54.371 D/vndksupport(19420): Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 18:28:54.371 D/vndksupport(19420): Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 18:28:54.375 I/        (19420): fastpipe: Connect success
+10-24 18:28:54.378 I/        (19420): fastpipe: Connect success
+10-24 18:28:54.379 D/HostConnection(19420): HostRPC::connect sucess: app=screencap, pid=19420, tid=19420, this=0x763893ee4540
+10-24 18:28:54.379 D/HostConnection(19420): queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 18:28:54.522 D/MediaScannerReceiver( 2179): action: android.intent.action.MEDIA_SCANNER_SCAN_FILE path: /storage/emulated/0/burst_30.png
+10-24 18:28:58.908 I/sh      (19429): type=1400 audit(0.0:4350): avc: denied { read } for name="0" dev="sdcardfs" ino=1441793 scontext=u:r:su:s0 tcontext=u:object_r:sdcardfs:s0 tclass=dir permissive=1
+10-24 18:28:58.908 I/sh      (19429): type=1400 audit(0.0:4351): avc: denied { open } for path="/storage/emulated/0" dev="sdcardfs" ino=1441793 scontext=u:r:su:s0 tcontext=u:object_r:sdcardfs:s0 tclass=dir permissive=1
+10-24 18:28:58.908 I/md5sum  (19431): type=1400 audit(0.0:4352): avc: denied { read } for path="/data/media/0/burst_1.png" dev="sdc2" ino=1442351 scontext=u:r:su:s0 tcontext=u:object_r:media_rw_data_file:s0 tclass=file permissive=1
+10-24 18:29:00.001 E/memtrack( 1600): Couldn't load memtrack module
+10-24 18:29:00.001 W/android.os.Debug( 1600): failed to get memory consumption info: -1
+10-24 18:29:02.013 W/System  ( 1600): A resource failed to call close. 
+10-24 18:29:02.013 I/chatty  ( 1600): uid=1000(system) FinalizerDaemon identical 17 lines
+10-24 18:29:02.013 W/System  ( 1600): A resource failed to call close. 
+10-24 18:29:02.411 I//system/bin/adbd(14429): type=1400 audit(0.0:4353): avc: denied { getattr } for comm=73796E6320737663203431 path="/data/media/0/burst_1.png" dev="sdc2" ino=1442351 scontext=u:r:su:s0 tcontext=u:object_r:media_rw_data_file:s0 tclass=file permissive=1
+10-24 18:29:14.307 E/memtrack( 1600): Couldn't load memtrack module
+10-24 18:29:14.307 W/android.os.Debug( 1600): failed to get memory consumption info: -1
+10-24 18:29:24.168 E/storaged( 1494): getDiskStats failed with result NOT_SUPPORTED and size 0
+10-24 18:29:42.065 W/System  ( 1600): A resource failed to call close. 
+10-24 18:29:42.065 I/chatty  ( 1600): uid=1000(system) FinalizerDaemon identical 20 lines
+10-24 18:29:42.065 W/System  ( 1600): A resource failed to call close. 
+10-24 18:29:44.398 I/sqlite3 (19444): type=1400 audit(0.0:4354): avc: denied { read } for name="redtv.db" dev="sdb2" ino=918070 scontext=u:r:su:s0 tcontext=u:object_r:app_data_file:s0:c51,c256,c512,c768 tclass=file permissive=1
+10-24 18:29:44.398 I/sqlite3 (19444): type=1400 audit(0.0:4355): avc: denied { open } for path="/data/data/com.redtv.tv/databases/redtv.db" dev="sdb2" ino=918070 scontext=u:r:su:s0 tcontext=u:object_r:app_data_file:s0:c51,c256,c512,c768 tclass=file permissive=1
+10-24 18:29:44.401 I/sqlite3 (19444): type=1400 audit(0.0:4356): avc: denied { getattr } for path="/data/data/com.redtv.tv/databases/redtv.db" dev="sdb2" ino=918070 scontext=u:r:su:s0 tcontext=u:object_r:app_data_file:s0:c51,c256,c512,c768 tclass=file permissive=1
+10-24 18:29:44.401 I/sqlite3 (19444): type=1400 audit(0.0:4357): avc: denied { write } for name="redtv.db" dev="sdb2" ino=918070 scontext=u:r:su:s0 tcontext=u:object_r:app_data_file:s0:c51,c256,c512,c768 tclass=file permissive=1
+10-24 18:29:44.401 I/sqlite3 (19444): type=1400 audit(0.0:4358): avc: denied { ioctl } for path="/data/data/com.redtv.tv/databases/redtv.db" dev="sdb2" ino=918070 ioctlcmd=f50c scontext=u:r:su:s0 tcontext=u:object_r:app_data_file:s0:c51,c256,c512,c768 tclass=file permissive=1
+10-24 18:29:44.401 I/sqlite3 (19444): type=1400 audit(0.0:4359): avc: denied { lock } for path="/data/data/com.redtv.tv/databases/redtv.db" dev="sdb2" ino=918070 scontext=u:r:su:s0 tcontext=u:object_r:app_data_file:s0:c51,c256,c512,c768 tclass=file permissive=1
+10-24 18:29:48.994 I/app_process(19448): type=1400 audit(0.0:4362): avc: denied { getattr } for path="/data/dalvik-cache/x86_64" dev="sdb2" ino=131082 scontext=u:r:su:s0 tcontext=u:object_r:dalvikcache_data_file:s0 tclass=dir permissive=1
+10-24 18:29:48.994 I/app_process(19448): type=1400 audit(0.0:4363): avc: denied { getattr } for path="/data/dalvik-cache/x86_64/system@framework@boot.art" dev="sdb2" ino=131089 scontext=u:r:su:s0 tcontext=u:object_r:dalvikcache_data_file:s0 tclass=file permissive=1
+10-24 18:29:48.994 I/app_process(19448): type=1400 audit(0.0:4364): avc: denied { read } for name="system@framework@boot.art" dev="sdb2" ino=131089 scontext=u:r:su:s0 tcontext=u:object_r:dalvikcache_data_file:s0 tclass=file permissive=1
+10-24 18:29:48.994 I/app_process(19448): type=1400 audit(0.0:4365): avc: denied { open } for path="/data/dalvik-cache/x86_64/system@framework@boot.art" dev="sdb2" ino=131089 scontext=u:r:su:s0 tcontext=u:object_r:dalvikcache_data_file:s0 tclass=file permissive=1
+10-24 18:29:48.994 I/app_process(19448): type=1400 audit(0.0:4366): avc: denied { lock } for path="/data/dalvik-cache/x86_64/system@framework@boot.art" dev="sdb2" ino=131089 scontext=u:r:su:s0 tcontext=u:object_r:dalvikcache_data_file:s0 tclass=file permissive=1
+10-24 18:29:48.999 I/appproc (19448): app_process main with argv: /system/bin com.android.commands.input.Input keyevent 4 
+10-24 18:29:48.999 D/AndroidRuntime(19448): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+10-24 18:29:49.000 E/cutils-trace(19448): Error opening trace file: No such file or directory (2)
+10-24 18:29:49.041 V/libnb   (19448): enter native_bridge2_isCompatibleWith 3
+10-24 18:29:49.046 I/libnb   (19448): Found /system/lib64/libhoudini.so version 3
+10-24 18:29:49.059 I/app_process(19448): The ClassLoaderContext is a special shared library.
+10-24 18:29:49.059 D/nativebridge(19448): PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 18:29:49.059 W/nativebridge(19448): Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 18:29:49.059 W/nativebridge(19448): Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: No such file or directory
+10-24 18:29:49.059 D/nativebridge(19448): call UnloadNativeBridge! state=2
+10-24 18:29:49.066 D/AndroidRuntime(19448): Calling main entry com.android.commands.input.Input
+10-24 18:29:49.066 I/Input   (19448): injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_BACK, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=35916558, downTime=35916558, deviceId=-1, source=0x101 }
+10-24 18:29:49.069 I/Input   (19448): injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_BACK, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=35916558, downTime=35916558, deviceId=-1, source=0x101 }
+10-24 18:29:49.069 D/AutofillManagerService( 1600): onBackKeyPressed()
+10-24 18:29:49.070 D/AndroidRuntime(19448): Shutting down VM
+10-24 18:29:49.073 D/EmuHWC2 ( 1466): sent 18 syncs in 69s
+10-24 18:29:49.100 W/View    (19019): requestLayout() improperly called by k1.d3{73f74a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 18:29:49.112 W/View    (19019): requestLayout() improperly called by k1.d3{73f74a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 18:29:49.233 D/HomeFocus(19019): restore 结束 landed=true attempts=1 key=resume-1533 req=ok
+10-24 18:29:49.830 W/View    (19019): requestLayout() improperly called by k1.d3{73f74a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 18:29:50.633 I/appproc (19459): app_process main with argv: /system/bin com.android.commands.input.Input keyevent 19 
+10-24 18:29:50.634 D/AndroidRuntime(19459): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+10-24 18:29:50.635 E/cutils-trace(19459): Error opening trace file: No such file or directory (2)
+10-24 18:29:50.645 V/libnb   (19459): enter native_bridge2_isCompatibleWith 3
+10-24 18:29:50.650 I/libnb   (19459): Found /system/lib64/libhoudini.so version 3
+10-24 18:29:50.662 I/app_process(19459): The ClassLoaderContext is a special shared library.
+10-24 18:29:50.663 D/nativebridge(19459): PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 18:29:50.663 W/nativebridge(19459): Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 18:29:50.663 W/nativebridge(19459): Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: No such file or directory
+10-24 18:29:50.663 D/nativebridge(19459): call UnloadNativeBridge! state=2
+10-24 18:29:50.670 D/AndroidRuntime(19459): Calling main entry com.android.commands.input.Input
+10-24 18:29:50.670 I/Input   (19459): injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_DPAD_UP, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=35918162, downTime=35918162, deviceId=-1, source=0x101 }
+10-24 18:29:50.673 I/Input   (19459): injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_DPAD_UP, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=35918162, downTime=35918162, deviceId=-1, source=0x101 }
+10-24 18:29:50.674 D/AndroidRuntime(19459): Shutting down VM
+10-24 18:29:51.139 I/appproc (19469): app_process main with argv: /system/bin com.android.commands.input.Input keyevent 19 
+10-24 18:29:51.139 D/AndroidRuntime(19469): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+10-24 18:29:51.140 E/cutils-trace(19469): Error opening trace file: No such file or directory (2)
+10-24 18:29:51.177 V/libnb   (19469): enter native_bridge2_isCompatibleWith 3
+10-24 18:29:51.183 I/libnb   (19469): Found /system/lib64/libhoudini.so version 3
+10-24 18:29:51.195 I/app_process(19469): The ClassLoaderContext is a special shared library.
+10-24 18:29:51.195 D/nativebridge(19469): PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 18:29:51.196 W/nativebridge(19469): Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 18:29:51.196 W/nativebridge(19469): Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: No such file or directory
+10-24 18:29:51.196 D/nativebridge(19469): call UnloadNativeBridge! state=2
+10-24 18:29:51.203 D/AndroidRuntime(19469): Calling main entry com.android.commands.input.Input
+10-24 18:29:51.203 I/Input   (19469): injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_DPAD_UP, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=35918695, downTime=35918695, deviceId=-1, source=0x101 }
+10-24 18:29:51.205 I/Input   (19469): injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_DPAD_UP, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=35918695, downTime=35918695, deviceId=-1, source=0x101 }
+10-24 18:29:51.206 D/AndroidRuntime(19469): Shutting down VM
+10-24 18:29:51.208 W/View    (19019): requestLayout() improperly called by k1.d3{73f74a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 18:29:51.669 I/appproc (19479): app_process main with argv: /system/bin com.android.commands.input.Input keyevent 19 
+10-24 18:29:51.670 D/AndroidRuntime(19479): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+10-24 18:29:51.671 E/cutils-trace(19479): Error opening trace file: No such file or directory (2)
+10-24 18:29:51.679 V/libnb   (19479): enter native_bridge2_isCompatibleWith 3
+10-24 18:29:51.684 I/libnb   (19479): Found /system/lib64/libhoudini.so version 3
+10-24 18:29:51.697 I/app_process(19479): The ClassLoaderContext is a special shared library.
+10-24 18:29:51.697 D/nativebridge(19479): PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 18:29:51.697 W/nativebridge(19479): Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 18:29:51.697 W/nativebridge(19479): Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: No such file or directory
+10-24 18:29:51.697 D/nativebridge(19479): call UnloadNativeBridge! state=2
+10-24 18:29:51.705 D/AndroidRuntime(19479): Calling main entry com.android.commands.input.Input
+10-24 18:29:51.705 I/Input   (19479): injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_DPAD_UP, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=35919197, downTime=35919197, deviceId=-1, source=0x101 }
+10-24 18:29:51.714 I/Input   (19479): injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_DPAD_UP, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=35919197, downTime=35919197, deviceId=-1, source=0x101 }
+10-24 18:29:51.714 D/AndroidRuntime(19479): Shutting down VM
+10-24 18:29:52.366 E/cutils-trace(19490): Error opening trace file: No such file or directory (2)
+10-24 18:29:52.366 D/vndksupport(19490): Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 18:29:52.366 D/vndksupport(19490): Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 18:29:52.370 I/        (19490): fastpipe: Connect success
+10-24 18:29:52.373 I/        (19490): fastpipe: Connect success
+10-24 18:29:52.374 D/HostConnection(19490): HostRPC::connect sucess: app=screencap, pid=19490, tid=19490, this=0x763893ee4540
+10-24 18:29:52.374 D/HostConnection(19490): queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 18:29:52.884 D/MediaScannerReceiver( 2179): action: android.intent.action.MEDIA_SCANNER_SCAN_FILE path: /storage/emulated/0/f1_home_top.png
+10-24 18:30:01.846 I/appproc (19500): app_process main with argv: /system/bin com.android.commands.input.Input keyevent 23 
+10-24 18:30:01.846 D/AndroidRuntime(19500): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+10-24 18:30:01.847 E/cutils-trace(19500): Error opening trace file: No such file or directory (2)
+10-24 18:30:01.855 V/libnb   (19500): enter native_bridge2_isCompatibleWith 3
+10-24 18:30:01.860 I/libnb   (19500): Found /system/lib64/libhoudini.so version 3
+10-24 18:30:01.874 I/app_process(19500): The ClassLoaderContext is a special shared library.
+10-24 18:30:01.874 D/nativebridge(19500): PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 18:30:01.874 W/nativebridge(19500): Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 18:30:01.874 W/nativebridge(19500): Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: No such file or directory
+10-24 18:30:01.874 D/nativebridge(19500): call UnloadNativeBridge! state=2
+10-24 18:30:01.881 D/AndroidRuntime(19500): Calling main entry com.android.commands.input.Input
+10-24 18:30:01.881 I/Input   (19500): injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_DPAD_CENTER, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=35929373, downTime=35929373, deviceId=-1, source=0x101 }
+10-24 18:30:01.892 I/Input   (19500): injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_DPAD_CENTER, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=35929373, downTime=35929373, deviceId=-1, source=0x101 }
+10-24 18:30:01.911 D/AndroidRuntime(19500): Shutting down VM
+10-24 18:30:01.916 W/View    (19019): requestLayout() improperly called by k1.d3{73f74a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 18:30:02.065 I/chatty  (19019): uid=10051(com.redtv.tv) identical 1 line
+10-24 18:30:02.654 W/View    (19019): requestLayout() improperly called by k1.d3{73f74a V.E...... ......ID 0,0-0,0} during layout: running second layout pass
+10-24 18:30:03.980 I/appproc (19511): app_process main with argv: /system/bin com.android.commands.input.Input keyevent 21 
+10-24 18:30:03.980 D/AndroidRuntime(19511): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+10-24 18:30:03.981 E/cutils-trace(19511): Error opening trace file: No such file or directory (2)
+10-24 18:30:03.988 V/libnb   (19511): enter native_bridge2_isCompatibleWith 3
+10-24 18:30:03.994 I/libnb   (19511): Found /system/lib64/libhoudini.so version 3
+10-24 18:30:04.006 I/app_process(19511): The ClassLoaderContext is a special shared library.
+10-24 18:30:04.006 D/nativebridge(19511): PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 18:30:04.006 W/nativebridge(19511): Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 18:30:04.006 W/nativebridge(19511): Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: No such file or directory
+10-24 18:30:04.006 D/nativebridge(19511): call UnloadNativeBridge! state=2
+10-24 18:30:04.013 D/AndroidRuntime(19511): Calling main entry com.android.commands.input.Input
+10-24 18:30:04.013 I/Input   (19511): injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_DPAD_LEFT, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=35931505, downTime=35931505, deviceId=-1, source=0x101 }
+10-24 18:30:04.015 I/Input   (19511): injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_DPAD_LEFT, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=35931505, downTime=35931505, deviceId=-1, source=0x101 }
+10-24 18:30:04.015 D/AndroidRuntime(19511): Shutting down VM
+10-24 18:30:04.590 I/appproc (19521): app_process main with argv: /system/bin com.android.commands.input.Input keyevent 20 
+10-24 18:30:04.590 D/AndroidRuntime(19521): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+10-24 18:30:04.591 E/cutils-trace(19521): Error opening trace file: No such file or directory (2)
+10-24 18:30:04.600 V/libnb   (19521): enter native_bridge2_isCompatibleWith 3
+10-24 18:30:04.606 I/libnb   (19521): Found /system/lib64/libhoudini.so version 3
+10-24 18:30:04.618 I/app_process(19521): The ClassLoaderContext is a special shared library.
+10-24 18:30:04.618 D/nativebridge(19521): PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 18:30:04.618 W/nativebridge(19521): Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 18:30:04.618 W/nativebridge(19521): Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: No such file or directory
+10-24 18:30:04.618 D/nativebridge(19521): call UnloadNativeBridge! state=2
+10-24 18:30:04.626 D/AndroidRuntime(19521): Calling main entry com.android.commands.input.Input
+10-24 18:30:04.626 I/Input   (19521): injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_DPAD_DOWN, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=35932118, downTime=35932118, deviceId=-1, source=0x101 }
+10-24 18:30:04.627 I/Input   (19521): injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_DPAD_DOWN, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=35932118, downTime=35932118, deviceId=-1, source=0x101 }
+10-24 18:30:04.628 D/AndroidRuntime(19521): Shutting down VM
+10-24 18:30:05.189 I/appproc (19531): app_process main with argv: /system/bin com.android.commands.input.Input keyevent 23 
+10-24 18:30:05.189 D/AndroidRuntime(19531): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+10-24 18:30:05.190 E/cutils-trace(19531): Error opening trace file: No such file or directory (2)
+10-24 18:30:05.197 V/libnb   (19531): enter native_bridge2_isCompatibleWith 3
+10-24 18:30:05.203 I/libnb   (19531): Found /system/lib64/libhoudini.so version 3
+10-24 18:30:05.215 I/app_process(19531): The ClassLoaderContext is a special shared library.
+10-24 18:30:05.215 D/nativebridge(19531): PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 18:30:05.215 W/nativebridge(19531): Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 18:30:05.215 W/nativebridge(19531): Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: No such file or directory
+10-24 18:30:05.215 D/nativebridge(19531): call UnloadNativeBridge! state=2
+10-24 18:30:05.222 D/AndroidRuntime(19531): Calling main entry com.android.commands.input.Input
+10-24 18:30:05.222 I/Input   (19531): injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_DPAD_CENTER, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=35932714, downTime=35932714, deviceId=-1, source=0x101 }
+10-24 18:30:05.223 I/Input   (19531): injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_DPAD_CENTER, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=35932714, downTime=35932714, deviceId=-1, source=0x101 }
+10-24 18:30:05.224 D/AndroidRuntime(19531): Shutting down VM
+10-24 18:30:07.079 E/cutils-trace(19542): Error opening trace file: No such file or directory (2)
+10-24 18:30:07.079 D/vndksupport(19542): Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 18:30:07.079 D/vndksupport(19542): Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 18:30:07.083 I/        (19542): fastpipe: Connect success
+10-24 18:30:07.086 I/        (19542): fastpipe: Connect success
+10-24 18:30:07.087 D/HostConnection(19542): HostRPC::connect sucess: app=screencap, pid=19542, tid=19542, this=0x763893ee4540
+10-24 18:30:07.087 D/HostConnection(19542): queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 18:30:07.176 D/MediaScannerReceiver( 2179): action: android.intent.action.MEDIA_SCANNER_SCAN_FILE path: /storage/emulated/0/f1_finished_pane.png
+10-24 18:30:07.378 I/appproc (19552): app_process main with argv: /system/bin com.android.commands.uiautomator.Launcher dump /sdcard/f1_finished_pane.xml 
+10-24 18:30:07.378 D/AndroidRuntime(19552): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+10-24 18:30:07.379 E/cutils-trace(19552): Error opening trace file: No such file or directory (2)
+10-24 18:30:07.386 V/libnb   (19552): enter native_bridge2_isCompatibleWith 3
+10-24 18:30:07.392 I/libnb   (19552): Found /system/lib64/libhoudini.so version 3
+10-24 18:30:07.404 I/app_process(19552): The ClassLoaderContext is a special shared library.
+10-24 18:30:07.404 I/app_process(19552): The ClassLoaderContext is a special shared library.
+10-24 18:30:07.404 D/nativebridge(19552): PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 18:30:07.404 W/nativebridge(19552): Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 18:30:07.404 W/nativebridge(19552): Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: No such file or directory
+10-24 18:30:07.404 D/nativebridge(19552): call UnloadNativeBridge! state=2
+10-24 18:30:07.408 I/system_server( 1600): type=1400 audit(0.0:4369): avc: denied { transfer } for scontext=u:r:system_server:s0 tcontext=u:r:su:s0 tclass=binder permissive=1
+10-24 18:30:07.411 D/AndroidRuntime(19552): Calling main entry com.android.commands.uiautomator.Launcher
+10-24 18:30:07.413 V/SettingsProvider( 1600): Notifying for 0: content://settings/secure/accessibility_enabled
+10-24 18:30:08.414 I/com.redtv.tv(19019): type=1400 audit(0.0:4370): avc: denied { call } for scontext=u:r:untrusted_app:s0:c51,c256,c512,c768 tcontext=u:r:su:s0 tclass=binder permissive=1
+10-24 18:30:08.418 I/uiautomator(19552): type=1400 audit(0.0:4371): avc: denied { read } for name="u:object_r:exported3_default_prop:s0" dev="tmpfs" ino=99 scontext=u:r:su:s0 tcontext=u:object_r:exported3_default_prop:s0 tclass=file permissive=1
+10-24 18:30:08.418 I/uiautomator(19552): type=1400 audit(0.0:4372): avc: denied { open } for path="/dev/__properties__/u:object_r:exported3_default_prop:s0" dev="tmpfs" ino=99 scontext=u:r:su:s0 tcontext=u:object_r:exported3_default_prop:s0 tclass=file permissive=1
+10-24 18:30:08.418 I/uiautomator(19552): type=1400 audit(0.0:4373): avc: denied { getattr } for path="/dev/__properties__/u:object_r:exported3_default_prop:s0" dev="tmpfs" ino=99 scontext=u:r:su:s0 tcontext=u:object_r:exported3_default_prop:s0 tclass=file permissive=1
+10-24 18:30:08.424 W/AccessibilityNodeInfoDumper(19552): Fetch time: 2ms
+10-24 18:30:08.425 W/WindowManager( 1600): removeWindowToken: Attempted to remove non-existing token: android.os.Binder@84d596
+10-24 18:30:08.425 V/SettingsProvider( 1600): Notifying for 0: content://settings/secure/accessibility_enabled
+10-24 18:30:08.430 D/AndroidRuntime(19552): Shutting down VM
+10-24 18:30:14.364 E/memtrack( 1600): Couldn't load memtrack module
+10-24 18:30:14.364 W/android.os.Debug( 1600): failed to get memory consumption info: -1
+10-24 18:30:16.344 I/sh      (19564): type=1400 audit(0.0:4374): avc: denied { write search } for name="tmp" dev="sdb2" ino=393218 scontext=u:r:su:s0 tcontext=u:object_r:shell_data_file:s0 tclass=dir permissive=1
+10-24 18:30:16.344 I/sh      (19564): type=1400 audit(0.0:4375): avc: denied { getattr } for path="/data/local/tmp" dev="sdb2" ino=393218 scontext=u:r:su:s0 tcontext=u:object_r:shell_data_file:s0 tclass=dir permissive=1
+10-24 18:30:16.389 I/appproc (19566): app_process main with argv: /system/bin com.android.commands.input.Input keyevent 21 
+10-24 18:30:16.389 D/AndroidRuntime(19566): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+10-24 18:30:16.390 E/cutils-trace(19566): Error opening trace file: No such file or directory (2)
+10-24 18:30:16.397 V/libnb   (19566): enter native_bridge2_isCompatibleWith 3
+10-24 18:30:16.403 I/libnb   (19566): Found /system/lib64/libhoudini.so version 3
+10-24 18:30:16.411 I/main    (19566): type=1400 audit(0.0:4376): avc: denied { execute } for path="/dev/ashmem" dev="tmpfs" ino=3097 scontext=u:r:su:s0 tcontext=u:object_r:ashmem_device:s0 tclass=chr_file permissive=1
+10-24 18:30:16.415 I/app_process(19566): The ClassLoaderContext is a special shared library.
+10-24 18:30:16.415 D/nativebridge(19566): PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 18:30:16.415 W/nativebridge(19566): Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 18:30:16.415 W/nativebridge(19566): Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: No such file or directory
+10-24 18:30:16.415 D/nativebridge(19566): call UnloadNativeBridge! state=2
+10-24 18:30:16.418 I/main    (19566): type=1400 audit(0.0:4377): avc: denied { read } for name="u:object_r:radio_prop:s0" dev="tmpfs" ino=144 scontext=u:r:su:s0 tcontext=u:object_r:radio_prop:s0 tclass=file permissive=1
+10-24 18:30:16.418 I/main    (19566): type=1400 audit(0.0:4378): avc: denied { open } for path="/dev/__properties__/u:object_r:radio_prop:s0" dev="tmpfs" ino=144 scontext=u:r:su:s0 tcontext=u:object_r:radio_prop:s0 tclass=file permissive=1
+10-24 18:30:16.435 D/AndroidRuntime(19566): Calling main entry com.android.commands.input.Input
+10-24 18:30:16.435 I/Input   (19566): injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_DPAD_LEFT, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=35943927, downTime=35943927, deviceId=-1, source=0x101 }
+10-24 18:30:16.436 I/Input   (19566): injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_DPAD_LEFT, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=35943927, downTime=35943927, deviceId=-1, source=0x101 }
+10-24 18:30:16.437 D/AndroidRuntime(19566): Shutting down VM
+10-24 18:30:17.112 I/appproc (19576): app_process main with argv: /system/bin com.android.commands.input.Input keyevent 20 
+10-24 18:30:17.112 D/AndroidRuntime(19576): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+10-24 18:30:17.113 E/cutils-trace(19576): Error opening trace file: No such file or directory (2)
+10-24 18:30:17.120 V/libnb   (19576): enter native_bridge2_isCompatibleWith 3
+10-24 18:30:17.126 I/libnb   (19576): Found /system/lib64/libhoudini.so version 3
+10-24 18:30:17.138 I/app_process(19576): The ClassLoaderContext is a special shared library.
+10-24 18:30:17.138 D/nativebridge(19576): PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 18:30:17.138 W/nativebridge(19576): Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 18:30:17.138 W/nativebridge(19576): Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: No such file or directory
+10-24 18:30:17.138 D/nativebridge(19576): call UnloadNativeBridge! state=2
+10-24 18:30:17.145 D/AndroidRuntime(19576): Calling main entry com.android.commands.input.Input
+10-24 18:30:17.145 I/Input   (19576): injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_DPAD_DOWN, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=35944637, downTime=35944637, deviceId=-1, source=0x101 }
+10-24 18:30:17.146 I/Input   (19576): injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_DPAD_DOWN, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=35944637, downTime=35944637, deviceId=-1, source=0x101 }
+10-24 18:30:17.147 D/AndroidRuntime(19576): Shutting down VM
+10-24 18:30:17.809 I/appproc (19586): app_process main with argv: /system/bin com.android.commands.input.Input keyevent 23 
+10-24 18:30:17.809 D/AndroidRuntime(19586): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+10-24 18:30:17.810 E/cutils-trace(19586): Error opening trace file: No such file or directory (2)
+10-24 18:30:17.817 V/libnb   (19586): enter native_bridge2_isCompatibleWith 3
+10-24 18:30:17.822 I/libnb   (19586): Found /system/lib64/libhoudini.so version 3
+10-24 18:30:17.834 I/app_process(19586): The ClassLoaderContext is a special shared library.
+10-24 18:30:17.834 D/nativebridge(19586): PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 18:30:17.835 W/nativebridge(19586): Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 18:30:17.835 W/nativebridge(19586): Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: No such file or directory
+10-24 18:30:17.835 D/nativebridge(19586): call UnloadNativeBridge! state=2
+10-24 18:30:17.842 D/AndroidRuntime(19586): Calling main entry com.android.commands.input.Input
+10-24 18:30:17.842 I/Input   (19586): injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_DPAD_CENTER, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=35945334, downTime=35945334, deviceId=-1, source=0x101 }
+10-24 18:30:17.843 I/Input   (19586): injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_DPAD_CENTER, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=35945334, downTime=35945334, deviceId=-1, source=0x101 }
+10-24 18:30:17.843 D/AndroidRuntime(19586): Shutting down VM
+10-24 18:30:19.728 E/cutils-trace(19597): Error opening trace file: No such file or directory (2)
+10-24 18:30:19.729 D/vndksupport(19597): Loading /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl.so from current namespace instead of sphal namespace.
+10-24 18:30:19.729 D/vndksupport(19597): Loading /vendor/lib64/hw/gralloc.default.so from current namespace instead of sphal namespace.
+10-24 18:30:19.733 I/        (19597): fastpipe: Connect success
+10-24 18:30:19.736 I/        (19597): fastpipe: Connect success
+10-24 18:30:19.736 D/HostConnection(19597): HostRPC::connect sucess: app=screencap, pid=19597, tid=19597, this=0x763893ee4540
+10-24 18:30:19.736 D/HostConnection(19597): queryAndSetGLESMaxVersion select gles-version: 3.1 hostGLVersion:45 process:screencap
+10-24 18:30:19.856 D/MediaScannerReceiver( 2179): action: android.intent.action.MEDIA_SCANNER_SCAN_FILE path: /storage/emulated/0/f1_finished_list.png
+10-24 18:30:20.031 I/appproc (19607): app_process main with argv: /system/bin com.android.commands.uiautomator.Launcher dump /sdcard/f1_finished_list.xml 
+10-24 18:30:20.031 D/AndroidRuntime(19607): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+10-24 18:30:20.032 E/cutils-trace(19607): Error opening trace file: No such file or directory (2)
+10-24 18:30:20.039 V/libnb   (19607): enter native_bridge2_isCompatibleWith 3
+10-24 18:30:20.045 I/libnb   (19607): Found /system/lib64/libhoudini.so version 3
+10-24 18:30:20.057 I/app_process(19607): The ClassLoaderContext is a special shared library.
+10-24 18:30:20.057 I/app_process(19607): The ClassLoaderContext is a special shared library.
+10-24 18:30:20.057 D/nativebridge(19607): PreInitializeNativeBridge name=unknown instruction_set=x86_64
+10-24 18:30:20.057 W/nativebridge(19607): Failed to bind-mount /data/local/cfg-idayi/ as /proc/cpuinfo: No such file or directory
+10-24 18:30:20.057 W/nativebridge(19607): Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: No such file or directory
+10-24 18:30:20.057 D/nativebridge(19607): call UnloadNativeBridge! state=2
+10-24 18:30:20.064 D/AndroidRuntime(19607): Calling main entry com.android.commands.uiautomator.Launcher
+10-24 18:30:20.066 V/SettingsProvider( 1600): Notifying for 0: content://settings/secure/accessibility_enabled
+10-24 18:30:21.074 W/AccessibilityNodeInfoDumper(19607): Fetch time: 2ms
+10-24 18:30:21.074 W/WindowManager( 1600): removeWindowToken: Attempted to remove non-existing token: android.os.Binder@eb9abb3
+10-24 18:30:21.074 V/SettingsProvider( 1600): Notifying for 0: content://settings/secure/accessibility_enabled
+10-24 18:30:21.079 D/AndroidRuntime(19607): Shutting down VM
+10-24 18:30:24.169 E/storaged( 1494): getDiskStats failed with result NOT_SUPPORTED and size 0
