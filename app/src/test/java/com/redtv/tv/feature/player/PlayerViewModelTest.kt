@@ -56,6 +56,9 @@ class PlayerViewModelTest {
     /** 换线用尽那句（T8 之前的错位落点）：详情读取失败绝不能落到它上面 */
     private val allLinesDeadMsg = "所有线路都无法播放，请稍后重试或按返回键更换线路"
 
+    /** 候选线路还活着、只是都没有这一集——与"全部判死"是两件事，文案要分开 */
+    private val noOtherLineMsg = "本集暂无其他线路可播，请按返回键返回选集"
+
     @Before
     fun setup() {
         Dispatchers.setMain(testDispatcher)
@@ -339,6 +342,43 @@ class PlayerViewModelTest {
         vm.onPlaybackFailed(1200)
         advanceUntilIdle()
         coVerify(exactly = 1, timeout = 3_000) { repo.reportLineFail(100, "1#线路A") }
+    }
+
+    /**
+     * BUG3：候选线路还活着、只是都没有这一集。
+     * 设备库实测有 5 部 / 20 个 (片,集) 对属于"整部剧很多线路、但这一集只有一条线路有"，且全在尾部集数；
+     * 那条线判死一次就会落进 `next == null`，原先一律报"所有线路都无法播放"，把方向指错（用户只能反复重试同一个死点）。
+     */
+    @Test
+    fun `本集只有当前线路有时不报所有线路都无法播放`() = runTest(testDispatcher) {
+        val epsA = listOf(EpisodeDto(1, "第1集"), EpisodeDto(2, "第2集"), EpisodeDto(3, "第3集"))
+        val epsB = listOf(EpisodeDto(1, "第1集"), EpisodeDto(2, "第2集"))
+        coEvery { repo.getDetail(100) } returns Result.success(
+            VideoDetailDto(
+                id = 100, title = "亮剑",
+                lines = listOf(
+                    LineDto("1#线路A", "线路A", 10, epsA),
+                    LineDto("2#线路B", "线路B", 5, epsB)
+                ),
+                resumeLineKey = "1#线路A"
+            )
+        )
+        coEvery { repo.requestPlay(100, 3, "1#线路A") } returns Result.success(playInfo("https://a/3.m3u8", "1#线路A"))
+        coEvery { repo.reportLineFail(any(), any()) } returns Result.success(Unit)
+
+        val vm = newVm(episodeIndex = 3)
+        advanceUntilIdle()
+        assertEquals("https://a/3.m3u8", vm.uiState.value.streamUrl)
+
+        vm.onPlaybackFailed(resumeSec = 30)   // 线路A 挂：线路B 没有第3集
+        advanceUntilIdle()
+
+        val s = vm.uiState.value
+        assertNull(s.streamUrl)
+        assertEquals(noOtherLineMsg, s.errorMessage)
+        assertNotEquals(allLinesDeadMsg, s.errorMessage)
+        // 线路B 本来就没有这一集，不该给它发牌，更不该拿它背"判死"的锅
+        coVerify(exactly = 0) { repo.requestPlay(100, 3, "2#线路B") }
     }
 
     @Test

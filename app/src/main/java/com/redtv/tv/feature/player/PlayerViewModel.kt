@@ -1,6 +1,7 @@
 package com.redtv.tv.feature.player
 
 import android.os.SystemClock
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
@@ -105,15 +106,14 @@ class PlayerViewModel(
      * 改这两处任一时都要一起核对，别把"只此一份"当成全类口径。
      */
     private fun abandonWith(error: Throwable?, fallback: String) {
+        val message = ErrorClassifier.classify(error, NetworkMonitor.currentOnline(), fallback)
+        // 终态错误页原先在 logcat 里一个字都不留，事后拿到用户截图无法定帧；这里是它唯一的出口
+        Log.w(TAG, "落终态错误页: $message")
         _uiState.update {
             it.copy(
                 isLoading = false,
                 streamUrl = null,
-                errorMessage = ErrorClassifier.classify(
-                    error,
-                    NetworkMonitor.currentOnline(),
-                    fallback
-                )
+                errorMessage = message
             )
         }
     }
@@ -228,7 +228,18 @@ class PlayerViewModel(
             line.episodes.any { it.episodeIndex == episodeIndex }
         }
         if (next == null) {
-            abandonWith(null, "所有线路都无法播放，请稍后重试或按返回键更换线路")
+            // 候选为空才是"所有线路都试完了"；候选还在、只是它们都没有这一集时，
+            // 报"所有线路都无法播放"会把方向指错（用户只会反复重试同一个死点）
+            val fallback = if (candidates.isEmpty()) {
+                "所有线路都无法播放，请稍后重试或按返回键更换线路"
+            } else {
+                "本集暂无其他线路可播，请按返回键返回选集"
+            }
+            Log.w(
+                TAG,
+                "换线终止: 集=$episodeIndex 候选线路=${candidates.size} 已判死=${failedLines.size} 文案=$fallback"
+            )
+            abandonWith(null, fallback)
             return false
         }
         val lineNo = s.lines.indexOf(next) + 1
@@ -244,6 +255,9 @@ class PlayerViewModel(
     }
 
     companion object {
+        /** 与 `PlayerScreen` 的 STALL_TAG 同值：判死/换线/终态走同一条 grep 通道 */
+        private const val TAG = "PlayerStall"
+
         fun factory(videoId: Long, episodeIndex: Int, resumeSec: Int, lineKey: String?) = viewModelFactory {
             initializer {
                 PlayerViewModel(ServiceLocator.repository, videoId, episodeIndex, resumeSec, lineKey)
