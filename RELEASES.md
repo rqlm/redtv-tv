@@ -2,7 +2,42 @@
 
 > **取证路径口径（2026-10-19 校正）**：本文早期条目的现场产物实际落在**工作区根**（本仓库上一级 `ae672c2c/`）的 `.test/`，原先写成仓库相对路径所以点不开，现已统一加一层为 `../.test/`。仓库内另有同名 `.test/`，装的是 2026-10-18 之后各轮取证（`qa-ld-r3/r4/r5`、`qa-q1-q5`、`qa-q3-q5`、`qa-endw1`、`qa-nav1`），那部分从仓库根直接可解析，不加 `../`。
 
-## 播放器起播总预算：单条线路最坏 39.4s → 19s（2026-10-23；工单 #459 + #461–#467，**未打版、未 push**）
+## v0.4.73-offline / versionCode 77（2026-10-24 打版；用户 10-23 原话「2.S6放行」＝bump + tag + 归档 APK，**不含 push**）
+
+**本版 = 交付包 `150e3ec`（v0.4.72）之后的整条工作线**：首页「全部影视」Paging 3 改造（#455–#458）+ 播放器起播总预算 W2（#459、#461–#467）+ 产品名称口径文档（#460）+ 界面截图不进 git 的裁定（#481）。
+领先条数**一律现跑** `git rev-list --count 150e3ec..v0.4.73-offline`，本节不落笔写死数字（结构是 Paging 轮代码 + W2 轮代码 + 文档/取证件/裁定件，文档提交也在内）。
+
+- **交付件**：`release/redtv-tv-v0.4.73-offline.apk` — **8,184,971 B** / md5 `84c5dad0772336abfc402f579468c8df`（08:25:31 出包，`assembleRelease` BUILD SUCCESSFUL in 59s）。
+- **签名**：`apksigner verify --print-certs` → `CN=redtv, OU=redtv, O=redtv, C=CN`，SHA-256 `a9ee7c6ddb4a0ecd508eca8ee69f7708d4d860124b6236e7719e8f0ab5e7c6c7`（正式密钥，非 debug 证书）。
+- **包内版本**：`aapt2 dump badging` → `versionCode='77' versionName='0.4.73-offline'`、`sdkVersion:'21'`、`targetSdkVersion:'34'`；改动只有 `app/build.gradle.kts:57-58` 两行，`applicationId`/`minSdk`/`targetSdk`/`compileSdk` 未动。
+- **门禁（2026-10-24 08:2x 实跑，不是 UP-TO-DATE 缓存）**：先 `rm -rf app/build/test-results tools/trainer/build/test-results` 再 `--rerun` —
+  `:app:testDebugUnitTest` **76 套件 / 706 tests / 0 failures / 0 errors / 0 skipped**；`:tools:trainer:test` **6 套件 / 50 tests / 0/0/0**（合计 82 套件 756 tests）；
+  `:app:lintRelease`（先删旧报告再 `--rerun`，XML mtime 08:24:21）**0 error / 13 warning**（按 R-3 裁定不做基线、不为清零去动）。
+- **包内不变量核对**：`unzip -l | grep assets/` 里 `redtv.db` **只有一行**（无 `-wal`/`-shm` 边车）；`jar xf` 解出的 `assets/redtv.db` md5 `7d1e24f77b5f9e7b0342c29f839ab00f` **与仓库源逐字节相同**，
+  `integrity_check=ok`、`room_master_table.identity_hash=e148e706026c4735652fcd3f6b6aa356`，行数 **1345 总 / 879 活 / 466 墓碑 / 101,880 线路 / 进度 0 行**（打包线不含观看进度，符合口径）；
+  `assets/filter_model.txt` 46,011 B / md5 `9c2b178b06425d4f10a924eb8eeae58e` 同样与源逐字节相同（池 D 36 条重训版，S-1 裁定①追认并入）。
+- **体积差如实归因（不许写成逐字节相同）**：对 W2 验收包 `02e84178…`（8,185,246 B）净 **−275 B**。逐条目比对 470 条完全同数、**只有 2 条变了**：
+  `classes.dex` 未压缩 4,526,592 → **4,525,988（−604）**、`assets/dexopt/baseline.prof` 5,236 → **5,237（+1）**。`git diff --stat e4744d4..HEAD -- app/src` **为空**（代码态未变），
+  `versionName` 新旧等长不进 dex ⇒ 这就是仓内既有口径「同一份源码两次构建产物 md5 可以不同」的 R8/基线非确定性，不是内容变更。
+  对交付包 `b533adc5…`（8,141,785 B）的 **+43,186 B** 是 Paging + W2 两轮代码的净量，已在 W2 节做过条目级归因。
+- **装机复认 + 单轮冒烟（雷电 Android 9，`docs/superpowers/specs/evidence/2026-10-24-ship-v0.4.73/smoke-ld/`）**：
+  身份 `serial=00efe0af` / `sdk=28` / `model=25060RK16C` / 新开机纪元 `boot_id=65698d23…`（虚拟机本轮由我 `ldconsole launch --index 0` 起机）。
+  装前从设备 `adb pull` 回读 `base.apk` md5 `02e84178…`（= W2 验收包，与记忆一致）→ `install -r` 成功 → 装后回读 `base.apk` md5 **`84c5dad0…` 与本机归档件逐字节全等**。
+  `versionCode=77`/`0.4.73-offline`，**`firstInstallTime=2026-10-10 18:31:44` 未变** ⇒ 覆盖升级、数据没清；`flags` 保持 `[ HAS_CODE ALLOW_CLEAR_USER_DATA ]`。
+  冒烟读数：冷启动 `TotalTime=6834ms`、`FATAL EXCEPTION` 主缓冲与 crash 缓冲各 **0**、ANR **0**、无 `CollectorService` 行（计数 0）；
+  启动链 `数据库已有数据，跳过初始化` + 四条迁移 21/13/1/15 ms；开机首启仍 `touch=true`×30 次未落地 → 按【确定】兜底进播放器（与 v0.4.65 设计一致，**不是新回归**）；
+  BACK×2 回首页，`继续观看` 栏在渲染、进度徽章 **6** 枚（`看到第1集`×5 / `看到第10集`×1）。成对截图 md5 互不相同（按键确有落地）。
+  **本轮只是冒烟**（装得上/起得来/数据在/无崩），不充当行为验收——Paging 与 W2 的行为验收在 10-22/10-23 的设备轮，代码态与本版逐字相同。
+- **tag**：本版打轻量标签 `v0.4.73-offline`，落在**当前工作分支 `feat/play-start-budget`** 的落版提交上。⚠️ `v0.4.71-offline` / `v0.4.72-offline` **从未打过 tag**（最新只到 `v0.4.70-offline`=`8226267`），本次**不回填**历史。
+  ⚠️ **分支拓扑如实报**：`master` 仍停在 `150e3ec`（v0.4.72），本版的全部改动（条数现跑 `git rev-list --count 150e3ec..v0.4.73-offline`，本节不落笔写死）只在 `feat/play-start-budget` 上。
+  把 `master` 快进到本版落版提交是**独立的分支指针动作，不在「S6 放行」的授权范围内**（用户 10-15 裁定的是「不再同步 GitHub、远端不覆盖不合并」，没有授权合线），需要时由用户当场放行。
+- **硬约束「功能不变 + UI 不变」核对（优化指令的边界）**：`git diff --name-only 150e3ec..v0.4.73-offline -- app/src/main/res app/src/main/assets` **输出为空（0 个文件）**，
+  `strings.xml` 同样零改动 ⇒ 本版两轮改动（Paging 3 + 起播预算）都不带任何用户可见文案、图片或布局变化；随包 `redtv.db` 与 `filter_model.txt` 的 md5 与上一版逐字节相同（见上一条不变量核对）。
+- **本版明确没做**：不 `push`（GitHub 已按 10-15 裁定不再同步）；真机现场零台（路线 A 只在两台测试机跑通）；`CatalogWindow` 1500 触顶的界面可见化未动（用户裁定「简单点」）；
+  §4.8 电池豁免保持现状；不拆 `PlayerScreen`（R-4=A）；`docs/screenshots/` 7 张界面图按裁定**不进 git**。
+- **设备侧零残留**：本轮只做了 `install -r` 与只读取证——未 `pm clear`、未卸载、未写设备库、未点任何带清退性质的按钮。
+
+## 播放器起播总预算：单条线路最坏 39.4s → 19s（2026-10-23；工单 #459 + #461–#467，**已由上面的 v0.4.73-offline 打版出货**）
 
 外部优化方案 §4.3 的落点。用户 10-22 裁定「修，含雷电设备轮」，计划
 `docs/superpowers/plans/2026-10-23-play-start-budget.md`，分支 `feat/play-start-budget`。
@@ -92,11 +127,10 @@
   五条 Minor 的处置：**M-2**（D2 归因）已回原件复核并就地更正，附带把「拿到 `video/mp4`」这类越过原始读数的表述收窄为「拿到响应头 ⇒ 判非 mpegurl ⇒ `kind=PROGRESSIVE`」
   （`StreamProbe.kt:34` 成功后只回 kind/耗时/次数，头值不落日志）；**M-1**（`起播超时0s` 整除尾巴）本轮不动代码，只在「刻意变更②」留档；
   **M-3/M-4/M-5**（tag 两处定义、`SystemClock` 全限定内联、`routeStartAtMs` 配对无结构守卫）park 到下一轮，理由与代价记在报告第五节。
-- **交付态**：未打版、未 push、未打 tag、未 bump 版本号；代码 HEAD `e4744d4`，其后只有文档与取证件提交。
-  领先条数**一律现跑** `git rev-list --count 150e3ec..HEAD`，本节不落笔写死数字（结构是 Paging 轮 8 条 + W2 轮若干条，文档与取证件也在内，每提交一次就 +1）。
-  S6（bump + tag + 归档 APK）等用户当场放行。
+- **交付态**：未 push；**已于 2026-10-24 由 `v0.4.73-offline`（versionCode 77）打版出货**，代码 HEAD `e4744d4`，其后只有文档与取证件提交。
+  领先交付包 `150e3ec` 的条数**一律现跑** `git rev-list --count 150e3ec..v0.4.73-offline`，本节不落笔写死数字（结构是 Paging 轮代码 + W2 轮代码 + 文档/取证件/裁定件，每提交一次就 +1）。
 
-## 首页「全部影视」目录改 Paging 3 全量窗口（2026-10-22~23；工单 #455–#458，**未打版、未 push**）
+## 首页「全部影视」目录改 Paging 3 全量窗口（2026-10-22~23；工单 #455–#458，**已由 v0.4.73-offline 打版出货、未 push**）
 
 外部优化方案 §4.1 的落点。用户 10-22 裁定「仍走 Paging 3，先出设计再确认」，设计文档
 `docs/superpowers/specs/2026-10-22-home-catalog-paging-design.md` 过门后放行开工，分支 `feat/home-catalog-paging`。

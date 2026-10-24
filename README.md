@@ -16,17 +16,18 @@
 `redtv-tv` 是**工程名**，两者并列不是笔误。要改名必须同时改 `strings.xml` + 本表 +
 `docs/PROJECT_GUIDE.md` §1 + `RELEASES.md`，并重新出包——只改文档或只改安装包都会让口径再次分裂。
 
-当前交付版本：**v0.4.72-offline（versionCode 76）**
+当前交付版本：**v0.4.73-offline（versionCode 77）**
 
 | 项 | 值 |
 |---|---|
-| APK | `release/redtv-tv-v0.4.72-offline.apk` |
-| 大小 | 8,141,785 字节 |
-| MD5 | `b533adc5fe4f8e52bc1f092895b5733f` |
-| 提交 | `150e3ec32c6f517c5bd011860aaf024162a9dd18`（未 push、未打 tag） |
+| APK | `release/redtv-tv-v0.4.73-offline.apk` |
+| 大小 | 8,184,971 字节 |
+| MD5 | `84c5dad0772336abfc402f579468c8df` |
+| 提交 | tag `v0.4.73-offline` 所指（未 push） |
+| 上一版 | v0.4.72-offline / versionCode 76 / `150e3ec` / 8,141,785 字节 / md5 `b533adc5fe4f8e52bc1f092895b5733f`（未打 tag） |
 
 > 本文档与 `docs/PROJECT_GUIDE.md` 描述的是上表这个**交付包**的源码与行为；
-> 分支上尚未打版的改动（首页目录 Paging 3、播放器起播总预算）一律以 [RELEASES.md](RELEASES.md) 为准。
+> 本版内容 = 首页目录 Paging 3 全量窗口 + 播放器起播总预算 + 文档口径批次，逐条读数见 [RELEASES.md](RELEASES.md) 的 v0.4.73-offline 段。
 
 ## 快速构建
 
@@ -45,13 +46,13 @@ bash ./gradlew --offline :app:assembleRelease
 ```
 
 release 签名从仓库外的 `~/.gradle/redtv-signing.properties` 读取；仓库内不含任何密钥。
-安装：`adb install -r release/redtv-tv-v0.4.72-offline.apk`。
+安装：`adb install -r release/redtv-tv-v0.4.73-offline.apk`。
 
 ## 功能一览
 
 - 首页：轮播 / 继续观看 / 全部影视网格 / 搜索 / 回到顶部
 - 详情：线路排序、后台测速、选集、续播、顶部返回
-- 播放器：15 秒起播看门狗、自动换线、±15 秒快进、HLS 中插广告结构识别、片尾处理
+- 播放器：单线起播总预算 19 秒（URL 后缀定型免探测、探测独立 4 秒、看门狗吃剩余预算）、自动换线、±15 秒快进、HLS 中插广告结构识别、片尾处理
 - 设置：影视接口 / 已看完 / 采集复查 / 存储空间 / 片库备份 / 关于
 - 采集：19 站 CMS、600 秒分段续跑、时间水位线、红线过滤 + 人工复查
 - 本地小模型：题名 n-gram 分类器，默认只排序不拦截

@@ -1,11 +1,11 @@
 # redtv-tv 项目说明（源码 / 接口 / 功能 / 已知问题）
 
-> 对应版本：**v0.4.72-offline（versionCode 76）**
-> 文档生成日期：2026-10-22
+> 对应版本：**v0.4.73-offline（versionCode 77）**
+> 文档更新日期：2026-10-24（首次生成 2026-10-22）
 > 适用对象：接手源码的开发者、内容维护者、需要了解采集接口与播放链路的验收人
 >
-> 本文描述的是 §2 那个**交付包**（提交 `150e3ec`）的源码与行为。分支上尚未打版的改动
-> （首页目录改 Paging 3、播放器起播总预算 19s）不在本文口径内，以 `RELEASES.md` 为准。
+> 本文描述的是 §2 那个**交付包**（tag `v0.4.73-offline`）的源码与行为，其中首页目录已改 Paging 3
+> 全量窗口、播放器起播已接 19s 总预算；两轮的逐条改动与取证读数以 `RELEASES.md` 为准。
 
 本项目是一个**无服务器的 Android TV 单机影视 App**：影视数据通过苹果 CMS（macCMS V10）采集接口
 拉取并存入设备本地 Room 数据库，播放走第三方 HLS/MP4 地址，不依赖自建后端。
@@ -42,15 +42,15 @@
 
 | 项 | 值 |
 |---|---|
-| versionName | `0.4.72-offline` |
-| versionCode | `76` |
-| 交付 APK | `release/redtv-tv-v0.4.72-offline.apk` |
-| APK 大小 | 8,141,785 字节 |
-| APK MD5 | `b533adc5fe4f8e52bc1f092895b5733f` |
-| 预置片库 | `assets/redtv.db`，15,364,096 字节，MD5 `7d1e24f77b5f9e7b0342c29f839ab00f` |
-| 随包过滤模型 | `assets/filter_model.txt`，46,011 字节，MD5 `9c2b178b06425d4f10a924eb8eeae58e` |
-| Git 提交 | `150e3ec32c6f517c5bd011860aaf024162a9dd18` |
-| 远端状态 | 未 push、未打 tag；本地 `master` 为唯一工作线 |
+| versionName | `0.4.73-offline` |
+| versionCode | `77` |
+| 交付 APK | `release/redtv-tv-v0.4.73-offline.apk` |
+| APK 大小 | 8,184,971 字节 |
+| APK MD5 | `84c5dad0772336abfc402f579468c8df` |
+| 预置片库 | `assets/redtv.db`，15,364,096 字节，MD5 `7d1e24f77b5f9e7b0342c29f839ab00f`（与上一版逐字节相同） |
+| 随包过滤模型 | `assets/filter_model.txt`，46,011 字节，MD5 `9c2b178b06425d4f10a924eb8eeae58e`（与上一版逐字节相同） |
+| Git 提交 | tag `v0.4.73-offline` 所指；上一版 `150e3ec32c6f517c5bd011860aaf024162a9dd18`（v0.4.72，从未打 tag） |
+| 远端状态 | 未 push；tag `v0.4.73-offline` 打在本地工作分支 `feat/play-start-budget` 的落版提交上（`master` 仍在 `150e3ec`＝v0.4.72，是否快进待用户放行）|
 
 > 判断设备上装的是不是这一版，只看 **APK 的 MD5**（版本号可能因重打包而说谎）。
 > 取法：`adb shell pm path com.redtv.tv` → `adb pull <base.apk>` → 本机算 MD5。
@@ -199,6 +199,10 @@ redtv-tv/
 反而是入库的，两者口径本就不同。
 所以新克隆的仓库里下面这些 `![]()` 图片链接是空的，看图以交付件 `redtv-tv-v0.4.72-source-and-docs-20261022.zip`（17,358,872 B）里的 `redtv-tv/docs/screenshots/` 为准（7 张合计 4,417,448 B）。
 要改成入库口径需用户重新裁定。
+
+**v0.4.73-offline 是否还需要重拍**：不需要为了「界面变了」而重拍——2026-10-24 实跑
+`git diff --name-only 150e3ec..v0.4.73-offline -- app/src/main/res app/src/main/assets` **输出为空（0 个文件）**，
+本版没动任何图片、布局或文案资源；上面那条「不能当包的身份证据」的保留意见依然成立，钉包仍要走 `pm path` → `adb pull` → MD5 三件读数。
 
 | 截图 | 内容 |
 |---|---|
@@ -502,7 +506,7 @@ bash ./gradlew --offline :tools:trainer:train
 ### 9.4 安装
 
 ```bash
-adb install -r release/redtv-tv-v0.4.72-offline.apk
+adb install -r release/redtv-tv-v0.4.73-offline.apk
 ```
 
 - 覆盖安装不会重置片库。
@@ -515,7 +519,7 @@ adb install -r release/redtv-tv-v0.4.72-offline.apk
 
 | 项 | 口径 |
 |---|---|
-| JVM 单元测试 | v0.4.72 打版时 73 个套件、655 个用例全绿 |
+| JVM 单元测试 | v0.4.73 打版时 82 个套件（app 76 + trainer 6）、756 个用例（706 + 50）全绿，实跑读数见 `RELEASES.md` 对应版本段 |
 | lintRelease | 只看 **error 是否为 0**；warning 数不做基线、不为清零改代码 |
 | 构建 | 必须 `bash ./gradlew --offline ...`，Gradle 8.7 + JDK 17 |
 | 设备验证 | 设备行为类改动须报"版本 × 机型 × 轮次 × 落地数"，每轮独立 logcat + 带时间戳截图 |
@@ -590,5 +594,6 @@ adb install -r release/redtv-tv-v0.4.72-offline.apk
 
 ---
 
-*本文档由项目维护者随 v0.4.72-offline 源码包提供。接口地址、版本号、MD5 等事实以
+*本文档随源码交付件 `redtv-tv-v0.4.72-source-and-docs-20261022.zip`（17,358,872 字节）首次提供，
+2026-10-24 起交付口径更新到 **v0.4.73-offline**（本版未重新打源码交付件）。接口地址、版本号、MD5 等事实以
 `DataInitializer.kt`、`app/build.gradle.kts`、`release/` 与 `RELEASES.md` 为准。*
