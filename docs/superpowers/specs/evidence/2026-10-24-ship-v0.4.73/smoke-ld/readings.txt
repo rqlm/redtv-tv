@@ -1,0 +1,38 @@
+=== FATAL(crash buffer) ===
+0
+=== FATAL(main) ===
+0
+=== ANR ===
+0
+=== 启动链/迁移 ===
+10-24 08:33:14.846 D/HomeFocus( 2617): attempt#12 touch=true viewFocused=true winFocused=true shown=true req=ok target=resume-1775
+10-24 08:33:15.467 D/HomeFocus( 2617): attempt#13 touch=true viewFocused=true winFocused=true shown=true req=ok target=resume-1775
+10-24 08:33:16.089 D/HomeFocus( 2617): attempt#14 touch=true viewFocused=true winFocused=true shown=true req=ok target=resume-1775
+10-24 08:33:16.710 D/HomeFocus( 2617): attempt#15 touch=true viewFocused=true winFocused=true shown=true req=ok target=resume-1775
+10-24 08:33:17.332 D/HomeFocus( 2617): attempt#16 touch=true viewFocused=true winFocused=true shown=true req=ok target=resume-1775
+10-24 08:33:17.954 D/HomeFocus( 2617): attempt#17 touch=true viewFocused=true winFocused=true shown=true req=ok target=resume-1775
+10-24 08:33:18.575 D/HomeFocus( 2617): attempt#18 touch=true viewFocused=true winFocused=true shown=true req=ok target=resume-1775
+10-24 08:33:19.197 D/HomeFocus( 2617): attempt#19 touch=true viewFocused=true winFocused=true shown=true req=ok target=resume-1775
+10-24 08:33:19.819 D/HomeFocus( 2617): attempt#20 touch=true viewFocused=true winFocused=true shown=true req=ok target=resume-1775
+10-24 08:33:20.440 D/HomeFocus( 2617): attempt#21 touch=true viewFocused=true winFocused=true shown=true req=ok target=resume-1775
+10-24 08:33:21.062 D/HomeFocus( 2617): attempt#22 touch=true viewFocused=true winFocused=true shown=true req=ok target=resume-1775
+10-24 08:33:21.684 D/HomeFocus( 2617): attempt#23 touch=true viewFocused=true winFocused=true shown=true req=ok target=resume-1775
+10-24 08:33:22.305 D/HomeFocus( 2617): attempt#24 touch=true viewFocused=true winFocused=true shown=true req=ok target=resume-1775
+10-24 08:33:22.927 D/HomeFocus( 2617): attempt#25 touch=true viewFocused=true winFocused=true shown=true req=ok target=resume-1775
+10-24 08:33:23.549 D/HomeFocus( 2617): attempt#26 touch=true viewFocused=true winFocused=true shown=true req=ok target=resume-1775
+10-24 08:33:24.174 D/HomeFocus( 2617): attempt#27 touch=true viewFocused=true winFocused=true shown=true req=ok target=resume-1775
+10-24 08:33:24.796 D/HomeFocus( 2617): attempt#28 touch=true viewFocused=true winFocused=true shown=true req=ok target=resume-1775
+10-24 08:33:25.417 D/HomeFocus( 2617): attempt#29 touch=true viewFocused=true winFocused=true shown=true req=ok target=resume-1775
+10-24 08:33:26.038 D/HomeFocus( 2617): attempt#30 touch=true viewFocused=true winFocused=true shown=true req=ok target=resume-1775
+10-24 08:33:26.539 D/HomeFocus( 2617): 冷启动聚焦续播卡 未落地（30 次；重试次数用尽），改走【确定】兜底
+# v0.4.73-offline 装机冒烟（雷电 Android 9 · 单轮 · 非行为验收）
+采集时刻: 2026-10-24 08:34:46  设备: 192.168.1.52:5555  serial=00efe0af sdk=28 boot_id=65698d23-2bbd-4725-ab0d-87a215d5d82b
+装机前在装: versionCode=76 / 0.4.72-offline / base.apk md5=02e8417892ef5535da34e6ce28564416 (8,185,246 B, W2 未发布验收包)
+install -r 后: versionCode=77 / 0.4.73-offline / firstInstallTime=2026-10-10 18:31:44(未变=数据未清) lastUpdateTime=2026-10-24 08:32:25
+设备回读 base.apk md5=84c5dad0772336abfc402f579468c8df == 本机归档 release/redtv-tv-v0.4.73-offline.apk (8,184,971 B)
+冷启动 TotalTime=6834ms (新开机纪元首轮)
+FATAL EXCEPTION(main)=0 / (crash buffer)=0 / ANR=0
+启动链: 数据库已有数据跳过初始化 21ms(片库合并)/13ms(红线清退)/1ms(分类校正)/15ms(封面替换)；无 CollectorService 命中
+焦点: attempt#1..#30 全 touch=true / viewFocused=true / req=ok 但未落地 → 08:33:26 走【确定】兜底（与 v0.4.65 设计一致，非新回归）
+兜底按【确定】→ 进播放器；BACK×2 回首页：「继续观看」在渲染，含 看到第1集×5 / 看到第10集×1 等进度徽章
+口径: 本轮只证明「装得上、起得来、数据在、无崩」——W2 起播预算与 Paging 的行为验收在 10-23 的设备轮（代码态 app/src 与本轮包逐字相同）

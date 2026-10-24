@@ -1,0 +1,6 @@
+Starting: Intent { cmp=com.redtv.tv/.MainActivity }
+Status: ok
+Activity: com.redtv.tv/.MainActivity
+TotalTime: 6834
+WaitTime: 6911
+Complete
