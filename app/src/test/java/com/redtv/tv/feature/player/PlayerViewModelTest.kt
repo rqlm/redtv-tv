@@ -436,6 +436,37 @@ class PlayerViewModelTest {
         coVerify(exactly = 1) { repo.requestPlay(any(), any(), any()) }
     }
 
+    /**
+     * DEF-QA-PREV-1：首集按【上】时 `onPrevEpisode()` 静默 no-op，屏幕上却照样弹「上一集」气泡。
+     * 与 `onNextEpisode()` 的「已经是最后一集」口径对齐：返回 false 由调用方改成「已经是第一集」。
+     */
+    @Test
+    fun `首集时上一集回调不动作并返回 false`() = runTest(testDispatcher) {
+        coEvery { repo.requestPlay(100, 1, "2#线路B") } returns Result.success(playInfo("https://b/1.m3u8", "2#线路B"))
+
+        val vm = newVm(episodeIndex = 1)
+        advanceUntilIdle()
+
+        assertFalse("首集没有上一集可切，调用方要自己出提示", vm.onPrevEpisode())
+        advanceUntilIdle()
+        assertEquals(1, vm.uiState.value.episodeIndex)
+        coVerify(exactly = 1) { repo.requestPlay(any(), any(), any()) }
+    }
+
+    @Test
+    fun `中间集上一集回调切到上一集并返回 true`() = runTest(testDispatcher) {
+        coEvery { repo.requestPlay(100, 2, "2#线路B") } returns Result.success(playInfo("https://b/2.m3u8", "2#线路B"))
+        coEvery { repo.requestPlay(100, 1, "2#线路B") } returns Result.success(playInfo("https://b/1.m3u8", "2#线路B"))
+
+        val vm = newVm(episodeIndex = 2)
+        advanceUntilIdle()
+
+        assertTrue(vm.onPrevEpisode())
+        advanceUntilIdle()
+        assertEquals(1, vm.uiState.value.episodeIndex)
+        assertEquals("https://b/1.m3u8", vm.uiState.value.streamUrl)
+    }
+
     @Test
     fun `进度上报透传仓库 含当前线路`() = runTest(testDispatcher) {
         coEvery { repo.requestPlay(100, 1, "2#线路B") } returns Result.success(playInfo("https://b/1.m3u8", "2#线路B"))

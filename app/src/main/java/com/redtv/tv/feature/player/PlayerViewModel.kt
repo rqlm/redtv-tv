@@ -142,10 +142,15 @@ class PlayerViewModel(
         playOnCurrentLine(episodeIndex, resumeSec)
     }
 
-    fun onPrevEpisode() {
+    /** 返回 false 表示没有上一集可放（已是第一集，或单集条目），调用方要自己出提示 */
+    fun onPrevEpisode(): Boolean {
         val eps = _uiState.value.episodes
         val idx = eps.indexOfFirst { it.episodeIndex == _uiState.value.episodeIndex }
-        if (idx > 0) play(eps[idx - 1].episodeIndex)
+        if (idx > 0) {
+            play(eps[idx - 1].episodeIndex)
+            return true
+        }
+        return false
     }
 
     /** 返回 false 表示没有下一集可放了（已是最后一集，或单集条目），调用方要自己收场 */

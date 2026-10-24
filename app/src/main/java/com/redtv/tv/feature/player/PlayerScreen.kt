@@ -550,7 +550,10 @@ fun PlayerScreen(
 
                     Key.DirectionLeft, Key.MediaRewind, Key.MediaSkipBackward -> { seekBy(-SKIP_SEC); true }
                     Key.DirectionRight, Key.MediaFastForward, Key.MediaSkipForward -> { seekBy(SKIP_SEC); true }
-                    Key.DirectionUp, Key.MediaPrevious -> { viewModel.onPrevEpisode(); flash("上一集"); true }
+                    Key.DirectionUp, Key.MediaPrevious -> {
+                        flash(if (viewModel.onPrevEpisode()) "上一集" else "已经是第一集")
+                        true
+                    }
                     Key.DirectionDown, Key.MediaNext -> {
                         flash(if (viewModel.onNextEpisode()) "下一集" else "已经是最后一集")
                         true
