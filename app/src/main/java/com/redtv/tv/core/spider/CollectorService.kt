@@ -8,15 +8,21 @@ import com.redtv.tv.core.data.local.PlayLineEntity
 import com.redtv.tv.core.data.local.SourceSiteEntity
 import com.redtv.tv.core.data.local.VideoEntity
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /**
  * CMS 数据采集服务：从配置的订阅源拉取视频并清洗入库
  */
-class CollectorService(private val context: Context) {
-    private val db by lazy { AppDatabase.getDatabase(context) }
-    private val fetcher = CmsFetcher()
+class CollectorService(
+    private val context: Context,
+    private val fetcher: CmsFetcher = CmsFetcher(),
+    /** 单测注入口：生产恒走 [AppDatabase.getDatabase] */
+    private val databaseProvider: () -> AppDatabase = { AppDatabase.getDatabase(context) }
+) {
+    private val db by lazy { databaseProvider() }
 
     /** 本段拦停数：实例字段，分段续跑每段归零（口径见 BLOCK_QUOTA_PER_ROUND） */
     private var blockedSoFar = 0
@@ -145,8 +151,9 @@ class CollectorService(private val context: Context) {
             )
         }
 
-        // 整轮跑到头了才结这笔账：断点再留着只会让下一轮接一段不存在的工作
-        CollectScheduler.clearRound(context)
+        // 整轮跑到头了才结这笔账：断点再留着只会让下一轮接一段不存在的工作。
+        // 但取消不算"跑到头"——账清了下一段就不知道从哪接
+        clearRoundUnlessCancelled { CollectScheduler.clearRound(context) }
 
         // 结论行只在有问题时出现：全绿的轮次没必要每轮刷一句"没问题"
         CollectOutcome.summary(done)?.let { android.util.Log.w("CollectorService", "本轮采集结果 → $it") }
@@ -212,8 +219,17 @@ class CollectorService(private val context: Context) {
         }
     }
 
+    /**
+     * 收尾清账前再确认一次取消：取消是协作式的，取消信号可能在上一个挂起点之后才到，
+     * 此时清掉断点等于把"这一轮采到哪"从盘上抹掉，下一段只能从头采。
+     */
+    internal suspend fun clearRoundUnlessCancelled(clear: () -> Unit) {
+        currentCoroutineContext().ensureActive()
+        clear()
+    }
+
     /** 一个源在本段里的产出：这段的账目 + 因预算用完而留下的断点（null 表示这个源采到头了） */
-    private data class SiteRun(val outcome: SiteOutcome, val pausedCursor: CollectCursor?)
+    internal data class SiteRun(val outcome: SiteOutcome, val pausedCursor: CollectCursor?)
 
     /**
      * 采一个源，从 [startCursor] 指的那一页接上（null 表示从头采），预算用完就带着断点回来。
@@ -221,7 +237,7 @@ class CollectorService(private val context: Context) {
      * [outOfBudget] 只在页边界问一次：一页最多几秒，问得再稀也不会越过预算；
      * 反过来，贴着系统那道 600 秒才收手就等于把收尾时机交给系统的强杀。
      */
-    private suspend fun collectFromSite(
+    internal suspend fun collectFromSite(
         site: SourceSiteEntity,
         startCursor: CollectCursor?,
         outOfBudget: () -> Boolean
@@ -242,6 +258,8 @@ class CollectorService(private val context: Context) {
         // 分类表是这个源的入口：拉不到就一片都采不到，必须记成"整源失败"而不是悄悄返回零
         val types = try {
             retryFetch("${site.name} 分类表") { fetcher.categories(site.apiUrl) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e // 取消不是"这一源采不到"：吞掉后本段会照常走完并清掉断点账本
         } catch (e: Exception) {
             android.util.Log.e("CollectorService", "${site.name} 分类表拉不到: ${failureReason(e)}")
             return SiteRun(SiteOutcome(siteId = site.id, name = site.name, failures = listOf(SiteFailure.Unreachable(failureReason(e)))), null)
@@ -285,11 +303,15 @@ class CollectorService(private val context: Context) {
             var pageCount = -1
             // 这一趟有没有把这个分类该铺的底层铺完：只有铺完了才允许下一轮走增量
             var bottomLaid = false
+            // 一个分类一个实例：上一类的尾空页不能给下一类当第一次
+            val emptyPage = EmptyPageConfirmer()
 
             var page = if (typeIndex == resumeIndex) startCursor?.page ?: 1 else 1
             while (true) {
                 val response = try {
                     retryFetch("${site.name} typeId=$typeId page=$page") { fetcher.list(site.apiUrl, typeId, page) }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e // 同上：一页被取消不等于"这一截内容缺了"
                 } catch (e: Exception) {
                     android.util.Log.e("CollectorService", "${site.name} typeId=$typeId page=$page 请求失败: ${failureReason(e)}")
                     // 一页拿不到就放弃这个分类剩下的所有页：这一截内容是缺的，得跟着结果报出去
@@ -312,10 +334,18 @@ class CollectorService(private val context: Context) {
                 }
 
                 if (response.items.isEmpty()) {
-                    // 空页即到头：接口报的深度可能虚高（实测有站自报 2089 页、300 页后就是空的）
-                    bottomLaid = true
-                    break
+                    // 空页通常即到头：接口报的深度可能虚高（实测有站自报 2089 页、300 页后就是空的）。
+                    // 但单次空响应也可能是限流/瞬断，判底会把 deepDone 落成 true、这一分类永久转增量，
+                    // 所以先同页复核一次，连续两次空页才认底
+                    if (emptyPage.onEmptyPage()) {
+                        bottomLaid = true
+                        break
+                    }
+                    android.util.Log.i("CollectorService", "${site.name} typeId=$typeId page=$page 返回空页，复核同一页")
+                    delay(if (PlaybackGate.watching) 1_500 else 500)
+                    continue
                 }
+                emptyPage.onItems()
                 scanned += response.items.size
 
                 for (item in response.items) {
