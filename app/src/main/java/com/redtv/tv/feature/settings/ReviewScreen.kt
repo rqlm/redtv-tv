@@ -78,8 +78,8 @@ fun ReviewScreen(
                 }
                 if (state.truncated) {
                     SettingHint(
-                        "新增超过 ${state.items.size} 部，这里只显示最近这些；先把该退的退完，" +
-                            "点「本次复查已完成」后再进来接着看剩下的。"
+                        "新增超过 ${state.items.size} 部，这里先列最早这些；先把该退的退完，" +
+                            "点「本次复查已完成」后再进来接着看较新的。"
                     )
                 }
                 SettingGroup {

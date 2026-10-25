@@ -134,10 +134,22 @@ class ReviewViewModel(private val repository: LocalRepository) : ViewModel() {
     }
 
     private fun markDone() {
+        val state = _uiState.value
+        // 读队列失败时页面是空的：此时写任何游标都等于替人翻篇，干脆不写
+        if (state.items.isEmpty()) return
+        // 队列按入库时间升序取**最早**一页，本页最新一条就是这一批的边界：推到这里，
+        // 下一轮 `> 游标` 正好接上还没显示过的那批，既不漏也不重（DEF-R-A / A2）。
+        val mark = state.items.maxOf { it.collectedAt }
         viewModelScope.launch {
-            val ok = repository.markReviewDone().isSuccess
+            val ok = repository.markReviewDone(mark).isSuccess
             _uiState.update {
-                it.copy(notice = if (ok) "本次复查已记录，下次进来只看这一轮之后新采的片子" else "游标没写上，下次进来还是这一批")
+                it.copy(
+                    notice = when {
+                        !ok -> "游标没写上，下次进来还是这一批"
+                        state.truncated -> "本次复查已记录，下次进来接着看较新的待查片子"
+                        else -> "本次复查已记录，下次进来只看这一轮之后新采的片子"
+                    }
+                )
             }
         }
     }

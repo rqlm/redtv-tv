@@ -127,7 +127,7 @@ class ReviewViewModelTest {
     @Test
     fun `本次复查完成后反馈告诉用户下次只看新长的`() = runTest(testDispatcher) {
         stubQueue(suspect)
-        coEvery { repo.markReviewDone() } returns Result.success(Unit)
+        coEvery { repo.markReviewDone(any()) } returns Result.success(Unit)
 
         val vm = ReviewViewModel(repo)
         advanceUntilIdle()
@@ -135,14 +135,14 @@ class ReviewViewModelTest {
         vm.requestMarkDone()
         advanceUntilIdle()
 
-        coVerify(exactly = 1) { repo.markReviewDone() }
+        coVerify(exactly = 1) { repo.markReviewDone(any()) }
         assertTrue(vm.uiState.value.notice!!.contains("下次进来"))
     }
 
     @Test
     fun `游标没写上就别谎报完成`() = runTest(testDispatcher) {
         stubQueue(suspect)
-        coEvery { repo.markReviewDone() } returns Result.failure(Exception("prefs 写失败"))
+        coEvery { repo.markReviewDone(any()) } returns Result.failure(Exception("prefs 写失败"))
 
         val vm = ReviewViewModel(repo)
         advanceUntilIdle()
@@ -153,10 +153,94 @@ class ReviewViewModelTest {
         assertTrue(vm.uiState.value.notice!!.contains("没写上"))
     }
 
+    /**
+     * DEF-R-A（方案 A2）：队列按入库时间升序取**最早**一页，所以本页装的是最老的 100 条；
+     * 游标推到本页最新一条（第 100 条的边界），下一轮 `> 游标` 才正好接上第 101 条起的那批，
+     * 既不漏（101..418）也不重（1..100）。
+     * 页面按模型分重排、不按时间排，所以这里让最新那条落在最后一屏，证明取的是时间不是位置。
+     */
+    @Test
+    fun `截断时游标推到本页最新一条`() = runTest(testDispatcher) {
+        val t = 1_700_000_000_000L
+        val scoreTop = listed.copy(videoId = 1, collectedAt = t + 200, notRedScore = 0.9)
+        val oldestMid = listed.copy(videoId = 2, collectedAt = t + 100, notRedScore = 0.5)
+        val newestBottom = listed.copy(videoId = 3, collectedAt = t + 300, notRedScore = 0.1)
+        stubQueue(scoreTop, oldestMid, newestBottom, truncated = true)
+        coEvery { repo.markReviewDone(any()) } returns Result.success(Unit)
+
+        val vm = ReviewViewModel(repo)
+        advanceUntilIdle()
+        assertEquals(
+            "排序只认模型分，和入库时间无关",
+            listOf(1L, 2L, 3L), vm.uiState.value.items.map { it.videoId }
+        )
+
+        vm.requestMarkDone()
+        vm.requestMarkDone()
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { repo.markReviewDone(t + 300) }
+    }
+
+    /** 一页装得下时整批都给人看过了，游标推到本页最新一条（也是全库最新），下一轮从头开始 */
+    @Test
+    fun `没截断时游标推到本页最新一条`() = runTest(testDispatcher) {
+        val t = 1_700_000_000_000L
+        stubQueue(
+            suspect.copy(videoId = 1, collectedAt = t + 200),
+            suspect.copy(videoId = 2, collectedAt = t + 300),
+            truncated = false
+        )
+        coEvery { repo.markReviewDone(any()) } returns Result.success(Unit)
+
+        val vm = ReviewViewModel(repo)
+        advanceUntilIdle()
+        vm.requestMarkDone()
+        vm.requestMarkDone()
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { repo.markReviewDone(t + 300) }
+    }
+
+    /**
+     * 读队列失败时页面是空的，此时若还照旧写一个"全库最新"进去，等于把一整批没看过的条目一键翻篇。
+     * 没有条目就没有本轮可记，一个字都不写。
+     */
+    @Test
+    fun `这一页没有条目时按完成也不写游标`() = runTest(testDispatcher) {
+        stubQueue()
+        coEvery { repo.markReviewDone(any()) } returns Result.success(Unit)
+
+        val vm = ReviewViewModel(repo)
+        advanceUntilIdle()
+        vm.requestMarkDone()
+        vm.requestMarkDone()
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { repo.markReviewDone(any()) }
+    }
+
+    /** 截断时下一轮进来列的是升序队列的后一批（比本页更新），反馈不能再承诺"只看新采的" */
+    @Test
+    fun `截断时的反馈说下次接着看较新的`() = runTest(testDispatcher) {
+        stubQueue(suspect, truncated = true)
+        coEvery { repo.markReviewDone(any()) } returns Result.success(Unit)
+
+        val vm = ReviewViewModel(repo)
+        advanceUntilIdle()
+        vm.requestMarkDone()
+        vm.requestMarkDone()
+        advanceUntilIdle()
+
+        val notice = vm.uiState.value.notice!!
+        assertTrue("要说清下一轮接着看后一批：$notice", notice.contains("接着看较新的"))
+        assertFalse("截断时不能承诺只看新采的：$notice", notice.contains("只看这一轮"))
+    }
+
     @Test
     fun `第一次按只出确认，游标一个字都不写`() = runTest(testDispatcher) {
         stubQueue(suspect, listed)
-        coEvery { repo.markReviewDone() } returns Result.success(Unit)
+        coEvery { repo.markReviewDone(any()) } returns Result.success(Unit)
 
         val vm = ReviewViewModel(repo)
         advanceUntilIdle()
@@ -165,14 +249,14 @@ class ReviewViewModelTest {
         vm.requestMarkDone()
 
         assertTrue(vm.uiState.value.confirmMarkDone)
-        coVerify(exactly = 0) { repo.markReviewDone() }
+        coVerify(exactly = 0) { repo.markReviewDone(any()) }
         assertEquals(listOf(11L, 12L), vm.uiState.value.items.map { it.videoId })
     }
 
     @Test
     fun `按完第二下确认态就收回，不会一直挂着`() = runTest(testDispatcher) {
         stubQueue(suspect)
-        coEvery { repo.markReviewDone() } returns Result.success(Unit)
+        coEvery { repo.markReviewDone(any()) } returns Result.success(Unit)
 
         val vm = ReviewViewModel(repo)
         advanceUntilIdle()
@@ -196,13 +280,13 @@ class ReviewViewModelTest {
         advanceUntilIdle()
 
         assertFalse(vm.uiState.value.confirmMarkDone)
-        coVerify(exactly = 0) { repo.markReviewDone() }
+        coVerify(exactly = 0) { repo.markReviewDone(any()) }
     }
 
     @Test
     fun `窗口过后那一行已经收回，再按一次还是只出确认`() = runTest(testDispatcher) {
         stubQueue(suspect)
-        coEvery { repo.markReviewDone() } returns Result.success(Unit)
+        coEvery { repo.markReviewDone(any()) } returns Result.success(Unit)
 
         val vm = ReviewViewModel(repo)
         advanceUntilIdle()
@@ -214,7 +298,7 @@ class ReviewViewModelTest {
         vm.requestMarkDone()
 
         assertTrue(vm.uiState.value.confirmMarkDone)
-        coVerify(exactly = 0) { repo.markReviewDone() }
+        coVerify(exactly = 0) { repo.markReviewDone(any()) }
     }
 
     @Test

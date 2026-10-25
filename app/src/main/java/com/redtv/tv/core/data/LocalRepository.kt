@@ -33,7 +33,7 @@ private const val SPEED_TEST_INTERVAL_MS = 12 * 60 * 60 * 1000L
 private const val PREF = "redtv"
 private const val SPEED_TESTED_KEY = "line_speed_"
 
-/** 采后复查游标：上次点「本次复查已完成」时片库里最新的入库时刻 */
+/** 采后复查游标：上一轮的边界——那一页里最新一条的入库时刻（队列按升序取最早一页） */
 private const val REVIEW_MARK_KEY = "review_mark"
 
 /** 复查一页最多列这么多条：遥控器整页滚着看，再多就不是给人逐条判的了 */
@@ -262,7 +262,7 @@ class LocalRepository(
         db.videoDao().countReviewRows(reviewSinceMs())
     }
 
-    /** 一页复查队列：多取一条只为判断"还有更早的新增没显示"，不把它列给人看 */
+    /** 一页复查队列（最早在前）：多取一条只为判断"还有更新的新增没显示"，不把它列给人看 */
     suspend fun getReviewQueue(limit: Int = REVIEW_PAGE_LIMIT): Result<ReviewQueueDto> =
         ioResult("getReviewQueue") {
             val since = reviewSinceMs()
@@ -293,9 +293,15 @@ class LocalRepository(
         linesDropped
     }
 
-    /** 「本次复查已完成」：游标推到当前最新的入库时刻，下次进来看的都是这一轮之后再长出来的 */
-    suspend fun markReviewDone(): Result<Unit> = ioResult("markReviewDone") {
-        val mark = db.videoDao().maxActiveCreateTime()
+    /**
+     * 「本次复查已完成」：把游标写到调用方算好的 [mark]。
+     *
+     * 队列按入库时间升序取最早一页，本页最新一条就是这一批的边界：推到这里，下一轮 `> mark`
+     * 正好接上还没显示过的那批（DEF-R-A / A2）。若改成 DESC 或推到全库最新，未显示的那批
+     * 会被永久压在游标下面——设备轮实测过「待查 418 → 按两次 → 待查 99」。
+     * 取哪一条由页面决定（见 `ReviewViewModel.markDone`），仓库只负责落盘。
+     */
+    suspend fun markReviewDone(mark: Long): Result<Unit> = ioResult("markReviewDone") {
         reviewPrefs.edit().putLong(REVIEW_MARK_KEY, mark).apply()
         Log.i(REVIEW_TAG, "复查游标推到 $mark")
         Unit

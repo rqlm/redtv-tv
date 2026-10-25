@@ -15,7 +15,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -33,6 +39,17 @@ fun AddSourceScreen(
     viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory)
 ) {
     val state by viewModel.uiState.collectAsState()
+    // 进页先把焦点交给「接口名称」：从设置页进来时焦点还留在那一行，直接按确定会原地跳回去。
+    // 首帧焦点可能被外层抢走，所以按 DetailScreen 的老办法重试几次，拿到才收手。
+    val nameFocus = remember { FocusRequester() }
+    var nameFocused by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        repeat(12) { attempt ->
+            runCatching { nameFocus.requestFocus() }
+            if (nameFocused) return@LaunchedEffect
+            delay(80L * (attempt + 1))
+        }
+    }
 
     LaunchedEffect(state.notice) {
         if (state.notice != null) {
@@ -70,6 +87,8 @@ fun AddSourceScreen(
             label = { Text("接口名称") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 16.dp)
+                .focusRequester(nameFocus)
+                .onFocusChanged { nameFocused = it.hasFocus }
                 .dpadEscape()
         )
         TextField(

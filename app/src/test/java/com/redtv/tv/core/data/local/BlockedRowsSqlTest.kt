@@ -109,6 +109,36 @@ class BlockedRowsSqlTest {
         ps.executeQuery().let { r -> buildList { while (r.next()) add(r.getLong(1)) } }
     }
 
+    /**
+     * Daos.getReviewRows 那段 @Query 的原文：从复查谓词起、到注解的原始字符串收尾为止。
+     * 不能按「采后复查队列」这类散文锚点切——文件里别处也有同一个词，会切进别的查询。
+     */
+    private val reviewQuery: String by lazy {
+        val anchor = "WHERE v.deleted = 0 AND v.status = 1 AND v.create_time > :sinceMs"
+        val start = daoSource.indexOf(anchor)
+        check(start >= 0) { "找不到复查队列谓词，守卫失效" }
+        daoSource.substring(start).substringBefore("\"\"\"")
+    }
+
+    /** 生产复查队列的排序方向，直接从 Daos.kt 读：分页测试跟着生产走，不另立一套口径 */
+    private val reviewOrder: String by lazy {
+        Regex("ORDER BY v\\.create_time (ASC|DESC)").find(reviewQuery)?.groupValues?.get(1)
+            ?: error("找不到复查队列的排序方向，守卫失效")
+    }
+
+    /** 复查队列的生产形状：按 [order] 取一页（默认就是 Daos.kt 里的方向） */
+    private fun reviewPageIds(sinceMs: Long, limit: Int, order: String = reviewOrder): List<Long> =
+        db.prepareStatement(
+            "SELECT v.id FROM tb_video v WHERE v.deleted = 0 AND v.status = 1 AND v.create_time > ? " +
+                "ORDER BY v.create_time $order LIMIT ?"
+        ).use { ps ->
+            ps.setLong(1, sinceMs); ps.setInt(2, limit)
+            ps.executeQuery().let { r -> buildList { while (r.next()) add(r.getLong(1)) } }
+        }
+
+    private fun maxTimeOfIds(ids: List<Long>): Long =
+        maxTime("SELECT MAX(create_time) FROM tb_video WHERE id IN (${ids.joinToString(",")})")
+
     @Test
     fun `出厂预置库里没有任何拦停行`() {
         assertEquals(
@@ -136,6 +166,38 @@ class BlockedRowsSqlTest {
             probeBase + 1_000, maxTime("SELECT IFNULL(MAX(create_time),0) FROM tb_video WHERE deleted = 0")
         )
     }
+
+    /**
+     * DEF-R-A 的方向：队列按入库时间**升序**取最早一页，游标推到本页最新一条后，
+     * 下一轮 `> 游标` 正好接上没显示过的那批——418 条分五轮，每轮恰好 100，不漏不重。
+     * 负向对照是修复前的 DESC：第一页取到最新两条，游标一推，剩下三条全被压在游标下面，
+     * 这就是设备轮「待查 418 → 按两次 → 待查 99」的缩微版。
+     */
+    @Test
+    fun `复查队列升序分页：游标推进后不漏不重`() {
+        val since = probeBase - 1
+        val p1 = insertProbe("pg1", status = 1, deleted = 0, createTime = probeBase + 1_000)
+        val p2 = insertProbe("pg2", status = 1, deleted = 0, createTime = probeBase + 2_000)
+        val p3 = insertProbe("pg3", status = 1, deleted = 0, createTime = probeBase + 3_000)
+        val p4 = insertProbe("pg4", status = 1, deleted = 0, createTime = probeBase + 4_000)
+        val p5 = insertProbe("pg5", status = 1, deleted = 0, createTime = probeBase + 5_000)
+
+        val first = reviewPageIds(since, 2)
+        assertEquals("第一页必须取最早两条", listOf(p1, p2), first)
+        val second = reviewPageIds(maxTimeOfIds(first), 2)
+        assertEquals("游标推进到本页最新后，正好接上没显示的两条", listOf(p3, p4), second)
+        val third = reviewPageIds(maxTimeOfIds(second), 2)
+        assertEquals("最后一条也不漏", listOf(p5), third)
+        assertEquals("五条探针看完之后队列归零", emptyList<Long>(), reviewPageIds(maxTimeOfIds(third), 2))
+
+        val descFirst = reviewPageIds(since, 2, order = "DESC")
+        assertEquals("对照：修复前的 DESC 先取最新两条", listOf(p5, p4), descFirst)
+        assertEquals(
+            "对照：DESC 页推到本页最新后，三条没显示过的探针全被跳过——这就是 DEF-R-A 本身",
+            emptyList<Long>(), reviewPageIds(maxTimeOfIds(descFirst), 2, order = "DESC")
+        )
+    }
+
 
     @Test
     fun `拦停行仍在拒回采名单里`() {
@@ -275,8 +337,15 @@ class BlockedRowsSqlTest {
     @Test
     fun `Daos 源码里的谓词与本测试一致`() {
         assertTrue("getReviewRows 缺 status=1", daoSource.contains("WHERE v.deleted = 0 AND v.status = 1 AND v.create_time > :sinceMs"))
+        assertTrue(
+            "getReviewRows 必须按入库时间升序取最早一页（DEF-R-A：游标只能往前推）",
+            reviewQuery.contains("ORDER BY v.create_time ASC LIMIT :limit")
+        )
+        assertFalse(
+            "DESC 会把没显示过的更早条目压在游标下面（设备轮 418→99 已证伪）",
+            reviewQuery.contains("ORDER BY v.create_time DESC")
+        )
         assertTrue("countReviewRows 缺 status=1", daoSource.contains("SELECT COUNT(*) FROM tb_video WHERE deleted = 0 AND status = 1 AND create_time > :sinceMs"))
-        assertTrue("maxActiveCreateTime 缺 status=1", daoSource.contains("SELECT IFNULL(MAX(create_time), 0) FROM tb_video WHERE deleted = 0 AND status = 1"))
         assertTrue("getActiveForDedup 缺 status=1", daoSource.contains("SELECT id, title, year, description FROM tb_video WHERE deleted = 0 AND status = 1"))
         assertTrue("getAllDedupKeys 不许加 status 过滤", daoSource.contains("SELECT dedup_key FROM tb_video WHERE deleted = 0\""))
         assertTrue("拦停分区谓词漂移", daoSource.contains("WHERE v.deleted = 0 AND v.status = 0"))
