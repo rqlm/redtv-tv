@@ -6,10 +6,13 @@ import java.io.FileOutputStream
 /**
  * 把校验过的暂存库盖到本机库上的那一步。只碰 [File] 和注入的复检 lambda，JVM 单测能逐字节验。
  *
- * 顺序是这次修复的核心：**复检 → 拷贝并 sync + 长度比对 → 原库改名保留 → 新库改名落位**。
- * 旧实现是"拷完直接 delete 原库再改名"，一旦暂存件在盘上躺坏了（暂存时那五道闸只管那一刻），
+ * 顺序是这次修复的核心：**复检 → 拷贝并 sync + 长度比对 → 旧库三件（主库 + WAL + SHM）一起改名 →
+ * 新库改名落位**。旧实现是"拷完直接 delete 原库再改名"，一旦暂存件在盘上躺坏了（暂存时那五道闸只管那一刻），
  * 本机唯一一份片库在 delete 之后就没有了。这里原库只改名不删除，改名落位失败还能按原路复原；
  * 只有 [Result.Swapped] 返回后，才由调用方删掉 `before` 这份退路。
+ *
+ * sidecar 必须跟着主库走：SQLite 的 WAL 按文件名关联主库、不校验主库身份，
+ * 旧 WAL 若留在 target 旁边，下一次开库会把旧库的尾帧重放到新库上（换库链路唯一的损坏面）。
  */
 internal object LibrarySwap {
 
@@ -61,13 +64,22 @@ internal object LibrarySwap {
         }
 
         val hadTarget = target.exists()
+        // 旧库是"主库 + WAL/SHM"三件套，sidecar 必须先跟着主库一起挪走：
+        // 留在 target 这个名字上，SQLite 会把旧库的尾帧接到新库上
+        if (!moveSidecars(target, before)) {
+            preparing.delete()
+            return Result.Failed("旧库 WAL/SHM 挪到 $beforeName 失败，本次不覆盖")
+        }
         if (hadTarget && !target.renameTo(before)) {
+            // 主库没挪成，sidecar 也得按原路回去，否则旧库少了尾帧
+            moveSidecars(before, target)
             preparing.delete()
             return Result.Failed("原库改名到 $beforeName 失败，本次不覆盖")
         }
         if (!preparing.renameTo(target)) {
             // 原库已从 target 挪走：必须按原路改回来，否则这次失败会把本机库弄丢
             val restored = hadTarget && runCatching { before.renameTo(target) }.getOrDefault(false)
+            if (restored) moveSidecars(before, target)
             preparing.delete()
             val why = when {
                 restored -> "新库改名落位失败，原库已复原"
@@ -92,7 +104,11 @@ internal object LibrarySwap {
         if (target.exists()) return false
         val before = File(target.parentFile, beforeName)
         if (!before.exists()) return false
-        return before.renameTo(target)
+        if (!before.renameTo(target)) return false
+        // WAL/SHM 跟着主库一起回来。搬不动时主库已经复原，最坏只是旧尾帧没接上，
+        // 但它们绝不能留在 before 这个名字下（那才是会被误认成另一份库的隐患）
+        moveSidecars(before, target)
+        return true
     }
 
     /** 照 [LibrarySelfCheck.copyAside] 的口径：先 sync 再量长度。断电时副本还在页缓存里等于没复制 */
@@ -105,6 +121,33 @@ internal object LibrarySwap {
             }
         }
     }
+
+    /** 把 [from] 的两个 sidecar 改名到 [to]；任一失败就把已搬的回滚，调用方据此拒绝覆盖 */
+    private fun moveSidecars(from: File, to: File): Boolean {
+        val moved = mutableListOf<Pair<File, File>>()
+        for (suffix in SIDECAR_SUFFIXES) {
+            val src = File("${from.path}$suffix")
+            if (!src.exists()) continue
+            val dst = File("${to.path}$suffix")
+            // to 侧若有上一轮残留，先清掉；清不掉就不搬，宁可拒绝这次覆盖
+            if (dst.exists() && !dst.delete()) {
+                rollbackSidecars(moved)
+                return false
+            }
+            if (!src.renameTo(dst)) {
+                rollbackSidecars(moved)
+                return false
+            }
+            moved += src to dst
+        }
+        return true
+    }
+
+    private fun rollbackSidecars(moved: List<Pair<File, File>>) {
+        moved.asReversed().forEach { (src, dst) -> runCatching { dst.renameTo(src) } }
+    }
+
+    private val SIDECAR_SUFFIXES = listOf("-wal", "-shm")
 
     private const val COPY_BUFFER_SIZE = 64 * 1024
 }

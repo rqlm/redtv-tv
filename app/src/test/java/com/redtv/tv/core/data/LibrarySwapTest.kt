@@ -142,6 +142,76 @@ class LibrarySwapTest {
         assertFalse("before 本就不存在", before(target).exists())
     }
 
+    @Test
+    fun `换库时旧库的 WAL 和 SHM 必须跟着原库改名走`() {
+        val (staged, target) = pair("wal-park")
+        val oldWal = bytes("旧库未并回主文件的尾帧")
+        val oldShm = bytes("旧库 SHM 索引")
+        target.writeBytes(bytes("换库前的原库"))
+        File("${target.path}-wal").writeBytes(oldWal)
+        File("${target.path}-shm").writeBytes(oldShm)
+        staged.writeBytes(bytes("从 U 盘恢复回来的新库"))
+
+        val result: Result = LibrarySwap.swap(staged, target, recheck = { true })
+
+        assertEquals(Result.Swapped, result)
+        // SQLite 按文件名关联 WAL，不校验主库身份：旧 sidecar 留在 target 旁边就会被重放到新库
+        assertFalse("旧 WAL 不能留在新库旁边", File("${target.path}-wal").exists())
+        assertFalse("旧 SHM 不能留在新库旁边", File("${target.path}-shm").exists())
+        assertArrayEquals("旧 WAL 要跟着原库一起保留", oldWal, sidecar(before(target), "-wal").readBytes())
+        assertArrayEquals("旧 SHM 要跟着原库一起保留", oldShm, sidecar(before(target), "-shm").readBytes())
+    }
+
+    @Test
+    fun `中断复原时 WAL 要跟着原库一起回来`() {
+        val (_, target) = pair("orphan-wal")
+        val original = bytes("两次改名之间被杀时留在 before 的原库")
+        val oldWal = bytes("原库未并回的尾帧")
+        before(target).writeBytes(original)
+        sidecar(before(target), "-wal").writeBytes(oldWal)
+
+        val recovered = LibrarySwap.recoverOrphanedBefore(target)
+
+        assertTrue("target 缺失且 before 在盘上，必须复原", recovered)
+        assertArrayEquals(original, target.readBytes())
+        assertArrayEquals("WAL 必须跟着主库搬回 target", oldWal, sidecar(target, "-wal").readBytes())
+        assertFalse("before 侧不能还留着 WAL", sidecar(before(target), "-wal").exists())
+    }
+
+    @Test
+    fun `target 不存在但残留 WAL 时必须挪走，不能挂到新库上`() {
+        val (staged, target) = pair("orphan-sidecar")
+        val staleWal = bytes("没有主库的残留 WAL")
+        File("${target.path}-wal").writeBytes(staleWal)
+        staged.writeBytes(bytes("新库"))
+
+        val result: Result = LibrarySwap.swap(staged, target, recheck = { true })
+
+        assertEquals(Result.Swapped, result)
+        assertFalse("残留 WAL 不能留在新库旁边", File("${target.path}-wal").exists())
+        assertArrayEquals("残留 WAL 按旧库的一部分保留到 before", staleWal, sidecar(before(target), "-wal").readBytes())
+    }
+
+    /**
+     * 原库改名失败时，sidecar 必须跟着主库留在原位。
+     * 这条在修复前也是绿的（旧代码根本没动 sidecar），它的牙由"删掉回滚逻辑"的变异来证明。
+     */
+    @Test
+    fun `原库改名失败时 WAL 必须跟主库一起留在原位`() {
+        val (staged, target) = pair("rename-fail-wal")
+        target.writeBytes(bytes("原库"))
+        val oldWal = bytes("旧 WAL")
+        File("${target.path}-wal").writeBytes(oldWal)
+        staged.writeBytes(bytes("暂存件"))
+        assertTrue(before(target).mkdirs())
+
+        val result: Result = LibrarySwap.swap(staged, target, recheck = { true })
+
+        assertTrue("换名失败必须报出来，实际 $result", result is Result.Failed)
+        assertArrayEquals("WAL 必须跟主库一起留在原位", oldWal, File("${target.path}-wal").readBytes())
+        assertFalse("失败后不能把 WAL 留在 before 侧", sidecar(before(target), "-wal").exists())
+    }
+
     private val tempDirs = mutableListOf<File>()
 
     private fun pair(tag: String): Pair<File, File> {
@@ -165,6 +235,8 @@ class LibrarySwapTest {
 
     private fun before(target: File): File =
         File(target.parentFile, LibrarySwap.BEFORE_NAME)
+
+    private fun sidecar(db: File, suffix: String): File = File("${db.path}$suffix")
 
     private fun bytes(text: String): ByteArray = text.toByteArray(Charsets.UTF_8)
 }

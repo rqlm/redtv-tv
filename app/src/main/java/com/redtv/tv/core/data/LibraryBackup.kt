@@ -362,15 +362,24 @@ class LibraryBackup(private val context: Context) {
         val startAt = System.currentTimeMillis()
         return when (val outcome = LibrarySwap.swap(staged, target, ::recheckStagedForRestore)) {
             is LibrarySwap.Result.Swapped -> {
-                // 旧的 WAL/SHM 一定要删：留着它们，SQLite 会把上一份库的尾帧接到这份新库上
-                File("${target.path}-wal").delete()
-                File("${target.path}-shm").delete()
+                // 旧库三件（主库 + WAL + SHM）已由 swap 一起挪到 before 上，这里按约定收走退路；
+                // 删不掉只是多留一份旧库，不会再被 SQLite 关联到新库
+                val before = File(target.parentFile, LibrarySwap.BEFORE_NAME)
+                before.delete()
+                File("${before.path}-wal").delete()
+                File("${before.path}-shm").delete()
+                // target 侧正常已无旧 sidecar；真出现说明 swap 契约被破坏，留痕并清掉
+                for (suffix in listOf("-wal", "-shm")) {
+                    val leftover = File("${target.path}$suffix")
+                    if (leftover.exists()) {
+                        Log.e(TAG, "换库后 target 仍残留 $suffix，已清理（不应发生）")
+                        leftover.delete()
+                    }
+                }
                 // 暂存件的回读可能留下 -shm/-wal，跟着主文件一起收走
                 staged.delete()
                 File("${staged.path}-wal").delete()
                 File("${staged.path}-shm").delete()
-                // 新库已落位，原库那份退路按约定由调用方删（删不掉也只是多留一份旧库，不是丢库）
-                File(target.parentFile, LibrarySwap.BEFORE_NAME).delete()
                 prefs().edit().remove(KEY_PENDING).apply()
                 // 换完库把开机迁移的 marker 抹掉，让它们在这份恢复来的库上补跑一遍——
                 // 与路线 A"卸载重装"后的语义一致（卸载本来就会清掉 marker）
