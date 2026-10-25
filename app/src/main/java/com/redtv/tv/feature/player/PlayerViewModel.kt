@@ -169,7 +169,11 @@ class PlayerViewModel(
         val s = _uiState.value
         if (s.isLoading || s.streamUrl == null) return
         if (!NetworkMonitor.currentOnline()) {
-            _uiState.update { it.copy(isLoading = false, errorMessage = ErrorClassifier.OFFLINE_MSG) }
+            // 断网也先把失败点落成续播点：这条路不换线，不落的话用户等网络恢复按【重试】，
+            // 用的还是起播时那个点，断网前的几分钟全白看
+            _uiState.update {
+                it.copy(isLoading = false, resumeSec = resumeSec, errorMessage = ErrorClassifier.OFFLINE_MSG)
+            }
             return
         }
         // 失败点要先落成续播点：线路全部试完时不会走 playOnCurrentLine，状态里留着旧值，用户按"重试"就从头播了
@@ -181,18 +185,33 @@ class PlayerViewModel(
         _uiState.update { it.copy(notice = null) }
     }
 
-    fun reportProgress(positionSec: Int, durationSec: Int, reportAtMs: Long = System.currentTimeMillis()) {
+    /**
+     * 进度上报。默认按当前状态记账；切集/换线期间状态已经指向新目标，而播放器还挂在旧流上，
+     * 这段时间的上报必须由调用方显式传入播放器实际绑定的那一格，否则旧集的位置会记到新集头上。
+     */
+    fun reportProgress(
+        positionSec: Int,
+        durationSec: Int,
+        reportAtMs: Long = System.currentTimeMillis(),
+        episodeIndex: Int = _uiState.value.episodeIndex,
+        lineKey: String? = _uiState.value.lineKey
+    ) {
         val s = _uiState.value
         reportScope.launch {
-            repository.reportProgress(s.videoId, s.episodeIndex, positionSec, durationSec, s.lineKey, reportAtMs)
+            repository.reportProgress(s.videoId, episodeIndex, positionSec, durationSec, lineKey, reportAtMs)
         }
     }
+
+    /** 发牌纪元：每次起播/切集/换线/重试自增。响应回来时纪元已被顶掉就说明用户已经换了目标，
+     *  迟到的成功不许写进 streamUrl，迟到的失败更不许替新目标换线 */
+    private var playRequestEpoch = 0L
 
     private fun playOnCurrentLine(
         episodeIndex: Int,
         resumeSec: Int,
         routeStartAtMs: Long = clock()
     ) {
+        val epoch = ++playRequestEpoch
         _uiState.update {
             it.copy(
                 episodeIndex = episodeIndex, resumeSec = resumeSec, isLoading = true,
@@ -206,12 +225,14 @@ class PlayerViewModel(
                 lineKey = _uiState.value.lineKey
             )
                 .onSuccess { playInfo ->
+                    if (epoch != playRequestEpoch) return@onSuccess
                     // 直连上游播放地址，无 token/stream 代理层
                     _uiState.update {
                         it.copy(streamUrl = playInfo.playUrl, isLoading = false, resumeSec = resumeSec)
                     }
                 }
                 .onFailure {
+                    if (epoch != playRequestEpoch) return@onFailure
                     // 发牌失败同样视为该线不可用，继续自动换源。
                     // 全部线路试完时 switchToNextLine 已经写好准确文案（还带断网分类），
                     // 这里不能再覆盖成"获取播放地址失败"——那句会把"换线路重试"的指引冲掉

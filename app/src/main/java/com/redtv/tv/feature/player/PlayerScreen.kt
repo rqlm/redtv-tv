@@ -162,6 +162,10 @@ fun PlayerScreen(
     var durationMs by remember { mutableLongStateOf(0L) }
     // 续播/换线的落点先记着：setMediaSource 之后时长还未知，这时 seek 可能越过片尾被当成播完
     var resumeSeekSec by remember { mutableIntStateOf(0) }
+    // 播放器真正挂着的那一格：切集后 state.episodeIndex 立刻变成新集，而播放器要等新流落到
+    // setMediaSource 才换过去。进度上报按这组值记账，不能按"用户想去的那一集"
+    var activeEpisodeIndex by remember { mutableIntStateOf(episodeIndex) }
+    var activeLineKey by remember { mutableStateOf(lineKey) }
     var flashText by remember { mutableStateOf("") }
     // 每次出提示都自增：文案常和上一次相同，只拿 flashText 当 key 的话计时不会重排
     var flashTick by remember { mutableLongStateOf(0L) }
@@ -239,7 +243,9 @@ fun PlayerScreen(
     fun reportWatched() {
         viewModel.reportProgress(
             positionSec = (player.currentPosition.coerceAtLeast(0L) / 1000).toInt(),
-            durationSec = (player.duration.coerceAtLeast(0L) / 1000).toInt()
+            durationSec = (player.duration.coerceAtLeast(0L) / 1000).toInt(),
+            episodeIndex = activeEpisodeIndex,
+            lineKey = activeLineKey
         )
     }
 
@@ -316,7 +322,10 @@ fun PlayerScreen(
                     WatchProgressRules.endOfSeriesPoint(
                         (player.duration.coerceAtLeast(0L) / 1000).toInt()
                     )?.let { (positionSec, durationSec) ->
-                        viewModel.reportProgress(positionSec, durationSec)
+                        viewModel.reportProgress(
+                            positionSec, durationSec,
+                            episodeIndex = activeEpisodeIndex, lineKey = activeLineKey
+                        )
                     }
                 }
                 if (playbackState == Player.STATE_READY) {
@@ -406,6 +415,9 @@ fun PlayerScreen(
             ProgressiveMediaSource.Factory(dsFactory).createMediaSource(mediaItem)
         }
         player.setMediaSource(mediaSource)
+        // 从这里起播放器挂的是 state 里的这一集这一线：进度上报按它记账
+        activeEpisodeIndex = state.episodeIndex
+        activeLineKey = state.lineKey
         skip.cancel()
         pendingSeekMs = null
         resumeSeekSec = state.resumeSec

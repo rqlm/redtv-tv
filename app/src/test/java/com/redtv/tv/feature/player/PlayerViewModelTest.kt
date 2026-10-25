@@ -16,6 +16,7 @@ import io.mockk.mockkObject
 import io.mockk.unmockkObject
 import io.mockk.verify
 import java.net.SocketTimeoutException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -394,6 +395,24 @@ class PlayerViewModelTest {
         coVerify(exactly = 1) { repo.requestPlay(any(), any(), any()) }
     }
 
+    /**
+     * P-1：断网分支不走 playOnCurrentLine，失败点原先只在在线分支落地。
+     * 用户等网络恢复后按【重试】，用的还是起播时那个续播点——断网点前的几分钟全白看。
+     */
+    @Test
+    fun `断网时播放失败也要把失败点落成续播点`() = runTest(testDispatcher) {
+        coEvery { repo.requestPlay(100, 1, "2#线路B") } returns Result.success(playInfo("https://b/1.m3u8", "2#线路B"))
+
+        val vm = newVm()
+        advanceUntilIdle()
+        every { NetworkMonitor.currentOnline() } returns false
+        vm.onPlaybackFailed(resumeSec = 321)
+        advanceUntilIdle()
+
+        assertEquals(ErrorClassifier.OFFLINE_MSG, vm.uiState.value.errorMessage)
+        assertEquals(321, vm.uiState.value.resumeSec)
+    }
+
     @Test
     fun `加载中时播放失败回调被忽略`() = runTest(testDispatcher) {
         coEvery { repo.requestPlay(any(), any(), any()) } returns Result.success(playInfo("https://b/1.m3u8", "2#线路B"))
@@ -419,6 +438,45 @@ class PlayerViewModelTest {
 
         assertEquals(2, vm.uiState.value.episodeIndex)
         assertEquals("https://b/2.m3u8", vm.uiState.value.streamUrl)
+    }
+
+    /**
+     * P-2：切集/换线各自发一次 requestPlay，响应不保证按发出顺序回来。
+     * 前一集（第2集）迟到的成功原先直接写进 streamUrl，而状态里已经是第3集——
+     * 播放器放第2集，进度却全记到第3集头上。
+     */
+    @Test
+    fun `连续切集时迟到的旧发牌响应不得覆盖新集的流`() = runTest(testDispatcher) {
+        val eps3 = (1..3).map { EpisodeDto(it, "第${it}集") }
+        coEvery { repo.getDetail(100) } returns Result.success(
+            VideoDetailDto(
+                id = 100, title = "亮剑",
+                lines = listOf(LineDto("2#线路B", "线路B", 5, eps3)),
+                resumeLineKey = "2#线路B"
+            )
+        )
+        coEvery { repo.requestPlay(100, 1, "2#线路B") } returns Result.success(playInfo("https://b/1.m3u8", "2#线路B"))
+        val ep2 = CompletableDeferred<Result<LocalRepository.PlayUrlInfo>>()
+        val ep3 = CompletableDeferred<Result<LocalRepository.PlayUrlInfo>>()
+        coEvery { repo.requestPlay(100, 2, "2#线路B") } coAnswers { ep2.await() }
+        coEvery { repo.requestPlay(100, 3, "2#线路B") } coAnswers { ep3.await() }
+
+        val vm = newVm()
+        advanceUntilIdle()
+
+        vm.play(2)
+        vm.play(3)
+        advanceUntilIdle()   // 两个发牌请求都已挂起
+
+        ep3.complete(Result.success(playInfo("https://b/3.m3u8", "2#线路B")))
+        advanceUntilIdle()
+        assertEquals("https://b/3.m3u8", vm.uiState.value.streamUrl)
+
+        ep2.complete(Result.success(playInfo("https://b/2.m3u8", "2#线路B")))
+        advanceUntilIdle()
+
+        assertEquals(3, vm.uiState.value.episodeIndex)
+        assertEquals("第3集已起播，不能被第2集的迟到响应顶掉", "https://b/3.m3u8", vm.uiState.value.streamUrl)
     }
 
     @Test
@@ -480,6 +538,31 @@ class PlayerViewModelTest {
         coVerify(timeout = 3_000) {
             repo.reportProgress(100, 1, 120, 2700, "2#线路B", withArg { check(it > 0L) })
         }
+    }
+
+    /**
+     * P-3：切集后状态里的 episodeIndex 立刻变成新集，而播放器还挂在旧集上直到新流 setMediaSource。
+     * 这段时间的周期上报/退出上报若按状态记账，旧集的分钟数就全记到新集头上。
+     */
+    @Test
+    fun `上报按播放器实际绑定的集与线路而不是状态里的新集`() = runTest(testDispatcher) {
+        coEvery { repo.requestPlay(100, 1, "2#线路B") } returns Result.success(playInfo("https://b/1.m3u8", "2#线路B"))
+        val ep2 = CompletableDeferred<Result<LocalRepository.PlayUrlInfo>>()
+        coEvery { repo.requestPlay(100, 2, "2#线路B") } coAnswers { ep2.await() }
+        coEvery { repo.reportProgress(any(), any(), any(), any(), any(), any()) } returns Result.success(Unit)
+
+        val vm = newVm()
+        advanceUntilIdle()
+
+        vm.play(2)
+        advanceUntilIdle()   // 状态已是第2集，新流还没回来，播放器仍挂在第1集
+
+        vm.reportProgress(100, 600, episodeIndex = 1, lineKey = "2#线路B")
+        advanceUntilIdle()
+        coVerify(timeout = 3_000) { repo.reportProgress(100, 1, 100, 600, "2#线路B", any()) }
+
+        ep2.complete(Result.success(playInfo("https://b/2.m3u8", "2#线路B")))
+        advanceUntilIdle()
     }
 
     @Test
