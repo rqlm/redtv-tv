@@ -2,6 +2,49 @@
 
 > **取证路径口径（2026-10-19 校正）**：本文早期条目的现场产物实际落在**工作区根**（本仓库上一级 `ae672c2c/`）的 `.test/`，原先写成仓库相对路径所以点不开，现已统一加一层为 `../.test/`。仓库内另有同名 `.test/`，装的是 2026-10-18 之后各轮取证（`qa-ld-r3/r4/r5`、`qa-q1-q5`、`qa-q3-q5`、`qa-endw1`、`qa-nav1`），那部分从仓库根直接可解析，不加 `../`。
 
+## v0.4.75-offline / versionCode 79（2026-10-25 打版；用户原话「正式打板 装机测试」）
+
+**本版 = tag `v0.4.73-offline` 之后的 9 个提交**：4 个代码提交——BUG3 播放器四项
+（①② 终态文案分叉：首集按「上一集」改提示「已经是第一集」、换线终止不再把「本集没有别的线路」说成「所有线路都无法播放」；
+③④ 续播点按新线路时长夹取、`peekAt` 未知时长放弃落点）+ 采后复查队列 A2（升序取最早一页、游标取本页 `maxOf`）+ 加接口页首帧焦点（DEF-S1-A）；
+其余 5 个是 FULLQA / BUG3-D 的文档与设备取证提交。提交链（旧→新）：
+`fab3e51` 文档 → `fbcde61` BUG3② → `3a77283` BUG3① → `6979062` 文档 → `5b44b96` 测试取证 → `37e21eb` 文档 → `872b72a` BUG3③④ → `e208197` 文档 → `de0bdc0` A2 + DEF-S1-A。
+**versionCode 78 / v0.4.74 从未出包**：本节写前当场核对 `RELEASES.md` 无该版段（grep=0）、`release/` 无该文件（ls=0）、`git tag` 只有 `v0.4.70-offline` 与 `v0.4.73-offline`，本次由 77 直接跳到 79。
+
+- **交付件**：`release/redtv-tv-v0.4.75-offline.apk` — **8,185,908 B** / md5 `e341db924a4d1b79e3b9d0a7405aa0cd`（10:11:38 出包，`assembleRelease` 成功）。
+- **签名**：`apksigner verify --print-certs` → `CN=redtv, OU=redtv, O=redtv, C=CN`，SHA-256 `a9ee7c6ddb4a0ecd508eca8ee69f7708d4d860124b6236e7719e8f0ab5e7c6c7`（正式密钥，非 debug 证书）。
+- **包内版本**：`aapt2 dump badging` → `versionCode='79' versionName='0.4.75-offline'`、`sdkVersion:'21'`、`targetSdkVersion:'34'`、`compileSdkVersion='34'`；改动只有 `app/build.gradle.kts:57-58` 两行。
+- **门禁（2026-10-25 实跑，不是 UP-TO-DATE 缓存）**：`:app:testDebugUnitTest` **78 套件 / 725 tests / 0 failures / 0 errors / 0 skipped**；
+  `:tools:trainer:test` **6 套件 / 50 tests / 0/0/0**（合计 **84 套件 775 tests**，读数为本节写前重新汇总 84 份 XML 得到）。
+  `:app:lintRelease` **0 error / 13 warning**（写前复核 `lint-results-release.xml`：逐条 `severity` 统计 13×Warning、0×Error；`grep -c '<issue'` 得 14 是因为把根节点 `<issues` 也算进去）。按 R-3 裁定不做 warning 基线、不为清零去动。
+- **包内不变量核对**：`unzip -l` 里 `assets/redtv.db` **只有一行**（无 `-wal`/`-shm` 边车）；本节写前用 `jar xf` 重新从交付包解出核对：
+  `assets/redtv.db` md5 `7d1e24f77b5f9e7b0342c29f839ab00f` 与仓库源逐字节相同，`integrity_check=ok`、`room_master_table.identity_hash=e148e706026c4735652fcd3f6b6aa356`，
+  行数 **1345 总 / 879 活 / 466 墓碑 / 101,880 线路 / 进度 0 行**；`assets/filter_model.txt` 46,011 B / md5 `9c2b178b06425d4f10a924eb8eeae58e` 同样与源逐字节相同。
+- **体积差如实归因**：对 v0.4.73 交付包（8,184,971 B）净 **+937 B**。逐条目比对 **469 条未压缩条目**：**466 条完全同数，只有 3 条变了**——
+  `classes.dex` 4,525,988 → **4,527,636（+1,648）**、`assets/dexopt/baseline.prof` 5,237 → **5,257（+20）**、`assets/dexopt/baseline.profm` 647 → **645（−2）**。
+  +1,648 B 是 BUG3 + A2 四个代码提交的净量；baseline 两件的 ±20/−2 属 R8/基线非确定性，不按内容变更解释。
+- **硬约束核对**：`git diff --name-only v0.4.73-offline..HEAD -- app/src/main/res app/src/main/assets` **输出为空（0 个文件）**，随包 `redtv.db` / `filter_model.txt` md5 与上一版逐字节相同；
+  本版用户可见的变化只有经裁定的 BUG3 两句提示文案与复查页脚文案，无布局/图片资源改动。
+- **装机复认（雷电 Android 9）**：`serial=00efe0af` / `sdk=28` / `model=25060RK16C` / `boot_id=65698d23-2bbd-4725-ab0d-87a215d5d82b`。
+  装前 `adb pull` 回读 `base.apk` md5 `e341db92…`（=本机归档件，`device75_base.apk` 同 md5），装后 `versionCode=79` / `0.4.75-offline`，
+  **`firstInstallTime=2026-10-10 18:31:44` 未变**（覆盖升级，数据没清）、`lastUpdateTime=2026-10-25 10:11:59`。
+- **设备行为轮（v0.4.75-offline × 25060RK16C/Android 9 × r3/r3b/r3c）**，证据全量落 `C:/tmp/a2-ship75/`（PNG/log 按裁定不入 git）：
+  - **r3（10:13–10:15，0 落地，发生事故）**：设置页读数「待查 **418** 部」/「0.4.75-offline」（`r3_03_settings.png`、`r3_03.xml`）；进复查页首条《蓝盔特战队》、页脚新文案可见；
+    用 DPAD 滚到底后首次【确定】进入二次确认态（`r3_13_confirm_armed.png`）。为把按钮下方后果提示移入画面执行了一次 `input swipe`，**焦点被带回上方《热血军旗》卡的「清退这一部」**，
+    10:15:56 再按【确定】实际清退了 videoId=1455《热血军旗》（日志 `-749` 条线路）。**这是本轮操作事故，不是本版缺陷复现**。
+    经用户 10:2x 裁决「精确复原后继续」，按清退事务同一时间戳 `now=1792894556622` 精确复原：`tb_video` id=1455 `deleted=0,status=1`，749 条 `tb_play_line`
+    （`update_time=1792894556622`）`deleted=0`；本节写前再次只读复核设备库为 `1455|热血军旗|0|1|1792894556622` / 活线路 749 / 死线路 0 / 进度 0 行。
+    复原后复查页首帧 md5 `07af312558e84f2a831fbe82e8599675` 与事故前同帧（`r3b_08_review_page.png`）全等；事故后设备库快照导出在 `accident/redtv_accident_1016.db`（80,158,720 B），经过与复原依据见 `accident/ACCIDENT.txt`。
+  - **r3b（10:43–10:44，1/1 落地）**：复原后从 418 态只按 DPAD 重走一遍「滚到底 → 首次【确定】进入二次确认 → 再按【确定】」，
+    设置页「待查 **418 → 318** 部」（`r3b_12_settings_318.png`）⇒ 一轮复查命中 **100 条**（页容量 100），A2 的升序首屏 + 游标推进在设备上生效。
+  - **r3c（10:52–10:53，1/1 落地，独立 logcat 复验）**：先恢复 `review_mark` 回 418 基线，`adb logcat -c` 起手重走同一路径并落盘 1,200 行日志；
+    确认后日志出现 `10-25 10:53:39.636  5686  5727 I Review  : 复查游标推到 1792459374913`（`r3/r3c_logcat.txt` 第 1191 行），与 r3b 的 418→318 互证。
+  - **r3d（10:54–10:55，复原核对，非行为轮）**：把本轮测试自造的 `review_mark` 按基线删除（覆盖写保留 inode；`ls -lZ` 复核 `u0_a51:u0_a51` / `660` / `u:object_r:app_data_file:s0:c51,c256,c512,c768`，grep 游标 **0**），重启后设置页回到「待查 **418** 部」/「0.4.75-offline」（`r3d_05_settings.png`）。设备留在 418 基线，无测试游标残留。
+  - **未覆盖**：本版**只在交付包上做了复查页一条行为轮**；播放器 BUG3 ①②③④ 的设备证据来自更早的取证提交（`5b44b96` 等），**未在 0.4.75 包上重跑**；首页深滚/回顶、断网提示、自动采集、片库备份、片尾收场等同样未在 0.4.75 上重测。`DEF-QA-ANR-1` **仍 open**：dropbox 里 2 条 `data_app_anr` 均为 2026-10-24、v0.4.73-offline / PID 11665 的输入分发超时，本版复跑时 crash 缓冲 0 行、无新增 ANR，但这条缺陷本身未修。
+- **设备侧写入边界**：未卸载、未 `pm clear`、未点任何带清退性质的按钮（本次事故是焦点误落导致的非预期清退，已按用户裁决复原）；DB 侧唯一写入就是上述清退与复原。
+  唯一 prefs 写入是删除本轮自造的 `review_mark`（回到 `installTimeMs()` 基线）。全程未 push、未改 git config。
+- **tag**：本版打轻量标签 `v0.4.75-offline`，落在打版提交上；**不 push**。`v0.4.74-offline` 未打 tag、不回填。
+
 ## v0.4.73-offline / versionCode 77（2026-10-24 打版；用户 10-23 原话「2.S6放行」＝bump + tag + 归档 APK，**不含 push**）
 
 **本版 = 交付包 `150e3ec`（v0.4.72）之后的整条工作线**：首页「全部影视」Paging 3 改造（#455–#458）+ 播放器起播总预算 W2（#459、#461–#467）+ 产品名称口径文档（#460）+ 界面截图不进 git 的裁定（#481）。
