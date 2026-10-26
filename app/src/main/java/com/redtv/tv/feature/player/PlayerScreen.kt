@@ -65,6 +65,7 @@ import com.redtv.tv.core.data.WatchProgressRules
 import com.redtv.tv.core.player.HlsAdSkimmer
 import com.redtv.tv.core.spider.CollectScheduler
 import com.redtv.tv.core.spider.PlaybackGate
+import com.redtv.tv.core.util.CertTrust
 import com.redtv.tv.ui.components.BigButton
 import com.redtv.tv.ui.components.GoneHint
 import kotlinx.coroutines.Dispatchers
@@ -226,13 +227,13 @@ fun PlayerScreen(
      * 三条判死路径（报错/卡顿/起播超时）的唯一出口：先复核播放器此刻是不是其实已经播上了。
      * 返回 false 表示这条线其实还活着，不该烧掉。
      */
-    fun failLine(reason: String, resumeSec: Int): Boolean {
+    fun failLine(reason: String, resumeSec: Int, cause: Throwable? = null): Boolean {
         if (!shouldAbandonLine(player.playbackState == Player.STATE_READY, player.isPlaying)) {
             Log.i(STALL_TAG, "判死复核：线路已在播放，忽略换线[$reason]")
             return false
         }
         Log.w(STALL_TAG, "触发换线: [$reason] 续播点${resumeSec}s")
-        viewModel.onPlaybackFailed(resumeSec)
+        viewModel.onPlaybackFailed(resumeSec, CertTrust.isTrustFailure(cause))
         return true
     }
 
@@ -342,7 +343,11 @@ fun PlayerScreen(
 
             override fun onPlayerError(error: PlaybackException) {
                 // 报错后 currentPosition 可能是 TIME_UNSET；不夹一下，/1000 再 toInt() 会翻成正的 1511828489，续播点直接甩到片尾
-                failLine("播放器报错 ${error.errorCodeName}", (player.currentPosition.coerceAtLeast(0L) / 1000).toInt())
+                failLine(
+                    "播放器报错 ${error.errorCodeName}",
+                    (player.currentPosition.coerceAtLeast(0L) / 1000).toInt(),
+                    error.cause
+                )
             }
         }
         player.addListener(listener)

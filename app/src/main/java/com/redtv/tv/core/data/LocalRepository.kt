@@ -400,21 +400,33 @@ class LocalRepository(
     }
 
     // ---- 线路失败反馈（本地降权）----
-    suspend fun reportLineFail(videoId: Long, lineKey: String): Result<Unit> = ioResult("reportLineFail") {
-        val parsed = LineKey.parse(lineKey)
-        if (parsed == null) {
-            Log.w(TAG, "线路 key 非法，跳过降权: $lineKey")
-        } else {
-            val (siteId, lineName) = parsed
-            db.playLineDao().updateWeight(
-                videoId = videoId,
-                siteId = siteId,
-                lineName = lineName,
-                delta = -PlayLineEntity.WEIGHT_DECAY
-            )
+    suspend fun reportLineFail(videoId: Long, lineKey: String, certRejected: Boolean = false): Result<Unit> =
+        ioResult("reportLineFail") {
+            val parsed = LineKey.parse(lineKey)
+            if (parsed == null) {
+                Log.w(TAG, "线路 key 非法，跳过降权: $lineKey")
+            } else {
+                val (siteId, lineName) = parsed
+                if (certRejected) {
+                    // 证书不可信是"这台主机当前所有人都不该走"，写绝对值才能盖掉此前测速给的名次；
+                    // 下次测速/恢复探测会重新给分
+                    db.playLineDao().setWeight(
+                        videoId = videoId,
+                        siteId = siteId,
+                        lineName = lineName,
+                        weight = PlayLineEntity.CERT_WEIGHT
+                    )
+                } else {
+                    db.playLineDao().updateWeight(
+                        videoId = videoId,
+                        siteId = siteId,
+                        lineName = lineName,
+                        delta = -PlayLineEntity.WEIGHT_DECAY
+                    )
+                }
+            }
+            Unit
         }
-        Unit
-    }
 
     // ---- 继续观看（Flow 用于实时刷新）----
     /**

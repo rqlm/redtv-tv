@@ -165,7 +165,7 @@ class PlayerViewModel(
     }
 
     /** 播放器报错 / 黑屏超时回调：自动切换到下一条线路续播；断网时逐条换线必然全败，直接报网络错误 */
-    fun onPlaybackFailed(resumeSec: Int) {
+    fun onPlaybackFailed(resumeSec: Int, certRejected: Boolean = false) {
         val s = _uiState.value
         if (s.isLoading || s.streamUrl == null) return
         if (!NetworkMonitor.currentOnline()) {
@@ -178,7 +178,7 @@ class PlayerViewModel(
         }
         // 失败点要先落成续播点：线路全部试完时不会走 playOnCurrentLine，状态里留着旧值，用户按"重试"就从头播了
         _uiState.update { it.copy(resumeSec = resumeSec) }
-        switchToNextLine(s.episodeIndex, resumeSec)
+        switchToNextLine(s.episodeIndex, resumeSec, certRejected)
     }
 
     fun clearNotice() {
@@ -242,12 +242,12 @@ class PlayerViewModel(
     }
 
     /** 标记当前线路失败并上报后端降权，切到下一条可用线路；全部试完返回 false */
-    private fun switchToNextLine(episodeIndex: Int, resumeSec: Int): Boolean {
+    private fun switchToNextLine(episodeIndex: Int, resumeSec: Int, certRejected: Boolean = false): Boolean {
         val s = _uiState.value
         val failed = s.lineKey
         if (failed != null) {
             failedLines += failed
-            reportScope.launch { repository.reportLineFail(s.videoId, failed) }
+            reportScope.launch { repository.reportLineFail(s.videoId, failed, certRejected) }
         }
         val candidates = s.lines.filter { it.lineKey !in failedLines }
         val next = candidates.firstOrNull { line ->

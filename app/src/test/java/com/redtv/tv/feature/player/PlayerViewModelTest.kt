@@ -622,4 +622,33 @@ class PlayerViewModelTest {
         assertEquals("1#线路A", vm.uiState.value.lineKey)
         assertEquals(9_000L, vm.uiState.value.routeStartAtMs)
     }
+
+    @Test
+    fun `证书失败按证书口径上报`() = runTest(testDispatcher) {
+        coEvery { repo.requestPlay(100, 1, "2#线路B") } returns Result.success(playInfo("https://b/1.m3u8", "2#线路B"))
+        coEvery { repo.requestPlay(100, 1, "1#线路A") } returns Result.success(playInfo("https://a/1.m3u8", "1#线路A"))
+        coEvery { repo.reportLineFail(any(), any(), any()) } returns Result.success(Unit)
+
+        val vm = newVm()
+        advanceUntilIdle()
+        vm.onPlaybackFailed(resumeSec = 250, certRejected = true)
+        advanceUntilIdle()
+
+        assertEquals("1#线路A", vm.uiState.value.lineKey)
+        coVerify(timeout = 3_000) { repo.reportLineFail(100, "2#线路B", true) }
+    }
+
+    @Test
+    fun `普通播放失败显式按非证书上报`() = runTest(testDispatcher) {
+        coEvery { repo.requestPlay(100, 1, "2#线路B") } returns Result.success(playInfo("https://b/1.m3u8", "2#线路B"))
+        coEvery { repo.requestPlay(100, 1, "1#线路A") } returns Result.success(playInfo("https://a/1.m3u8", "1#线路A"))
+        coEvery { repo.reportLineFail(any(), any(), any()) } returns Result.success(Unit)
+
+        val vm = newVm()
+        advanceUntilIdle()
+        vm.onPlaybackFailed(resumeSec = 250)
+        advanceUntilIdle()
+
+        coVerify(timeout = 3_000) { repo.reportLineFail(100, "2#线路B", false) }
+    }
 }
