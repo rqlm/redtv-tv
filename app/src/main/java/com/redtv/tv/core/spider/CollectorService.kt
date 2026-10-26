@@ -19,10 +19,14 @@ import kotlinx.coroutines.withContext
 class CollectorService(
     private val context: Context,
     private val fetcher: CmsFetcher = CmsFetcher(),
+    /** 证书普查注入口：生产按需现建。**必须放在 databaseProvider 之前**，否则调用方的尾随 lambda 会绑到这里 */
+    private val certCensus: CertCensus? = null,
     /** 单测注入口：生产恒走 [AppDatabase.getDatabase] */
     private val databaseProvider: () -> AppDatabase = { AppDatabase.getDatabase(context) }
 ) {
     private val db by lazy { databaseProvider() }
+
+    private val census: CertCensus by lazy { certCensus ?: CertCensus(context, database = { db }) }
 
     /** 本段拦停数：实例字段，分段续跑每段归零（口径见 BLOCK_QUOTA_PER_ROUND） */
     private var blockedSoFar = 0
@@ -90,6 +94,10 @@ class CollectorService(
         // 段内计时从"这一段"开跑算起，不是从整轮算起：整轮跨段，每段各有一份预算
         val segmentStartedAt = android.os.SystemClock.elapsedRealtime()
         val outOfBudget = { CollectRound.outOfBudget(android.os.SystemClock.elapsedRealtime() - segmentStartedAt) }
+
+        // 证书普查按主机跑（库内 5.4 万条线路只在 53 台主机上）：每段最多 12 台 / 30 秒，
+        // 放在源循环之前，让本段新采的线路也能按刚判坏的主机直接定权
+        census.runInSegment(outOfBudget)
 
         for (site in sites) {
             // 上一段已经算过账的源不再重采：重采写不坏库（按条幂等），但这一轮就永远跑不到下一个源
@@ -599,7 +607,7 @@ class CollectorService(
                             episodeIndex = ordinal,
                             episodeName = ep.name.ifBlank { "第${ordinal}集" },
                             playUrl = ep.url,
-                            weight = 0
+                            weight = census.weightFor(ep.url)
                         )
                     )
                     if (inserted > 0) count++
