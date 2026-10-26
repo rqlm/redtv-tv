@@ -2,6 +2,51 @@
 
 > **取证路径口径（2026-10-19 校正）**：本文早期条目的现场产物实际落在**工作区根**（本仓库上一级 `ae672c2c/`）的 `.test/`，原先写成仓库相对路径所以点不开，现已统一加一层为 `../.test/`。仓库内另有同名 `.test/`，装的是 2026-10-18 之后各轮取证（`qa-ld-r3/r4/r5`、`qa-q1-q5`、`qa-q3-q5`、`qa-endw1`、`qa-nav1`），那部分从仓库根直接可解析，不加 `../`。
 
+## v0.4.76-offline / versionCode 80（2026-10-26 打版；用户原话「提交改动 再打板」）
+
+**本版 = tag `v0.4.75-offline` 之后的 5 个工作提交（4 个代码/测试 + 1 个文档），另加 1 个打版提交**
+（领先条数现跑 `git rev-list --count v0.4.75-offline..HEAD`，本节不写死数值）。提交链（旧→新）：
+`f3c7ca6` docs → `34e10e6` 换库 sidecar → `549a322` 播放器三条数据正确性 → `b2bd67a` 采集断点/判底 → `fc6f147` 审计 4A–4D + 批次 5。
+其中 `fc6f147` 是主体（40 文件 / +1,501 −86），内容为 2026-10-25/26 双轴审查后用户放行的整批修复：
+
+- **4A 片库备份/恢复耐久**：A-1 `DurableCopy` + 导出 fsync；A-2 暂存搬 WAL、checkpoint 失败即拒绝；A-3 列表侧 schema 指纹闸；A-4 `AppDatabase` 双检锁；A-5 恢复后清 `review_mark`。
+- **4B 采集入口**：`hasPlayableLine` 前置门（无线路空壳条目不落库）、响应体有界读取。
+- **4C 播放器/网络**：13 冷启动【确定】兜底改一次性消费；14 返回首页焦点恢复只认 `Landing`；15 播放表子表地址补根相对/协议相对；16 测速计时起点后移 + HTML 响应判死。
+- **4D 启动/设置**：17 库就绪门闩（`AppDatabase` 开库前 `await(30s)`）；18 设置页切 tab 回顶；19 电池豁免只问一次（`granted` 分支不写 `asked`）。
+- **批次 5**：FilterModel 阈值范围校验、日志脱敏 5 处、留证注释。
+
+- **交付件**：`release/redtv-tv-v0.4.76-offline.apk` — **8,190,163 B** / md5 `c1c6a86b9b81d1f7ed9dc684e1229f8d`（11:45:09 出包，`assembleRelease` 成功）。
+- **签名**：`apksigner verify --print-certs` → `CN=redtv, OU=redtv, O=redtv, C=CN`，SHA-256 `a9ee7c6ddb4a0ecd508eca8ee69f7708d4d860124b6236e7719e8f0ab5e7c6c7`（与 v0.4.75 同一正式密钥）。
+- **包内版本**：`aapt2 dump badging` → `versionCode='80' versionName='0.4.76-offline'`、`sdkVersion:'21'`、`targetSdkVersion:'34'`、`compileSdkVersion='34'`；版本改动只有 `app/build.gradle.kts` 两行。
+- **门禁（2026-10-26 实跑）**：`:app:testDebugUnitTest` **90 套件 / 805 tests / 0 failures / 0 errors / 0 skipped**；
+  `:tools:trainer:test` **6 套件 / 50 tests / 0/0/0**（合计 **96 套件 855 tests**，本节写前重新汇总 96 份 XML 得出）。
+  `:app:lintRelease` **0 error / 15 warning**（写前复核 `lint-results-release.xml`：15×Warning、0×Error；`grep -c '<issue'` 得 16 是把根节点 `<issues` 算进去）。按 R-3 裁定不做 warning 基线、不为清零去动。
+- **包内不变量核对**：`assets/redtv.db` **只有一行**（无 `-wal`/`-shm` 边车）；从交付包解出核对：
+  md5 `7d1e24f77b5f9e7b0342c29f839ab00f` 与仓库源逐字节相同、`integrity_check=ok`、`room_master_table.identity_hash=e148e706026c4735652fcd3f6b6aa356`，
+  行数 **1345 总 / 879 活 / 466 墓碑 / 101,880 线路 / 进度 0 行**；`assets/filter_model.txt` 46,011 B / md5 `9c2b178b06425d4f10a924eb8eeae58e` 同样与源逐字节相同。
+- **体积差如实归因**：对 v0.4.75 交付包（8,185,908 B）净 **+4,255 B**。逐条目比对 **470 条未压缩条目**：**466 条完全同数，只有 4 条变了**——
+  `AndroidManifest.xml` 13,048 → **13,120（+72，`usesCleartextTraffic="false"`）**、`classes.dex` 4,527,636 → **4,535,188（+7,552）**、
+  `assets/dexopt/baseline.prof` 5,257 → **5,266（+9）**、`assets/dexopt/baseline.profm` 645 → **640（−5）**。
+  +7,552 B 是 4A–4D + 批次 5 的净量；baseline 两件的 ±9/−5 属 R8 非确定性，不按内容变更解释。
+- **硬约束核对**：`git diff --name-only v0.4.75-offline..HEAD -- app/src/main/res app/src/main/assets` **输出为空（0 个文件）**，随包 `redtv.db` / `filter_model.txt` 与上一版逐字节相同，无布局/图片资源改动。
+- **装机复认（雷电 Android 9）**：`serial=00efe0af` / `sdk=28` / `model=25060RK16C` / `boot_id=098cae97-88ef-4c54-9a9d-ce677c99b5da`（本次重启后）。
+  装后回读 `base.apk` md5 `c1c6a86b…`（=本机归档件）、`versionCode=80` / `0.4.76-offline`，**`firstInstallTime=2026-10-10 18:31:44` 未变**（覆盖升级、数据没清）、
+  `lastUpdateTime=2026-10-26 11:45:40`；`deviceidle` 白名单仍为 `user,com.redtv.tv,10051`。
+- **设备行为轮（证据落 `docs/superpowers/specs/evidence/2026-10-26-4d5-batch/`，PNG/log 按裁定不入 git）**：
+  - **r1-ld（11:15–11:25，打版前同一来源树出包）**：源码最后修改 11:11:13，与本版只差版本号两行（该包已被 11:45 正式构建覆盖，按源码差异断言）。
+    36 件证据：冷启抢焦 **1/1 落地**（`HomeFocus: 冷启动聚焦续播卡 成功（第 2 次）`）；《弹孔》第 1 集连续播放 **62s**（截图 14:34→15:36）；
+    BACK 首次回详情页、再次回首页 `restore 结束 landed=true attempts=1 key=resume-1738`；7 份 logcat `FATAL EXCEPTION = 0`；
+    电池豁免两态均不重复请求（`granted=true asked=false，本次不请求` → 撤销豁免后 `granted=false asked=true，本次不请求`，4D-19 生效）；
+    设置页切 tab 回顶以同帧 md5 互证（`r1_src_top.png` = `r1_switch_back_top.png` = `d932e065…`）。
+  - **r4-1 / r4-2（13:56 / 13:57，交付包 v0.4.76）**：模拟器重启后两轮冷启均落 `touch=true` 分支，30 次抢焦未落地 →
+    【确定】兜底 **2/2**（与 4C-13 设计一致），FATAL=0；`片库体检[HEALTHY]`、电池豁免 `granted=true asked=true，本次不请求`；
+    首页继续观看首卡 `resume-1738` 高亮、其余「看到第 15/32 集」等原样（数据保留）。证据与读数见 `r4-ship76/summary.txt`。
+  - **落地数汇总**：抢焦落地 **1/3**（r1-ld 1/1；r4 0/2，均为已知 Android 9 雷电 `touch=true` 分支），【确定】兜底 **2/2**。
+  - **未覆盖**：播放行为轮未在 vc80 交付包上重跑（r1-ld 用的是同源打版前包）；断网横幅、首页深滚、自动采集、片库备份未重测。
+    `DEF-QA-ANR-1` **仍 open**（历史 dropbox 2 条，本版复跑无新增 ANR，缺陷本身未修）。
+- **设备侧写入边界**：未卸载、未 `pm clear`、未点任何带清退性质的按钮；r1-ld 播放满 30s 会按设计顺带改设备片库（已知口径）。
+- **tag**：本版打轻量标签 `v0.4.76-offline`，落在打版提交上；**不 push**。
+
 ## v0.4.75-offline / versionCode 79（2026-10-25 打版；用户原话「正式打板 装机测试」）
 
 **本版 = tag `v0.4.73-offline` 之后的整条工作线：9 个工作提交（4 个代码 + 5 个文档/取证），另加 1 个打版提交**
