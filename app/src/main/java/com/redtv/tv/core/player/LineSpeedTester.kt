@@ -2,9 +2,12 @@ package com.redtv.tv.core.player
 
 import android.util.Log
 import com.redtv.tv.core.data.LineCandidateDto
+import com.redtv.tv.core.data.local.PlayLineEntity
+import com.redtv.tv.core.util.CertTrust
 import com.redtv.tv.core.util.HttpClient
 import com.redtv.tv.core.util.LogSafe
 import java.io.ByteArrayOutputStream
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -35,22 +38,31 @@ object LineSpeed {
     /** 一个字节都没拉到：压到所有活线路之下，但不删线——瞬时抖动不该判死一条线路 */
     internal const val DEAD_WEIGHT = -50
 
-    /** 由快到慢：0 字节的无论算出来的"速度"多高都排最后 */
+    /** 由快到慢：证书不可信的排最后（哪怕字节更多），其次 0 字节，再按速率 */
     fun rank(samples: List<SpeedSample>): List<SpeedSample> =
         samples.sortedWith(
-            compareByDescending<SpeedSample> { it.bytes > 0 }
+            compareByDescending<SpeedSample> { !it.certRejected }
+                .thenByDescending { it.bytes > 0 }
                 .thenByDescending { it.bytesPerSec }
                 .thenByDescending { it.bytes }
         )
 
     fun weights(ranked: List<SpeedSample>): Map<String, Int> = ranked.mapIndexed { index, sample ->
-        sample.lineKey to if (sample.bytes <= 0L) DEAD_WEIGHT
-        else maxOf(MIN_ALIVE_WEIGHT, WIN_WEIGHT - index * RANK_STEP)
+        sample.lineKey to when {
+            sample.certRejected -> PlayLineEntity.CERT_WEIGHT
+            sample.bytes <= 0L -> DEAD_WEIGHT
+            else -> maxOf(MIN_ALIVE_WEIGHT, WIN_WEIGHT - index * RANK_STEP)
+        }
     }.toMap()
 }
 
-/** 一条线路的一次测速样本：[bytes] 是在 [elapsedMs] 内实际收到的字节数 */
-data class SpeedSample(val lineKey: String, val bytes: Long, val elapsedMs: Long) {
+/** 一条线路的一次测速样本：[bytes] 是在 [elapsedMs] 内实际收到的字节数；[certRejected] 表示证书链不可信 */
+data class SpeedSample(
+    val lineKey: String,
+    val bytes: Long,
+    val elapsedMs: Long,
+    val certRejected: Boolean = false,
+) {
 
     /** 整型够用（最快也就几 MB/s），比较时也不受浮点误差影响 */
     val bytesPerSec: Long get() = if (elapsedMs <= 0L) 0L else bytes * 1000 / elapsedMs
@@ -72,15 +84,26 @@ class LineSpeedTester {
     ): SpeedSample {
         // 先解析再起表：多码率线路要读主表和子表才拿得到分片地址，那两次连接的耗时不是"下载用时"，
         // 算进来会让需要多解析一层的线路被系统性压低。解析失败就是没测成，0 字节 / 0ms。
-        val url = runCatching { resolveSource(candidate.playUrl) }.getOrElse {
-            Log.w(LineSpeed.TAG, "测速解析地址失败，按 0 字节计: ${candidate.lineKey} ${LogSafe.message(it.message)}")
-            return SpeedSample(candidate.lineKey, 0L, 0L)
+        val url = try {
+            resolveSource(candidate.playUrl)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(LineSpeed.TAG, "测速解析地址失败，按 0 字节计: ${candidate.lineKey} ${LogSafe.message(e.message)}")
+            return SpeedSample(candidate.lineKey, 0L, 0L, CertTrust.isTrustFailure(e))
         }
         val startNs = clock()
-        val bytes = runCatching { download(url, clock) }
-            .onFailure { Log.w(LineSpeed.TAG, "测速异常，按 0 字节计: ${candidate.lineKey} ${LogSafe.message(it.message)}") }
-            .getOrDefault(0L)
-        return SpeedSample(candidate.lineKey, bytes, (clock() - startNs) / 1_000_000L)
+        var certRejected = false
+        val bytes = try {
+            download(url, clock)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            certRejected = CertTrust.isTrustFailure(e)
+            Log.w(LineSpeed.TAG, "测速异常，按 0 字节计: ${candidate.lineKey} ${LogSafe.message(e.message)}")
+            0L
+        }
+        return SpeedSample(candidate.lineKey, bytes, (clock() - startNs) / 1_000_000L, certRejected)
     }
 
     /**

@@ -1,10 +1,13 @@
 package com.redtv.tv.core.player
 
 import com.redtv.tv.core.data.LineCandidateDto
+import com.redtv.tv.core.data.local.PlayLineEntity
 import com.redtv.tv.core.util.HttpClient
 import io.mockk.every
 import io.mockk.mockkObject
 import io.mockk.unmockkAll
+import java.security.cert.CertPathValidatorException
+import javax.net.ssl.SSLHandshakeException
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Protocol
 import okhttp3.Request
@@ -12,6 +15,7 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -174,5 +178,77 @@ class LineSpeedTest {
         )
 
         assertEquals(4096L, measured.bytes)
+    }
+
+    @Test
+    fun `证书不可信的线路排最后，哪怕字节更多`() {
+        val ranked = LineSpeed.rank(
+            listOf(
+                SpeedSample("证书坏", LineSpeed.MAX_BYTES, 300, certRejected = true),
+                SpeedSample("死线", 0, 0),
+                SpeedSample("活线", 2 * 1024, 2900),
+            )
+        )
+        assertEquals(listOf("活线", "死线", "证书坏"), ranked.map { it.lineKey })
+    }
+
+    @Test
+    fun `证书样本权重写哨兵且不打乱其余名次`() {
+        val ranked = LineSpeed.rank(
+            listOf(
+                SpeedSample("fast", LineSpeed.MAX_BYTES, 500),
+                SpeedSample("slow", LineSpeed.MAX_BYTES, 1000),
+                SpeedSample("cert", LineSpeed.MAX_BYTES, 100, certRejected = true),
+            )
+        )
+        val weights = LineSpeed.weights(ranked)
+        assertEquals(100, weights["fast"])
+        assertEquals(90, weights["slow"])
+        assertEquals(PlayLineEntity.CERT_WEIGHT, weights["cert"])
+    }
+
+    @Test
+    fun `哨兵低于死线，恢复时不会误伤死线权重`() {
+        assertTrue(PlayLineEntity.CERT_WEIGHT < LineSpeed.DEAD_WEIGHT)
+    }
+
+    @Test
+    fun `下载抛 Trust anchor 异常时标成证书不可信`() {
+        every { HttpClient.speedGet(any()) } throws SSLHandshakeException("handshake").also {
+            it.initCause(CertPathValidatorException("Trust anchor for certification path not found."))
+        }
+
+        val measured = LineSpeedTester().measureOne(
+            candidate = LineCandidateDto("cert", "https://v.x.com/seg.ts"),
+            resolveSource = { it }
+        )
+
+        assertTrue(measured.certRejected)
+        assertEquals(0L, measured.bytes)
+    }
+
+    @Test
+    fun `Connection reset 不算证书不可信`() {
+        every { HttpClient.speedGet(any()) } throws
+            SSLHandshakeException("SSL handshake aborted: Connection reset by peer")
+
+        val measured = LineSpeedTester().measureOne(
+            candidate = LineCandidateDto("reset", "https://v.x.com/seg.ts"),
+            resolveSource = { it }
+        )
+
+        assertFalse(measured.certRejected)
+        assertEquals(0L, measured.bytes)
+    }
+
+    @Test
+    fun `解析阶段抛证书异常也标成证书不可信`() {
+        val measured = LineSpeedTester().measureOne(
+            candidate = LineCandidateDto("cert", "https://v.x.com/index.m3u8"),
+            resolveSource = { throw CertPathValidatorException("Trust anchor for certification path not found.") }
+        )
+
+        assertTrue(measured.certRejected)
+        assertEquals(0L, measured.elapsedMs)
     }
 }
