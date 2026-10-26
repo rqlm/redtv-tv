@@ -112,6 +112,9 @@ data class PlayLineEntity(
 ) {
     companion object {
         const val WEIGHT_DECAY = 25
+
+        /** 证书不可信哨兵：低于任何名次权重与多次失败衰减，恢复时按 <= 该值精确回滚 */
+        const val CERT_WEIGHT = -100_000
     }
 }
 

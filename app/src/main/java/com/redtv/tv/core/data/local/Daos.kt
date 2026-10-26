@@ -115,6 +115,16 @@ data class VideoLineStat(
     val maxEpisode: Int
 )
 
+/** 证书普查用：一个 HTTPS 主机 + 代表样本 + 线路条数（按条数降序决定本段先探谁） */
+data class HostLineRow(
+    @ColumnInfo(name = "host")
+    val host: String,
+    @ColumnInfo(name = "sampleUrl")
+    val sampleUrl: String,
+    @ColumnInfo(name = "lineCount")
+    val lineCount: Int
+)
+
 /** 回滚清退用：墓碑行连它被打上墓碑那一刻的时间戳，靠它认领同一批软删的线路 */
 data class VideoTombstoneRow(
     @ColumnInfo(name = "id")
@@ -347,6 +357,40 @@ interface PlayLineDao {
     /** 测速写权用绝对值（见 LineSpeed.weights）：只碰活线路，墓碑行名下的线路不该被任何按 video 维度的批量写复活 */
     @Query("UPDATE tb_play_line SET weight = :weight, update_time = :now WHERE video_id = :videoId AND source_site_id = :siteId AND line_name IS :lineName AND deleted = 0")
     suspend fun setWeight(videoId: Long, siteId: Long, lineName: String?, weight: Int, now: Long = System.currentTimeMillis()): Int
+
+    /** 证书普查用：活线路按 HTTPS 主机归组（主机小写），头部主机优先 */
+    @Query("""
+        SELECT lower(substr(play_url, 9, instr(substr(play_url, 9), '/') - 1)) AS host,
+               MIN(play_url) AS sampleUrl,
+               COUNT(*) AS lineCount
+        FROM tb_play_line
+        WHERE deleted = 0
+          AND lower(substr(play_url, 1, 8)) = 'https://'
+          AND instr(substr(play_url, 9), '/') > 0
+        GROUP BY host
+        ORDER BY lineCount DESC
+    """)
+    suspend fun getHttpsHosts(): List<HostLineRow>
+
+    /** 证书普查降权：整台主机的活线路压到哨兵。prefix 后必须紧跟 '/'，否则 a.com 会误中 a.com.evil */
+    @Query("""
+        UPDATE tb_play_line SET weight = :weight, update_time = :now
+        WHERE deleted = 0
+          AND weight <> :weight
+          AND lower(substr(play_url, 1, length(:prefix))) = :prefix
+          AND substr(play_url, length(:prefix) + 1, 1) = '/'
+    """)
+    suspend fun setWeightByUrlPrefix(prefix: String, weight: Int, now: Long = System.currentTimeMillis()): Int
+
+    /** 主机恢复可信：只把哨兵行改回采集基线 0，测速得到的正权重一行不碰 */
+    @Query("""
+        UPDATE tb_play_line SET weight = 0, update_time = :now
+        WHERE deleted = 0
+          AND weight <= :certWeight
+          AND lower(substr(play_url, 1, length(:prefix))) = :prefix
+          AND substr(play_url, length(:prefix) + 1, 1) = '/'
+    """)
+    suspend fun clearCertWeightByUrlPrefix(prefix: String, certWeight: Int, now: Long = System.currentTimeMillis()): Int
 
     /** 幂等采集用：某视频在某源某线路下已入库的集序号 */
     @Query("SELECT episode_index FROM tb_play_line WHERE video_id = :videoId AND source_site_id = :siteId AND deleted = 0 AND line_name IS :lineName")
