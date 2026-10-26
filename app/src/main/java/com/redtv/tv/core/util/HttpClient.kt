@@ -118,9 +118,27 @@ object HttpClient {
     /** 测速取字节：与 probeGet 同一套 UA/重定向口径，只是超时更紧 */
     fun speedGet(url: String): Response = speedClient.newCall(build(url, userAgent = null)).execute()
 
-    private fun build(url: String, userAgent: String?): Request = Request.Builder()
+    /**
+     * 证书普查口径：只验样本 URL 自身主机的证书，4 秒封顶，**不跟任何重定向**——
+     * 跟随跳转会把目标主机的证书结论记到本主机头上，恢复/降权都会打错对象。
+     */
+    internal val certProbeClient: OkHttpClient by lazy {
+        probeClient.newBuilder()
+            .connectTimeout(4, TimeUnit.SECONDS)
+            .readTimeout(4, TimeUnit.SECONDS)
+            .callTimeout(4, TimeUnit.SECONDS)
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .build()
+    }
+
+    /** 正常返回即视为 TLS 握手成功；失败异常交给 [com.redtv.tv.core.util.CertTrust] 分类 */
+    fun certProbe(url: String): Unit =
+        certProbeClient.newCall(build(url, userAgent = null, head = true)).execute().close()
+
+    private fun build(url: String, userAgent: String?, head: Boolean = false): Request = Request.Builder()
         .url(url)
         .apply { if (userAgent != null) header("User-Agent", userAgent) }
-        .get()
+        .apply { if (head) head() else get() }
         .build()
 }

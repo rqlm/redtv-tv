@@ -1,6 +1,7 @@
 package com.redtv.tv.core.util
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 /**
@@ -48,5 +49,21 @@ class HttpClientTest {
     fun `起播探测档仍共用同一连接池`() {
         assertEquals(HttpClient.cmsClient.connectionPool, HttpClient.startProbeClient.connectionPool)
         assertEquals(HttpClient.cmsClient.dispatcher, HttpClient.startProbeClient.dispatcher)
+    }
+
+    @Test
+    fun `证书普查档四项超时各四秒且不跟重定向`() {
+        val client = HttpClient.certProbeClient
+        assertEquals(4_000, client.connectTimeoutMillis)
+        assertEquals(4_000, client.readTimeoutMillis)
+        assertEquals(4_000, client.callTimeoutMillis)
+        assertFalse("重定向会把别的主机的证书结论记到这台", client.followRedirects)
+        assertFalse("SSL 重定向同理必须关掉", client.followSslRedirects)
+    }
+
+    @Test
+    fun `证书普查档仍共用同一连接池`() {
+        assertEquals(HttpClient.cmsClient.connectionPool, HttpClient.certProbeClient.connectionPool)
+        assertEquals(HttpClient.cmsClient.dispatcher, HttpClient.certProbeClient.dispatcher)
     }
 }
