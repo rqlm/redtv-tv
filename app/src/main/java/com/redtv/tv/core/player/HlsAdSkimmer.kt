@@ -43,18 +43,36 @@ object HlsAdSkimmer {
         val second = readPlaylist(child) ?: return emptyList()
         adWindowsMs(second)
     }.getOrElse {
-        Log.w(TAG, "播放表探测失败，本轮不跳广告: ${it.message}")
+        Log.w(TAG, "播放表探测失败，本轮不跳广告: ${LogSafe.message(it.message)}")
         emptyList()
     }
 
-    /** 多码率主表取第一条子表地址（与 ExoPlayer 的默认选择一致），相对地址按主表位置解析 */
+    /** 多码率主表取第一条子表地址（与 ExoPlayer 的默认选择一致），地址按主表位置解析 */
     internal fun resolveChild(playlist: String, baseUrl: String): String? {
         val child = playlist.lineSequence()
             .map { it.trim() }
             .firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
             ?: return null
-        return if (child.startsWith("http")) child
-        else baseUrl.substringBeforeLast('/', "") + "/" + child
+        return resolveUrl(baseUrl, child)
+    }
+
+    /**
+     * 子表地址解析。源站的主表里四类写法都出现过：绝对地址、协议相对（`//cdn/...`）、
+     * 根相对（`/root/...`）与普通相对路径；主表本身还可能只有 host、没有路径。
+     * 只手拼"最后一段斜杠 + 地址"会把前两类拼成 `https://host/dir//...`，基址无路径时更会拼出 `https:/x`。
+     */
+    internal fun resolveUrl(baseUrl: String, child: String): String {
+        if (child.startsWith("http://") || child.startsWith("https://")) return child
+        val schemeEnd = baseUrl.indexOf("://")
+        if (schemeEnd <= 0) return child
+        val scheme = baseUrl.substring(0, schemeEnd)
+        if (child.startsWith("//")) return "$scheme:$child"
+        val authorityStart = schemeEnd + 3
+        val pathStart = baseUrl.indexOf('/', authorityStart).let { if (it < 0) baseUrl.length else it }
+        val authority = baseUrl.substring(authorityStart, pathStart)
+        if (child.startsWith("/")) return "$scheme://$authority$child"
+        val dirEnd = baseUrl.lastIndexOf('/').coerceAtLeast(pathStart)
+        return baseUrl.substring(0, dirEnd) + "/" + child
     }
 
     /** 播放表正文 → 广告窗：被一对孤立 DISCONTINUITY 夹住、时长 8~60 秒的分段块 */
@@ -133,6 +151,6 @@ object HlsAdSkimmer {
             val text = out.toString("UTF-8")
             if (!text.trimStart().startsWith("#EXTM3U")) null else text
         }
-    }.onFailure { Log.w(TAG, "播放表读取异常，本轮不跳广告: ${it.message}") }
+    }.onFailure { Log.w(TAG, "播放表读取异常，本轮不跳广告: ${LogSafe.message(it.message)}") }
         .getOrNull()
 }

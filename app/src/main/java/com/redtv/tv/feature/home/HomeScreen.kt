@@ -338,7 +338,9 @@ fun HomeScreen(
     val restoreFocusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         val key = viewModel.lastFocusedKey
-        if (!viewModel.resumeFocusDone || key == null) return@LaunchedEffect
+        if (!HomeFocusRestore.shouldRestoreFocus(coldStartCandidate, viewModel.resumeFocusDone) || key == null) {
+            return@LaunchedEffect
+        }
         var attempts = 0
         var landed = false
         var reqFailStreak = 0
@@ -449,9 +451,14 @@ fun HomeScreen(
                     }
                 }
                 .then(
-                    if (viewModel.lastFocusedKey == key && viewModel.resumeFocusDone)
+                    if (
+                        viewModel.lastFocusedKey == key &&
+                        HomeFocusRestore.shouldRestoreFocus(coldStartCandidate, viewModel.resumeFocusDone)
+                    ) {
                         Modifier.focusRequester(restoreFocusRequester)
-                    else Modifier
+                    } else {
+                        Modifier
+                    }
                 )
         }
     }

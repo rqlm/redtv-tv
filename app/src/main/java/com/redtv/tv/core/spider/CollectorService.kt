@@ -127,6 +127,8 @@ class CollectorService(
                     "${site.name} 用完本段预算（跑了 ${(android.os.SystemClock.elapsedRealtime() - segmentStartedAt) / 1000} 秒），" +
                         "断点记在 typeId=${cursor.typeId} 第 ${cursor.page} 页，剩下的由下一段续"
                 )
+                // KEEP 在 Worker 路径会被丢掉（同一工单还在跑），那边由 Worker 的 continuePausedRound
+                // 用 REPLACE + 固定 60s 接力；这里只对首启空库的直调路径（DataInitializer）有效
                 CollectScheduler.scheduleNextSegment(context)
                 return CollectResult(
                     scanned = done.sumOf { it.scanned } + outcome.scanned,
@@ -399,6 +401,9 @@ class CollectorService(
                     } else if (SynopsisGate.rejects(context, item.name, item.desc)) {
                         android.util.Log.i("CollectorService", "《${item.name}》简介与片单同名条目零重合，判同名异物拒收")
                         rejected++
+                    } else if (!hasPlayableLine(item)) {
+                        android.util.Log.i("CollectorService", "《${item.name}》(${item.year.ifBlank { "-" }}) 没有任何可用播放地址，不入库")
+                        rejected++
                     } else {
                         // 模型说了算：出厂阈值不可达 ⇒ 这一句今天恒等于 status = 1
                         val gate = decideStatus(
@@ -604,6 +609,15 @@ class CollectorService(
         android.util.Log.d("CollectorService", "视频 ${item.name} 插入 $count 条线路 (${lines.size} 个线路)")
         return count
     }
+
+    /**
+     * 新建前必须至少有一条能解析出地址的线路。
+     *
+     * 空白/不可解析的播放串算出 0 集，而形态闸门只拦"恰好 1 集"，0 集会直接穿到 insert，
+     * 在片库里留下一张点开就报错的空壳封面。只看新建分支：已有条目的补线路路径不受影响。
+     */
+    internal fun hasPlayableLine(item: CmsVideoItem): Boolean =
+        splitPlayUrlBlocks(item.playUrl).any { parseEpisodes(it).isNotEmpty() }
 
     /** 形态判定用：该条目最长的一条线路有几集（<=1 即电影形态）。
      *  火狐系整块打包线按集名跨度读，"第1-20集…第61-80集完结"是 80 集不是 4 行 */

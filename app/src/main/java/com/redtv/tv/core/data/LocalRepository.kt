@@ -33,9 +33,6 @@ private const val SPEED_TEST_INTERVAL_MS = 12 * 60 * 60 * 1000L
 private const val PREF = "redtv"
 private const val SPEED_TESTED_KEY = "line_speed_"
 
-/** 采后复查游标：上一轮的边界——那一页里最新一条的入库时刻（队列按升序取最早一页） */
-private const val REVIEW_MARK_KEY = "review_mark"
-
 /** 复查一页最多列这么多条：遥控器整页滚着看，再多就不是给人逐条判的了 */
 private const val REVIEW_PAGE_LIMIT = 100
 
@@ -249,7 +246,7 @@ class LocalRepository(
      * 采集的时间，必然早于装机时刻，所以这条基线天然把自带片挡在门外，只露出设备自己采回来的。
      */
     suspend fun reviewSinceMs(): Long = withContext(Dispatchers.IO) {
-        val mark = reviewPrefs.getLong(REVIEW_MARK_KEY, 0L)
+        val mark = reviewPrefs.getLong(ReviewCursor.KEY, 0L)
         if (mark > 0L) mark else installTimeMs()
     }
 
@@ -280,6 +277,10 @@ class LocalRepository(
      * 观看痕迹一起清，见 HIST-2）。dedup_key 留在墓碑行上，采集端命中即永久拒收，所以退掉不会再被采回来。
      *
      * 一次只退用户按了确定的那一条。批量默认勾选不做——删除类操作的守卫要用户原话。
+     *
+     * 不持 SpiderWriteGate：这里是用户主动动作下的短事务，而采集/回填写线路时已各自跳过
+     * `deleted == 1` 的墓碑行（见 CollectorService 与 TargetBackfillService 的 existing.deleted 分支），
+     * 错过闸门也不会把已清退的线路写回来。
      */
     suspend fun purgeReviewed(videoId: Long): Result<Int> = ioResult("purgeReviewed") {
         val now = System.currentTimeMillis()
@@ -302,7 +303,7 @@ class LocalRepository(
      * 取哪一条由页面决定（见 `ReviewViewModel.markDone`），仓库只负责落盘。
      */
     suspend fun markReviewDone(mark: Long): Result<Unit> = ioResult("markReviewDone") {
-        reviewPrefs.edit().putLong(REVIEW_MARK_KEY, mark).apply()
+        reviewPrefs.edit().putLong(ReviewCursor.KEY, mark).apply()
         Log.i(REVIEW_TAG, "复查游标推到 $mark")
         Unit
     }

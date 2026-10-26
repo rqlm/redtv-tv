@@ -29,8 +29,9 @@ object LibraryIntegrity {
     private val STAMP = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US)
 
     /**
-     * 必须在任何一次取库（[AppDatabase.getDatabase]）之前调用。同步执行：
-     * 这是开库的前置动作，改成异步就等于让 Room 先跑。
+     * 必须在任何一次取库（[AppDatabase.getDatabase]）之前完成。
+     * 由 [LibraryReadiness] 把这条时序钉在开库入口：调用方可以在 IO 上异步跑本函数，
+     * 开库路径会等门闩，不会让 Room 先跑。
      */
     fun checkAndRecover(context: Context): Verdict {
         val dbFile = context.getDatabasePath(AppDatabase.DB_NAME)

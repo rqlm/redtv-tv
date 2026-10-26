@@ -7,6 +7,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.ResponseBody
+import okio.Buffer
 import java.io.IOException
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
@@ -15,7 +17,14 @@ import java.util.Locale
 /**
  * CMS 采集源客户端（TVBox type 0/1）
  */
-class CmsFetcher {
+class CmsFetcher(
+    /** 单次响应体的字节上限：坏源把整页塞成几百 MB 时，采集进程不能跟着一起 OOM */
+    private val maxBodyBytes: Long = MAX_BODY_BYTES
+) {
+
+    init {
+        require(maxBodyBytes > 0) { "响应体上限必须为正数: $maxBodyBytes" }
+    }
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -58,9 +67,32 @@ class CmsFetcher {
     private suspend fun fetchJson(url: String): CmsResponse {
         return HttpClient.cmsGet(url).use { response ->
             if (!response.isSuccessful) throw CmsHttpException(response.code, url)
-            val body = response.body?.string() ?: throw IOException("响应体为空: ${LogSafe.url(url)}")
-            parseResponse(body)
+            val body = response.body ?: throw IOException("响应体为空: ${LogSafe.url(url)}")
+            parseResponse(readCapped(body))
         }
+    }
+
+    /**
+     * 有界读取响应体：只多读 1 字节用来判断"是否越界"，于是**正好等于上限**的响应照常解析。
+     * 解码不自己实现——把已读进 [Buffer] 的字节套一层 [ResponseBody] 再走 `string()`，
+     * charset 与 BOM 处理跟原来逐字节一致。
+     */
+    private fun readCapped(body: ResponseBody): String {
+        val source = body.source()
+        val buffer = Buffer()
+        var total = 0L
+        while (true) {
+            val read = source.read(buffer, minOf(READ_CHUNK_BYTES, maxBodyBytes - total + 1))
+            if (read == -1L) break
+            total += read
+            if (total > maxBodyBytes) throw CmsBodyTooLargeException(maxBodyBytes)
+        }
+        val capped = object : ResponseBody() {
+            override fun contentType() = body.contentType()
+            override fun contentLength() = total
+            override fun source() = buffer
+        }
+        return capped.string()
     }
 
     private fun appendParam(api: String, param: String): String {
@@ -106,6 +138,11 @@ class CmsFetcher {
     }
 
     companion object {
+        /** 默认单次响应体上限 8 MiB：19 站实测单页 JSON 都在 1 MiB 以内，留足余量又不至于被坏源拖垮 */
+        internal const val MAX_BODY_BYTES = 8L * 1024 * 1024
+
+        private const val READ_CHUNK_BYTES = 8L * 1024
+
         /**
          * 源站条目时间 `vod_time`（形如 `2026-10-11 08:00:00`）→ epoch millis。
          *
@@ -151,6 +188,12 @@ class CmsFetcher {
  * 和回填日志，而 CMS 地址的查询串里可能夹着 token/签名。要定位就取 [url]，按主机打。
  */
 class CmsHttpException(val code: Int, val url: String) : IOException("CMS 请求失败: $code")
+
+/**
+ * CMS 响应体超过字节上限。继承 IOException 才能被 ErrorClassifier 认成网络类异常；
+ * message 同样不带地址——它会流进 UI 文案与采集日志。
+ */
+class CmsBodyTooLargeException(val limit: Long) : IOException("CMS 响应体超过 $limit 字节上限")
 
 data class CmsResponse(
     val raw: JsonObject,

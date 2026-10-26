@@ -11,11 +11,14 @@ import android.util.Log
 import androidx.work.Configuration
 import androidx.work.WorkManager
 import com.redtv.tv.core.spider.CollectWorkerFactory
+import com.redtv.tv.core.util.BatteryExemptionPlan
 
 class RedtvApp : Application(), Configuration.Provider {
 
     private companion object {
         const val TAG = "RedtvApp"
+        const val BATTERY_PREFS = "battery"
+        const val KEY_BATTERY_ASKED = "asked"
     }
 
     override fun onCreate() {
@@ -45,19 +48,28 @@ class RedtvApp : Application(), Configuration.Provider {
 
     /**
      * 请求电池优化豁免，确保 WorkManager 定时任务不被 Doze 模式延迟。
+     * 只问一次：发起成功后落标记；失败不落，下次冷启动还有一次机会。
      * 同样只图不因"要省电设置"而开不了机：拿不到豁免最多是定时采集被延后。
      */
     private fun requestBatteryOptimizationExemption() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
         runCatching {
             val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
-            if (powerManager.isIgnoringBatteryOptimizations(packageName)) return
+            val granted = powerManager.isIgnoringBatteryOptimizations(packageName)
+            val prefs = getSharedPreferences(BATTERY_PREFS, Context.MODE_PRIVATE)
+            val asked = prefs.getBoolean(KEY_BATTERY_ASKED, false)
+            if (!BatteryExemptionPlan.shouldAsk(Build.VERSION.SDK_INT, granted, asked)) {
+                Log.i(TAG, "电池豁免：granted=$granted asked=$asked，本次不请求")
+                return
+            }
             val intent = Intent().apply {
                 action = Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS
                 data = Uri.parse("package:$packageName")
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             startActivity(intent)
+            prefs.edit().putBoolean(KEY_BATTERY_ASKED, true).apply()
+            Log.i(TAG, "电池豁免：已发起一次性请求")
         }.onFailure {
             // 部分厂商 ROM 不支持此 Intent，也可能没有这个设置页
             Log.w(TAG, "电池优化豁免请求失败，定时采集可能被 Doze 延迟", it)

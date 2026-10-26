@@ -54,6 +54,44 @@ object LibraryBackupGate {
     enum class RestoreVerdict { OK, NO_FILE, NOT_READABLE, NOT_SQLITE, CORRUPT, SCHEMA_MISMATCH }
 
     /**
+     * 列表侧的判读。这里不做 integrity_check（那是恢复时的事），但 `identity_hash` 必须当场比：
+     * 跨版本/别的 App 的库存进列表，用户按了恢复才发现版本不对，那时覆盖已经不可逆。
+     */
+    fun listingVerdict(
+        filePresent: Boolean,
+        canRead: Boolean,
+        sqliteHeaderOk: Boolean,
+        openOk: Boolean,
+        schemaHashOk: Boolean
+    ): RestoreVerdict = when {
+        !filePresent -> RestoreVerdict.NO_FILE
+        !canRead -> RestoreVerdict.NOT_READABLE
+        !sqliteHeaderOk -> RestoreVerdict.NOT_SQLITE
+        !openOk -> RestoreVerdict.CORRUPT
+        !schemaHashOk -> RestoreVerdict.SCHEMA_MISMATCH
+        else -> RestoreVerdict.OK
+    }
+
+    /**
+     * 水位线重试：checkpoint 是"等读事务让路"的事，被占着时返回 busy=1 而不是抛错。
+     * 成不成仍由 [checkpointComplete] 判读；这里只负责试几次、隔多久。
+     * wait 做成参数只为单测能数清重试次数，生产恒走 Thread.sleep。
+     */
+    fun settle(
+        attempts: Int,
+        delayMs: Long,
+        probe: () -> Boolean,
+        wait: (Long) -> Unit = { Thread.sleep(it) }
+    ): Boolean {
+        require(attempts > 0) { "attempts must be > 0" }
+        for (attempt in 1..attempts) {
+            if (probe()) return true
+            if (attempt < attempts) wait(delayMs)
+        }
+        return false
+    }
+
+    /**
      * 进度行的设备号改写。换到另一台机器恢复时，旧机器那套 device_id 会把"继续观看"和"已看完"
      * 整栏隔离掉（tb_watch_progress 是全库唯一带 device_id 的表，读路径一律按它过滤）。
      * 用 IS NOT 而不是 <>：后者遇到 device_id 为 NULL 的历史行会判成 unknown 而漏掉。

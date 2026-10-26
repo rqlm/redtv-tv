@@ -6,6 +6,7 @@ import com.redtv.tv.core.data.CatalogMigrations
 import com.redtv.tv.core.data.DataInitializer
 import com.redtv.tv.core.data.LibraryBackup
 import com.redtv.tv.core.data.LibraryIntegrity
+import com.redtv.tv.core.data.LibraryReadiness
 import com.redtv.tv.core.data.LibraryRecovery
 import com.redtv.tv.core.data.LocalRepository
 import com.redtv.tv.core.spider.CollectScheduler
@@ -82,14 +83,25 @@ object ServiceLocator {
         NetworkMonitor.init(context.applicationContext)
         appContext = context.applicationContext
         backup = LibraryBackup(appContext)
-        // 换库必须发生在 Room 第一次开库之前，所以是同步的、也是 init 的第一件事：
-        // 库一旦打开，覆盖文件就等于在活的连接上抽掉底，SQLite 会当场把片库写坏。
-        backup.applyPendingRestore()
-        // 体检也排在开库前：残骸要是先进了 Room 的手，之后每次启动都在同一个地方崩，永远等不到自愈
-        LibraryIntegrity.checkAndRecover(appContext)
-        // 体检刚记下的那笔账当场读进流：横幅要在"把库弄坏的那一次开机"就挂上，而不是等下次冷启动
-        _libraryRecoveryNotice.value = LibraryRecovery.pendingNotice(appContext)
+        // 换库与体检必须早于 Room 第一次开库（库一旦打开，覆盖文件就等于在活的连接上抽掉底），
+        // 但不必占着主线程等：先关上门闩，做完再开。所有开库路径在 AppDatabase.getDatabase 里等这道门闩。
+        LibraryReadiness.shared.begin()
         repository = LocalRepository(context.applicationContext)
+        appScope.launch {
+            try {
+                backup.applyPendingRestore()
+                LibraryIntegrity.checkAndRecover(appContext)
+                // 体检刚记下的那笔账读进流：横幅要在"把库弄坏的那一次开机"就挂上
+                _libraryRecoveryNotice.value = LibraryRecovery.pendingNotice(appContext)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // 与 LibraryIntegrity 内部一致：体检没跑成也不拦开库，让原有告警去报
+                Log.e(TAG, "换库/片库体检异常，按原样继续开库", e)
+            } finally {
+                LibraryReadiness.shared.finish()
+            }
+        }
 
         runAllStages()
     }

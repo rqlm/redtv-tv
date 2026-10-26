@@ -1,7 +1,19 @@
 package com.redtv.tv.core.player
 
+import com.redtv.tv.core.data.LineCandidateDto
+import com.redtv.tv.core.util.HttpClient
+import io.mockk.every
+import io.mockk.mockkObject
+import io.mockk.unmockkAll
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 /**
@@ -10,7 +22,29 @@ import org.junit.Test
  */
 class LineSpeedTest {
 
+    @Before
+    fun setUp() {
+        mockkObject(HttpClient)
+    }
+
+    @After
+    fun tearDown() {
+        unmockkAll()
+    }
+
     private fun sample(key: String, bytes: Long, elapsedMs: Long) = SpeedSample(key, bytes, elapsedMs)
+
+    private fun stubSpeedResponse(bytes: ByteArray, contentType: String) {
+        every { HttpClient.speedGet(any()) } answers {
+            Response.Builder()
+                .request(Request.Builder().url("https://stub.local").build())
+                .protocol(Protocol.HTTP_1_1)
+                .code(200)
+                .message("stub")
+                .body(bytes.toResponseBody(contentType.toMediaType()))
+                .build()
+        }
+    }
 
     @Test
     fun `同样用时拉得多的排前面`() {
@@ -86,5 +120,59 @@ class LineSpeedTest {
     fun `空样本不炸`() {
         assertTrue(LineSpeed.rank(emptyList()).isEmpty())
         assertTrue(LineSpeed.weights(emptyList()).isEmpty())
+    }
+
+    /**
+     * 多码率线路要先读主表、再读子表才能拿到分片地址。若计时从解析之前起算，这两次连接的
+     * 耗时会被算进"下载用时"，同码率的线路解析层数不同，速率就被系统性压低。
+     */
+    @Test
+    fun `解析地址在计时开始之前完成`() {
+        stubSpeedResponse(ByteArray(2048), "video/mp2t")
+        val events = mutableListOf<String>()
+        val measured = LineSpeedTester().measureOne(
+            candidate = LineCandidateDto("line", "https://v.x.com/index.m3u8"),
+            clock = { events += "clock"; events.size * 1_000_000L },
+            resolveSource = { events += "resolve"; "https://v.x.com/seg.ts" }
+        )
+
+        assertTrue("解析必须发生在第一次取表之前", events.indexOf("resolve") < events.indexOf("clock"))
+        assertEquals(2048L, measured.bytes)
+    }
+
+    @Test
+    fun `解析失败按零字节零耗时计`() {
+        var now = 0L
+        val measured = LineSpeedTester().measureOne(
+            candidate = LineCandidateDto("broken", "not-a-url"),
+            clock = { now += 1_000_000; now },
+            resolveSource = { error("解析失败") }
+        )
+
+        assertEquals(0L, measured.bytes)
+        assertEquals(0L, measured.elapsedMs)
+    }
+
+    /** WAF 拦截页是 200 + text/html：字节再多也不是流，不能当吞吐算 */
+    @Test
+    fun `HTML 响应按零字节计`() {
+        stubSpeedResponse("<html><body>blocked</body></html>".toByteArray(), "text/html; charset=utf-8")
+        val measured = LineSpeedTester().measureOne(
+            candidate = LineCandidateDto("waf", "https://v.x.com/seg.ts"),
+            resolveSource = { it }
+        )
+
+        assertEquals(0L, measured.bytes)
+    }
+
+    @Test
+    fun `非 HTML 响应正常计字节`() {
+        stubSpeedResponse(ByteArray(4096) { 1 }, "video/mp2t")
+        val measured = LineSpeedTester().measureOne(
+            candidate = LineCandidateDto("ok", "https://v.x.com/seg.ts"),
+            resolveSource = { it }
+        )
+
+        assertEquals(4096L, measured.bytes)
     }
 }

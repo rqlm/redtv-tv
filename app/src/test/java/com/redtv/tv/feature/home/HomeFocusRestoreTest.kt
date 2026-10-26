@@ -1,6 +1,8 @@
 package com.redtv.tv.feature.home
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -88,5 +90,26 @@ class HomeFocusRestoreTest {
                 target = 2, reqFailed = false, reqFailStreak = 0
             )
         )
+    }
+
+    /**
+     * 返回首页要不要恢复焦点：只有"冷启动且那次抢焦还没落地"这一种情形必须拦住。
+     * 旧门禁只看 resumeFocusDone，而这枚标记只在冷启动落地时置真——老盒子整场会话都抢不上，
+     * 于是从详情/播放页返回首页时恢复路径被永久挡住。
+     */
+    @Test
+    fun `冷启动那次还没抢到焦点时返回首页不恢复`() {
+        assertFalse(HomeFocusRestore.shouldRestoreFocus(coldStartCandidate = true, resumeFocusDone = false))
+    }
+
+    @Test
+    fun `冷启动确认抢焦失败后返回首页仍然恢复`() {
+        assertTrue(HomeFocusRestore.shouldRestoreFocus(coldStartCandidate = true, resumeFocusDone = true))
+    }
+
+    @Test
+    fun `非冷启动会话返回首页一律恢复`() {
+        assertTrue(HomeFocusRestore.shouldRestoreFocus(coldStartCandidate = false, resumeFocusDone = false))
+        assertTrue(HomeFocusRestore.shouldRestoreFocus(coldStartCandidate = false, resumeFocusDone = true))
     }
 }

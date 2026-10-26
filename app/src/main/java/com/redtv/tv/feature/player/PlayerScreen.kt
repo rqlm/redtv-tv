@@ -593,6 +593,8 @@ fun PlayerScreen(
                 }
             },
             update = { it.player = player },
+            // 离开播放页时断开，免得 PlayerView 还攥着 ExoPlayer/Surface 直到 dispose
+            onRelease = { it.player = null },
             modifier = Modifier.fillMaxSize()
         )
 

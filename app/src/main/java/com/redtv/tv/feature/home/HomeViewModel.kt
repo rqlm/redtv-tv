@@ -256,4 +256,20 @@ class HomeViewModel(private val repository: LocalRepository) : ViewModel() {    
 object ColdStartResume {
     @Volatile
     var action: (() -> Unit)? = null
+
+    /**
+     * 处理一次按键，返回 true 表示按键已被兜底吃掉、不要再往下派发。
+     *
+     * 长按【确定】时系统会连续送 ACTION_DOWN(repeatCount>0)：这些重复键必须吞掉（否则漏给下层会
+     * 触发卡片自己的点击），但不能重复续播，也不能提前摘掉兜底。只有 repeatCount 归零的那次才
+     * 真正执行，并且先摘再调——动作内部再读兜底时不会看到已被消费的旧值。
+     */
+    internal fun consume(actionDown: Boolean, repeatCount: Int, isEnter: Boolean): Boolean {
+        val resume = action ?: return false
+        if (!actionDown || !isEnter) return false
+        if (repeatCount > 0) return true
+        action = null
+        resume()
+        return true
+    }
 }

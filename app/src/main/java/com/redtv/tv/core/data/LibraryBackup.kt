@@ -94,20 +94,17 @@ class LibraryBackup(private val context: Context) {
                 // 反复试到水位线全部并回主文件为止：库被读事务占着时 checkpoint 返回 busy=1 而不是抛错，
                 // 先前的版本不读结果行，拷出来的备份就静默缺最近的写入（U 盘交到下一台机器时没人看得出）。
                 // 试不成宁可整单失败——一份缺帧的"备份"比没有备份更危险
-                var merged = false
-                for (attempt in 1..CHECKPOINT_ATTEMPTS) {
-                    if (db.checkpointVerified()) {
-                        merged = true
-                        break
-                    }
-                    if (attempt < CHECKPOINT_ATTEMPTS) Thread.sleep(CHECKPOINT_RETRY_DELAY_MS)
-                }
+                val merged = LibraryBackupGate.settle(
+                    attempts = CHECKPOINT_ATTEMPTS,
+                    delayMs = CHECKPOINT_RETRY_DELAY_MS,
+                    probe = { db.checkpointVerified() }
+                )
                 if (!merged) throw IOException("WAL 未并回主文件，放弃本次导出")
                 val dest = File(target.dir, LibraryBackupGate.fileName(stamp))
                 // 先写 .part 再改名：拷到一半断电/U 盘被拔，留下的是一份残缺文件却顶着一个合法文件名，
                 // 下次会被当成可用的备份恢复
                 val part = File(target.dir, "${dest.name}.part")
-                dbFile.copyTo(part, overwrite = true)
+                DurableCopy.copy(dbFile, part)
                 if (dest.exists()) dest.delete()
                 if (!part.renameTo(dest)) throw IOException("备份改名失败")
                 // 改名成功只说明"拷完了"，不说明"拷贝期间源库没被并发改写"。对 U 盘上的成品当场
@@ -192,13 +189,15 @@ class LibraryBackup(private val context: Context) {
 
     suspend fun scan(): Scan = withContext(Dispatchers.IO) {
         val volumes = candidateVolumes()
+        // 本机指纹只读一次：每条备份都开一次本地库既慢，答案也不会不同
+        val expectedHash = onDiskIdentityHash()
         val entries = volumes
             .flatMap { volume -> listBackups(volume.dir).map { it to volume } }
             .distinctBy { (file, _) -> file.absolutePath }
             // 文件名带定宽时刻，字典序就是时间序，倒着排最新在上
             .sortedByDescending { (file, _) -> file.name }
             .take(LibraryBackupGate.MAX_LISTED)
-            .map { (file, volume) -> inspect(file, volume) }
+            .map { (file, volume) -> inspect(file, volume, expectedHash) }
         Scan(volumes.firstOrNull { probeWritable(it.dir) }, entries)
     }
 
@@ -209,12 +208,14 @@ class LibraryBackup(private val context: Context) {
 
     /**
      * 列每一条都要开一次库数活部数，所以只读打开、只跑两条 COUNT，不做 integrity_check（那是恢复时才做的）。
+     * `identity_hash` 例外：它决定这份库能不能覆盖本机，必须在列表阶段就判出来；
+     * 对不上时仍把条数摆给人看（"里面有 879 部，只是版本对不上"），只是恢复按钮不可点。
      *
      * 刻意**不**在这里清 `-wal`/`-shm`（与 [dropOwnSidecars] 的口径不同）：列表面对的是盘上任意一份同名文件，
      * 旁挂文件可能是别人整目录手抄来的、里面带着真尾帧，删它等于替用户丢数据；代价只是每次翻列表都可能
      * 在盘上多留两份暂挂文件，登记为缺口（`docs/route-d-library-backup.md` §4 第 11 条）。
      */
-    private fun inspect(file: File, volume: Volume): Entry {
+    private fun inspect(file: File, volume: Volume, expectedHash: String?): Entry {
         val stamp = LibraryBackupGate.stampOf(file.name)
             ?: return Entry(file, "", volume, 0, 0, RestoreVerdict.NO_FILE)
         if (!file.exists()) return Entry(file, stamp, volume, 0, 0, RestoreVerdict.NO_FILE)
@@ -222,16 +223,30 @@ class LibraryBackup(private val context: Context) {
         if (!hasSqliteHeader(file)) return Entry(file, stamp, volume, 0, 0, RestoreVerdict.NOT_SQLITE)
         return runCatching {
             openReadonly(file).use { db ->
+                val hash = db.scalarText(LibraryBackupGate.IDENTITY_HASH_SQL)
                 Entry(
                     file, stamp, volume,
                     db.scalar(LibraryBackupGate.LIVE_COUNT_SQL),
                     db.scalar(LibraryBackupGate.PROGRESS_COUNT_SQL),
-                    RestoreVerdict.OK
+                    LibraryBackupGate.listingVerdict(
+                        filePresent = true,
+                        canRead = true,
+                        sqliteHeaderOk = true,
+                        openOk = true,
+                        // 本机库还没建/打不开时读不到基准，同样不敢放行
+                        schemaHashOk = expectedHash != null && hash == expectedHash
+                    )
                 )
             }
         }.getOrElse {
             Log.w(TAG, "备份打不开：${file.path}", it)
-            Entry(file, stamp, volume, 0, 0, RestoreVerdict.CORRUPT)
+            Entry(
+                file, stamp, volume, 0, 0,
+                LibraryBackupGate.listingVerdict(
+                    filePresent = true, canRead = true, sqliteHeaderOk = true,
+                    openOk = false, schemaHashOk = false
+                )
+            )
         }
     }
 
@@ -246,15 +261,14 @@ class LibraryBackup(private val context: Context) {
         // 先把上一次的待恢复撤掉：这次失败就不该留一个下次开机悄悄生效的悬案
         prefs().edit().remove(KEY_PENDING).apply()
         val staged = File(context.filesDir, STAGING_NAME)
-        staged.delete()
-        val copied = runCatching { entry.file.copyTo(staged, overwrite = true) }
-            .onFailure { Log.e(TAG, "备份拷不进暂存：${entry.file.path}", it) }
-        if (copied.isFailure) {
+        val copied = RestoreSourceCopy.copy(entry.file, staged)
+        if (!copied) {
+            Log.e(TAG, "备份拷不进暂存：${entry.file.path}")
             return@withContext Restore.Blocked(RestoreVerdict.NOT_READABLE)
         }
         when (val gate = validateAndRetag(staged, DeviceId.get(context))) {
             is Gate.Refuse -> {
-                staged.delete()
+                RestoreSourceCopy.discard(staged)
                 Restore.Blocked(gate.verdict)
             }
 
@@ -274,7 +288,7 @@ class LibraryBackup(private val context: Context) {
 
     private fun validateAndRetag(file: File, localDeviceId: String): Gate {
         val expected = currentIdentityHash()
-        return runCatching {
+        val gate = runCatching {
             openReadwrite(file).use { db ->
                 val integrity = db.scalarText("PRAGMA integrity_check")
                 val hash = db.scalarText(LibraryBackupGate.IDENTITY_HASH_SQL)
@@ -289,9 +303,16 @@ class LibraryBackup(private val context: Context) {
                 if (verdict != RestoreVerdict.OK) return@use Gate.Refuse(verdict)
                 val retagged = db.scalar(LibraryBackupGate.RETAG_COUNT_SQL, localDeviceId)
                 db.updateRetag(localDeviceId)
-                // 并回结果当面核对；万一没并成，连接关闭时 SQLite 自己还会兜底压一次，记一笔继续
-                if (!db.checkpointVerified()) {
-                    Log.w(TAG, "暂存库水位线没并回主文件，关闭连接时由 SQLite 兜底")
+                // 设备号改写先落在 WAL 里；并不回主文件就等于没改——换库只搬主文件，
+                // 旧 device_id 会把"继续观看/已看完"整栏隔离，所以这一道必须拒绝而不是记一笔继续
+                val settled = LibraryBackupGate.settle(
+                    attempts = CHECKPOINT_ATTEMPTS,
+                    delayMs = CHECKPOINT_RETRY_DELAY_MS,
+                    probe = { db.checkpointVerified() }
+                )
+                if (!settled) {
+                    Log.e(TAG, "暂存库水位线没并回主文件，拒绝恢复（设备号改写会随 WAL 丢失）")
+                    return@use Gate.Refuse(RestoreVerdict.CORRUPT)
                 }
                 Gate.Pass(retagged)
             }
@@ -299,6 +320,12 @@ class LibraryBackup(private val context: Context) {
             Log.e(TAG, "校验备份失败", it)
             Gate.Refuse(RestoreVerdict.CORRUPT)
         }
+        if (gate is Gate.Pass) {
+            // checkpoint 已把全部帧并入主文件；空的 sidecar 不必跟着暂存件等到下次开机
+            File("${file.path}-wal").delete()
+            File("${file.path}-shm").delete()
+        }
+        return gate
     }
 
     /**
@@ -456,6 +483,8 @@ class LibraryBackup(private val context: Context) {
     private fun resetMigrationMarkers() {
         // 与执行侧共用同一份清单，顺序与条数都从 CatalogMigrations 派生
         CatalogMigrations.ALL.forEach { it.reset(context) }
+        // 恢复来的库带着旧设备的复查游标；不清掉，这台机器以后新采的条目全落在游标下面
+        ReviewCursor.clear(prefs())
     }
 
     // ---- 落点与权限 ----

@@ -1,7 +1,6 @@
 package com.redtv.tv.core.data
 
 import java.io.File
-import java.io.FileOutputStream
 
 /**
  * 把校验过的暂存库盖到本机库上的那一步。只碰 [File] 和注入的复检 lambda，JVM 单测能逐字节验。
@@ -113,13 +112,7 @@ internal object LibrarySwap {
 
     /** 照 [LibrarySelfCheck.copyAside] 的口径：先 sync 再量长度。断电时副本还在页缓存里等于没复制 */
     private fun copySynced(source: File, dest: File) {
-        source.inputStream().use { input ->
-            FileOutputStream(dest).use { output ->
-                input.copyTo(output, COPY_BUFFER_SIZE)
-                output.flush()
-                output.fd.sync()
-            }
-        }
+        DurableCopy.copy(source, dest)
     }
 
     /** 把 [from] 的两个 sidecar 改名到 [to]；任一失败就把已搬的回滚，调用方据此拒绝覆盖 */
@@ -148,6 +141,4 @@ internal object LibrarySwap {
     }
 
     private val SIDECAR_SUFFIXES = listOf("-wal", "-shm")
-
-    private const val COPY_BUFFER_SIZE = 64 * 1024
 }

@@ -123,4 +123,105 @@ class LibraryBackupGateTest {
         assertFalse(LibraryBackupGate.checkpointComplete(busy = 0, log = 42, checkpointed = 21))
         assertFalse(LibraryBackupGate.checkpointComplete(busy = 1, log = 0, checkpointed = 0))
     }
+
+    @Test
+    fun `水位线重试第一次成功就不再等`() {
+        var probes = 0
+        var waits = 0
+
+        val settled = LibraryBackupGate.settle(
+            attempts = 3,
+            delayMs = 250L,
+            probe = {
+                probes += 1
+                true
+            },
+            wait = { waits += 1 }
+        )
+
+        assertTrue(settled)
+        assertEquals(1, probes)
+        assertEquals(0, waits)
+    }
+
+    @Test
+    fun `水位线重试第三次才成功`() {
+        var probes = 0
+        val waits = mutableListOf<Long>()
+
+        val settled = LibraryBackupGate.settle(
+            attempts = 3,
+            delayMs = 250L,
+            probe = {
+                probes += 1
+                probes == 3
+            },
+            wait = { waits.add(it) }
+        )
+
+        assertTrue(settled)
+        assertEquals("只该探三次", 3, probes)
+        assertEquals(listOf(250L, 250L), waits)
+    }
+
+    @Test
+    fun `水位线试满仍未并回判失败`() {
+        var probes = 0
+        var waits = 0
+
+        val settled = LibraryBackupGate.settle(
+            attempts = 3,
+            delayMs = 250L,
+            probe = {
+                probes += 1
+                false
+            },
+            wait = { waits += 1 }
+        )
+
+        assertFalse(settled)
+        assertEquals("试满三次才算失败", 3, probes)
+        assertEquals("最后一次失败后不再等", 2, waits)
+    }
+
+    @Test
+    fun `列表侧版本对不上必须在开库前判出来`() {
+        // 跨版本/别的 App 的库：identity_hash 对不上时 Room 会崩在"覆盖之后"的开库那一刻，
+        // 列表阶段就要把按钮关掉，不能等到用户按了恢复才发现
+        assertEquals(
+            RestoreVerdict.SCHEMA_MISMATCH,
+            LibraryBackupGate.listingVerdict(
+                filePresent = true, canRead = true, sqliteHeaderOk = true,
+                openOk = true, schemaHashOk = false
+            )
+        )
+        assertEquals(
+            RestoreVerdict.OK,
+            LibraryBackupGate.listingVerdict(
+                filePresent = true, canRead = true, sqliteHeaderOk = true,
+                openOk = true, schemaHashOk = true
+            )
+        )
+    }
+
+    @Test
+    fun `列表侧闸门按优先级短路`() {
+        assertEquals(
+            RestoreVerdict.NO_FILE,
+            LibraryBackupGate.listingVerdict(false, false, false, false, false)
+        )
+        assertEquals(
+            RestoreVerdict.NOT_READABLE,
+            LibraryBackupGate.listingVerdict(true, false, false, false, false)
+        )
+        assertEquals(
+            RestoreVerdict.NOT_SQLITE,
+            LibraryBackupGate.listingVerdict(true, true, false, false, false)
+        )
+        // 开库都失败了就不必再谈指纹：报损坏比报"版本对不上"更接近事实
+        assertEquals(
+            RestoreVerdict.CORRUPT,
+            LibraryBackupGate.listingVerdict(true, true, true, false, false)
+        )
+    }
 }

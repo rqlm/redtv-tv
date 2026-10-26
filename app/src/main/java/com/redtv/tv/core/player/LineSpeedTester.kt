@@ -65,12 +65,22 @@ class LineSpeedTester {
             .map { it.await() }
     }
 
-    private fun measureOne(candidate: LineCandidateDto): SpeedSample {
-        val startNs = System.nanoTime()
-        val bytes = runCatching { download(byteSource(candidate.playUrl)) }
-            .onFailure { Log.w(LineSpeed.TAG, "测速异常，按 0 字节计: ${candidate.lineKey} ${it.message}") }
+    internal fun measureOne(
+        candidate: LineCandidateDto,
+        clock: () -> Long = System::nanoTime,
+        resolveSource: (String) -> String = { byteSource(it) }
+    ): SpeedSample {
+        // 先解析再起表：多码率线路要读主表和子表才拿得到分片地址，那两次连接的耗时不是"下载用时"，
+        // 算进来会让需要多解析一层的线路被系统性压低。解析失败就是没测成，0 字节 / 0ms。
+        val url = runCatching { resolveSource(candidate.playUrl) }.getOrElse {
+            Log.w(LineSpeed.TAG, "测速解析地址失败，按 0 字节计: ${candidate.lineKey} ${LogSafe.message(it.message)}")
+            return SpeedSample(candidate.lineKey, 0L, 0L)
+        }
+        val startNs = clock()
+        val bytes = runCatching { download(url, clock) }
+            .onFailure { Log.w(LineSpeed.TAG, "测速异常，按 0 字节计: ${candidate.lineKey} ${LogSafe.message(it.message)}") }
             .getOrDefault(0L)
-        return SpeedSample(candidate.lineKey, bytes, (System.nanoTime() - startNs) / 1_000_000L)
+        return SpeedSample(candidate.lineKey, bytes, (clock() - startNs) / 1_000_000L)
     }
 
     /**
@@ -88,18 +98,24 @@ class LineSpeedTester {
     }
 
     /** 拉满 [LineSpeed.MAX_BYTES] 或花完 [LineSpeed.BUDGET_MS] 就收手，返回实际字节数 */
-    private fun download(url: String): Long {
-        val deadlineNs = System.nanoTime() + LineSpeed.BUDGET_MS * 1_000_000L
+    private fun download(url: String, clock: () -> Long = System::nanoTime): Long {
+        val deadlineNs = clock() + LineSpeed.BUDGET_MS * 1_000_000L
         HttpClient.speedGet(url).use { response ->
             if (!response.isSuccessful) {
                 Log.w(LineSpeed.TAG, "测速响应 HTTP ${response.code}: ${LogSafe.url(url)}")
                 return 0L
             }
             val body = response.body ?: return 0L
+            // WAF/错误页常是 200 + text/html：字节再多也不是流
+            val contentType = body.contentType()
+            if (contentType?.type == "text" && contentType.subtype == "html") {
+                Log.w(LineSpeed.TAG, "测速响应是 HTML 页面，按 0 字节计: ${LogSafe.url(url)}")
+                return 0L
+            }
             val buf = ByteArray(8 * 1024)
             var total = 0L
             body.byteStream().use { ins ->
-                while (total < LineSpeed.MAX_BYTES && System.nanoTime() < deadlineNs) {
+                while (total < LineSpeed.MAX_BYTES && clock() < deadlineNs) {
                     val read = ins.read(buf)
                     if (read <= 0) break
                     total += read
@@ -125,7 +141,7 @@ class LineSpeedTester {
             }
             out.toString("UTF-8")
         }
-    }.onFailure { Log.w(LineSpeed.TAG, "测速读播放表异常: ${it.message}") }
+    }.onFailure { Log.w(LineSpeed.TAG, "测速读播放表异常: ${LogSafe.message(it.message)}") }
         .getOrNull()
 
     private companion object {

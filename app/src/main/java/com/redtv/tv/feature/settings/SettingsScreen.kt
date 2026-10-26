@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -223,6 +224,8 @@ fun SettingsScreen(
                     )
                 }
 
+                // 切 tab 回顶：六个 tab 共用一份偏移，从长列表切到短页会停在半空
+                val contentScroll = remember(selected) { ScrollState(0) }
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -236,7 +239,7 @@ fun SettingsScreen(
                                 false
                             }
                         }
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(contentScroll)
                         .padding(bottom = 48.dp)
                 ) {
                     when (selected) {

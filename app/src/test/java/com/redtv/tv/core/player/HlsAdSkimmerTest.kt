@@ -84,4 +84,73 @@ class HlsAdSkimmerTest {
         assertEquals("https://cdn.y.com/a/mixed.m3u8", HlsAdSkimmer.resolveChild(abs, "https://v.x.com/x/index.m3u8"))
         assertNull(HlsAdSkimmer.resolveChild("#EXTM3U\n#EXT-X-ENDLIST\n", "https://v.x.com/x/index.m3u8"))
     }
+
+    @Test
+    fun `绝对地址原样保留`() {
+        assertEquals(
+            "https://cdn.y.com/a/mixed.m3u8",
+            HlsAdSkimmer.resolveUrl("https://v.x.com/x/index.m3u8", "https://cdn.y.com/a/mixed.m3u8")
+        )
+    }
+
+    /** 协议相对地址继承主表的 scheme，不能当普通相对路径拼到目录后面 */
+    @Test
+    fun `协议相对地址继承基址 scheme`() {
+        assertEquals(
+            "https://cdn.y.com/a/mixed.m3u8",
+            HlsAdSkimmer.resolveUrl("https://v.x.com/x/index.m3u8", "//cdn.y.com/a/mixed.m3u8")
+        )
+        assertEquals(
+            "http://cdn.y.com/a/mixed.m3u8",
+            HlsAdSkimmer.resolveUrl("http://v.x.com/x/index.m3u8", "//cdn.y.com/a/mixed.m3u8")
+        )
+    }
+
+    /** 根相对地址只换路径，authority 保留 */
+    @Test
+    fun `根相对地址保留 host 与端口`() {
+        assertEquals(
+            "https://v.x.com:8443/abs/mixed.m3u8",
+            HlsAdSkimmer.resolveUrl("https://v.x.com:8443/x/index.m3u8", "/abs/mixed.m3u8")
+        )
+    }
+
+    @Test
+    fun `普通相对地址拼在最后一个斜杠之后`() {
+        assertEquals(
+            "https://v.x.com/x/a/mixed.m3u8",
+            HlsAdSkimmer.resolveUrl("https://v.x.com/x/index.m3u8", "a/mixed.m3u8")
+        )
+    }
+
+    /** 基址只有 host（没有路径）时不能拼出 https:/x 这种断头 URL */
+    @Test
+    fun `基址无路径也能拼对`() {
+        assertEquals(
+            "https://v.x.com/a.m3u8",
+            HlsAdSkimmer.resolveUrl("https://v.x.com", "a.m3u8")
+        )
+        assertEquals(
+            "https://v.x.com/a.m3u8",
+            HlsAdSkimmer.resolveUrl("https://v.x.com/", "a.m3u8")
+        )
+    }
+
+    @Test
+    fun `主表里两种非相对写法都能下钻`() {
+        assertEquals(
+            "https://v.x.com/root/mixed.m3u8",
+            HlsAdSkimmer.resolveChild(
+                "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000\n/root/mixed.m3u8\n",
+                "https://v.x.com/20221111/index.m3u8"
+            )
+        )
+        assertEquals(
+            "https://cdn.y.com/a/mixed.m3u8",
+            HlsAdSkimmer.resolveChild(
+                "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000\n//cdn.y.com/a/mixed.m3u8\n",
+                "https://v.x.com/20221111/index.m3u8"
+            )
+        )
+    }
 }

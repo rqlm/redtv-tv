@@ -33,11 +33,9 @@ class MainActivity : ComponentActivity() {
      */
     @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        val resume = ColdStartResume.action
         val isEnter = event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || event.keyCode == KeyEvent.KEYCODE_ENTER
-        if (resume != null && event.action == KeyEvent.ACTION_DOWN && isEnter) {
-            Log.d("HomeFocus", "【确定】走冷启动兜底直接续播")
-            resume()
+        if (ColdStartResume.consume(event.action == KeyEvent.ACTION_DOWN, event.repeatCount, isEnter)) {
+            Log.d("HomeFocus", "【确定】走冷启动兜底直接续播 repeat=${event.repeatCount}")
             return true
         }
         return super.dispatchKeyEvent(event)

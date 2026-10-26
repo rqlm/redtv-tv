@@ -77,6 +77,19 @@ data class FilterModel(
 
         private const val MAX_SCORE = 1.0
 
+        /** score 的下确界（z=0 时的 sigmoid）；阈值取到它以下等于全拦，宁可当关闭 */
+        private const val MIN_EXCLUSIVE_THRESHOLD = 0.5
+
+        /**
+         * 越界/坏值一律静默回落到关闭：本类纯 Kotlin 且被训练工具共用，不能打 Android 日志；
+         * 口径由 [FilterModelThresholdTest] 钉住，坏模型文件的表现就是"阶段二不生效"，不是全拦。
+         */
+        private fun sanitizeThreshold(raw: String?): Double {
+            val v = raw?.toDoubleOrNull() ?: return DISABLED_THRESHOLD
+            if (!v.isFinite() || v <= MIN_EXCLUSIVE_THRESHOLD || v > MAX_SCORE) return DISABLED_THRESHOLD
+            return v
+        }
+
         /** 「没算」：模型没装/读坏时下发的值。用 -1 不用 0.5，别让空模型演成"算了一半像红" */
         const val UNSCORED = -1.0
 
@@ -105,7 +118,7 @@ data class FilterModel(
             }
             return FilterModel(
                 weights = weights,
-                blockThreshold = meta["block_threshold"]?.toDoubleOrNull() ?: DISABLED_THRESHOLD,
+                blockThreshold = sanitizeThreshold(meta["block_threshold"]),
                 meta = meta
             )
         }

@@ -13,9 +13,11 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.io.IOException
 
 /**
  * CMS 响应解析层：HttpClient 出口被桩化，无真实网络。
@@ -46,6 +48,20 @@ class CmsFetcherTest {
                 .code(code)
                 .message("stub")
                 .body(body.toResponseBody("application/json".toMediaType()))
+                .build()
+        }
+    }
+
+    private fun stubBytes(bytes: ByteArray, contentType: String) {
+        every { HttpClient.cmsGet(any()) } answers {
+            val url = firstArg<String>()
+            lastRequestUrl = url
+            Response.Builder()
+                .request(Request.Builder().url("https://stub.local").build())
+                .protocol(Protocol.HTTP_1_1)
+                .code(200)
+                .message("stub")
+                .body(bytes.toResponseBody(contentType.toMediaType()))
                 .build()
         }
     }
@@ -196,6 +212,63 @@ class CmsFetcherTest {
         assertEquals(0L, CmsFetcher.parseCmsTime("1765000000")) // 纯数字串：不猜它是秒还是页号
         assertEquals(0L, CmsFetcher.parseCmsTime("2026-13-45 99:00:00")) // 非法字段，非宽松模式必须拒
         assertEquals(0L, CmsFetcher.parseCmsTime("not a time"))
+    }
+
+    // ---- 响应体上限：坏源把几百 MB 塞进一页时，采集进程不能跟着一起 OOM ----
+
+    @Test
+    fun `默认响应体上限为 8 MiB`() {
+        assertEquals(8L * 1024 * 1024, CmsFetcher.MAX_BODY_BYTES)
+    }
+
+    @Test
+    fun `响应体超过上限时抛网络类异常而不是整段读入`() {
+        stubResponse("x".repeat(65))
+
+        val e = assertThrows(CmsBodyTooLargeException::class.java) {
+            runBlocking { CmsFetcher(maxBodyBytes = 64).list("https://cms.local/api.php/provide/vod/") }
+        }
+
+        assertEquals(64L, e.limit)
+        assertTrue("必须留在 IOException 家族，才能被 ErrorClassifier 认成网络类", e is IOException)
+    }
+
+    @Test
+    fun `响应体恰好等于上限时照常解析`() {
+        stubResponse(feedJson)
+        val limit = feedJson.toByteArray(Charsets.UTF_8).size.toLong()
+
+        val resp = runBlocking {
+            CmsFetcher(maxBodyBytes = limit).list("https://cms.local/api.php/provide/vod/")
+        }
+
+        assertEquals(2, resp.items.size)
+    }
+
+    @Test
+    fun `上限必须为正数`() {
+        assertThrows(IllegalArgumentException::class.java) { CmsFetcher(maxBodyBytes = 0) }
+    }
+
+    @Test
+    fun `按 Content-Type 的 charset 解码响应体`() {
+        val json = """{"list":[{"vod_id":"1","vod_name":"亮剑"}]}"""
+        stubBytes(json.toByteArray(charset("GBK")), "application/json; charset=gbk")
+
+        val item = runBlocking { CmsFetcher().list("https://cms.local/api") }.items[0]
+
+        assertEquals("亮剑", item.name)
+    }
+
+    @Test
+    fun `UTF-8 BOM 照旧被剥掉`() {
+        val json = """{"list":[{"vod_id":"1","vod_name":"亮剑"}]}"""
+        val bom = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
+        stubBytes(bom + json.toByteArray(Charsets.UTF_8), "application/json")
+
+        val item = runBlocking { CmsFetcher().list("https://cms.local/api") }.items[0]
+
+        assertEquals("亮剑", item.name)
     }
 
     @Test

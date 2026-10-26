@@ -46,4 +46,14 @@ internal object HomeFocusRestore {
         reqFailed && reqFailStreak >= NEVER_COMPOSED_STREAK -> RestoreOutcome.NeverComposed
         else -> RestoreOutcome.Retry
     }
+
+    /**
+     * 返回首页要不要恢复离开前那张卡。
+     *
+     * `resumeFocusDone` 只在冷启动抢焦真落地时置真，抢不上焦点的老盒子整场会话都是 false；
+     * 旧门禁只看它，于是那些机器从详情/播放页返回首页时恢复路径被永久挡住。真正的拦阻条件
+     * 只有一条：冷启动且那一次抢焦还没落地——此时续播卡上的假框与【确定】兜底正占着这一屏。
+     */
+    fun shouldRestoreFocus(coldStartCandidate: Boolean, resumeFocusDone: Boolean): Boolean =
+        !coldStartCandidate || resumeFocusDone
 }
