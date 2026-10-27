@@ -1329,8 +1329,8 @@ object ReviewLedger {
     fun parse(text: String, path: String = PATH): List<LedgerRow> {
         val out = ArrayList<LedgerRow>()
         for ((i, raw) in text.split("\n").withIndex()) {
-            val line = raw.trimEnd()
-            if (line.isEmpty() || line.startsWith("#") || line.startsWith("pool")) continue
+            val line = raw.removeSuffix("\r")
+            if (line.isBlank() || line.startsWith("#") || line.startsWith("pool")) continue
             val c = line.split('\t')
             require(c.size >= COLS) {
                 "$path 第 ${i + 1} 行缺列（台账一行 $COLS 列，实测 ${c.size} 列）：${c.joinToString("⇥")}"
@@ -1372,7 +1372,7 @@ object ReviewLedger {
             lineNo = 0
         )
 
-    private fun stripChain(note: String): String = CHAIN.replace(note).trim()
+    private fun stripChain(note: String): String = CHAIN.replace(note, "").trim()
 
     private fun reviseNote(old: LedgerRow, newNote: String): String = clamp(
         squeeze("原判 ${old.verdict.wire} ${old.labeledAt} → ${stripChain(old.note)} · 重裁: $newNote")
@@ -1462,8 +1462,8 @@ object ReviewPurgeTable {
         val out = ArrayList<TitleYearPair>()
         val seen = HashSet<String>()
         for ((i, raw) in text.split("\n").withIndex()) {
-            val line = raw.trimEnd()
-            if (line.isEmpty() || line.startsWith("#")) continue
+            val line = raw.removeSuffix("\r")
+            if (line.isBlank() || line.startsWith("#")) continue
             val c = line.split('\t')
             require(c.size == 2) {
                 "$path 第 ${i + 1} 行应该是「题名⇥年份」两列，实测 ${c.size} 列：[${line}]"
@@ -1610,6 +1610,63 @@ class EvidenceIndex(
 Run: `bash ./gradlew --offline :tools:trainer:test --tests "com.redtv.tv.trainer.ReviewLedgerTest" --tests "com.redtv.tv.trainer.ReviewPurgeTableTest" --tests "com.redtv.tv.trainer.EvidenceIndexTest"`
 Expected: PASS，`failures=0 errors=0`；`归一口径与 app 侧 SynopsisGate 逐字同源` 这条必须真跑到（若它报"SynopsisGate.normalize 换了写法"说明正则没匹配上，回去核对而不是放宽正则）。
 再跑 `bash ./gradlew --offline :tools:trainer:test` 全模块确认既有用例仍全绿。
+
+- [ ] **Step 4.5: 变异取证（2026-10-27 实跑，逐条必须有牙）**
+
+每条=从 `/c/tmp/t2mut/` 取干净副本、`sed` 改一处、删旧 `build/test-results` 再聚焦跑、读 XML 的 `tests=/failures=/errors=` 三个属性、跑完 `md5sum -c` 还原核对。
+**读数口径**：只 grep `failures=` 会把「抛异常类失败」（记在 `errors=`）误读成无牙——首轮 N9 就是这么假阴的，下面所有行都是按三属性一起读的重测值。
+
+| # | 变异 | 抓到它的用例 | 结果 |
+|---|---|---|---|
+| N1 | `require(c.size >= COLS)` 的 `COLS` 8→6（抄 `TrainingCorpus.labelRows` 的宽松口径） | `缺列直接报错并指出行号` | **首跑 failures=0（无牙：5 列坏行在 8 和 6 下都报错）**→ 夹具坏行改 7 列后 failures=1 ✓ |
+| N2 | 去掉「题名归一为空」的 `require` | `题名归一为空是坏行哪怕裁决是留` | failures=1 ✓ |
+| N3 | `Verdict.fromWire(c[5]) ?: KEEP`（认不出的裁决静默当留） | `认不出的裁决是坏行不是静默跳过` | failures=1 ✓ |
+| N4 | `hits.size > 1` 改成 `> 2`（同键两行挑一条改） | `同键两行拒绝写而不是挑一条` | failures=1 ✓ |
+| N5 | 去掉 `old.verdict == intent.verdict` 的 `AlreadyRuled` 短路 | `同键同裁决不动台账` | failures=1 ✓ |
+| N6 | `stripChain` 不剥旧链（原判链越叠越长） | `反复重裁不叠原判链` | failures=1 ✓ |
+| N7 | `append` 返回的行号少 1 | `新裁决追加到末尾` | **首跑实验无效**（perl 模式没匹配上源码里的 `'\n'` 字面量，改动根本没落地）→ 换 `sed` 行号定址重跑 failures=1 ✓ |
+| N8 | `clamp` 不截断（`NOTE_MAX` 形同虚设） | `note 超长被截到上限` | failures=1 ✓ |
+| N9 | `parse` 退回 `raw.trimEnd()` | `末列为空是占位不是缺列` | **首跑报 failures=0**（当时 harness 只 grep `failures=`、且没核对 XML 是不是本轮新写的）→ 删旧结果目录 + 三属性一起读后 failures=1 ✓；首跑那个 0 复现不出来，判为读数问题而不是无牙 |
+| N10 | `negativesOf` 判据 `it.verdict.purge` 改成 `!= Verdict.KEEP` | `negativesOf 只吐三种不留` | failures=1 ✓ |
+| P1 | `derive` 的 `sortedBy` 改成 `sortedByDescending` | `按折叠键排序` | failures=1 ✓ |
+| P2 | `require(c.size == 2)` 改成 `>= 2`（多列坏行放行） | `解析跳过注释空行并要求恰好两列` | failures=1 ✓ |
+| P3 | 派生表 `parse` 退回 `trimEnd()` | `空年份读成 null 且归一为空的题名报错` + `派生再解析回同一批键` | failures=2 ✓ |
+| P4 | `drift` 去掉 `if (a == b) return null`（相同也报漂移） | `漂移能指到第一处不同的行号` + `行数不同也报漂移` | failures=2 ✓ |
+| P5 | `drift` 的逐行循环 `until n` 改成 `until 0`（只会报行数不同） | `漂移能指到第一处不同的行号` | failures=1 ✓ |
+| P6 | `parse` 去掉 `seen` 去重（重复行原样吐） | `重复行折叠但行数不变` | failures=1 ✓ |
+| P7 | `derive` 的制表符/换行 `require(false)`（闸门永关） | 派生侧 7 条用例同时变红 | failures=7 ✓ |
+| E1 | `doubanListed` 去掉 `\|\| ANY_YEAR in years` | `片单没记年份时同名即命中` | failures=1 ✓ |
+| E2 | 条目无年份/年份非法时 `return true` 改 `false` | `条目自己没年份或年份非法时只要同名即命中` | failures=1 ✓ |
+| E3 | `MIN_TEXT_LEN` 20→1（短简介也当证据） | `读盘时短简介不建键片单跳表头` | failures=1 ✓ |
+| E4 | 缺资产校验的名单里去掉 `douban_synopsis.tsv` | **首跑 failures=0（无牙）**：原用例只断言「缺第二份片单要点名」，简介总表这一路没人验 → 改成 `三份证据资产缺哪一份就点名哪一份`（三份逐个缺失各验一次）后 failures=1 ✓ |
+| E5 | 片单 `drop(1)` 改 `drop(0)`（表头当数据读） | `读盘时短简介不建键片单跳表头`（`doulistTitles()` 由 3 变 4） | failures=1 ✓ |
+| E6 | `parseRow` 不再进出引号（`"带,逗号"` 被劈成两列） | 同一条 | failures=1 ✓ |
+| E7 | `normalize` 去掉 `.lowercase()` | `归一口径与 app 侧 SynopsisGate 逐字同源`（源码守卫） | failures=1 ✓ |
+| E8 | 空键三道闸逐条单拆：`cols[0].isBlank()`／建键前归一空键／查询侧归一空键 | 单拆任一条都 **failures=0** | **纵深防御，照实登记**：三条同时拆才变红（抓到 `读盘时短简介不建键片单跳表头`）；一条闸门拦得住的用例本来就该绿，不为冗余保险硬造用例 |
+| E9 | `synopsisListed` 去掉 `key.isNotEmpty()` | failures=0 | 同上：`""` 从来进不了 `synopsisKeys`（建键侧同批闸门先拦住），这条是保险不是判据 |
+
+**全模块回归**（`bash ./gradlew --offline :tools:trainer:test --rerun-tasks`，BUILD SUCCESSFUL）：12 个 suite、**tests=118 failures=0 errors=0**
+= Task 1 的 75 条 + 本批 43 条（`ReviewLedgerTest` 18 / `ReviewPurgeTableTest` 13 / `EvidenceIndexTest` 12）。
+
+### 落地时对计划的修正（前四节代码块里已就地改正 5 处：`CHAIN.replace` 少实参、Task 2 两处 `parse` 的 `trimEnd`、Task 5/Task 7 各一处同构解析块；其余各条按本表登记，不逐条重贴代码）
+
+1. **编不过**：`CHAIN.replace(note).trim()` 少第二个实参 → `CHAIN.replace(note, "").trim()`。
+2. **`trimEnd()` 会削掉尾部制表符**（计划两处、以及 Task 5/7 的两处同构解析块）：台账/派生表里「题名⇥空年份」「…⇥空 labeled_at」都是**有效占位行**，
+   `trimEnd()` 把末列的制表符一起削走，读成假「缺列」坏行。落地写法＝`raw.removeSuffix("\r")` + `line.isBlank()`，四处计划代码块已就地改掉；
+   牙＝`末列为空是占位不是缺列`（N9）与 `空年份读成 null 且归一为空的题名报错`（P3）。
+3. **行号算错**：`表头注释与空行不计数但真实行号是 1 基` 断言 5，实际 1 基是 **4**（`# 标注表`=1、表头=2、空行=3、数据行=4）。
+4. **夹具自相矛盾**：`行数不同也报漂移` 原写法两份表都以 `\n` 结尾、第一处差异落在第 3 行的**内容**上，永远走不到「行数不同」分支。
+   落地写法＝拿 `derived.substringBeforeLast("\n")`（只砍掉尾换行、行数不等而内容前缀相同）当盘上表。
+5. **汉字序按 UTF-16 码位不是拼音**：丙 U+4E19 < 乙 U+4E59 < 甲 U+7532。计划里 `漂移能指到…` 的行号注释「甲(2) 乙(3) 丙(4)」与
+   `derive(甲,乙)` 的排序预期都按拼音假设写反了，已按码位序改正（P1 证明排序这一维真有牙）。
+6. **wire 守卫断言了源码里不存在的东西**：`TrainingCorpus` 只有 `"notred"`/`"red-reject"`/`"keep"` 三个字面量，`form-reject` 只出现在注释里。
+   落地＝守卫只断言三种，另补 `五种裁决都能被台账认下来`（真实台账 223 行里 form-reject 55 条、wrong-work 11 条，静默跳过＝丢样本）。
+7. **helper 与调用不匹配**：计划正文有 `intent("新裁的")` 单参调用，而 helper 的 `verdict` 无默认值 → 给 `verdict` 加默认 `Verdict.NOTRED`。
+8. **用了不存在的属性**：`TitleYearPair` 没有 `key`（`TrainingCorpus.vetoKey` 是 private）→ 往返用例里写 `mergeKey(it.title, it.year)`。
+9. **数字按实盘校正**：片单键数是 **3** 不是 2（两份 csv 各建键，`第二条` 来自 `108592425` 那份）；
+   另补三条计划没写的用例：`派生再解析回同一批键`（derive→parse 往返同一批折叠键）、
+   `随包的三份证据资产真读得动`（`doulistTitles() >= 1000` 且 `synopsisListed("我的团长我的团")`，防止「读到 0 个片名」被当成正常）、
+   `三份证据资产缺哪一份就点名哪一份`（E4 补出来的）。
 
 - [ ] **Step 5: 请示提交**
 
@@ -4386,8 +4443,8 @@ object ReviewPurgeMigration {
         val out = ArrayList<PurgeRow>()
         val seen = HashSet<String>()
         for ((i, raw) in text.split("\n").withIndex()) {
-            val line = raw.trimEnd()
-            if (line.isEmpty() || line.startsWith("#")) continue
+            val line = raw.removeSuffix("\r")
+            if (line.isBlank() || line.startsWith("#")) continue
             val c = line.split('\t')
             require(c.size == 2) {
                 "$ASSET_NAME 第 ${i + 1} 行应该是「题名⇥年份」两列，实测 ${c.size} 列：[${line}]"
@@ -6695,8 +6752,8 @@ internal object GeneratedHygiene {
     fun ledgerProblems(text: String): List<String> {
         val bad = ArrayList<String>()
         for ((i, raw) in text.split("\n").withIndex()) {
-            val line = raw.trimEnd()
-            if (line.isEmpty() || line.startsWith("#")) continue
+            val line = raw.removeSuffix("\r")
+            if (line.isBlank() || line.startsWith("#")) continue
             if (line == LEDGER_HEADER) continue
             val c = line.split('\t')
             if (c.size != LEDGER_COLUMNS) {
