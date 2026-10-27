@@ -137,8 +137,13 @@ class ReviewPageTest {
         assertFalse("不许引外部脚本", Regex("src\\s*=\\s*\"https?://").containsMatchIn(html))
         assertFalse("不许引外部样式", Regex("href\\s*=\\s*\"https?://").containsMatchIn(html))
         assertEquals(
-            "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'",
+            "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'",
             ReviewPage.CSP
+        )
+        assertTrue(
+            "裁决键全靠同源 fetch 提交；CSP 不写 connect-src 时 default-src 'none' 会把请求全拦掉，" +
+                "页面表现为按 1-5 毫无反应（q 不走 fetch，所以还能弹确认框）",
+            ReviewPage.CSP.contains("connect-src 'self'")
         )
         assertTrue(ReviewPage.url("tok").startsWith("http://127.0.0.1:8777/?t="))
     }

@@ -8,7 +8,7 @@ package com.redtv.tv.trainer
  */
 object ReviewPage {
 
-    const val CSP = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"
+    const val CSP = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'"
 
     fun url(token: String) = "http://${RequestGuard.hostValue()}/?t=$token"
 
