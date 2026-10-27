@@ -34,6 +34,18 @@ internal object ReviewIo {
         }
     }
 
+    /** 把已备好的工作文件改名顶上目标；磁盘不支持原子改名时回落普通替换 */
+    fun atomicReplaceFrom(target: File, source: File) {
+        try {
+            java.nio.file.Files.move(
+                source.toPath(), target.toPath(),
+                StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING
+            )
+        } catch (e: AtomicMoveNotSupportedException) {
+            java.nio.file.Files.move(source.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
+
     /** 迁移幂等标记用的摘要；名字避开 `md5`——`TrainerSharedTest` 钉死全包只有一份 `md5` 定义 */
     fun sha256Hex(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") {

@@ -1,0 +1,150 @@
+package com.redtv.tv.trainer
+
+import com.redtv.tv.core.spider.VideoNormalizer
+import java.io.File
+import java.sql.Connection
+import java.sql.DriverManager
+
+data class PulledFile(val file: File, val bytes: Int, val sha256: String)
+
+data class DeviceLibrary(
+    val dir: File,
+    val db: File,
+    val wal: File?,
+    val serial: String,
+    val liveCount: Int,
+    val rows: List<VideoRow>
+)
+
+/**
+ * 设备库取回（spec §6.2 / D4）。**每次 review 强制拉一次**：拉不到就抛，
+ * 绝不退回上一次拉回的副本或 asset 库——那会让"新采的没进设备"这种事实被静默掩盖。
+ *
+ * 用 root `adb exec-out su -c "cat …"` 而不是 `adb pull`：pull 走的是 shell 用户，
+ * 对 /data/data 没读权限；exec-out 是二进制通道（走 shell 文本通道会把二进制转成 CRLF，
+ * sqlite3 当场报 malformed）。
+ */
+object LibrarySource {
+
+    private const val DB_NAME = "redtv.db"
+
+    internal data class Exec(val code: Int, val out: String, val err: String)
+
+    internal fun exec(cmd: List<String>): Exec {
+        val pb = ProcessBuilder(cmd)
+        pb.redirectErrorStream(false)
+        val p = pb.start()
+        val out = p.inputStream.readBytes().toString(Charsets.UTF_8)
+        val err = p.errorStream.readBytes().toString(Charsets.UTF_8)
+        val code = p.waitFor()
+        return Exec(code, out, err)
+    }
+
+    internal fun execBytes(cmd: List<String>): Pair<Int, ByteArray> {
+        val p = ProcessBuilder(cmd).start()
+        val bytes = p.inputStream.readBytes()
+        p.errorStream.readBytes()
+        return p.waitFor() to bytes
+    }
+
+    fun forceStop(adb: String, serial: String) {
+        val e = exec(listOf(adb, "-s", serial, "shell", "am", "force-stop", ReviewPreflight.PACKAGE))
+        require(e.code == 0) { "am force-stop 失败（rc=${e.code}）：${e.err.trim()}" }
+    }
+
+    fun pull(adb: String, serial: String, outRoot: File): DeviceLibrary {
+        forceStop(adb, serial)
+        val dir = File(outRoot, "$serial-${System.currentTimeMillis()}").apply { mkdirs() }
+        val db = File(dir, DB_NAME)
+        val (code, bytes) = execBytes(
+            listOf(adb, "-s", serial, "exec-out", "su", "-c", "cat ${ReviewPreflight.DB_PATH}")
+        )
+        require(code == 0 && bytes.isNotEmpty()) {
+            "拉设备库失败（rc=$code，${bytes.size} 字节）：$serial 上读不到 ${ReviewPreflight.DB_PATH}。" +
+                "宁可退出，也不用旧库或 asset 库顶数"
+        }
+        db.writeBytes(bytes)
+        val ls = exec(listOf(adb, "-s", serial, "shell", "ls", ReviewPreflight.DB_DIR))
+        val wal: File?
+        if (ls.code == 0 && ls.out.lineSequence().any { it.trim() == "$DB_NAME-wal" }) {
+            val (wc, wbytes) = execBytes(
+                listOf(adb, "-s", serial, "exec-out", "su", "-c", "cat ${ReviewPreflight.DB_DIR}/$DB_NAME-wal")
+            )
+            require(wc == 0 && wbytes.isNotEmpty()) { "拉 WAL 失败：库有活动事务，缺 WAL 的读出的不是最新数" }
+            wal = File(dir, "$DB_NAME-wal").apply { writeBytes(wbytes) }
+        } else {
+            wal = null
+        }
+        val live = verifyAndCount(db)
+        return DeviceLibrary(dir, db, wal, serial, live, readRows(db))
+    }
+
+    /** sqlite-jdbc 的 URL 只认正斜杠；Windows 的反斜杠路径会静默连上一个错库 */
+    fun connect(file: File): Connection =
+        DriverManager.getConnection("jdbc:sqlite:" + file.path.replace('\\', '/'))
+
+    fun verifyAndCount(file: File): Int = connect(file).use { c ->
+        c.createStatement().use { s ->
+            s.executeQuery("PRAGMA integrity_check").let { rs ->
+                rs.next()
+                val verdict = rs.getString(1)
+                require(verdict == "ok") { "拉回的库 integrity_check=$verdict：不是可用库" }
+            }
+        }
+        c.createStatement().use { s ->
+            s.executeQuery("SELECT COUNT(*) FROM tb_video WHERE deleted = 0 AND status = 1").let { rs ->
+                rs.next()
+                val n = rs.getInt(1)
+                require(n > 0) { "拉回的库活条目 0 条：多半是设备刚装完还没铺预置库" }
+                n
+            }
+        }
+    }
+
+    fun readRows(file: File): List<VideoRow> = connect(file).use { c ->
+        c.createStatement().use { s ->
+            s.executeQuery(
+                "SELECT v.id, v.title, v.year, v.category, v.type_name, v.description, v.create_time," +
+                    " v.deleted, v.status, IFNULL(sn.name, ''), " +
+                    "(SELECT COUNT(DISTINCT l.episode_index) FROM tb_play_line l" +
+                    "  WHERE l.video_id = v.id AND l.deleted = 0), " +
+                    "(SELECT COUNT(DISTINCT l.line_name) FROM tb_play_line l" +
+                    "  WHERE l.video_id = v.id AND l.deleted = 0) " +
+                    "FROM tb_video v LEFT JOIN tb_source_site sn ON sn.id = v.source_site_id " +
+                    "ORDER BY v.id"
+            ).let { rs ->
+                val out = ArrayList<VideoRow>()
+                while (rs.next()) {
+                    out.add(
+                        VideoRow(
+                            id = rs.getLong(1).toString(),
+                            title = rs.getString(2) ?: "",
+                            year = VideoNormalizer.cleanYear(rs.getString(3) ?: ""),
+                            category = rs.getString(4) ?: "",
+                            typeName = rs.getString(5) ?: "",
+                            description = rs.getString(6) ?: "",
+                            createTime = rs.getLong(7),
+                            live = rs.getInt(8) == 0 && rs.getInt(9) == 1,
+                            sourceName = rs.getString(10) ?: "",
+                            episodeCount = rs.getInt(11),
+                            lineCount = rs.getInt(12),
+                            fromDevice = false
+                        )
+                    )
+                }
+                out
+            }
+        }
+    }
+
+    /**
+     * 设备优先合并：asset 行统一打 `asset:` 前缀（台账里那两个 id 字段才有唯一含义），
+     * 同名同年（按折叠键）以设备行为准——设备才是用户真正在看的那份库。
+     */
+    fun merge(device: List<VideoRow>, asset: List<VideoRow>): List<VideoRow> {
+        val byKey = LinkedHashMap<String, VideoRow>()
+        for (r in asset.filter { it.live }) byKey[r.key] = r.copy(id = "asset:${r.id}", fromDevice = false)
+        for (r in device.filter { it.live }) byKey[r.key] = r.copy(fromDevice = true)
+        return byKey.values.toList()
+    }
+}

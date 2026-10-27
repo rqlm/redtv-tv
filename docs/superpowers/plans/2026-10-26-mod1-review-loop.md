@@ -1838,12 +1838,6 @@ import java.sql.DriverManager
  */
 internal object SqliteFixture {
 
-    fun open(file: File): Connection {
-        val dir = file.parentFile
-        if (dir != null && !dir.exists()) require(dir.mkdirs())
-        return DriverManager.getConnection("jdbc:sqlite:" + file.path.replace('\\', '/'))
-    }
-
     fun create(conn: Connection) {
         conn.createStatement().use {
             it.executeUpdate(
@@ -1853,7 +1847,7 @@ internal object SqliteFixture {
             )
             it.executeUpdate(
                 "CREATE TABLE tb_play_line (id INTEGER PRIMARY KEY AUTOINCREMENT, video_id INTEGER," +
-                    " line_name TEXT, episode_index INTEGER, deleted INTEGER)"
+                    " line_name TEXT, episode_index INTEGER, deleted INTEGER, update_time INTEGER)"
             )
             it.executeUpdate(
                 "CREATE TABLE tb_watch_progress (video_id INTEGER, episode_index INTEGER," +
@@ -2202,17 +2196,25 @@ object ReviewPreflight {
     }
 
     fun adbCandidatePath(sdkDir: String?, isWindows: Boolean): String {
-        if (sdkDir.isNullOrBlank()) return if (isWindows) "adb.exe" else "adb"
+        // 没有 sdk.dir 就交给 PATH：Windows 的 CreateProcess 会自动补 .exe
+        if (sdkDir.isNullOrBlank()) return "adb"
         val sep = if (isWindows) '\\' else '/'
         val exe = if (isWindows) "adb.exe" else "adb"
         return "$sdkDir${sep}platform-tools$sep$exe"
     }
+
+    /** adb 的连接状态词跑进 serial 列（`offline:1234`）时那不是设备名，`adb -s` 也点不动 */
+    private val STATE_WORDS = setOf(
+        "offline", "unauthorized", "authorizing", "connecting", "unknown",
+        "bootloader", "recovery", "sideload", "rescue", "host"
+    )
 
     fun serials(text: String): List<String> =
         text.lineSequence()
             .map { it.trim() }
             .filter { it.endsWith("\tdevice") }
             .map { it.substringBefore('\t') }
+            .filter { it.substringBefore(':').lowercase() !in STATE_WORDS }
             .toList()
 
     fun hasRoot(text: String?): Boolean = text != null && text.contains("uid=0")
@@ -2556,6 +2558,52 @@ object AssetTombstone {
 Run: `bash ./gradlew --offline :tools:trainer:test --tests "com.redtv.tv.trainer.ReviewPreflightTest" --tests "com.redtv.tv.trainer.LibrarySourceTest" --tests "com.redtv.tv.trainer.AssetTombstoneTest"`
 Expected: PASS，`failures=0 errors=0`（`LibrarySourceTest` 真开 JDBC 连接、真建临时库；没连上 sqlite-jdbc 会整批红，那才是这条测到了东西）。
 `pull/forceStop` 的真设备通路**不在本轮单测覆盖内**（不装机不连设备，spec §15）——报告里写清「已实现未实机验证」，不许报成已验。
+
+- [ ] **Step 4.5: 变异取证（2026-10-27 实跑，逐条必须有牙）**
+
+每条=从 `/c/tmp/t3mut/` 取干净副本、`awk` 行号定址改一处、删旧 `build/test-results` 再聚焦跑、
+读 XML 的 `tests=/failures=/errors=` 三属性、跑完 `md5sum -c /c/tmp/t3-baseline.md5` 还原核对（四份源码全部 OK）。
+**读数口径**同 Task 2：只 grep `failures=` 会把抛异常类失败（记在 `errors=`）误读成无牙，下面所有行都按三属性一起读。
+
+| # | 变异 | 抓到它的用例 | 结果 |
+|---|---|---|---|
+| P1 | `serials` 去掉 `STATE_WORDS` 过滤（`offline:1234` 当成设备名） | `devices 输出只认 device 状态且吃掉 CRLF` | failures=1 ✓ |
+| P2 | `hasRoot` 放宽成 `contains("uid=")` | `root 判据只认 uid=0`、`没开 root 要拦`、`预检把能一并报的问题全报出来` | failures=3 ✓ |
+| P3 | `assess` 不拦「多台设备且没点名」 | `多台设备且没点名 serial 要拦` | failures=1 ✓ |
+| P4 | `assess` 不拦「点名的 serial 不在表里」 | `点名的 serial 不在表里要拦` | failures=1 ✓ |
+| P5 | `hasPackage` 恒真（跳过包名校验） | `设备上没装我们的包要拦`、`只有一台外来实例时靠包名校验拦住`、`预检把能一并报的问题全报出来` | failures=3 ✓ |
+| P6 | `unescapeJavaProps` 直接原样返回 | `localProperties 的反斜杠转义要还原` | failures=1 ✓ |
+| P7 | `serials` 去掉 `trim()` | — | **failures=0（无牙）**：`lineSequence()` 已按 `\r\n/\n/\r` 切行，`trim()` 对 CRLF 是冗余防御；照实登记，不硬造用例 |
+| L1 | `verifyAndCount` 去掉 `integrity_check` 闸 | `可读但页损坏的库也要拒绝` | **首跑 failures=0（无牙）**：垃圾文件在后续 SELECT 也会抛，原有用例分不清「闸拦下」与「查不动」→ 补页手术用例（最后一页填 `0xFF`，活条目仍查得动）后 failures=1 ✓ |
+| L2 | 活条目闸从 `n > 0` 放宽到 `n >= 0` | `空库直接报错` | failures=1 ✓ |
+| L3 | `live` 判据只看 `deleted = 0`（不看 `status = 1`） | `活条目只算 deleted=0 且 status=1`、`墓碑行也读出来但标成不活` | failures=2 ✓ |
+| L4 | 集数子查询去掉 `DISTINCT` | `行里带上集数线路数与源名` | failures=1 ✓ |
+| L5 | 线路数子查询去掉 `DISTINCT` | 同一条 | failures=1 ✓ |
+| L6 | `merge` 两遍顺序对调（asset 覆盖设备） | `合并时设备行覆盖同名 asset 行` | failures=1 ✓ |
+| L7 | asset 行不加 `asset:` 前缀 | `asset 行 id 一律带 asset 前缀` | failures=1 ✓ |
+| L8 | `readRows` 的年份不再过 `cleanYear` | `年份非法的行按无年份参与折叠` | failures=1 ✓ |
+| T1 | `choose` 同名同年命中多行时挑第一条 | `同名同年两行拒绝而不是挑一条`、`purge 遇到歧义拒绝并且不动库` | failures=2 ✓ |
+| T2 | `choose` 去掉折叠键回退 | `归一后同名视为同名` | failures=1 ✓ |
+| T3 | 墓碑只写 `deleted = 1` 不写 `status = 0` | `打墓碑同时软删线路并口径一致` | failures=1 ✓ |
+| T4 | 线路不软删 | 同一条 | failures=1 ✓ |
+| T5 | 不清 `tb_watch_progress` | `清退即清观看痕迹含其它墓碑行` | failures=1 ✓ |
+| T6 | 不写备份就改库 | `purge 走完整链备份与工作副本都不留残骸` | failures=1 ✓ |
+| T7 | `purge` 只拿第一条活行进 `choose`（`.take(1)`） | `purge 走完整链备份与工作副本都不留残骸`、`purge 遇到歧义拒绝并且不动库` | failures=2 ✓ |
+| T8 | `finally` 不清工作副本与 sidecar | `purge 失败也要把工作副本清走` | **首跑 failures=0（无牙）**：成功路径上工作文件已被改名顶替，原有用例只覆盖成功路径 → 补失败路径用例（活条目 0 必抛 → 工作副本与 `-wal/-shm` 都不得残留）后 failures=1 ✓ |
+
+**全模块回归**（先删 `tools/trainer/build/test-results`，`--rerun-tasks`）：15 个 suite、**tests=154 failures=0 errors=0**
+= Task 1 的 75 条 + Task 2 的 43 条 + 本批 36 条（`ReviewPreflightTest` 15 / `LibrarySourceTest` 10 / `AssetTombstoneTest` 11）。
+
+### 落地时对计划的修正（Task 3 段代码块已就地改正 4 处：`adbCandidatePath(null)` 返回 `adb`、`serials` 补状态词过滤、夹具给 `tb_play_line` 补 `update_time`、删掉 `SqliteFixture.open()`；其余各条按本表登记）
+
+1. **反引号名带 `.`**：`local.properties 的反斜杠转义要还原` 触发 `Name contains illegal characters: .` → 改名 `localProperties 的反斜杠转义要还原`。
+2. **`adbCandidatePath(null, isWindows = true)` 与测试冲突**：计划实现返回 `adb.exe`，计划测试期望 `adb` → 以测试为准改成「没有 sdk.dir 就交给 PATH」（Windows 的 CreateProcess 会自动补 `.exe`）。
+3. **`serials` 需要状态词过滤**：`adb devices` 的连接状态词会跑进 serial 列（`offline:1234\tdevice`），计划实现会把它当设备名 → 补 `STATE_WORDS` 前缀过滤（P1 证明有牙）。
+4. **夹具缺 `tb_play_line.update_time`**：`tombstone` 的 `UPDATE tb_play_line SET … update_time` 会炸 → 核对 `Entities.kt` 确认真表有该列后补进 `SqliteFixture`。
+5. **`SqliteFixture.open()` 无法用于已存在目录**：`require(dir.mkdirs())` 在目录已存在时返回 false 必抛，且无调用方 → 删除该函数，各用例自己 `LibrarySource.connect`。
+6. **L1/T8 两条测试原计划无牙**：分别补「可读但页损坏的库也要拒绝」「purge 失败也要把工作副本清走」两条用例（见 Step 4.5）；补后对应变异都变红。
+7. **P7 冗余防御**：`serials` 的 `trim()` 对 `lineSequence()` 是冗余的（CRLF 已被切走），去不掉牙，照实登记不硬造用例。
+8. **`pull/forceStop` 的真设备通路没有单测**：按 spec §15 本轮不连设备，报告口径固定为「已实现未实机验证」。
 
 - [ ] **Step 5: 请示提交**
 
