@@ -402,4 +402,15 @@ class ReviewSessionTest {
         assertEquals(1, h.session.panel().debt)
         assertFalse(h.session.panel().retrainReady)
     }
+
+    @Test
+    fun `只有回测不绿时也不能收工`() {
+        // 队列 0、欠账 0，但最近一次回测不绿：clear 是四条与门，少一条就不算收工
+        val h = Harness(emptyList(), gateGreen = false)
+        val p = h.session.panel()
+        assertEquals(0, p.suspects)
+        assertEquals(0, p.debt)
+        assertEquals(0, p.queueLeft)
+        assertFalse("clear 必须是四条与门，回测绿也算一条", p.clear)
+    }
 }

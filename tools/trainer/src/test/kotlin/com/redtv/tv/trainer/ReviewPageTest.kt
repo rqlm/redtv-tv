@@ -173,4 +173,18 @@ class ReviewPageTest {
         assertTrue(html, html.contains("post('/retrain','')"))
         assertTrue(html.contains("disabled"))
     }
+
+    @Test
+    fun `四条清零判据断一条就是还没清零`() {
+        val base = Panel(
+            suspects = 0, unruled = 0, debt = 0, pendingInstall = 3, effective = 21,
+            assetLiveDevicePurged = 1, gateGreen = true, queueLeft = 0, clear = true
+        )
+        assertTrue(ReviewPage.panel(base).contains("可以收工"))
+        val red = base.copy(gateGreen = false, clear = false)
+        val html = ReviewPage.panel(red)
+        assertTrue("回测红就不能写可以收工", html.contains("还没清零"))
+        assertFalse(html.contains("可以收工"))
+        assertTrue("回测那一格要写红字", html.contains("最近一次回测 红"))
+    }
 }

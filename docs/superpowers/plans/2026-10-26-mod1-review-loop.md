@@ -7046,6 +7046,27 @@ internal object GeneratedHygiene {
 **是否提交（不 push、不打版、不装机）**。
 未获放行不 `git commit`。
 
+### 落地时对计划的修正（Task 7 段，编号续 Task 6 段）
+
+24. **`GeneratedHygieneTest` 实为 16 条**（Step 8 报数写 15 是笔误）：`ProcessFlowTest` 5、`ToolBoundaryTest` 3、
+    `ReviewPageTest` 16、`ReviewSessionTest` 25，均与计划一致。
+25. **G8 原用例无牙，必须换测点**：原夹具把多出的一列插在行中间（`E\t1\t甲\t2020` → `…\tX`），9 列时 `c[5]`
+    由 `notred` 变成 `未比`，被 verdict 分支先抓住，`!=` 改成 `<` 时用例照样绿。改为在**行尾**追加列
+    （`2026-10-26T10:00` → `2026-10-26T10:00\tX`）后 verdict 位置不动，只有列数分支能抓到；变异才点名叫红。
+26. **G9 红面比点名宽**：`.count()` 让 9 条用例同时变红，点名那条在内；变异有效但失败面不是单点。
+27. **G1 需要两段式断言才有牙**：只断言「缺句被点名」时全文 `indexOf` 也能满足；
+    实际用例同时钉住「同名短语提前出现不算数」（`REQUIRED` 逐条从上一条命中处往后找）。
+28. **三源互校要补 `fromModel != tb`**：只比模型与台账不够，教材报告的阈值也必须与模型一致，
+    否则「模型换了、台账没重派生」会被放过。
+29. **历史表 finding 的文案要含 `retrain_history`**：同目录还有其他表，点名到文件才可操作。
+30. **G9 的实现变异用 `.count()`**（而非「表头也算进去」的字面写法）：效果等价、改动最小。
+31. **`ToolBoundaryTest` 取目录不能用 `trainerRepoFile`**：该辅助函数隐含 `isFile` 约束，取不到目录；
+    扫仓库根要走 `trainerRepoRoot()`。
+32. **`ReviewSessionTest` 的夹具形态**是 `Harness(emptyList(), gateGreen = false)`：
+    G11 的点名用例靠这个入口造「其余三件都真、只有回测不绿」的局面。
+33. **工作区根 `agents.md` 不在 git 仓库内**：流程节已逐字追加，但它不属于提交面，也不许 `git add`；
+    清洁检出时 `ProcessFlow.checkReal` 返回 `null`（提示行不拦开工），缺口登记为 `REVLOOP-GAP-AGENTS`。
+
 ---
 
 ### Task 8: 门禁与冒烟（四道门 + 三条可自动化的冒烟 + 人工键盘冒烟 + 双轴自查）

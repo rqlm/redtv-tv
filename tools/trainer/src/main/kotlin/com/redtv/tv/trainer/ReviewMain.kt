@@ -24,6 +24,31 @@ fun main(args: Array<String>) {
     }
     val outRoot = File(System.getProperty("java.io.tmpdir"), "mod1-review").apply { mkdirs() }
 
+    if (args.contains("--hygiene")) {
+        val f = GeneratedHygiene.scan(root)
+        println(GeneratedHygiene.format(f))
+        if (f.any { it.fatal }) {
+            println("hygiene: FAIL（致命 ${f.count { it.fatal }} 条，提示 ${f.count { !it.fatal }} 条）")
+            kotlin.system.exitProcess(1)
+        }
+        println("hygiene: OK")
+        return
+    }
+
+    val hygiene = GeneratedHygiene.scan(root)
+    if (hygiene.isNotEmpty()) println("开工前生成件互校：")
+    println(GeneratedHygiene.format(hygiene))
+    require(hygiene.none { it.fatal }) {
+        "生成件卫生检查没过（致命 ${hygiene.count { it.fatal }} 条）：先弄清是谁手改了哪一件，再开窗口"
+    }
+    val flow = ProcessFlow.checkReal(root)
+    if (flow == null) {
+        println("提示：工作区根没有 agents.md（清洁检出），MOD-1 流程节这一轮没被校验")
+    } else {
+        if (flow.isNotEmpty()) println(ProcessFlow.format(flow))
+        require(flow.isEmpty()) { "工作区根 agents.md 的「${ProcessFlow.NAME}」节不完整：照 spec §12.1 补回去" }
+    }
+
     val props = runCatching { File(root, "local.properties").readText(Charsets.UTF_8) }
         .getOrElse { throw IllegalStateException("读不到 local.properties：不知道 SDK 在哪，没法找 adb") }
     val sdkDir = ReviewPreflight.parseLocalProperties(props)["sdk.dir"]
