@@ -2,6 +2,7 @@ package com.redtv.tv.trainer
 
 import java.io.File
 import java.io.RandomAccessFile
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -161,5 +162,16 @@ class LibrarySourceTest {
         assertEquals("10.10.1.188_5555-1793084465102", name)
         assertFalse("Windows 目录名里不许有冒号：$name", name.contains(':'))
         assertEquals("emulator-5554-1", LibrarySource.dirName("emulator-5554", 1L))
+    }
+
+    @Test
+    fun `Windows 文本通道注入的 CR 不许带进库字节`() {
+        val payload = ByteArray(4096) { (it % 256).toByte() }
+        val b64 = java.util.Base64.getEncoder().encodeToString(payload)
+        val corrupted = b64.chunked(76).joinToString("\r\n") + "\r\n"
+        assertArrayEquals(
+            payload,
+            LibrarySource.decodePulledBase64(corrupted.toByteArray(Charsets.US_ASCII))
+        )
     }
 }

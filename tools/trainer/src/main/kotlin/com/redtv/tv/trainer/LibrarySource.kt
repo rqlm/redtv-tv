@@ -20,9 +20,9 @@ data class DeviceLibrary(
  * 设备库取回（spec §6.2 / D4）。**每次 review 强制拉一次**：拉不到就抛，
  * 绝不退回上一次拉回的副本或 asset 库——那会让"新采的没进设备"这种事实被静默掩盖。
  *
- * 用 root `adb exec-out su -c "cat …"` 而不是 `adb pull`：pull 走的是 shell 用户，
- * 对 /data/data 没读权限；exec-out 是二进制通道（走 shell 文本通道会把二进制转成 CRLF，
- * sqlite3 当场报 malformed）。
+ * 用 root `adb exec-out su -c "base64 …"` 而不是 `adb pull`：pull 走的是 shell 用户，
+ * 对 /data/data 没读权限；走 base64 是因为 Windows 上 exec-out 仍会按文本转 CRLF
+ * （实测 80MB 库多出 80 万字节，sqlite3 当场报 malformed），ASCII 通道才不会被动过。
  */
 object LibrarySource {
 
@@ -56,26 +56,33 @@ object LibrarySource {
     internal fun dirName(serial: String, ts: Long): String =
         "$serial-$ts".replace(Regex("[^A-Za-z0-9._-]"), "_")
 
+    /**
+     * adb 在 Windows 上会把 exec-out 的原始字节按文本转成 CRLF（80MB 库实测多出 80 万字节，
+     * integrity_check 直接 malformed）。base64 让通道只剩 ASCII，MIME 解码器顺手丢掉 CR/LF。
+     */
+    internal fun decodePulledBase64(raw: ByteArray): ByteArray =
+        java.util.Base64.getMimeDecoder().decode(raw)
+
     fun pull(adb: String, serial: String, outRoot: File): DeviceLibrary {
         forceStop(adb, serial)
         val dir = File(outRoot, dirName(serial, System.currentTimeMillis())).apply { mkdirs() }
         val db = File(dir, DB_NAME)
         val (code, bytes) = execBytes(
-            listOf(adb, "-s", serial, "exec-out", "su", "-c", "cat ${ReviewPreflight.DB_PATH}")
+            listOf(adb, "-s", serial, "exec-out", "su", "-c", "base64 ${ReviewPreflight.DB_PATH}")
         )
         require(code == 0 && bytes.isNotEmpty()) {
             "拉设备库失败（rc=$code，${bytes.size} 字节）：$serial 上读不到 ${ReviewPreflight.DB_PATH}。" +
                 "宁可退出，也不用旧库或 asset 库顶数"
         }
-        db.writeBytes(bytes)
+        db.writeBytes(decodePulledBase64(bytes))
         val ls = exec(listOf(adb, "-s", serial, "shell", "ls", ReviewPreflight.DB_DIR))
         val wal: File?
         if (ls.code == 0 && ls.out.lineSequence().any { it.trim() == "$DB_NAME-wal" }) {
             val (wc, wbytes) = execBytes(
-                listOf(adb, "-s", serial, "exec-out", "su", "-c", "cat ${ReviewPreflight.DB_DIR}/$DB_NAME-wal")
+                listOf(adb, "-s", serial, "exec-out", "su", "-c", "base64 ${ReviewPreflight.DB_DIR}/$DB_NAME-wal")
             )
             require(wc == 0 && wbytes.isNotEmpty()) { "拉 WAL 失败：库有活动事务，缺 WAL 的读出的不是最新数" }
-            wal = File(dir, "$DB_NAME-wal").apply { writeBytes(wbytes) }
+            wal = File(dir, "$DB_NAME-wal").apply { writeBytes(decodePulledBase64(wbytes)) }
         } else {
             wal = null
         }
