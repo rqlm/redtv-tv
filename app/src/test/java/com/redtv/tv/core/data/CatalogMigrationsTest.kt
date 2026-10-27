@@ -35,16 +35,17 @@ class CatalogMigrationsTest {
         "站点角色" to "SiteRoleMigration",
         "片库合并" to "LibraryDedupMigration",
         "红线清退" to "RedLinePurgeMigration",
+        "复查清退" to "ReviewPurgeMigration",
         "分类校正" to "CategoryFixMigration",
         "封面替换" to "CoverFixMigration",
     )
 
     @Test
-    fun `清单恰好五条且标签顺序固定`() {
+    fun `清单恰好六条且标签顺序固定`() {
         // 只数构造调用（Entry("标签"），不数 data class 声明
         val labels = Regex("Entry\\(\"([^\"]+)\"").findAll(catalogSource)
             .map { it.groupValues[1] }.toList()
-        assertEquals("清单条数变了：加/删迁移必须在这里同步", 5, labels.size)
+        assertEquals("清单条数变了：加/删迁移必须在这里同步", 6, labels.size)
         assertEquals(
             "执行顺序有业务含义（站点角色必须排在片库合并之前）",
             migrations.map { it.first },
@@ -58,8 +59,8 @@ class CatalogMigrationsTest {
             .map { it.groupValues[1] }.toList()
         val resets = Regex("(\\w+)::resetMarker").findAll(catalogSource)
             .map { it.groupValues[1] }.toList()
-        assertEquals("run 侧应恰好五条", 5, runs.size)
-        assertEquals("reset 侧应恰好五条", 5, resets.size)
+        assertEquals("run 侧应恰好六条", 6, runs.size)
+        assertEquals("reset 侧应恰好六条", 6, resets.size)
         assertEquals(
             "run 与 reset 必须来自同一批迁移：把 reset 接到别的迁移上会漏抹/错抹 marker",
             runs,

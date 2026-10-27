@@ -4660,6 +4660,41 @@ Expected: PASS，三条全绿。
 每条改完立刻还原，还原后重跑 Step 3c/3d 的两条聚焦命令，确认回到全绿；
 第 9 条额外核对 `review_purges.tsv` 的 md5 与变异前一致（`ReviewPurgeTableAssetTest` 第一条就是逐字节比对）。
 
+### 落地时对计划的修正（Task 5 段代码块已就地改正 1 处：`apply` 里的 `val lookup: (PurgeRow) -> List<Long>` 装不下 suspend DAO，改事务内 `rows.associateWith` 取齐；其余各条按本表登记）
+
+13. **`lookup` 这个函数类型装不进 suspend DAO（编译红）**：计划写
+    `val lookup: (PurgeRow) -> List<Long> = { row -> db.videoDao().getActiveIdsByTitleYear(row.title, row.year) }`，
+    但 `getActiveIdsByTitleYear` 是 `suspend`，不能赋给普通函数类型（`Suspension functions can be called only within coroutine body`）。
+    落地改：在 `db.withTransaction {}` 里 `rows.associateWith { db.videoDao().getActiveIdsByTitleYear(it.title, it.year) }`
+    取齐，再交给非 suspend 的 `selectTargets(rows) { liveIds.getValue(it) }`——`selectTargets` 保持纯函数，测试才能不进协程直接调。
+14. **顺序守卫被 KDoc 里的同名引用误伤**：`apply 用同一个 now…` 用 `s.indexOf("deleteProgressOfPurged()")`
+    判「痕迹清理排在整表之后」，而 `apply` 的 KDoc 先引用了同一句 → 该位置恒在 `markTombstone` 之前，用例假红。
+    落地改 `s.lastIndexOf(...)` 并注释说明注释不参与顺序判据；M5 仍能把它打红。
+15. **asset-only 变异必须 `--rerun-tasks`**：只改 `review_purges.tsv` 时它不算 Gradle 任务输入，`ReviewPurgeTableAssetTest`
+    会被判 UP-TO-DATE（先删 `build/test-results` 也没用）；app 侧 `:app:testReleaseUnitTest` 还会 `FROM-CACHE` 回填旧 XML。
+    第 9 条第一次就报过假绿（3/3 通过、674ms）。落地：变异轮与还原轮一律加 `--rerun-tasks`，并核对 XML 的 mtime 与
+    `<failure>` 内容，读数只认 `tests=` / `failures=` / `errors=`。
+
+**变异取证（9 条，每条先备份、跑完还原、`md5sum` 对齐基线）**：
+
+| # | 变异 | 实测变红的用例 |
+|---|---|---|
+| M1 | `c.size == 2` → `>= 2` | `列数不对的坏行带行号当场抛`（1/20 failed） |
+| M2 | `ifBlank { null }` → `ifBlank { "" }` | `空年份读成 null 而不是空串`（1/15） |
+| M3 | `sha256` → `bytes.size.toString()` | `sha256 与已知向量一致` + `篡改一个字节哈希就变…`（2/15） |
+| M4 | `rows.map` → 先 `filter` 掉未命中再 `map` | `未命中行算未命中而不是跳过`（1/15） |
+| M5 | `markTombstone(id, now)` → `System.currentTimeMillis()` | `apply 用同一个 now 软删线路并打墓碑，循环后清观看痕迹`（1/15） |
+| M6 | `putString(KEY_APPLIED, current)` 挪到 `apply` 之前 | `哈希只在事务成功之后写回`（1/15） |
+| M7 | `ASSET_NAME` → `review_purge.tsv` | `app 侧表名与 trainer 侧派生路径指向同一个文件`（1/15） |
+| M8 | 删 `CatalogMigrations.ALL` 里的复查清退 Entry | `清单恰好六条且标签顺序固定` + `每条 run 与 reset 同源`（2/20） |
+| M9 | 手工追加活键 `血色玫瑰\t2007` | `派生表里每一条在预置库都不是活行` + `盘上的派生表逐字节等于台账推出的表`（2/3，需 `--rerun-tasks`） |
+
+还原态：app 侧聚焦 **20 tests / 0 failures / 0 errors**（`ReviewPurgeMigrationTest` 15 + `CatalogMigrationsTest` 5，`--rerun-tasks` 实跑）；
+trainer 聚焦 **3 / 0 / 0**；trainer 全模块 **201 / 0 / 0**（198 + 3）。
+首轮派生：`derive-table neg=165 rows=165`（折叠 0 条重键），`app/src/main/assets/review_purges.tsv` 166 行（表头 + 165 数据行），
+md5 `1a24e09cebab4177d67b2c6eb149a059`；M9 还原后重跑 `--derive-table` 得到同一 md5（投影幂等），
+`app/src/main/assets/` 只多出这一个文件，无 `.tmp` / `.bak`。
+
 - [ ] **Step 5: 请示提交**
 
 报「Task 5 设备侧生效完成：app 侧 N 条 + trainer 侧 M 条全绿、9 条变异逐条变红、首轮派生表已落盘

@@ -17,6 +17,11 @@ import java.util.concurrent.CountDownLatch
 fun main(args: Array<String>) {
     val root = File(System.getProperty("user.dir")).absoluteFile
     fun at(rel: String) = File(root, rel)
+
+    if (args.contains("--derive-table")) {
+        deriveTableOnly(::at)
+        return
+    }
     val outRoot = File(System.getProperty("java.io.tmpdir"), "mod1-review").apply { mkdirs() }
 
     val props = runCatching { File(root, "local.properties").readText(Charsets.UTF_8) }
@@ -89,6 +94,22 @@ fun main(args: Array<String>) {
     quit.await()
     server.stop()
     println("本轮窗口已关上（裁决都已落盘；重开一次会重新对账）。")
+}
+
+/**
+ * 只从台账重派生表，不连设备、不起窗口（spec §7.1「派生而非追加」）。
+ *
+ * 存在的理由有两个：首轮落盘，以及「只改了 labels.tsv、不想为了一张表去连模拟器」。
+ * 它写的和窗口每次裁决后写的是同一个 `derive`，所以两条路永远不会推出两张表。
+ */
+internal fun deriveTableOnly(at: (String) -> File) {
+    val negatives = ReviewLedger.negativesOf(
+        ReviewLedger.parse(at(ReviewLedger.PATH).readText(Charsets.UTF_8))
+    )
+    val text = ReviewPurgeTable.derive(negatives)
+    ReviewIo.atomicReplace(at(ReviewPurgeTable.PATH), text)
+    val rows = text.split("\n").size - 2
+    println("derive-table neg=${negatives.size} rows=$rows out=${ReviewPurgeTable.PATH}")
 }
 
 private val STAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm")

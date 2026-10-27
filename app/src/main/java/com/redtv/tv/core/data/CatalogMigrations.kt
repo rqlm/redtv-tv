@@ -28,6 +28,7 @@ internal object CatalogMigrations {
         Entry("站点角色", SiteRoleMigration::runIfNeeded, SiteRoleMigration::resetMarker),
         Entry("片库合并", LibraryDedupMigration::runIfNeeded, LibraryDedupMigration::resetMarker),
         Entry("红线清退", RedLinePurgeMigration::runIfNeeded, RedLinePurgeMigration::resetMarker),
+        Entry("复查清退", ReviewPurgeMigration::runIfNeeded, ReviewPurgeMigration::resetMarker),
         Entry("分类校正", CategoryFixMigration::runIfNeeded, CategoryFixMigration::resetMarker),
         Entry("封面替换", CoverFixMigration::runIfNeeded, CoverFixMigration::resetMarker),
     )
