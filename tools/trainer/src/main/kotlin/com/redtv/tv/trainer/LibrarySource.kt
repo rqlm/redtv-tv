@@ -52,9 +52,13 @@ object LibrarySource {
         require(e.code == 0) { "am force-stop 失败（rc=${e.code}）：${e.err.trim()}" }
     }
 
+    /** LAN 序列号带冒号（`10.10.1.188:5555`），原样拼进目录名时 mkdirs 静默失败，写库才炸 */
+    internal fun dirName(serial: String, ts: Long): String =
+        "$serial-$ts".replace(Regex("[^A-Za-z0-9._-]"), "_")
+
     fun pull(adb: String, serial: String, outRoot: File): DeviceLibrary {
         forceStop(adb, serial)
-        val dir = File(outRoot, "$serial-${System.currentTimeMillis()}").apply { mkdirs() }
+        val dir = File(outRoot, dirName(serial, System.currentTimeMillis())).apply { mkdirs() }
         val db = File(dir, DB_NAME)
         val (code, bytes) = execBytes(
             listOf(adb, "-s", serial, "exec-out", "su", "-c", "cat ${ReviewPreflight.DB_PATH}")

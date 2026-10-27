@@ -154,4 +154,12 @@ class LibrarySourceTest {
         assertEquals(null, row.year)
         assertEquals(mergeKey("年份乱的", null), row.key)
     }
+
+    @Test
+    fun `LAN 序列号的冒号不许进临时目录名`() {
+        val name = LibrarySource.dirName("10.10.1.188:5555", 1793084465102L)
+        assertEquals("10.10.1.188_5555-1793084465102", name)
+        assertFalse("Windows 目录名里不许有冒号：$name", name.contains(':'))
+        assertEquals("emulator-5554-1", LibrarySource.dirName("emulator-5554", 1L))
+    }
 }
