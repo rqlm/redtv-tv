@@ -71,6 +71,20 @@ class ReviewPageTest {
     }
 
     @Test
+    fun `裁决后整页被换掉时结束本轮与搜索回车仍可用`() {
+        val html = ReviewPage.page("<p>卡片</p>")
+        assertTrue(
+            "裁决后页面用 innerHTML 整页替换，绑在旧按钮上的监听会一起消失；" +
+                "「结束本轮」必须走 document 级委托（2026-10-27 端到端实测：第一次裁决后点它无反应）",
+            Regex("document\\.addEventListener\\('click'[\\s\\S]{0,160}quit\\(\\)").containsMatchIn(html)
+        )
+        assertTrue(
+            "搜索框同样会被替换，回车要由 document 级 keydown 兜住",
+            Regex("activeElement\\.id === 'q'[\\s\\S]{0,160}go\\(\\)").containsMatchIn(html)
+        )
+    }
+
+    @Test
     fun `同名不同年提示逐行列出`() {
         val html = ReviewPage.card(
             candidate(), listOf("2012 · 活 · 预置库", "2024 · 墓碑 · 设备库"), null, null, null, null

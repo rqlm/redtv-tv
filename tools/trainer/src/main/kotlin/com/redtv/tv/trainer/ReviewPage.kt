@@ -129,9 +129,16 @@ function post(path, body){
 function quit(){
   if (confirm('结束本轮？清零判定不受影响，下次启动会重新对账。')) { post('/quit', ''); }
 }
+/* 裁决后整页 innerHTML 换新，绑在旧节点上的监听随之消失，所以一律委托到 document */
+document.addEventListener('click', function(e){
+  if (e.target && e.target.id === 'quit') { quit(); }
+});
 document.addEventListener('keydown', function(e){
+  if (document.activeElement && document.activeElement.id === 'q') {
+    if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); go(); }
+    return;
+  }
   var k = e.key === 'Escape' ? 'Esc' : (e.key === 'Enter' ? 'Enter' : e.key);
-  if (document.activeElement && document.activeElement.id === 'q') { return; }
   if (k === 'q') { quit(); return; }
   if (['1','2','3','4','5','Esc','Enter'].indexOf(k) >= 0) { e.preventDefault(); post('/act', 'key=' + encodeURIComponent(k)); }
 });
@@ -141,11 +148,6 @@ function go(){
     .then(function(r){return r.text()})
     .then(function(t){document.getElementById('hits').innerHTML=t;});
 }
-document.addEventListener('DOMContentLoaded', function(){
-  var i = document.getElementById('q');
-  i.addEventListener('keydown', function(e){ if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); go(); } });
-  document.getElementById('quit').addEventListener('click', quit);
-});
 function pull(key){ post('/pull', 'key=' + encodeURIComponent(key)); }
 </script>
 </body></html>
