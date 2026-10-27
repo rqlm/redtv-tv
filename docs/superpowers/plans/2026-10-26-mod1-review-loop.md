@@ -6199,6 +6199,31 @@ stdout，页面万一没等到也能从终端读数。
 变异 15 条逐条点名变红、两个实测结论 + 一条缺口登记；**是否提交（不 push、不打版、不装机）**。
 未获放行不 `git commit`。
 
+### 落地时对计划的修正（Task 6 段代码块已就地改正 2 处：`ReviewServer` 改 `internal class`（见 17）、`Retrain.Result` 的 `internal` 可见性；其余各条按本表登记）
+
+16. **仓库里没有 `ReviewServerTest`**：Step 5 的聚焦命令带 `--tests "com.redtv.tv.trainer.ReviewServerTest"`，
+    Gradle 对该 filter 无匹配仍返回成功，容易被读成"跑了"。HTTP 层测试实际在 `RequestGuardTest`；
+    `/retrain` 的服务端二次校验由 `RequestGuardTest` 与 `ReviewSessionTest` 分头覆盖。
+17. **`ReviewServer` 只能是 `internal`**：构造参数含 `internal Retrain.Result`，写成 `public class` 编译报
+    `'public' function exposes its 'internal' parameter type argument containing declaration Retrain`。
+    已 grep 确认仅 trainer 模块三处引用，改 `internal class ReviewServer` 即可，不影响对外入口 `main()`。
+18. **M7 原表无牙，必须补用例**：原夹具的 §1 表是 4 列、会被三格过滤掉，把 `holdoutRows` 改全文扫后 34 条仍全绿。
+    补 `留出集只认 §4，前面的三格阈值表不算`（§4 前放一张三格 §2 表）后变异才变红；`RetrainTest` 由 33 条变 34 条。
+19. **M4 必须用插入式变异**：把 `if (passed)` 条件反过来会先撞块内多处 `!!` 的 NPE，失败不是断言失败（假血样）。
+    实际做法是在回退块后插入一次 `historyRow(..., "0".repeat(32), ...)` 的追加，两条
+    `assertFalse(history.exists())` 如实变红，随后整段删除还原。
+20. **M12 在 Windows 上红 9 条，比点名范围宽**：目录名带冒号时 `mkdirs()` 直接失败，备份目录建不出来，
+    所有走会话流程的用例连带红。变异仍有效（点名的 `时间戳里的冒号不能带进目录名` 与
+    `备份目录名不带冒号且三件旧工件与两份日志都在` 都在内），但报告里要写清失败面不是单点。
+21. **门槛①②③④ 的执行顺序仍是缺口**：`FakeGradle` 下两种顺序都能全绿，顺序只靠 `gate == Gate.NONE` 守卫串联。
+    要补需再加「吸收闸红时出包门不得被调用」的断言；本轮按计划登记为缺口，不假装 M13 覆盖了它。
+22. **`--no-daemon` 的代价已实测**：同一 `help` 任务，daemon 热启动 `1.263s`、`--no-daemon` `8.753s`，
+    即每次重训多付约 **7.5 秒** JVM 冷启动。换来的收益是超时可真杀掉构建、且与主构建不抢锁。
+23. **锁不互抢已实测（有数字）**：外层 `:tools:trainer:test` 24s 与嵌套
+    `--project-cache-dir /tmp/redtv-nested-cache :tools:trainer:compileKotlin` 13.6s 重叠约 13 秒，
+    两边日志均无 `Could not get lock`；`--project-cache-dir` 指仓库外这条口径有效。
+24. **超时强杀仍不做**：登记 `REVLOOP-GAP-TIMEOUT`，随 Task 8 设备全流程冒烟一并取证。
+
 ---
 
 ### Task 7: 流程固化（工作区根 `agents.md` 新节 + 生成件跨件互校 + 边界守卫）

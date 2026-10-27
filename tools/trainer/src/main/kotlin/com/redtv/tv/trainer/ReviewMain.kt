@@ -48,6 +48,8 @@ fun main(args: Array<String>) {
     val serial = envSerial?.takeIf { it in found } ?: found.first()
 
     println("强制拉设备库（serial=$serial；会先 force-stop 一次，设备上的采集会停到下次开 App）")
+    println("「重训 + 回测」按四条前置（存疑/未裁/欠账/队列）判可用；回测绿不是前置，否则第一次重训永远点不动")
+    println("重训的三件旧工件备份在 $outRoot/pre-train-<时间戳>/；被回退的那次不写历史行")
     val device = LibrarySource.pull(adb, serial, outRoot)
     println("设备库：活条目 ${device.liveCount} 条，落在 ${device.dir.path}")
     val assetRows = LibrarySource.readRows(at(TrainingCorpus.PATH_DB))
@@ -58,6 +60,10 @@ fun main(args: Array<String>) {
     val evidence = EvidenceIndex.load(at("app/src/main/assets"))
     val ledgerFile = at(ReviewLedger.PATH)
     val tableFile = at(ReviewPurgeTable.PATH)
+    val historyFile = at(Retrain.PATH_HISTORY)
+    val modelMd5Now = md5(at(PATH_MODEL).readBytes())
+    val gateGreenNow = runCatching { Retrain.gateGreen(historyFile.readText(Charsets.UTF_8), modelMd5Now) }
+        .getOrDefault(false)
     val backupRoot = File(outRoot, "asset-backup")
     val session = ReviewSession(
         model = model,
@@ -78,12 +84,23 @@ fun main(args: Array<String>) {
         assetLiveKeys = { LibrarySource.readRows(at(TrainingCorpus.PATH_DB)).filter { it.live }.map { it.key }.toSet() },
         deviceLiveKeys = device.rows.filter { it.live }.map { it.key }.toSet(),
         deviceKnownKeys = device.rows.map { it.key }.toSet(),
-        gateGreen = false,
+        gateGreen = gateGreenNow,
         now = { LocalDateTime.now().format(STAMP) }
     )
 
     val quit = CountDownLatch(1)
-    val server = ReviewServer(session, onQuit = { quit.countDown() })
+    val retrainCacheDir = File(outRoot, "gradle-cache").apply { mkdirs() }
+    val retrainSession = Retrain.Session(root = root, cacheDir = retrainCacheDir, logRoot = outRoot)
+    val server = ReviewServer(
+        session,
+        onQuit = { quit.countDown() },
+        retrain = {
+            println("开始重训：会跑 :tools:trainer:train 与 :app:testReleaseUnitTest，几分钟；这期间窗口点不动（单线程）")
+            val r = retrainSession.retrain(model, session.rowsSnapshot(), session.batchSnapshot())
+            println("重训收口：gate=${r.gate.label} rolledBack=${r.rolledBack} kept=${r.kept} 备份=${r.backupDir}")
+            r
+        }
+    )
     server.start()
     val link = ReviewPage.url(server.bootstrap)
     println("窗口起在 ${RequestGuard.hostValue()}，请用浏览器打开这一条一次性链接（打开过一次即失效）：")

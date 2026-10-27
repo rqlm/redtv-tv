@@ -88,7 +88,7 @@ fun main(args: Array<String>) {
 }
 
 private const val PATH_CORPUS = TrainingCorpus.PATH_OUT
-private const val PATH_REPORT = "docs/superpowers/specs/evidence/2026-10-13-mod1/backtest.md"
+internal const val PATH_REPORT = "docs/superpowers/specs/evidence/2026-10-13-mod1/backtest.md"
 
 /** 手维护的裁决文件：本文件生成的报告只引用它、绝不写它 */
 private const val PATH_RULINGS = "docs/superpowers/specs/evidence/2026-10-13-mod1/rulings.md"

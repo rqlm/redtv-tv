@@ -48,7 +48,13 @@ data class Panel(
     val gateGreen: Boolean,
     val queueLeft: Int,
     val clear: Boolean
-)
+) {
+    /**
+     * spec §11.1 四条前置：存疑裁完、未裁清零、清退欠账清零、队列为空。
+     * **不含「最近一次回测绿」**——第一次重训之前必然还没有绿行，收进来闭环就把自己锁死了（口径 3）。
+     */
+    val retrainReady: Boolean get() = suspects == 0 && unruled == 0 && debt == 0 && queueLeft == 0
+}
 
 data class SearchHit(val key: String, val title: String, val year: String?, val verdict: Verdict?)
 
@@ -82,6 +88,7 @@ class ReviewSession(
     private val skipped = HashSet<String>()
     private val dropped = HashSet<String>()
     private val pinned = LinkedHashSet<String>()
+    private val batch = LinkedHashMap<String, VerdictRow>()
     private var pending: Pair<String, Action>? = null
 
     /**
@@ -257,6 +264,8 @@ class ReviewSession(
                 return Outcome.Failed("台账没落盘（片库一个字没动）：${e.message}")
             }
         }
+        // 台账已经含这个结论（刚写成，或上次 asset 失败后重试读到 AlreadyRuled）：都算本轮点过
+        batch[c.row.key] = VerdictRow(c.row.title, c.row.year, verdict)
         pending = null
         if (verdict.purge) {
             val entry = TitleYearPair(c.row.title, c.row.year)
@@ -322,6 +331,12 @@ class ReviewSession(
         stuck = null
         return Outcome.Advanced(current()?.row?.key)
     }
+
+    /** 拉库后的全量快照（活 + 墓碑）：重训对照 `compare` 的输入 */
+    fun rowsSnapshot(): List<VideoRow> = rows
+
+    /** 本轮点过的裁决（含改判后的最终值）：门槛④ 的分母只能用这个，不能用整本台账 */
+    fun batchSnapshot(): List<VerdictRow> = batch.values.toList()
 
     companion object {
         const val MAX_SEARCH_HITS = 20

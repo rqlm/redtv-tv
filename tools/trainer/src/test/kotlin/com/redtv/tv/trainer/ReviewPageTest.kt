@@ -149,4 +149,28 @@ class ReviewPageTest {
         assertEquals(0.5, model.score("无关题名"), 1e-9)
         assertTrue(model.score("总裁的替身新娘") >= 0.5)
     }
+
+    @Test
+    fun `四个前置满足时面板给出可用的重训按钮`() {
+        val html = ReviewPage.panel(
+            Panel(
+                suspects = 0, unruled = 0, debt = 0, pendingInstall = 3, effective = 21,
+                assetLiveDevicePurged = 1, gateGreen = false, queueLeft = 0, clear = false
+            )
+        )
+        assertTrue(html, html.contains("post('/retrain','')"))
+        assertFalse("可以重训时不该带 disabled", html.contains("disabled"))
+    }
+
+    @Test
+    fun `前置没满足时重训按钮是禁用态而不是消失`() {
+        val html = ReviewPage.panel(
+            Panel(
+                suspects = 7, unruled = 7, debt = 2, pendingInstall = 3, effective = 21,
+                assetLiveDevicePurged = 1, gateGreen = false, queueLeft = 7, clear = false
+            )
+        )
+        assertTrue(html, html.contains("post('/retrain','')"))
+        assertTrue(html.contains("disabled"))
+    }
 }

@@ -83,6 +83,14 @@ object ReviewPage {
         append("<span>最近一次回测 ").append(if (p.gateGreen) "绿" else "红").append("</span>")
         append("<span class=\"").append(if (p.clear) "ok" else "no").append("\">")
         append(if (p.clear) "可以收工" else "还没清零").append("</span>")
+        append("<span class=\"retrain\">")
+        append("<button type=\"button\" ")
+        append(if (p.retrainReady) "" else "disabled ")
+        append("onclick=\"post('/retrain','')\">重训 + 回测</button>")
+        if (!p.retrainReady) {
+            append("<span class=\"hint\">前置四条：存疑 0、未裁 0、清退欠账 0、队列为空（回测绿不是前置）</span>")
+        }
+        append("</span>")
         append("</div>")
     }
 
@@ -98,6 +106,7 @@ body{font-family:sans-serif;margin:16px;background:#fafafa;color:#111}
 .panel{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:12px;font-size:14px}
 .panel span{background:#eee;padding:4px 8px;border-radius:4px}
 .ok{background:#c8e6c9 !important}.no{background:#ffcdd2 !important}
+.hint{color:#b71c1c;font-size:12px;margin-left:8px}
 .err{background:#b71c1c;color:#fff;padding:8px;border-radius:4px}
 .notice{background:#fff3cd;padding:8px;border-radius:4px}
 .confirm{background:#ffe0b2;padding:10px;border-radius:4px;font-weight:bold}

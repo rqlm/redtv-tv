@@ -11,11 +11,12 @@ import java.net.URLDecoder
  * executor 留空（默认在监听线程上串行处理）：裁决会写 labels/asset/派生表三处，
  * 并发跑会出现两次改写同一份台账。单线程最贵的那点响应时间换的是"不会写坏文件"。
  */
-class ReviewServer(
+internal class ReviewServer(
     private val session: ReviewSession,
     private val port: Int = RequestGuard.PORT,
     val bootstrap: String = RequestGuard.newToken(),
-    private val onQuit: () -> Unit = {}
+    private val onQuit: () -> Unit = {},
+    private val retrain: (() -> Retrain.Result)? = null
 ) {
 
     private val guard = RequestGuard(bootstrap, port)
@@ -88,6 +89,19 @@ class ReviewServer(
                 respond(ex, 200, render(session.pullBack(key)))
             }
             "/search" -> respond(ex, 200, renderSearch(decodeQuery(queryParam(ex.requestURI.query, "q")) ?: ""))
+            "/retrain" -> {
+                val p = session.panel()
+                val blocked = when {
+                    retrain == null -> Outcome.Failed("这个窗口没接重训（启动时没建 gradle 缓存目录）")
+                    !p.retrainReady -> Outcome.Failed(
+                        "四条前置没满足：存疑 ${p.suspects}、未裁 ${p.unruled}、" +
+                            "清退欠账 ${p.debt}、队列 ${p.queueLeft}——先裁完再重训"
+                    )
+                    else -> null
+                }
+                if (blocked != null) respond(ex, 200, render(blocked))
+                else respond(ex, 200, render(null, Retrain.html(retrain!!.invoke())))
+            }
             "/quit" -> {
                 guard.drop(sessionToken)
                 respond(ex, 200, "<h1>本轮窗口已关闭</h1>")
@@ -97,13 +111,14 @@ class ReviewServer(
         }
     }
 
-    private fun render(out: Outcome?): String {
+    private fun render(out: Outcome?, retrainHtml: String = ""): String {
         val card = session.current()
         val confirm = if (out is Outcome.NeedConfirm) out.text else null
         val error = (out as? Outcome.Failed)?.text
         val notice = (out as? Outcome.Notice)?.text
         val body = buildString {
             append(ReviewPage.panel(session.panel()))
+            append(retrainHtml)
             session.startupWarnings().forEach { append("<div class=\"err\">").append(ReviewPage.esc(it)).append("</div>") }
             append(
                 if (card == null) "<div class=\"card\"><h2>队列已空</h2><p>能收工就点「重训 + 回测」，欠账不为 0 先点「补齐欠账」。</p>" +

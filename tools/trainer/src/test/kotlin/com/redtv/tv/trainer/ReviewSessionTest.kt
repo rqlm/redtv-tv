@@ -369,4 +369,37 @@ class ReviewSessionTest {
         assertTrue("墓碑不进队列", h.session.queue().none { it.row.id == "9" })
         assertNotNull(h.session.search("总裁").singleOrNull())
     }
+
+    @Test
+    fun `重训前置不收最近一次回测绿`() {
+        val key = mergeKey("总裁的替身新娘", "2026")
+        val ruled = "E\t1\t总裁的替身新娘\t2026\t未比\tnotred\tnote\t2026-10-25T09:00\n" +
+            "E\t2\t血色长桥\t2026\t未比\tnotred\tnote\t2026-10-25T09:01\n"
+        val table = ReviewPurgeTable.derive(
+            listOf(TitleYearPair("血色长桥", "2026"), TitleYearPair("总裁的替身新娘", "2026"))
+        )
+        val h = Harness(
+            three, ledgerText = ruled, tableText = table,
+            assetLiveIn = emptySet(), deviceLiveIn = setOf(key), gateGreen = false
+        )
+        val p = h.session.panel()
+        assertEquals(0, p.debt)
+        assertFalse("回测红的时候不能收工", p.clear)
+        assertTrue("但必须能重训，否则第一次永远点不动", p.retrainReady)
+    }
+
+    @Test
+    fun `还有未裁卡片或欠账就不能重训`() {
+        assertFalse(Harness(three).session.panel().retrainReady)
+        val key = mergeKey("总裁的替身新娘", "2026")
+        val h = Harness(
+            emptyList(),
+            ledgerText = "E\t1\t总裁的替身新娘\t2026\t未比\tnotred\tnote\t2026-10-25T09:00\n",
+            tableText = ReviewPurgeTable.derive(listOf(TitleYearPair("总裁的替身新娘", "2026"))),
+            assetLiveIn = setOf(key),
+            deviceLiveIn = setOf(key)
+        )
+        assertEquals(1, h.session.panel().debt)
+        assertFalse(h.session.panel().retrainReady)
+    }
 }
