@@ -1,0 +1,372 @@
+package com.redtv.tv.trainer
+
+import com.redtv.tv.core.spider.FilterModel
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ReviewSessionTest {
+
+    private val model = FilterModel.parse(
+        "block_threshold=1.01\npos_count=1\nneg1_count=1\nneg2_count=0\nfeature_count=2\n" +
+            FilterModel.WEIGHTS_MARKER + "\n总裁\t0.9\n将军\t0.8\n"
+    )
+
+    private inner class Harness(
+        rowsIn: List<VideoRow>,
+        ledgerText: String = "",
+        tableText: String? = ReviewPurgeTable.derive(emptyList()),
+        assetLiveIn: Set<String> = emptySet(),
+        deviceLiveIn: Set<String> = emptySet(),
+        purgeError: String? = null,
+        gateGreen: Boolean = true
+    ) {
+        var ledger = ledgerText
+        var table = tableText
+        var ledgerWrites = 0
+        var tableWrites = 0
+        val purged = ArrayList<String>()
+        var assetLiveKeys = assetLiveIn
+        var purgeError = purgeError
+
+        val session = ReviewSession(
+            model = model,
+            rows = rowsIn,
+            evidence = EvidenceIndex(mapOf("真红军长" to setOf("2012")), setOf("真红军长")),
+            writers = Writers(
+                readLedger = { ledger },
+                writeLedger = { ledger = it; ledgerWrites++ },
+                readPurgeTable = { table },
+                writePurgeTable = { table = it; tableWrites++ },
+                purgeAsset = { entry ->
+                    // this. 不能省：同名的构造参数在初始化块里会遮住可变属性，重试测试翻转属性就失效了
+                    val err = this.purgeError
+                    if (err != null) err
+                    else {
+                        purged += mergeKey(entry.title, entry.year)
+                        assetLiveKeys = assetLiveKeys - mergeKey(entry.title, entry.year)
+                        null
+                    }
+                }
+            ),
+            assetLiveKeys = { assetLiveKeys },
+            deviceLiveKeys = deviceLiveIn,
+            deviceKnownKeys = deviceLiveIn,
+            gateGreen = gateGreen,
+            now = { "2026-10-26T10:00" }
+        )
+    }
+
+    private fun video(
+        id: String,
+        title: String,
+        year: String? = "2026",
+        description: String = "都市情感网剧，全 24 集。",
+        category: String = "爱情",
+        live: Boolean = true
+    ) = VideoRow(
+        id = id, title = title, year = year, category = category, typeName = "",
+        sourceName = "极速", description = description, episodeCount = 24, lineCount = 2,
+        createTime = Regex("\\d+").find(id)?.value?.toLong() ?: 0L, live = live, fromDevice = true
+    )
+
+    private val suspect = video("1", "总裁的替身新娘")
+    private val gapOnly = video("2", "血色长桥")
+    private val clean = video("3", "真红军长", year = "2012", description = "1935 年红军长征途中，指导员带着伤病员翻雪山。")
+    private val three = listOf(suspect, gapOnly, clean)
+
+    @Test
+    fun `开局队列按分数排且已裁决的不进来`() {
+        val h = Harness(three)
+        assertEquals(listOf("1", "2"), h.session.queue().map { it.row.id })
+        assertEquals("1", h.session.current()?.row?.id)
+        // clean 既有片单命中、又有简介、分数还低，压根不该出现
+        assertFalse(h.session.queue().any { it.row.id == "3" })
+    }
+
+    @Test
+    fun `留只写台账不清退不写派生表`() {
+        val h = Harness(three)
+        val out = h.session.actKey("1")
+        assertTrue(out is Outcome.Advanced)
+        assertTrue(h.ledger.contains("\tkeep\t"))
+        assertTrue("留的那条不该进派生表", !h.table!!.contains("总裁的替身新娘"))
+        assertEquals("keep 不该碰 asset 库", emptyList<String>(), h.purged)
+        assertEquals("派生表要整表重写一次", 1, h.tableWrites)
+    }
+
+    @Test
+    fun `不留必须先二次确认且确认前一字不写`() {
+        val h = Harness(three, assetLiveIn = setOf(mergeKey("总裁的替身新娘", "2026")))
+        val first = h.session.actKey("2")
+        assertTrue("不留要先进确认态：$first", first is Outcome.NeedConfirm)
+        assertTrue((first as Outcome.NeedConfirm).text.contains("按 Enter 确认"))
+        assertEquals("确认前不许写台账", 0, h.ledgerWrites)
+        assertEquals("确认前不许清退", emptyList<String>(), h.purged)
+        assertEquals(suspect.key, h.session.current()?.row?.key)
+    }
+
+    @Test
+    fun `确认之后三步按台账墓碑派生表的顺序落地`() {
+        val h = Harness(three, assetLiveIn = setOf(mergeKey("总裁的替身新娘", "2026")))
+        h.session.actKey("2")
+        assertTrue(h.session.confirm() is Outcome.Advanced)
+        assertTrue(h.ledger.contains("\tnotred\t"))
+        assertEquals(listOf(mergeKey("总裁的替身新娘", "2026")), h.purged)
+        assertTrue(h.table!!.contains("总裁的替身新娘\t2026"))
+        assertEquals("2", h.session.current()?.row?.id)
+    }
+
+    @Test
+    fun `取消确认不写任何东西`() {
+        val h = Harness(three)
+        h.session.actKey("3")
+        assertTrue(h.session.cancel() is Outcome.Notice)
+        assertEquals(0, h.ledgerWrites)
+        assertEquals(emptyList<String>(), h.purged)
+        assertEquals("取消后卡片还停在同一条", suspect.key, h.session.current()?.row?.key)
+    }
+
+    @Test
+    fun `asset 清退失败时卡片停住并给出错因`() {
+        val h = Harness(three, purgeError = "asset 库里命中 2 行，歧义不清退")
+        h.session.actKey("2")
+        val failed = h.session.confirm()
+        assertTrue("清退失败必须变红：$failed", failed is Outcome.Failed)
+        assertTrue((failed as Outcome.Failed).text.contains("歧义不清退"))
+        assertEquals("失败不许推队列", suspect.key, h.session.current()?.row?.key)
+        // 台账写了（顺序在前、重试幂等），派生表没写（不掩盖没做完的欠账）
+        assertTrue(h.ledger.contains("\tnotred\t"))
+        assertEquals(0, h.tableWrites)
+        assertTrue("红条要报欠账", h.session.panel().debt >= 1)
+    }
+
+    @Test
+    fun `清退失败后修好重试会补做且台账不叠第二行`() {
+        val key = mergeKey("总裁的替身新娘", "2026")
+        val h = Harness(three, assetLiveIn = setOf(key), purgeError = "asset 歧义不清退")
+        h.session.actKey("2")
+        assertTrue(h.session.confirm() is Outcome.Failed)
+        assertEquals("失败后卡片停在原条", suspect.key, h.session.current()?.row?.key)
+        h.purgeError = null
+        h.session.actKey("2")
+        assertTrue("重试要能补齐后果：${h.session.confirm()}", h.session.current()?.row?.id == "2")
+        assertEquals("台账只写过一次", 1, h.ledgerWrites)
+        assertEquals(listOf(key), h.purged)
+        assertTrue(h.table!!.contains("总裁的替身新娘\t2026"))
+    }
+
+    @Test
+    fun `跳过只挪队尾且同一轮最多再出现一次`() {
+        val h = Harness(three)
+        assertTrue(h.session.actKey("Esc") is Outcome.Advanced)
+        assertEquals("2", h.session.current()?.row?.id)
+        h.session.actKey("Esc")
+        assertEquals("跳过两次后回到队首那条", "1", h.session.current()?.row?.id)
+        assertTrue(h.session.actKey("Esc") is Outcome.Advanced)
+        // 第三跳把 1 号退出本轮，但 1 号与还在队尾的 2 号都仍无裁决
+        assertEquals(2, h.session.panel().unruled)
+    }
+
+    @Test
+    fun `Esc 在确认态里是取消平时是跳过`() {
+        val h = Harness(three)
+        // 平时：Esc 就是跳过，卡片前进到下一张
+        assertTrue(h.session.esc() is Outcome.Advanced)
+        assertEquals("2", h.session.current()?.row?.id)
+        // 确认态：Esc 只取消，不许顺手把这条也跳掉
+        assertTrue(h.session.actKey("2") is Outcome.NeedConfirm)
+        val out = h.session.esc()
+        assertTrue("确认态里的 Esc 应当是取消：$out", out is Outcome.Notice)
+        assertEquals("取消后卡片还停在这条", "2", h.session.current()?.row?.id)
+        assertEquals(0, h.ledgerWrites)
+        assertEquals(emptyList<String>(), h.purged)
+    }
+
+    @Test
+    fun `非法按键不写盘`() {
+        val h = Harness(three)
+        listOf("9", "", "q", "1 ", "Enter").forEach { bad ->
+            val out = h.session.actKey(bad)
+            assertTrue("$bad 必须被拒：$out", out is Outcome.Failed)
+            assertTrue((out as Outcome.Failed).text.contains("不认识"))
+        }
+        assertEquals(0, h.ledgerWrites)
+        assertEquals(0, h.tableWrites)
+    }
+
+    @Test
+    fun `台账同键两行时拒绝裁决并列出行号`() {
+        val dupe = listOf(
+            "A\t11\t总裁的替身新娘\t2026\t未比\tnotred\t原判\t2026-10-12T09:00",
+            "A\t12\t总裁的替身新娘\t2026\t未比\tkeep\t原判\t2026-10-13T09:00"
+        ).joinToString("\n", postfix = "\n")
+        val h = Harness(three, ledgerText = dupe)
+        // 已经裁过的键不再进队列，所以要用搜索拉回来重裁
+        val pulled = h.session.search("总裁")
+        assertEquals(1, pulled.size)
+        assertTrue(h.session.pullBack(pulled.first().key) is Outcome.Advanced)
+        val out = h.session.actKey("1")
+        assertTrue("重复行必须拒绝：$out", out is Outcome.Failed)
+        assertTrue((out as Outcome.Failed).text.contains("第 1 行"))
+        assertTrue(out.text.contains("第 2 行"))
+        assertEquals(0, h.ledgerWrites)
+    }
+
+    @Test
+    fun `改判从搜索拉回卡片显示原判并就地改写`() {
+        val ruledText = "E\t1\t总裁的替身新娘\t2026\t未比\tnotred\tscore=0.9312\t2026-10-12T09:00\n"
+        val h = Harness(three, ledgerText = ruledText, tableText = ReviewPurgeTable.derive(listOf(TitleYearPair("总裁的替身新娘", "2026"))))
+        assertNull(h.session.current()?.takeIf { it.row.id == "1" })
+        val hit = h.session.search("总裁").single()
+        assertEquals("notred", hit.verdict?.wire)
+        assertTrue(h.session.pullBack(hit.key) is Outcome.Advanced)
+        assertEquals(suspect.key, h.session.current()?.row?.key)
+        assertTrue(h.session.ruledHintOf(suspect.key)!!.contains("已有裁决：notred（2026-10-12）"))
+        assertTrue(h.session.actKey("1") is Outcome.Advanced)
+        assertFalse("改判是就地改写，不许叠第二行", h.ledger.contains("\nE\t1\t总裁的替身新娘"))
+        assertTrue(h.ledger.contains("原判 notred 2026-10-12T09:00 →"))
+        assertTrue(h.ledger.contains("\tkeep\t"))
+        assertEquals(1, h.ledgerWrites)
+    }
+
+    @Test
+    fun `改判成留不回滚已清退的条目并在卡片上警示`() {
+        val ruledText = "E\t1\t总裁的替身新娘\t2026\t未比\tform-reject\tscore=0.9312\t2026-10-12T09:00\n"
+        val h = Harness(three, ledgerText = ruledText, tableText = ReviewPurgeTable.derive(listOf(TitleYearPair("总裁的替身新娘", "2026"))))
+        h.session.pullBack(suspect.key)
+        val out = h.session.actKey("1")
+        assertTrue(out is Outcome.Advanced)
+        assertTrue("keep 不回滚清退：${h.session.ruledHintOf(suspect.key)}", h.session.ruledHintOf(suspect.key)!!.contains("不会自动复活"))
+        assertEquals("改判成留不许去动 asset 库", emptyList<String>(), h.purged)
+    }
+
+    @Test
+    fun `派生表整表派生会带走历史负裁决`() {
+        val old = "C\t7\t乱世三美人\t1988\t未比\tred-reject\t历史裁决\t2026-10-08T09:00\n"
+        val h = Harness(three, ledgerText = old)
+        h.session.actKey("2")
+        h.session.confirm()
+        assertTrue("派生表是整表投影，历史不留也得在里面", h.table!!.contains("乱世三美人\t1988"))
+        assertTrue(h.table!!.contains("总裁的替身新娘\t2026"))
+    }
+
+    @Test
+    fun `盘上派生表被手改时开局给出漂移警告`() {
+        val derived = ReviewPurgeTable.derive(listOf(TitleYearPair("总裁的替身新娘", "2026")))
+        val tampered = derived.replace("总裁的替身新娘", "总裁的替身新娘X")
+        val h = Harness(
+            three,
+            ledgerText = "E\t1\t总裁的替身新娘\t2026\t未比\tnotred\tscore=0.9312\t2026-10-12T09:00\n",
+            tableText = tampered,
+            assetLiveIn = emptySet(),
+            deviceLiveIn = setOf(mergeKey("总裁的替身新娘", "2026"))
+        )
+        val warnings = h.session.startupWarnings()
+        assertTrue("要报出行号：$warnings", warnings.any { it.contains("第 2 行") })
+        assertEquals(ReviewPurgeTable.derive(ReviewLedger.negativesOf(ReviewLedger.parse(h.ledger))), h.session.rebuildTableText())
+    }
+
+    @Test
+    fun `四态对账分开数欠账与待装机`() {
+        val key = mergeKey("总裁的替身新娘", "2026")
+        val h = Harness(
+            three,
+            ledgerText = "E\t1\t总裁的替身新娘\t2026\t未比\tnotred\tnote\t2026-10-25T09:00\n",
+            tableText = ReviewPurgeTable.derive(listOf(TitleYearPair("总裁的替身新娘", "2026"))),
+            assetLiveIn = setOf(key),
+            deviceLiveIn = setOf(key)
+        )
+        val p = h.session.panel()
+        assertEquals(1, p.debt)
+        assertEquals(0, p.pendingInstall)
+        assertFalse(p.clear)
+        // asset 已清、设备还活 = 待装机，不是欠账
+        val h2 = Harness(
+            three,
+            ledgerText = h.ledger,
+            tableText = h.table,
+            assetLiveIn = emptySet(),
+            deviceLiveIn = setOf(key)
+        )
+        assertEquals(0, h2.session.panel().debt)
+        assertEquals(1, h2.session.panel().pendingInstall)
+    }
+
+    @Test
+    fun `清零要四件同时为真`() {
+        val key = mergeKey("总裁的替身新娘", "2026")
+        val bridge = mergeKey("血色长桥", "2026")
+        val ruled = "E\t1\t总裁的替身新娘\t2026\t未比\tnotred\tnote\t2026-10-25T09:00\n" +
+            "E\t2\t血色长桥\t2026\t未比\tnotred\tnote\t2026-10-25T09:01\n"
+        val table = ReviewPurgeTable.derive(
+            listOf(TitleYearPair("血色长桥", "2026"), TitleYearPair("总裁的替身新娘", "2026"))
+        )
+        // 两条负裁决都还活在设备上：待装机 2，不阻止清零，但必须常驻显示
+        val onDevice = setOf(key, bridge)
+        val h = Harness(three, ledgerText = ruled, tableText = table, assetLiveIn = emptySet(), deviceLiveIn = onDevice, gateGreen = false)
+        val p = h.session.panel()
+        assertEquals(0, p.suspects)
+        assertEquals(0, p.unruled)
+        assertEquals(0, p.debt)
+        assertEquals(2, p.pendingInstall)
+        assertFalse("回测没绿就不能报清零", p.clear)
+        val green = Harness(three, ledgerText = ruled, tableText = table, assetLiveIn = emptySet(), deviceLiveIn = onDevice, gateGreen = true)
+        assertTrue(green.session.panel().clear)
+        assertEquals("待装机常驻显示", 2, green.session.panel().pendingInstall)
+    }
+
+    @Test
+    fun `卡片文案自证分数理由证据与来源`() {
+        val h = Harness(three)
+        val c = h.session.current()!!
+        val note = h.session.noteOf(c)
+        assertTrue(note, note.contains("score=0.7109"))
+        assertTrue(note, note.contains("reason=总裁"))
+        assertTrue(note, note.contains("片单未命中/简介缺失"))
+        assertTrue(note, note.contains("设备库"))
+        assertTrue(note, note.contains("来源=极速"))
+        assertTrue(note, note.contains("分类=爱情"))
+    }
+
+    @Test
+    fun `仅 asset 存在的条目 id 带 asset 前缀`() {
+        val assetOnly = video("asset:900", "总裁只在预置库", category = "爱情")
+        val h = Harness(listOf(assetOnly))
+        val c = h.session.current()!!
+        assertEquals("asset:900", c.row.id)
+        h.session.actKey("1")
+        assertTrue(h.ledger.contains("E\t900\t总裁只在预置库"))
+    }
+
+    @Test
+    fun `搜索只做题名包含匹配且最多二十条`() {
+        val many = (1..30).map { video("${it + 100}", "总裁第${it}季") }
+        val h = Harness(many + three)
+        assertEquals(20, h.session.search("总裁第").size)
+        assertTrue(h.session.search("  ").isEmpty())
+        assertTrue(h.session.search("查无此片").isEmpty())
+        assertEquals(1, h.session.search("长桥").size)
+    }
+
+    @Test
+    fun `队列清空后 actKey 报队列空而不是崩`() {
+        val h = Harness(listOf(suspect))
+        assertTrue(h.session.actKey("1") is Outcome.Advanced)
+        assertNull(h.session.current())
+        val out = h.session.actKey("1")
+        assertTrue("空队列不许当成就裁完了：$out", out is Outcome.Failed)
+        assertTrue((out as Outcome.Failed).text.contains("队列已空"))
+    }
+
+    @Test
+    fun `墓碑行不进队列但仍参与对账`() {
+        val dead = video("9", "总裁的替身新娘", live = false)
+        val h = Harness(listOf(dead, gapOnly))
+        assertTrue("墓碑不进队列", h.session.queue().none { it.row.id == "9" })
+        assertNotNull(h.session.search("总裁").singleOrNull())
+    }
+}

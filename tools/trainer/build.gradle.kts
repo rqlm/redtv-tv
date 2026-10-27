@@ -87,3 +87,12 @@ tasks.register("scoreLibrary", JavaExec::class.java) {
         }
     }
 }
+
+tasks.register("review", JavaExec::class.java) {
+    group = "redtv"
+    description = "MOD-1 人工裁决窗口：强制重拉设备库，本机 8777 上逐条裁决并当场双路清退"
+    mainClass.set("com.redtv.tv.trainer.ReviewMainKt")
+    classpath = mainRuntimeClasspath
+    workingDir = rootDir
+    jvmArgs("-Dfile.encoding=UTF-8")
+}

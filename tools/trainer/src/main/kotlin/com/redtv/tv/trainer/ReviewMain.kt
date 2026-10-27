@@ -1,0 +1,103 @@
+package com.redtv.tv.trainer
+
+import com.redtv.tv.core.spider.FilterModel
+import java.awt.Desktop
+import java.io.File
+import java.net.URI
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.concurrent.CountDownLatch
+
+/**
+ * 窗口入口（spec §6 取库 + §8 窗口）。顺序固定：preflight → 强制拉库 → 合并 → 打分建队 → 起服务。
+ *
+ * 每一步失败都直接抛，把原因打在人脸上；绝不退回旧库、绝不"先开着窗口再说"。
+ * 工具不 git、不装机、不 push（spec §12.2）。
+ */
+fun main(args: Array<String>) {
+    val root = File(System.getProperty("user.dir")).absoluteFile
+    fun at(rel: String) = File(root, rel)
+    val outRoot = File(System.getProperty("java.io.tmpdir"), "mod1-review").apply { mkdirs() }
+
+    val props = runCatching { File(root, "local.properties").readText(Charsets.UTF_8) }
+        .getOrElse { throw IllegalStateException("读不到 local.properties：不知道 SDK 在哪，没法找 adb") }
+    val sdkDir = ReviewPreflight.parseLocalProperties(props)["sdk.dir"]
+        ?: throw IllegalStateException("local.properties 里没有 sdk.dir")
+    val adb = ReviewPreflight.adbCandidatePath(sdkDir, isWindows = !System.getProperty("os.name").contains("Linux"))
+    require(adb == "adb" || File(adb).isFile) { "adb 不在 [$adb]" }
+
+    val devices = LibrarySource.exec(listOf(adb, "devices"))
+    require(devices.code == 0) { "adb devices 失败（rc=${devices.code}）：${devices.err}" }
+    val su = LibrarySource.exec(listOf(adb, "shell", "su", "-c", "id"))
+    val pmPath = LibrarySource.exec(listOf(adb, "shell", "pm", "path", ReviewPreflight.PACKAGE))
+    val envSerial = System.getenv("ANDROID_SERIAL")?.takeIf { it.isNotBlank() }
+    val problems = ReviewPreflight.assess(devices.out, su.out, pmPath.out, envSerial)
+    if (problems.isNotEmpty()) {
+        println("开不了窗：")
+        problems.forEach { println("  - $it") }
+        println("照上面修好再重跑 bash ./gradlew --offline :tools:trainer:review")
+        return
+    }
+    // assess 已保证：要么只有一台，要么 ANDROID_SERIAL 点名的是设备表里那台；这里不许再猜
+    val found = ReviewPreflight.serials(devices.out)
+    val serial = envSerial?.takeIf { it in found } ?: found.first()
+
+    println("强制拉设备库（serial=$serial；会先 force-stop 一次，设备上的采集会停到下次开 App）")
+    val device = LibrarySource.pull(adb, serial, outRoot)
+    println("设备库：活条目 ${device.liveCount} 条，落在 ${device.dir.path}")
+    val assetRows = LibrarySource.readRows(at(TrainingCorpus.PATH_DB))
+    val rows = LibrarySource.merge(device.rows, assetRows)
+    println("合并后 ${rows.size} 行（活 ${rows.count { it.live }} 条）")
+
+    val model = FilterModel.parse(File(PATH_MODEL).readText(Charsets.UTF_8))
+    val evidence = EvidenceIndex.load(at("app/src/main/assets"))
+    val ledgerFile = at(ReviewLedger.PATH)
+    val tableFile = at(ReviewPurgeTable.PATH)
+    val backupRoot = File(outRoot, "asset-backup")
+    val session = ReviewSession(
+        model = model,
+        rows = rows,
+        evidence = evidence,
+        writers = Writers(
+            readLedger = { ledgerFile.readText(Charsets.UTF_8) },
+            writeLedger = { ReviewIo.atomicReplace(ledgerFile, it) },
+            readPurgeTable = { if (tableFile.isFile) tableFile.readText(Charsets.UTF_8) else null },
+            writePurgeTable = { ReviewIo.atomicReplace(tableFile, it) },
+            purgeAsset = { entry ->
+                when (val o = AssetTombstone.purge(at(TrainingCorpus.PATH_DB), backupRoot, entry, System.currentTimeMillis())) {
+                    is TombstoneOutcome.Refused -> o.reason
+                    else -> null
+                }
+            }
+        ),
+        assetLiveKeys = { LibrarySource.readRows(at(TrainingCorpus.PATH_DB)).filter { it.live }.map { it.key }.toSet() },
+        deviceLiveKeys = device.rows.filter { it.live }.map { it.key }.toSet(),
+        deviceKnownKeys = device.rows.map { it.key }.toSet(),
+        gateGreen = false,
+        now = { LocalDateTime.now().format(STAMP) }
+    )
+
+    val quit = CountDownLatch(1)
+    val server = ReviewServer(session, onQuit = { quit.countDown() })
+    server.start()
+    val link = ReviewPage.url(server.bootstrap)
+    println("窗口起在 ${RequestGuard.hostValue()}，请用浏览器打开这一条一次性链接（打开过一次即失效）：")
+    println(link)
+    println("服务退出前不要手动改 labels.tsv 或派生表。")
+    Runtime.getRuntime().addShutdownHook(Thread { server.stop() })
+    openBrowser(link)
+    quit.await()
+    server.stop()
+    println("本轮窗口已关上（裁决都已落盘；重开一次会重新对账）。")
+}
+
+private val STAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm")
+
+private fun openBrowser(url: String) {
+    val ok = runCatching {
+        if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
+            Desktop.getDesktop().browse(URI(url)); true
+        } else false
+    }.getOrDefault(false)
+    if (!ok) println("自动打开浏览器失败，手动访问：$url")
+}

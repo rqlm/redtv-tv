@@ -1,0 +1,329 @@
+package com.redtv.tv.trainer
+
+import com.redtv.tv.core.spider.FilterModel
+import com.redtv.tv.core.spider.VideoNormalizer
+
+/** 六个键位（spec §8.3）：verdict=null 的那条是跳过，不写台账 */
+enum class Action(val key: String, val verdict: Verdict?) {
+    KEEP("1", Verdict.KEEP),
+    NOTRED("2", Verdict.NOTRED),
+    RED_REJECT("3", Verdict.RED_REJECT),
+    FORM_REJECT("4", Verdict.FORM_REJECT),
+    WRONG_WORK("5", Verdict.WRONG_WORK),
+    SKIP("Esc", null);
+
+    fun label(): String = when (this) {
+        KEEP -> "留"
+        NOTRED -> "不是红色"
+        RED_REJECT -> "是红但不要"
+        FORM_REJECT -> "形态不符"
+        WRONG_WORK -> "挂错简介"
+        SKIP -> "跳过"
+    }
+
+    /** 跳过要写进队列尾；其余五种都算"已裁" */
+    val countsAsRuled: Boolean get() = this != SKIP
+
+    companion object {
+        fun ofKey(key: String): Action? = values().firstOrNull { it.key == key }
+    }
+}
+
+/** 落盘三件事的注入点：单测给假件，`ReviewMain` 给真件（spec §9.3 的写入顺序由会话保证） */
+data class Writers(
+    val readLedger: () -> String,
+    val writeLedger: (String) -> Unit,
+    val readPurgeTable: () -> String?,
+    val writePurgeTable: (String) -> Unit,
+    val purgeAsset: (TitleYearPair) -> String?
+)
+
+data class Panel(
+    val suspects: Int,
+    val unruled: Int,
+    val debt: Int,
+    val pendingInstall: Int,
+    val effective: Int,
+    val assetLiveDevicePurged: Int,
+    val gateGreen: Boolean,
+    val queueLeft: Int,
+    val clear: Boolean
+)
+
+data class SearchHit(val key: String, val title: String, val year: String?, val verdict: Verdict?)
+
+sealed class Outcome {
+    data class Advanced(val nextKey: String?) : Outcome()
+    data class NeedConfirm(val text: String) : Outcome()
+    data class Notice(val text: String) : Outcome()
+    data class Failed(val text: String) : Outcome()
+}
+
+/**
+ * 一轮裁决的状态机（spec §8/§9）。
+ *
+ * 队列每问一次现算：台账是唯一事实源，缓存队列就会在改判/并行写盘时读到过期结论，
+ * 而这份数据是要拿去清退片库的。整库一千行、每条一次 sigmoid，人眼等不出来。
+ *
+ * `dropped`（跳过两次）与 `skipped`（跳过一次）分开，就是为了 §9.5 的「未裁」数得对。
+ */
+class ReviewSession(
+    private val model: FilterModel,
+    private val rows: List<VideoRow>,
+    private val evidence: EvidenceIndex,
+    private val writers: Writers,
+    private val assetLiveKeys: () -> Set<String>,
+    private val deviceLiveKeys: Set<String>,
+    private val deviceKnownKeys: Set<String>,
+    private val gateGreen: Boolean,
+    private val now: () -> String
+) {
+
+    private val skipped = HashSet<String>()
+    private val dropped = HashSet<String>()
+    private val pinned = LinkedHashSet<String>()
+    private var pending: Pair<String, Action>? = null
+
+    /**
+     * 上一次落盘失败卡住的那条。台账可能已经写了、队列已把它排除，但清退/派生表还没做完；
+     * 卡片必须停在这儿（spec §8.4），不能让"看起来答完了、实际没落盘"混过去。
+     */
+    private var stuck: String? = null
+
+    private fun ruledByKey(): Map<String, Verdict> =
+        runCatching { ReviewLedger.parse(writers.readLedger()).associate { it.key to it.verdict } }
+            .getOrDefault(emptyMap())
+
+    private fun candidates(): List<Candidate> {
+        val ruled = ruledByKey()
+        return rows.map { r ->
+            val key = r.key
+            Candidate(
+                row = r,
+                score = model.score(r.title),
+                reason = model.topReason(r.title) ?: "",
+                evidence = evidence.evidenceOf(r.title, r.year),
+                ruled = ruled[key]
+            )
+        }
+    }
+
+    /**
+     * 拉回重裁的条目要能压过"已裁决不进队"：`ReviewQueue` 只收未裁的，所以这里把 pinned 的卡片
+     * 直接从全量候选里补回来，否则搜索框拉回来的那条根本不会成为 current。
+     */
+    fun queue(): List<Candidate> {
+        val built = ReviewQueue.build(candidates(), skipped, dropped)
+        if (pinned.isEmpty()) return built.queue
+        val all = candidates().associateBy { it.row.key }
+        val head = pinned.mapNotNull { all[it] }
+        return (head + built.queue.filter { it.row.key !in pinned }).distinctBy { it.row.key }
+    }
+
+    fun current(): Candidate? {
+        val s = stuck
+        if (s != null) {
+            candidates().firstOrNull { it.row.key == s }?.let { return it }
+            stuck = null
+        }
+        return queue().firstOrNull()
+    }
+
+    fun panel(): Panel {
+        val all = candidates()
+        val built = ReviewQueue.build(all, skipped, dropped)
+        val ledgerRows = runCatching { ReviewLedger.parse(writers.readLedger()) }.getOrDefault(emptyList())
+        val negatives = ReviewLedger.negativesOf(ledgerRows)
+        val tsvKeys = runCatching { ReviewPurgeTable.parse(writers.readPurgeTable() ?: "", "盘上派生表").map { mergeKey(it.title, it.year) }.toSet() }
+            .getOrDefault(emptySet())
+        val rec = ReviewReconcile.compute(
+            negatives = negatives,
+            assetLiveKeys = assetLiveKeys(),
+            deviceLiveKeys = deviceLiveKeys,
+            deviceKnownKeys = deviceKnownKeys,
+            tsvKeys = tsvKeys
+        )
+        val left = queue().size
+        return Panel(
+            suspects = built.suspects,
+            unruled = left + dropped.size,
+            debt = rec.debt.size,
+            pendingInstall = rec.pendingInstall.size,
+            effective = rec.effective.size,
+            assetLiveDevicePurged = rec.assetLiveDevicePurged.size,
+            gateGreen = gateGreen,
+            queueLeft = left,
+            clear = built.suspects == 0 && left + dropped.size == 0 && rec.debt.isEmpty() && gateGreen
+        )
+    }
+
+    fun isClear(): Boolean = panel().clear
+
+    /** §9.1 的自证 note：改判时"当初为什么裁它"要留在同一行里 */
+    fun noteOf(c: Candidate): String = buildString {
+        append("score=").append(ReviewIo.formatScore(c.score))
+        append(" reason=").append(c.reason.ifBlank { "无片段命中" })
+        append(" · ")
+        if (!c.evidence.doubanListed && !c.evidence.synopsisListed) append("片单未命中/简介缺失")
+        else if (!c.evidence.doubanListed) append("片单未命中")
+        else if (!c.evidence.synopsisListed) append("简介缺失")
+        else append("片单与简介都命中")
+        if (c.evidence.longTitle) append("/长标题")
+        append(" · ").append(if (c.row.fromDevice) "设备库" else "预置库")
+        if (c.row.sourceName.isNotBlank()) append(" · 来源=").append(c.row.sourceName)
+        if (c.row.category.isNotBlank()) append(" · 分类=").append(c.row.category)
+    }
+
+    fun actKey(key: String): Outcome {
+        val action = Action.ofKey(key) ?: return Outcome.Failed("不认识的按键 [$key]，只认 1/2/3/4/5/Esc")
+        val c = current() ?: return Outcome.Failed("队列已空，没有可裁决的条目")
+        val out = if (action == Action.SKIP) skip(c) else decide(c, action)
+        if (out is Outcome.Failed) stuck = c.row.key
+        return out
+    }
+
+    /** Enter：只在确认态里有意义，否则什么都不做 */
+    fun confirm(): Outcome {
+        val c = current() ?: return Outcome.Failed("队列已空，没有可确认的条目")
+        val (key, action) = pending ?: return Outcome.Failed("现在没有等待二次确认的动作")
+        if (key != c.row.key) {
+            pending = null
+            return Outcome.Failed("待确认的条目已经变了（多半是刚才那次失败改了队列），请按原键重来")
+        }
+        val out = apply(c, action.verdict!!)
+        if (out is Outcome.Failed) stuck = c.row.key
+        return out
+    }
+
+    /** 同一个 Esc 键两种含义：确认态里是取消，平时是跳过（spec §8.3） */
+    fun esc(): Outcome = if (pending != null) cancel() else actKey("Esc")
+
+    fun cancel(): Outcome {
+        val had = pending != null
+        pending = null
+        return if (had) Outcome.Notice("已取消，这条还留在卡片上")
+        else Outcome.Notice("没有等待确认的动作")
+    }
+
+    private fun skip(c: Candidate): Outcome {
+        val key = c.row.key
+        pending = null
+        stuck = null
+        if (!skipped.add(key)) dropped += key
+        pinned.remove(key)
+        return Outcome.Advanced(current()?.row?.key)
+    }
+
+    private fun decide(c: Candidate, action: Action): Outcome {
+        val verdict = action.verdict ?: return Outcome.Failed("这个按键没有对应结论")
+        if (verdict.purge && pending?.first != c.row.key) {
+            pending = c.row.key to action
+            return Outcome.NeedConfirm(confirmText(c, verdict))
+        }
+        return apply(c, verdict)
+    }
+
+    private fun confirmText(c: Candidate, verdict: Verdict): String =
+        "《${c.row.title}》${c.row.year ?: "年份缺失"} 将从预置片库与设备下次开机时清退（判由：${verdict.wire}），" +
+            "按 Enter 确认，Esc 取消"
+
+    private fun apply(c: Candidate, verdict: Verdict): Outcome {
+        val key = c.row.key
+        val intent = ReviewLedger.intentOf(c, verdict, noteOf(c), now())
+        val text = runCatching { writers.readLedger() }
+            .getOrElse { return Outcome.Failed("台账读不到：${it.message}") }
+        val outcome = try {
+            ReviewLedger.upsert(text, intent)
+        } catch (e: Exception) {
+            return Outcome.Failed("台账这一行写不成：${e.message}")
+        }
+        if (outcome is LedgerOutcome.DuplicateRows) {
+            return Outcome.Failed(
+                "台账里 [${outcome.key}] 有 ${outcome.lineNos.size} 行（${outcome.lineNos.joinToString("、") { "第 $it 行" }}），" +
+                    "工具不改写也不猜：先手工合并那几行再裁"
+            )
+        }
+        // 台账已经是这个结论、也没有后果要补：真的什么都不写（spec §9.2）
+        if (outcome is LedgerOutcome.AlreadyRuled && !verdict.purge) {
+            pending = null
+            pinned.remove(key)
+            stuck = null
+            return Outcome.Notice("已裁决，未重复写入")
+        }
+        if (outcome is LedgerOutcome.Written) {
+            try {
+                writers.writeLedger(outcome.text)
+            } catch (e: Exception) {
+                return Outcome.Failed("台账没落盘（片库一个字没动）：${e.message}")
+            }
+        }
+        pending = null
+        if (verdict.purge) {
+            val entry = TitleYearPair(c.row.title, c.row.year)
+            val err = runCatching { writers.purgeAsset(entry) }.getOrElse { return Outcome.Failed("asset 墓碑写坏：${it.message}") }
+            if (err != null) return Outcome.Failed("台账已写、片库还没退：$err（重试幂等，不用重新裁决）")
+        }
+        val rebuildErr = runCatching { writers.writePurgeTable(rebuildTableText()) }.exceptionOrNull()
+        if (rebuildErr != null) return Outcome.Failed("台账和片库都落了、派生表没写成：${rebuildErr.message}")
+        skipped.remove(key)
+        dropped.remove(key)
+        pinned.remove(key)
+        stuck = null
+        return Outcome.Advanced(current()?.row?.key)
+    }
+
+    /** 整表派生（spec §10.2）：不是增量追加，labels 才是唯一事实源 */
+    fun rebuildTableText(): String =
+        ReviewPurgeTable.derive(ReviewLedger.negativesOf(ReviewLedger.parse(writers.readLedger())))
+
+    /** 开局比对盘上派生表与台账派生值：不一致就是被手改过，红条报行号，随后一次重写即对齐 */
+    fun startupWarnings(): List<String> {
+        val derived = try {
+            rebuildTableText()
+        } catch (e: Exception) {
+            return listOf("台账读不成：${e.message}")
+        }
+        return listOfNotNull(ReviewPurgeTable.drift(runCatching { writers.readPurgeTable() }.getOrNull(), derived))
+    }
+
+    fun sameKeyLinesOf(c: Candidate): List<String> =
+        rows.filter { mergeKey(it.title, it.year) != c.row.key && VideoNormalizer.normTitle(it.title) == VideoNormalizer.normTitle(c.row.title) }
+            .sortedBy { it.year ?: "" }
+            .map { "${it.year ?: "年份缺失"} · ${if (it.live) "活" else "墓碑"} · ${if (it.fromDevice) "设备库" else "预置库"}" }
+
+    fun ruledHintOf(key: String): String? {
+        val row = runCatching { ReviewLedger.parse(writers.readLedger()).firstOrNull { it.key == key } }.getOrNull()
+            ?: return null
+        val base = "已有裁决：${row.verdict.wire}（${row.labeledAt.take(10)}）；本次将改写"
+        // 现行结论可能是 keep，但 note 链里留着当初的清退判由——已经清掉的不会因为改判自己回来
+        val purgedBefore = row.verdict.purge || Verdict.NEGATIVES.any { row.note.contains("原判 ${it.wire} ") }
+        return if (purgedBefore) "$base · 已清退的条目改判成留也不会自动复活，要复活得走人工恢复流程" else base
+    }
+
+    fun search(q: String): List<SearchHit> {
+        val needle = q.trim()
+        if (needle.isEmpty()) return emptyList()
+        val ruled = runCatching { ReviewLedger.parse(writers.readLedger()) }.getOrDefault(emptyList()).associate { it.key to it.verdict }
+        return rows.asSequence()
+            .filter { it.title.contains(needle, ignoreCase = true) }
+            .distinctBy { it.key }
+            .sortedBy { it.key }
+            .take(MAX_SEARCH_HITS)
+            .map { SearchHit(it.key, it.title, it.year, ruled[it.key]) }
+            .toList()
+    }
+
+    /** 从搜索结果拉回重裁：拉回来的排在卡片流最前 */
+    fun pullBack(key: String): Outcome {
+        val hit = candidates().firstOrNull { it.row.key == key }
+            ?: return Outcome.Failed("台账里查无此键 [$key]")
+        if (hit.ruled == null && ReviewQueue.admitted(hit)) return Outcome.Failed("这条还在队列里，不用拉回")
+        pinned += key
+        stuck = null
+        return Outcome.Advanced(current()?.row?.key)
+    }
+
+    companion object {
+        const val MAX_SEARCH_HITS = 20
+    }
+}

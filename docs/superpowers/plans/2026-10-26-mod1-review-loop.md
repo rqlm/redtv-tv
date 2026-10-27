@@ -4079,6 +4079,33 @@ Expected: PASS，`failures=0 errors=0`。
 `ReviewServer` / `ReviewMain` **不写常驻单测**（要真端口、真浏览器、真设备）；登记为缺口，
 收工报告按 spec §13.3 做一次人工键盘冒烟并写明"唯一不自动化的验收项"。
 
+### 落地时对计划的修正（Task 4 段代码块已就地改正 4 处：`/act` 补 Esc 分支、`/search` 去掉中间的 HTML 转义层、`ReviewMain` 的 `require(File(adb).isFile)` 放行 PATH 兜底、`Thread.currentThread().join()` 换 `CountDownLatch`；其余各条按本表登记）
+
+1. **夹具缺权重段（35 条全红）**：`FilterModel.parse` 要求 `--- weights ---` 段，计划两处夹具（`ReviewPageTest`/`ReviewSessionTest`）都没写 → 补 `FilterModel.WEIGHTS_MARKER`。这不是产品缺陷，是没有这行就一条都跑不起来。
+2. **`confirm()` 编译不过**：计划把 `Action` 直接传给要 `Verdict` 的 `apply(c, v)` → 改 `apply(c, action.verdict!!)`（`null` 只可能是 `SKIP`，而 `SKIP` 走不到确认）。
+3. **计划测试的两处 JUnit 4 签名反了**：`assertEquals` 里的 `emptyList()` 推断不出泛型（5 处 → `emptyList<String>()`）；`assertTrue(condition, message)` 参数顺序反（5 处 → `assertTrue(note, note.contains(...))`）。
+4. **重复行文案与用例自相矛盾**：计划实现写「第 1、2 行」，用例却分别断言含「第 1 行」「第 2 行」→ 文案改逐条 `第 1 行、第 2 行`。
+5. **Esc 的两种语义没接上（spec §8.3）**：计划 `/act` 只有 `Enter` 与 `else -> actKey(key)`，确认态按 Esc 会当「跳过」——确认红条还挂着、卡片却先挪走。落地＝新增 `ReviewSession.esc()`（确认态 `cancel()`，平时 `actKey("Esc")`），`/act` 的 Esc 走它；补用例 `Esc 在确认态里是取消平时是跳过`（M4 证明有牙）。
+6. **`startupWarnings()` 成功路径必 NPE**：计划 `runCatching{...}.exceptionOrNull()?.let { return ... }` 在成功时 `derived` 仍是 null，下一行 `derived!!` 崩 → 改 `try/catch` 提前 return。
+7. **测试夹具捕获了构造参数而不是属性**：`Harness` 的构造参数与可变属性同名时，`purgeAsset` 闭包读的是参数快照，「修好重试」用例改属性完全无效 → `val err = this.purgeError`。
+8. **`/search` 的中文查不出东西**：计划先 `ReviewPage.esc(...)` 再把原文交给桩函数 `queryOf`（`= escaped`），百分号编码永不解开、`&`/`<` 还会被转义成实体 → 落地删掉中间那层，`decodeQuery(queryParam(...))` 直接 `URLDecoder.decode`；输出侧照旧 `esc`。
+9. **`ReviewMain` 选设备丢掉了 `ANDROID_SERIAL` 的点名**：`assess` 拿 envSerial 判过多设备，下一行 `serials(...).first()` 又回到「挑第一台」→ 落地 `envSerial?.takeIf { it in found } ?: found.first()`。
+10. **`require(File(adb).isFile)` 会误杀 PATH 兜底**：没有 `sdk.dir` 时 `adbCandidatePath` 返回 `adb`（Task 3 修正 2），`File("adb").isFile` 恒 false → 改 `adb == "adb" || File(adb).isFile`。
+11. **`/quit` 之后进程不退出**：计划用 `Thread.currentThread().join()` 永久挂住，用户得去任务管理器杀 JVM → 落地 `CountDownLatch` + `ReviewServer(onQuit = { quit.countDown() })`，退出时补打「本轮窗口已关上（裁决都已落盘）」。
+12. **服务层与入口仍无单测**：`ReviewServer`/`ReviewMain` 要真端口、真浏览器、真设备，按 Step 4 登记为缺口（`REVLOOP-GAP-WIRING`），本轮只做到「编译过 + 全模块绿」，实机冒烟留到 Task 8。
+
+**变异取证（每条都先备份、跑完还原、`md5sum -c` 与基线三件对齐）**：
+
+| 变异 | 期望变红的套件 | 实测 |
+|---|---|---|
+| M1 去掉 `RequestGuard` 的 Host 校验 | `RequestGuardTest` | `tests=9 failures=1` |
+| M2 去掉 `confirm()` 的 `stuck` 赋值 | `ReviewSessionTest` | `tests=22 failures=2` |
+| M3 `AlreadyRuled` 无条件短路（不再补清退） | `ReviewSessionTest` | `tests=22 failures=1` |
+| M4 `esc()` 直通 `actKey("Esc")` | `ReviewSessionTest` | `tests=22 failures=1` |
+| M5 `Action.SKIP` 动作码改成 `Skip` | `ReviewPageTest` | `tests=13 failures=1` |
+
+还原态：聚焦三套件 **44 tests / 0 failures / 0 errors**；全模块 **198 tests / 0 failures / 0 errors**（18 个测试类）。
+
 - [ ] **Step 5: 请示提交**
 
 报「Task 4 窗口完成，N 条全绿；服务层与入口未实机跑（不装机不连设备），是否提交」。
