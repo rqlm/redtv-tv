@@ -69,8 +69,12 @@ internal fun runTraining(previous: String?): TrainOutcome {
     val negDesc = neg.filter { it.synopsis.isNotBlank() }
 
     // grow 产出的 fragment 已带通道前缀（t:/d:），这里不再手工拼
-    val tFeatures = Learner.grow(pos, neg, params, FilterChannel.TITLE, params.maxFeatures)
-    val dFeatures = Learner.grow(posDesc, negDesc, params, FilterChannel.SYNOPSIS, D_MAX_FEATURES)
+    // 走 growWithStats 而不是 grow：用户裁定 B（2026-10-28）的资格闸把 neg=0 候选挡在词表外，
+    // 被挡掉的那一份必须在报告 §6 数得出来（DF 统计只在这里算一次，报告不另数一遍）
+    val tGrow = Learner.growWithStats(pos, neg, params, FilterChannel.TITLE, params.maxFeatures)
+    val dGrow = Learner.growWithStats(posDesc, negDesc, params, FilterChannel.SYNOPSIS, D_MAX_FEATURES)
+    val tFeatures = tGrow.features
+    val dFeatures = dGrow.features
     val shipped = tFeatures + dFeatures
     val tCount = tFeatures.size
     val dCount = dFeatures.size
@@ -100,6 +104,12 @@ internal fun runTraining(previous: String?): TrainOutcome {
         "excluded_pos_count" to corpus.excludedPos.toString(),
         "d_pos_count" to posDesc.size.toString(),
         "d_neg_count" to negDesc.size.toString(),
+        // 裁定 B（2026-10-28）的可见性读数：权重为正、support 也够，却被 neg≥1 资格闸挡在词表外的候选数
+        // （报告 §6 只从这里印，不在第二处重算）。两个数：全部被挡的长尾 + 没有这道闸就会占出货名额的那一段
+        "neg0_gated_out_t" to tGrow.gatedOut.size.toString(),
+        "neg0_gated_out_d" to dGrow.gatedOut.size.toString(),
+        "neg0_would_enter_t" to tGrow.gatedOutWouldEnter.size.toString(),
+        "neg0_would_enter_d" to dGrow.gatedOutWouldEnter.size.toString(),
         "desc_max_chars" to FilterFeatures.DESC_MAX_CHARS.toString(),
         "desc_min_chars" to FilterFeatures.DESC_MIN_CHARS.toString(),
         "t_feature_count" to tCount.toString(),
@@ -314,6 +324,16 @@ internal fun buildReport(
     val liveD = liveInputs.count { shippedModel.channelOf(it) == FilterChannel.SYNOPSIS }
     append("| 活条目 ${liveInputs.size} | $liveD | ${liveInputs.size - liveD} |\n")
     append("\nd 通道教材覆盖：正 $posD / 负 $negD（纳入判据＝简介非空；路由判据＝有效字数 ≥ ${FilterFeatures.DESC_MIN_CHARS}）。\n")
+    // 用户裁定 A（2026-10-28）：两把尺不同（纳入用「简介非空」、路由用「有效字数 ≥ DESC_MIN_CHARS」），
+    // 差额 = 纳入数 − 实际走 d 数，必须**如实印出来**而不是靠改尺消化。数字全部现算：
+    // posD/negD 就是写进 meta 的 d_pos_count/d_neg_count，posDChan/negDChan 是同一份模型的实际路由计数，
+    // 三处由 GeneratedHygiene 跨件互校，任何一处手改都会当场对不上。
+    val shortPos = posD - posDChan
+    val shortNeg1 = negD - negDChan
+    append("- 纳入 d 训练但路由不达标（有效字数 < ${FilterFeatures.DESC_MIN_CHARS}）：")
+    append("正 **$shortPos** 行 / 层① **$shortNeg1** 行")
+    append("（判据＝纳入数 − 本表走 d 数；这两行的行数**进 d 的 DF 统计、推理侧却永不走 d**，")
+    append("按裁定 A 保持现状，只要求可见）。\n")
 
     append("\n## 4. 留出集表现（模型没见过留出条目；留出条目按推理同一路由打分）\n\n")
     append("| 阈值 | 误杀留出正样本 | 拦下留出负样本 |\n|---|---|---|\n")
@@ -340,6 +360,20 @@ internal fun buildReport(
     (hT.keys + hD.keys).toSortedSet().forEach { k ->
         append("| ${if (k == 9) "9+" else k} | ${hT[k] ?: 0} | ${hD[k] ?: 0} |\n")
     }
+    // 用户裁定 B（2026-10-28）：neg=0 桶加闸后恒为 0，但**被闸门丢弃的候选数本身也要可见**——
+    // 否则「词表干净」和「闸门把一整族片段关在门外」这两件事在报告里长得一模一样。
+    // 这两个数只从模型 meta 印（meta 由同一次 runTraining 的 DF 统计写出），报告侧不重算、不写死。
+    append("\n- 被资格闸丢弃的 neg=0 候选片段：t **")
+    append(shippedModel.meta.getValue("neg0_gated_out_t"))
+    append("** 片 / d **")
+    append(shippedModel.meta.getValue("neg0_gated_out_d"))
+    append("** 片（资格闸 `negHits >= 1`，两通道同一条；权重仍为正，只是不进词表）\n")
+    append("- 其中**没有这道闸就会占住出货名额**的那一段：t **")
+    append(shippedModel.meta.getValue("neg0_would_enter_t"))
+    append("** 片 / d **")
+    append(shippedModel.meta.getValue("neg0_would_enter_d"))
+    append("** 片（按同一排序取截断线以内的候选再数 neg=0；裁定 B 点名的题名指纹就是这个数，" +
+        "它现在为 0 片进模型）\n")
 
     append("\n## 7. 模型文件\n\n")
     append("- 路径：`$PATH_MODEL`\n")

@@ -16,11 +16,15 @@ neg2_excluded=47
 excluded_pos_count=8
 d_pos_count=857
 d_neg_count=89
+neg0_gated_out_t=4076
+neg0_gated_out_d=193542
+neg0_would_enter_t=33
+neg0_would_enter_d=0
 desc_max_chars=200
 desc_min_chars=30
-t_feature_count=1500
+t_feature_count=1476
 d_feature_count=2000
-feature_count=3500
+feature_count=3476
 block_threshold=1.01
 normalizer=VideoNormalizer.normTitle（与 app 同一份源）
 --- weights ---
@@ -1491,39 +1495,15 @@ t:黎明之	0.6343	# neg=1 pos=3
 t:将军	0.5261	# neg=2 pos=6
 t:青春	0.3830	# neg=2 pos=7
 t:密战	0.3830	# neg=1 pos=4
-t:021	0.3830	# neg=0 pos=1
-t:1921	0.3830	# neg=0 pos=1
-t:1929	0.3830	# neg=0 pos=1
-t:1931	0.3830	# neg=0 pos=1
-t:1936	0.3830	# neg=0 pos=1
-t:1938	0.3830	# neg=0 pos=1
-t:1939	0.3830	# neg=0 pos=1
-t:1943	0.3830	# neg=0 pos=1
-t:1944	0.3830	# neg=0 pos=1
-t:29	0.3830	# neg=0 pos=1
-t:2之女	0.3830	# neg=0 pos=1
-t:2之女子	0.3830	# neg=0 pos=1
-t:2之江	0.3830	# neg=0 pos=1
-t:2之江都	0.3830	# neg=0 pos=1
-t:2之飞	0.3830	# neg=0 pos=1
-t:2之飞哥	0.3830	# neg=0 pos=1
-t:2战	0.3830	# neg=0 pos=1
-t:2战后	0.3830	# neg=0 pos=1
-t:2战后篇	0.3830	# neg=0 pos=1
-t:36	0.3830	# neg=0 pos=1
-t:38	0.3830	# neg=0 pos=1
-t:39	0.3830	# neg=0 pos=1
-t:44	0.3830	# neg=0 pos=1
-t:45之	0.3830	# neg=0 pos=1
-t:45之重	0.3830	# neg=0 pos=1
-t:45黎	0.3830	# neg=0 pos=1
-t:45黎明	0.3830	# neg=0 pos=1
-t:5之	0.3830	# neg=0 pos=1
-t:5之重	0.3830	# neg=0 pos=1
-t:5之重庆	0.3830	# neg=0 pos=1
-t:5黎	0.3830	# neg=0 pos=1
-t:5黎明	0.3830	# neg=0 pos=1
-t:5黎明之	0.3830	# neg=0 pos=1
+t:女人	0.2578	# neg=2 pos=8
+t:使命	0.1823	# neg=1 pos=5
+t:游击	0.1823	# neg=1 pos=5
+t:迷雾	0.1823	# neg=1 pos=5
+t:黎明	0.1466	# neg=2 pos=9
+t:行动	0.0465	# neg=2 pos=10
+t:光荣	0.0153	# neg=1 pos=6
+t:最后	0.0153	# neg=1 pos=6
+t:浴血	0.0153	# neg=1 pos=6
 d:ar	4.2007	# neg=3 pos=0
 d:na	4.2007	# neg=3 pos=0
 d:乡下	4.2007	# neg=3 pos=0

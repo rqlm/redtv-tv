@@ -25,23 +25,41 @@ data class CurvePoint(val threshold: Double, val killPos: Int, val catchNeg: Int
 
 /**
  * 加权词表的生长：`w_f = ln(negRate_f / posRate_f)`，两侧都加拉普拉斯平滑
- * （`(hits + α) / (N + 2α)`），`w <= 0` 的片段一律丢掉。
+ * （`(hits + α) / (N + 2α)`），`w <= 0` 的片段一律丢掉；**再加一条资格闸 `negHits >= 1`**
+ * （用户裁定 B，2026-10-28，两个通道同一条件）：权重为正、support 也够、但在负样本里一次都没出现的
+ * 片段**不进词表**，只进 [GrowResult.gatedOut] 让报告 §6 数得出来。
  *
- * **「红色侧独有的字只会不加分」这句话是错的，这里如实记下今天真实的性质**：α 给的底数不是恒负，
- * 只在两侧条数接近时才为负。`neg=0,pos=1` 这片的底数是
- * `ln( (α/(n+2α)) / ((1+α)/(m+2α)) )`，α=0.5 时它为负要求 `m < 3n + 2`。
- * 随包教材 m=871、n=196 ⇒ `871 ≥ 3·196+2 = 590`，所以正样本独有片段拿到的是 **+0.3890**，
- * 成批加分进模型（backtest 第 6 节：负命中 0 的片段 99 个，含 `ⅱ不死的` 这类只属于红色侧片单的片段）；
- * 同一份教材上 `pos≥2` 才回到负底。这条性质由 `LearnerTest` 的不对称用例显式钉住，
- * 改公式或改参数就会变红——**是否算规格缺陷归用户裁决，本文件按 spec 的公式原样实现、不做修正**。
+ * 这道闸挡的是**公式的一条性质**，不是对公式的修正：α 给的底数不是恒负，只在两侧条数接近时才为负。
+ * `neg=0,pos=1` 这片的底数是 `ln( (α/(n+2α)) / ((1+α)/(m+2α)) )`，α=0.5 时它为负要求 `m < 3n + 2`。
+ * 现教材 m=857、n=194 ⇒ `857 ≥ 3·194+2 = 584`，所以正样本独有片段拿到的**仍是正权重**
+ * （v2 随包模型里 33 片这样的 `t:` 片段各 +0.3830，`LearnerTest` 的不对称用例继续断言 `weight > 0.0`）。
+ * 落地的只是词表资格：一条「只在红色片单出现」的片段就是**题名指纹**，命中即加分，与
+ * 「模型不能以影视名称作为过滤依据」这条硬约束相冲——2026-10-28 用户裁定它不可接受，
+ * 于是训练侧加闸把它挡在词表外（`d:` 通道同一道闸，今天 0 片落在 neg=0 档，加闸后仍 0 片）。
  *
  * 排序口径全确定：**量化到渲染口径（4 位小数）的权重** → 负命中降序 → 片段字典序。
- * 量化这一步不是装饰：`(0,1)`、`(1,4)`、`(2,7)`、`(3,10)` 这些片段的权重数学上严格相等
- * （都等于 `ln((α/(n+2α))·((m+2α)/(1+α))` 那一族），但 double 上差 1 ULP，
- * 直接按原值比会让尾数决定截断段里谁活下来——换 JDK、换 libm 就洗牌。
+ * 量化这一步不是装饰：资格闸放行后仍留在词表候选里的 `(1,4)`、`(2,7)`、`(3,10)` 这些片段
+ * （`(neg+α)/(pos+α)` 同为 1/3 的那一族，`ln((α/(n+2α))·((m+2α)/(1+α))` 一族同值）权重数学上严格相等，
+ * 但 double 上差 1 ULP，直接按原值比会让尾数决定截断段里谁活下来——换 JDK、换 libm 就洗牌。
+ * （同族的 `(0,1)` 片今天拿的也是这个值，只是被 `negHits >= 1` 挡在外面，轮不到它参与截断次序。）
  * 量化后同权即严格相等，次序由文档里的 tie-break 决定，同一份教材跑两次必须得到同一份模型。
  */
 object Learner {
+
+    /**
+     * 一次生长的读数（[growWithStats] 的出口，全部从同一份 DF 统计派生，报告只印不算）：
+     * - `features`：**进词表**的片段（闸门之后、截断之后的那一份）。
+     * - `gatedOut`：权重为正、support 也够、却被 `negHits ≥ 1` 资格闸挡在词表外的**全部**候选。
+     *   这条是裁定 B（2026-10-28）要求的可见性出口——不加闸时它们的权重仍按 α 平滑公式为正。
+     * - `gatedOutWouldEnter`：`gatedOut` 里按同一排序**本会落进 `maxFeatures` 名额**的那一段，
+     *   即「没有这道闸就会真的出货进模型的片数」。两个数都要报：前者说明闸门挡了多少长尾，
+     *   后者才是用户裁定 B 点名那批题名指纹的量级（v2 随包模型里是 33 片，全部在 `t:` 通道）。
+     */
+    data class GrowResult(
+        val features: List<Feature>,
+        val gatedOut: List<Feature>,
+        val gatedOutWouldEnter: List<Feature>
+    )
 
     /** 通道显式的特征提取：训练侧不做路由（路由依赖权重表，那是推理侧的事） */
     fun featuresOf(input: FilterInput, channel: FilterChannel): Set<String> = when (channel) {
@@ -75,7 +93,15 @@ object Learner {
         params: LearnParams = LearnParams(),
         channel: FilterChannel = FilterChannel.TITLE,
         maxFeatures: Int = params.maxFeatures
-    ): List<Feature> {
+    ): List<Feature> = growWithStats(pos, neg, params, channel, maxFeatures).features
+
+    fun growWithStats(
+        pos: List<FilterInput>,
+        neg: List<FilterInput>,
+        params: LearnParams = LearnParams(),
+        channel: FilterChannel = FilterChannel.TITLE,
+        maxFeatures: Int = params.maxFeatures
+    ): GrowResult {
         val posDf = HashMap<String, Int>()
         val negDf = HashMap<String, Int>()
         pos.forEach { t -> featuresOf(t, channel).forEach { f -> posDf[f] = (posDf[f] ?: 0) + 1 } }
@@ -84,7 +110,7 @@ object Learner {
         val m = pos.size
         val posDen = m + 2 * params.alpha
         val negDen = n + 2 * params.alpha
-        return (negDf.keys + posDf.keys).map { f ->
+        val supported = (negDf.keys + posDf.keys).map { f ->
             val negRate = ((negDf[f] ?: 0) + params.alpha) / negDen
             val posRate = ((posDf[f] ?: 0) + params.alpha) / posDen
             Feature(f, ln(negRate / posRate), negDf[f] ?: 0, posDf[f] ?: 0)
@@ -94,7 +120,13 @@ object Learner {
                 compareByDescending<Feature> { quantizeForRanking(it.weight) }
                     .thenByDescending { it.negHits }.thenBy { it.fragment }
             )
-            .take(maxFeatures)
+        // 用户裁定 B（2026-10-28）的资格闸：neg=0 的候选一片不进词表，但**保留在 gatedOut 里可数**
+        // （两通道同一条条件；截断发生在闸门之后，被挡的片子不占 maxFeatures 的坑）
+        // wouldEnter = 没有这道闸就会占住出货名额的那一段：先按同一排序取前 maxFeatures，再挑被挡的，
+        // 所以它是「真实量级」而不是随手写的数（v2 随包模型里 t 通道正是 33 片，§6 就印这个数）。
+        val (vocab, gatedOut) = supported.partition { it.negHits >= 1 }
+        val wouldEnter = supported.take(maxFeatures).filter { it.negHits == 0 }
+        return GrowResult(vocab.take(maxFeatures), gatedOut, wouldEnter)
     }
 
     /** 每 `every` 条留一条进留出集；无随机，切法可复现（层由调用方先分开再各自调） */

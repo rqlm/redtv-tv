@@ -1378,6 +1378,8 @@ md5sum app/src/main/assets/filter_model.txt && bash ./gradlew --offline :tools:t
 
 Expected：两次 md5 相同。
 
+> **口径修正（Task 6 实跑后回写，2026-10-28）**：连跑两次时 `filter_model.txt` 与 `mod1_corpus.tsv` **逐位相同**（实测 A/B 两轮），但 `backtest.md` 的 md5 必然变——§7「与上一版差异」的定义就是「与跑之前盘上那份比」，第二次连跑时前驱已换成上一轮产物（A 轮报 `旧 md5 9210264c…新增 2323 片`，B 轮报 `旧 md5 527d6f08…新增 0 片`）。这一行在任何实现下都不可能连跑相同，所以本步的确定性证据改按更强口径执行：**还原 v1 前驱 → 重跑 → 三件 md5 与首轮逐位复现**（同前驱 + 同教材 ⇒ 可复现）。审查员追认该证法足以且强于本步原义务。
+
 > **此时 `:app:testReleaseUnitTest` 预期为红**（旧读数钉的是 1500 片/无前缀/教材 864）。这是设计中的中间态，Task 8 修完再跑；**不许为了转绿回退模型文件**。
 
 - [ ] **Step 7: 变异取证（spec §6.4 第 6 条）**
@@ -1397,6 +1399,20 @@ git add tools/trainer/src/main/kotlin/com/redtv/tv/trainer/TrainMain.kt \
         docs/superpowers/specs/evidence/2026-10-13-mod1/backtest.md
 git -c user.name=redtv-dev -c user.email=dev@redtv.local commit -m "feat(mod1): 双通道重训产物 v2（t/d 分项、层②退出、8 部剔除）"
 ```
+
+> **修复轮 1（用户裁定 A/B 落地，2026-10-28）**：本任务审查（台账 R34）暴露的两条结构性质经用户裁定（R35），落在本任务范围内，作为修复轮执行而非新任务。下列读数均为落盘后现盘核对，不是记忆。
+>
+> 1. **裁定 B — `t:` 通道只收 `neg≥1`（词表资格闸，不改权重公式）**：`Learner.kt` 过滤链在 `w>0` 之后加 `supported.partition { it.negHits >= 1 }`（两通道同一条，被挡的片保留在 `gatedOut` 里可数）。现读 `filter_model.txt` 头部 meta：`t_feature_count=1476`、`d_feature_count=2000`、`feature_count=3476`，113,242 B ≤ 131,072；权重区 `grep -c 'neg=0'` = **0**（加闸前 33 片，且逐通道核对 33 全在 `t:`、`d:` 为 0）。**t 通道不满 1500 是资格闸的必然结果**（加闸后候选只剩 1476 片），不是截断口径变了——所以 Task 8 Step 5 的出包门上限改为读模型自身 meta，不写死总数。
+> 2. **裁定 A — d 通道「进训练」判据不动，只要求可见**：仍用 `synopsis.isNotBlank()`（负样本保持 89 条，不加重常驻缺口②）；报告 §3 加派生行「纳入 d 训练但路由不达标（有效字数 < 30）：正 **11** 行 / 层① **6** 行」，由 `TrainMain` 从 meta 算出（纳入数 − 走 d 数），不手抄。
+> 3. **卫生门**（`GeneratedHygiene`，全部语义判据、无写死计数）：1c 权重区不许有 `# neg=0 pos=`；1d §3 那行必须存在（缺整行只报一次）且满足两条算式 `走 d + 走 t == 该集合总数`、`走 d + 不达标 == meta 的 d 纳入数`；1e §6 两行 ↔ meta 四个 `neg0_*` 键同源。
+> 4. **可见性读数入 meta**：`neg0_gated_out_t=4076`、`neg0_gated_out_d=193542`、`neg0_would_enter_t=33`、`neg0_would_enter_d=0`；§6 两行全部由 meta 印出。
+> 5. **加闸的连带后果（名额重分配，不是 bug）**：§7 现读「旧 md5 `527d6f08…`，新增 9 片（t 9 / d 0），移除 33 片（t 33 / d 0）」——释放的名额让 9 片此前被截断的 `neg≥1` 片段进入，分数分布随之移动。G0 三判据重取：0.90 线误杀 **1**、拦下 **192/194**（加闸前误杀 2）；0.97 线误杀 0、拦下 185/194；出厂 1.01 拦下 0（未动）。判据①（恰好 1.00 ≥ 90%）未命中（0/872）；判据②（恰好 0.50 ≥ 90%）仍命中（865/872，与加闸前同一性质：二选一路由下红侧全体并列 0.50，台账 R29 已记、R32 已放行，非本轮引入）；判据③（层① 0.90 拦下 < 110）未命中（192）。
+> 6. **变异取证四条，每条当场变红、当场还原**（口径：产物级变异不重跑 `train`，以免 §7 自指行被冲掉）：
+>    - M1 生产码级（`negHits >= 1` → `>= 0`，`:tools:trainer:test --tests '*LearnerTest*' --no-build-cache --rerun`）→ 16 tests / **4 failed**：「不对称教材里正样本独有片段权重仍为正但不进词表」「资格闸对简介通道同样生效」「d 通道用简介片段训练，t 通道用题名片段训练」「被挡的 neg 零候选里落在截断线以内的另有一档读数」，报错原文分别含 `neg=0,pos=1 的片段不许进词表（用户裁定 B）：[Feature(fragment=t:总裁…`、`词表里不许有 neg=0 片（两通道统一）：[Feature(fragment=d:上海…`、`两通道的词表都不许有 neg=0 片（裁定 B）`、`夹具里必须有被闸门挡下的候选，否则断言空转`。
+>    - M2a 产物级（删 §3 派生行）→ 「报告 §3 缺「纳入 d 训练但路由不达标」那一行（裁定 A 要求可见）」，且**只报一条**（两个集合共用该行）。
+>    - M2b 产物级（该行 `11` → `12`）→ 「走 d 846 + 不达标 12 ≠ meta 的 d 纳入数 857」。
+>    - M3 模型级（往权重区 `t:001` 注入 `# neg=0 pos=1`）→ 「权重区有 1 片 neg=0（用户裁定 B 的 `negHits >= 1` 资格闸失效…）：t:001」，并附带第三条 md5 互校。
+> 7. **还原态读数**：`Learner.kt` md5 `f0133c07899df8c87e8792de1476752e`（`:127` 回到 `>= 1`，全文件 `negHits >= 0` 计数 0）；`:tools:trainer:test --no-build-cache --rerun` = 26 套件 / **319 tests / 0 failures / 0 errors**；`ReviewMain --hygiene` = OK；三件生成件 md5 = model `04011e4c6935c19df95878bff15ad296` / corpus `ef43aa22fe7b19b96234bd8df5b9a421`（加闸未改教材，故不变）/ backtest `22c1e23f91ed3f736d08d55af4978f45`。
 
 ---
 
@@ -1690,7 +1706,8 @@ internal fun suspectBadge(item: ReviewItemDto): String? {
 
 `FilterModelShippedTest`：
 
-1. `weights.size <= 1500` → `<= 3500`，消息改成「超出 t 1500 + d 2000 预算」。
+1. `weights.size <= 1500` → 上限**读模型自身 meta**（`t_max_features + d_max_features`），消息改成「超出 t + d 预算」并印出两个数。
+   > **修复轮 1 口径修正（2026-10-28，裁定 B 加闸后）**：不许把这条钉改成写死的 `3500`——加了 `negHits >= 1` 资格闸后，t 通道只有 1476 片neg≥1 候选，实际 `feature_count=3476`。钉死任何一个总数都会让「教材变了但没重训」和「重训了但预算被吃满」两种情况互相冒充；读 meta 自比、超出即红，牙还在。
 2. `模型里每个特征都是推理侧产得出的归一片段`：
 
 ```kotlin

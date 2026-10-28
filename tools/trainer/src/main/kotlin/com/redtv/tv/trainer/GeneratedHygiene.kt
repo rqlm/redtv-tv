@@ -45,6 +45,18 @@ internal object GeneratedHygiene {
     private val SIZE_LINE = Regex("- 体积：\\*\\*(\\d+) B\\*\\*")
     private val FEATURES_LINE = Regex("- 特征数：(\\d+)，出厂 `block_threshold=([0-9.]+)`")
 
+    /**
+     * §3 路由表一行与模型 meta 的对应关系（裁定 A 的三格自洽只用这一个映射，两处不各写一份判据）。
+     * [shortGroup] 指「纳入 d 训练但路由不达标」那行里本集合占第几个捕获组。
+     */
+    private data class RouteTarget(
+        val name: String,
+        val routeRe: Regex,
+        val shortGroup: Int,
+        val totalInMeta: String?,
+        val dCountInMeta: String?
+    )
+
     fun check(i: Input): List<Finding> {
         val out = ArrayList<Finding>()
 
@@ -123,6 +135,129 @@ internal object GeneratedHygiene {
             }
             if (dCover.groupValues[2] != model.meta["d_neg_count"]) {
                 out.add(Finding(PATH_REPORT, "报告 §1 d 负覆盖 ${dCover.groupValues[2]} ≠ meta d_neg_count", true))
+            }
+        }
+
+        // 1c) 用户裁定 B（2026-10-28）的不变量：**权重区里一片 neg=0 都不许存在**。
+        //     判据是语义的（「不许有」），不是「neg=0 必须等于某个数」那种写死计数钉（R23 同源）。
+        //     从模型文件的注释列读，不在这里重算 DF——重算就等于给同一件事开第二个口径。
+        val neg0Frags = weightLines(i.modelText).filter { it.contains("# neg=0 pos=") }.map { it.substringBefore('\t') }
+        if (neg0Frags.isNotEmpty()) {
+            out.add(
+                Finding(
+                    PATH_MODEL,
+                    "权重区有 ${neg0Frags.size} 片 neg=0（用户裁定 B 的 `negHits >= 1` 资格闸失效，" +
+                        "「只在红色片单出现」的题名指纹进了词表）：${neg0Frags.take(5).joinToString("、")}",
+                    true
+                )
+            )
+        }
+
+        // 1d) 裁定 A（2026-10-28）的可见性：§3 的路由两行 + 「纳入 d 训练但路由不达标」那行必须与 meta 自洽。
+        //     这三格都是「同一件事记两处」，手改任意一处当场对不上；判据全是算式，没有写死的行数。
+        val shortLine = Regex(
+            "纳入 d 训练但路由不达标（有效字数 < \\d+）：正 \\*\\*(\\d+)\\*\\* 行 / 层① \\*\\*(\\d+)\\*\\* 行"
+        ).find(i.reportText)
+        if (shortLine == null) {
+            // 整行缺失只报一次（两个集合共用这一行，循环里各报会把一条真问题刷成两条）
+            out.add(Finding(PATH_REPORT, "报告 §3 缺「纳入 d 训练但路由不达标」那一行（裁定 A 要求可见）", true))
+        }
+        for (target in listOf(
+            RouteTarget(
+                "教材正样本", Regex("\\| 教材正样本 \\| (\\d+) \\| (\\d+) \\|"), 1,
+                model.meta["pos_count"], model.meta["d_pos_count"]
+            ),
+            RouteTarget(
+                "教材层①", Regex("\\| 教材层① \\| (\\d+) \\| (\\d+) \\|"), 2,
+                model.meta["neg1_count"], model.meta["d_neg_count"]
+            )
+        )) {
+            val name = target.name
+            val row = target.routeRe.find(i.reportText)
+            if (row == null) {
+                out.add(Finding(PATH_REPORT, "报告 §3 读不出「$name」那行路由计数", true))
+                continue
+            }
+            val d = row.groupValues[1].toIntOrNull()
+            val t = row.groupValues[2].toIntOrNull()
+            val totalN = target.totalInMeta?.toIntOrNull()
+            val dIn = target.dCountInMeta?.toIntOrNull()
+            if (d == null || t == null || totalN == null || dIn == null) {
+                out.add(
+                    Finding(
+                        PATH_REPORT,
+                        "报告 §3「$name」或 meta 的数读不出（走 d=[${row.groupValues[1]}] 走 t=[${row.groupValues[2]}] " +
+                            "meta 总数=[${target.totalInMeta}] meta 纳入 d=[${target.dCountInMeta}]）",
+                        true
+                    )
+                )
+                continue
+            }
+            if (d + t != totalN) {
+                out.add(
+                    Finding(
+                        PATH_REPORT,
+                        "报告 §3「$name」走 d $d + 走 t $t ≠ 该集合总数 $totalN（路由是二选一，两格必须加回总数）",
+                        true
+                    )
+                )
+            }
+            if (shortLine == null) continue
+            val shortN = shortLine.groupValues[target.shortGroup].toIntOrNull()
+            if (shortN == null) {
+                out.add(Finding(PATH_REPORT, "报告 §3「纳入 d 训练但路由不达标」第 ${target.shortGroup} 格读不出", true))
+            } else if (d + shortN != dIn) {
+                out.add(
+                    Finding(
+                        PATH_REPORT,
+                        "报告 §3「纳入 d 训练但路由不达标」($name)：走 d $d + 不达标 $shortN ≠ " +
+                            "meta 的 d 纳入数 $dIn（这一行必须是算出来的差额，不是手抄）",
+                        true
+                    )
+                )
+            }
+        }
+
+        // 1e) §6 被资格闸丢弃的 neg=0 候选数与模型 meta 同源（裁定 B 要求的可见性）
+        val gatedTMeta = model.meta["neg0_gated_out_t"]
+        val gatedDMeta = model.meta["neg0_gated_out_d"]
+        val enterTMeta = model.meta["neg0_would_enter_t"]
+        val enterDMeta = model.meta["neg0_would_enter_d"]
+        when {
+            gatedTMeta == null || gatedDMeta == null || enterTMeta == null || enterDMeta == null ->
+                out.add(
+                    Finding(
+                        PATH_MODEL,
+                        "模型 meta 缺 neg0_gated_out_t/d 或 neg0_would_enter_t/d（裁定 B 的可见性读数）",
+                        true
+                    )
+                )
+            else -> {
+                val gated = Regex("被资格闸丢弃的 neg=0 候选片段：t \\*\\*(\\d+)\\*\\* 片 / d \\*\\*(\\d+)\\*\\* 片")
+                    .find(i.reportText)
+                if (gated == null) {
+                    out.add(Finding(PATH_REPORT, "报告 §6 缺「被资格闸丢弃的 neg=0 候选片段」那一行（裁定 B 要求可见）", true))
+                } else {
+                    if (gated.groupValues[1] != gatedTMeta) {
+                        out.add(Finding(PATH_REPORT, "报告 §6 被资格闸丢弃 t ${gated.groupValues[1]} ≠ meta neg0_gated_out_t=$gatedTMeta", true))
+                    }
+                    if (gated.groupValues[2] != gatedDMeta) {
+                        out.add(Finding(PATH_REPORT, "报告 §6 被资格闸丢弃 d ${gated.groupValues[2]} ≠ meta neg0_gated_out_d=$gatedDMeta", true))
+                    }
+                }
+                // 「不加闸就会出货」那一段：这才是裁定 B 点名的题名指纹量级，必须与 meta 同源
+                val enter = Regex("没有这道闸就会占住出货名额\\*\\*的那一段：t \\*\\*(\\d+)\\*\\* 片 / d \\*\\*(\\d+)\\*\\* 片")
+                    .find(i.reportText)
+                if (enter == null) {
+                    out.add(Finding(PATH_REPORT, "报告 §6 缺「没有这道闸就会占住出货名额」那一行（裁定 B 要求把量级报出来）", true))
+                } else {
+                    if (enter.groupValues[1] != enterTMeta) {
+                        out.add(Finding(PATH_REPORT, "报告 §6 不加闸会占出货名额 t ${enter.groupValues[1]} ≠ meta neg0_would_enter_t=$enterTMeta", true))
+                    }
+                    if (enter.groupValues[2] != enterDMeta) {
+                        out.add(Finding(PATH_REPORT, "报告 §6 不加闸会占出货名额 d ${enter.groupValues[2]} ≠ meta neg0_would_enter_d=$enterDMeta", true))
+                    }
+                }
             }
         }
 
@@ -229,6 +364,16 @@ internal object GeneratedHygiene {
     private fun layerRows(corpusText: String, layer: String): Int = corpusText.lineSequence()
         .filter { it.isNotBlank() && !it.startsWith("#") }
         .count { it.split('\t').firstOrNull() == layer }
+
+    /**
+     * 模型权重区的原始行（标记行之后、非空非注释，去掉行尾 `\r`）。
+     * 只把行捞出来，不解析权重——解析口径以 `FilterModel.parse` 为准，这里再实现一遍就是第二个口径。
+     */
+    private fun weightLines(modelText: String): List<String> =
+        modelText.substringAfter(FilterModel.WEIGHTS_MARKER, "").lineSequence()
+            .map { it.removeSuffix("\r") }
+            .filter { it.isNotBlank() && !it.startsWith("#") }
+            .toList()
 
     /**
      * 台账是**唯一允许手改**的文件，所以这里不判内容对不对，只判手改有没有把格式改坏。

@@ -1,9 +1,11 @@
 package com.redtv.tv.trainer
 
+import com.redtv.tv.core.spider.FilterFeatures
 import com.redtv.tv.core.spider.FilterInput
 import com.redtv.tv.core.spider.FilterModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -19,7 +21,13 @@ class TrainMainTest {
     private val pos = listOf("亮剑", "地道战", "铁道游击队").map { FilterInput(it) }
     private val neg = listOf("总裁的替身新娘", "总裁在上", "宫斗风云").map { FilterInput(it) }
 
-    private val meta = mapOf("block_threshold" to "1.01", "model_version" to "1", "max_features" to "1500")
+    private val meta = mapOf(
+        "block_threshold" to "1.01", "model_version" to "1", "max_features" to "1500",
+        // 裁定 B（2026-10-28）的可见性读数：报告 §6 的两行只能从这里派生，不许在代码里写死
+        // gated_out_* = 被闸挡下的全部 neg=0 候选（长尾）；would_enter_* = 没闸就会占住出货名额的那一段
+        "neg0_gated_out_t" to "7", "neg0_gated_out_d" to "0",
+        "neg0_would_enter_t" to "3", "neg0_would_enter_d" to "0"
+    )
 
     @Test
     fun `闸门放行推理侧读得回来的合格写出`() {
@@ -175,6 +183,79 @@ class TrainMainTest {
         assertTrue(report, report.contains("参与 d 通道训练的条数"))
         // 报告正文不许出现渲染成死方括号的 Kotlin 引用
         assertFalse("报告不许留 [Kotlin引用] 死方括号", Regex("""\[\w+]\(`[^`]*`\)""").containsMatchIn(report))
+    }
+
+    /**
+     * 裁定 A（2026-10-28）：d 通道「进训练」用 `synopsis.isNotBlank()`、「路由」用有效字数 ≥ 30，
+     * 两把尺不同 ⇒ 有一批行进了 d 的 DF 统计却在推理侧永不走 d。差额**必须可见**，
+     * 而且只能从 corpus 与实际路由计数派生：夹具里 2 条正样本有简介（纳入 2）、其中 1 条够 30 字
+     * ⇒ 走 d 1 ⇒ 不达标 1；层① 只有 1 条简介、有效字数不够 ⇒ 纳入 1 / 走 d 0 ⇒ 不达标 1。
+     */
+    @Test
+    fun `报告 3 节印出纳入 d 训练但路由不达标的行数`() {
+        val report = descRoutingReport()
+        assertTrue(report, report.contains("## 3. 通道路由与教材覆盖"))
+        // 路由表本身：正样本 3 条 ⇒ 走 d 1 + 走 t 2；层① 1 条 ⇒ 走 d 0 + 走 t 1
+        assertTrue("路由表现读：$report", Regex("\\| 教材正样本 \\| 1 \\| 2 \\|").containsMatchIn(report))
+        assertTrue("路由表现读：$report", Regex("\\| 教材层① \\| 0 \\| 1 \\|").containsMatchIn(report))
+        val m = Regex(
+            "纳入 d 训练但路由不达标（有效字数 < ${FilterFeatures.DESC_MIN_CHARS}）：正 \\*\\*(\\d+)\\*\\* 行 / 层① \\*\\*(\\d+)\\*\\* 行"
+        ).find(report)
+        assertNotNull("§3 缺「纳入但不达标」那一行（裁定 A 要求可见）：$report", m)
+        assertEquals("正侧不达标 = 纳入 2 − 走 d 1", "1", m!!.groupValues[1])
+        assertEquals("层① 不达标 = 纳入 1 − 走 d 0", "1", m.groupValues[2])
+    }
+
+    /** §6 那行被闸门丢弃的候选数必须从模型 meta 派生（报告与 meta 同源，不是第二个数） */
+    @Test
+    fun `报告 6 节的 neg 零候选数从模型 meta 派生`() {
+        val report = minimalReport()
+        val m = Regex("被资格闸丢弃的 neg=0 候选片段：t \\*\\*(\\d+)\\*\\* 片 / d \\*\\*(\\d+)\\*\\* 片").find(report)
+        assertNotNull("§6 缺被资格闸丢弃的候选数那行（裁定 B 要求可见）：$report", m)
+        assertEquals(meta.getValue("neg0_gated_out_t"), m!!.groupValues[1])
+        assertEquals(meta.getValue("neg0_gated_out_d"), m.groupValues[2])
+    }
+
+    /**
+     * 裁定 B 点名的量是**题名指纹**：`neg=0 pos≥1` 且排在截断线以内（v2 里正好 33 片）。
+     * 「被闸挡下的全部候选」是长尾（几千到几十万片），读不出这个量，所以 §6 第二行必须另印
+     * 「没有这道闸就会占住出货名额」的片数，同样只能从 meta 派生。
+     */
+    @Test
+    fun `报告 6 节的不加闸会出货片数也从模型 meta 派生`() {
+        val report = minimalReport()
+        val m = Regex("没有这道闸就会占住出货名额\\*\\*的那一段：t \\*\\*(\\d+)\\*\\* 片 / d \\*\\*(\\d+)\\*\\* 片")
+            .find(report)
+        assertNotNull("§6 缺「不加闸会占出货名额」那一行（裁定 B 要求可见）：$report", m)
+        assertEquals(meta.getValue("neg0_would_enter_t"), m!!.groupValues[1])
+        assertEquals(meta.getValue("neg0_would_enter_d"), m.groupValues[2])
+    }
+
+    /** 带 d 权重的报告夹具：路由是二选一，模型有 d 片才会去看有效字数 */
+    private fun descRoutingReport(): String {
+        val long = "平原作战纪实本片记述一支游击队在冀中平原挖地道打伏击炸桥的全过程纪实文学改编"
+        val corpus = Corpus(
+            positives = listOf(
+                CorpusRow("甲剧", "甲剧", "2005", TrainingCorpus.LAYER_POS, 1, "test", long),
+                CorpusRow("乙剧", "乙剧", "2006", TrainingCorpus.LAYER_POS, 1, "test", "都市甜宠"),
+                CorpusRow("丙剧", "丙剧", "2007", TrainingCorpus.LAYER_POS, 1, "test")
+            ),
+            negatives = listOf(CorpusRow("丁剧", "丁剧", "2010", TrainingCorpus.LAYER_1, 1, "test", "都市甜宠")),
+            conflicts = emptyList()
+        )
+        val features = Learner.grow(pos, neg, LearnParams())
+        val model = FilterModel.parse(Learner.render(features, meta))
+        val withDesc = FilterModel(
+            model.weights + mapOf("d:平原" to 1.5, "d:作战" to 1.4, "d:游击" to 1.3, "d:纪实" to 1.2),
+            model.blockThreshold,
+            model.meta
+        )
+        return buildReport(
+            corpus = corpus, shippedModel = withDesc, shipped = features, oosModel = withDesc,
+            holdPos = emptyList(), holdNeg = emptyList(),
+            size = 1000, digest = "0".repeat(32), previous = null,
+            tCount = features.size, dCount = 0
+        )
     }
 
     private fun minimalReport(): String {
