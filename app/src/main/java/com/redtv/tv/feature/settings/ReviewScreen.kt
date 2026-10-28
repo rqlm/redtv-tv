@@ -207,11 +207,21 @@ internal fun evidenceText(item: ReviewItemDto): String {
 /**
  * 「疑似非红」角标：只在**模型算过**且**命中了至少一个特征**时出现。
  * 没命中就不挂——一屏 50% 的角标等于没有角标，只会让人以为模型在瞎说。
+ *
+ * 后半句必须写明证据是从哪儿来的（[com.redtv.tv.core.data.ReviewItemDto.notRedReasonSource]）：
+ * 这一版模型的判据是简介，题名只在简介不足时兜底。同一个 91% 挂在「简介里的」和挂在
+ * 「题名（简介不足）里的」，人的处置是两件事——前者看剧情、后者去补简介；写成同一句就会误导。
+ * **只改这一行字的措辞**，卡片布局、焦点顺序、条目结构一概不动（项目硬约束：功能不变 + UI 不变）。
  */
 internal fun suspectBadge(item: ReviewItemDto): String? {
     if (item.notRedScore < 0.0 || item.notRedReason.isEmpty()) return null
     val pct = (item.notRedScore * 100).roundToInt().coerceIn(0, 100)
-    return "疑似非红 $pct% · 题名里的「${item.notRedReason}」"
+    val where = when (item.notRedReasonSource) {
+        "synopsis" -> "简介里的"
+        "title_fallback" -> "题名（简介不足）里的"
+        else -> "题名里的"
+    }
+    return "疑似非红 $pct% · $where「${item.notRedReason}」"
 }
 
 /** 简介在库里存的是源站原文，可能带换行；页面上只给人看前 80 字，够判"是不是红色"了 */

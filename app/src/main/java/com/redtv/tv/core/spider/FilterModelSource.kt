@@ -38,7 +38,14 @@ object FilterModelSource {
         if (model.weights.isEmpty()) {
             Log.w(TAG, "过滤模型是空的（权重段 0 条）：不拦停也不排序，复查页等于没装")
         } else {
-            Log.i(TAG, "过滤模型就位：特征 ${model.weights.size} 条，阈值 ${model.blockThreshold}")
+            val t = model.weights.keys.count { it.startsWith(FilterFeatures.TITLE_PREFIX) }
+            val d = model.weights.keys.count { it.startsWith(FilterFeatures.DESC_PREFIX) }
+            Log.i(
+                TAG,
+                "过滤模型就位：特征 ${model.weights.size} 条（t:$t / d:$d），" +
+                    "简介通道 ${if (model.hasDescChannel) "开" else "关（旧模型，全走题名）"}，" +
+                    "阈值 ${model.blockThreshold}"
+            )
         }
     }
 }

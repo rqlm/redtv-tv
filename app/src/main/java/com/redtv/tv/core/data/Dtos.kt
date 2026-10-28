@@ -129,8 +129,16 @@ data class ReviewItemDto(
     val synopsisListed: Boolean = false,
     /** 模型给出的「非红置信度」，0~1；FilterModel.UNSCORED＝模型没装或读坏了 */
     val notRedScore: Double = FilterModel.UNSCORED,
-    /** 题名里最像非红的那一片，空串＝一个特征都没命中 */
-    val notRedReason: String = ""
+    /** 最像非红的那一片（去掉了通道前缀），空串＝一个特征都没命中 */
+    val notRedReason: String = "",
+    /**
+     * 那一片是从哪儿来的：`synopsis`＝简介通道 / `title_fallback`＝装了会看简介的模型，
+     * 但**这一条**的简介不够长，退回题名 / `title`＝装的旧模型，压根没有简介通道 / 空＝没算。
+     *
+     * 页面那句角标全靠它，而且不能省成两级：`title_fallback` 与 `title` 的分数一模一样，
+     * 人的处置却正好相反（前者是去补简介，后者是该换包/重训）。见 `reasonSource`。
+     */
+    val notRedReasonSource: String = ""
 ) {
     /** 页面上要标红的三种情形：豆瓣两份证据都查不到这个名字，或者题名长得反常 */
     val needsAttention: Boolean get() = needsAttentionOf(title, doubanListed, synopsisListed)

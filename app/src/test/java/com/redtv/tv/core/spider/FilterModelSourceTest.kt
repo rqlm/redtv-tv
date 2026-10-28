@@ -105,6 +105,32 @@ class FilterModelSourceTest {
             info.second.contains("就位") && info.second.contains("1 条"))
     }
 
+    /**
+     * 双通道模型必须**分通道报数**，并把「简介通道开不开」说出口。
+     *
+     * 只报总数的那句日志在 v2 模型上是会骗人的：`t:` 与 `d:` 各有各的预算，出问题时
+     * 「d 通道一片没长出来」和「d 长满了但 t 被挤掉」在日志里长得一模一样。
+     * 而旧模型（只有 `t:`）装上 v2 推理侧之后走的是题名兜底，那句必须写明，
+     * 否则查日志的人会以为盒子在看简介。
+     */
+    @Test
+    fun `就位日志分通道报数，并说清简介通道开不开`() {
+        FilterModelSource.load(contextReading("block_threshold = 1.01\n" + FilterModel.WEIGHTS_MARKER +
+            "\nt:总裁\t2.5\nd:谍战\t1.8\n"))
+        val dual = logged.first { it.first == INFO }
+        assertTrue("要按命名空间分开计数（t:1 / d:1）：${dual.second}",
+            dual.second.contains("t:1") && dual.second.contains("d:1"))
+        assertTrue("双通道模型要写明简介通道开：${dual.second}", dual.second.contains("简介通道 开"))
+
+        logged.clear()
+        FilterModelSource.load(contextReading(shippedShape()))
+        val legacy = logged.first { it.first == INFO }
+        assertTrue("旧模型（只有 t:）要写明简介通道关、全走题名：${legacy.second}",
+            legacy.second.contains("简介通道 关") && legacy.second.contains("题名"))
+        assertTrue("旧模型（只有 t:）的 d 计数要如实报 0：${legacy.second}",
+            legacy.second.contains("t:1") && legacy.second.contains("d:0"))
+    }
+
     @Test
     fun `读不到 asset 仍按未安装处理，走 error 不走 info`() {
         val model = FilterModelSource.load(contextThatFails())

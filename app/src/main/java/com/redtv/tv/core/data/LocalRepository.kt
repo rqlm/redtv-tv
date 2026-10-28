@@ -11,9 +11,11 @@ import com.redtv.tv.core.data.local.ReviewRow
 import com.redtv.tv.core.data.local.SourceSiteEntity
 import com.redtv.tv.core.data.local.VideoBriefRow
 import com.redtv.tv.core.spider.DoubanDoulist
+import com.redtv.tv.core.spider.FilterChannel
 import com.redtv.tv.core.spider.FilterInput
 import com.redtv.tv.core.spider.FilterModel
 import com.redtv.tv.core.spider.FilterModelSource
+import com.redtv.tv.core.spider.FilterSuspect
 import com.redtv.tv.core.spider.SynopsisGate
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -260,7 +262,10 @@ class LocalRepository(
      *
      * 判据是 [isDoubtful]（模型分到线或证据有缺口），窗口是 [ReviewWindow.SCAN_LIMIT] 条——
      * 数字必须和点进去看到的那一页对得上，否则页面上写着 3 部、进去却是空的。
-     * 扫窗内只取题名/年/主键三列，简介与线路数一概不拉。
+     * 打分也一样必须同源：这一版模型**以简介为主**，所以扫描窗里连简介一起取（`getReviewKeys`
+     * 的投影宽度与 `getReviewRows` 逐字相同，由 `ReviewSynopsisWiringTest` 钉住）——
+     * 一边按简介打分、一边只按题名打分，同一个条目就能算出两个分，那一行数字立刻对不上页面。
+     * 仍然不拉的是 category 与两条线路子查询。
      *
      * 模型没装好时退回今天那句口径：游标之后有几条活条目就报几部（页面这时也不筛）。
      */
@@ -270,7 +275,7 @@ class LocalRepository(
         if (model.weights.isEmpty()) return@ioResult db.videoDao().countReviewRows(since)
         db.videoDao().getReviewKeys(since, ReviewWindow.SCAN_LIMIT).count { key ->
             isDoubtful(
-                score = model.score(FilterInput(key.title)),
+                score = model.score(FilterInput(key.title, key.synopsis.orEmpty())),
                 needsAttention = needsAttentionOf(
                     key.title,
                     doubanListed = DoubanDoulist.listed(context, key.title, key.year),
@@ -370,7 +375,7 @@ class LocalRepository(
     }
 
     private suspend fun ReviewRow.toReviewDto(model: FilterModel): ReviewItemDto {
-        val (score, reason) = model.suspectOf(FilterInput(title)).let { it.score to it.reason }
+        val s = model.suspectOf(FilterInput(title, synopsis.orEmpty()))
         return ReviewItemDto(
             videoId = id,
             title = title,
@@ -383,8 +388,9 @@ class LocalRepository(
             collectedAt = createTime,
             doubanListed = DoubanDoulist.listed(context, title, year),
             synopsisListed = SynopsisGate.listed(context, title),
-            notRedScore = score,
-            notRedReason = reason
+            notRedScore = s.score,
+            notRedReason = s.reason,
+            notRedReasonSource = reasonSource(s, model)
         )
     }
 
@@ -552,3 +558,22 @@ private fun com.redtv.tv.core.data.local.VideoBriefRow.toDto(): VideoBriefDto = 
     coverUrl = this.coverUrl,
     episodeCount = this.episodeCount
 )
+
+/**
+ * 角标那句「证据是从哪儿来的」的唯一出处（[ReviewItemDto.notRedReasonSource]）。
+ *
+ * 四级而不是两级，因为 `title_fallback` 与 `title` 的**分数一模一样**、人的处置却正好相反：
+ * - `synopsis`：简介通道命中——判据是剧情简介，题名看着再红也不相干；
+ * - `title_fallback`：盒子装了会看简介的模型，但**这一条**的简介不足
+ *   [com.redtv.tv.core.spider.FilterFeatures.DESC_MIN_CHARS] 字，才退回题名——该去补简介，别急着清退；
+ * - `title`：装的是旧模型（权重段里没有一片 `d:`），压根没有简介通道——那是换包/重训的事，不是这一条片子的事；
+ * - 空串：没算（模型没装或读坏，[FilterModel.UNSCORED]），页面不挂角标。
+ *
+ * 压成一级的话，第二种会被读成第三种，而这一行字是复查页上唯一说清"该动哪一边"的地方。
+ */
+internal fun reasonSource(s: FilterSuspect, model: FilterModel): String = when {
+    s.score < 0.0 -> ""
+    s.channel == FilterChannel.SYNOPSIS -> "synopsis"
+    model.hasDescChannel -> "title_fallback"
+    else -> "title"
+}

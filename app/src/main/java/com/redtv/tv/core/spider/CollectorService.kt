@@ -414,8 +414,11 @@ class CollectorService(
                         rejected++
                     } else {
                         // 模型说了算：出厂阈值不可达 ⇒ 这一句今天恒等于 status = 1
+                        // 简介必须一起给：这一版模型的判据以简介为主（`item.desc` 可为 null，
+                        // FilterInput.synopsis 是非空 String，所以 orEmpty 兜一下——空简介自动退回题名通道）
                         val gate = decideStatus(
-                            FilterInput(item.name), FilterModelSource.model(context), blockedSoFar
+                            FilterInput(item.name, item.desc.orEmpty()),
+                            FilterModelSource.model(context), blockedSoFar
                         )
                         val status = gate.status
                         blockedSoFar = gate.blockedSoFar

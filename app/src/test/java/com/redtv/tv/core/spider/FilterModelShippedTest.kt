@@ -6,7 +6,6 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
-import java.sql.DriverManager
 
 /**
  * 随包模型的出包门。**判据一律语义化**：不再有第二份写死的读数。
@@ -16,10 +15,11 @@ import java.sql.DriverManager
  * 这条闭环在第一次合法裁决之后��断了：门红的是"读数变了"，不是"内容错了"，而重训恰恰是让它变的那一步。
  * 2026-10-28 起只钉**跨件互校**与**自洽**：
  *
- * - 片库活条目 ↔ 教材正样本：**集合关系**（教材还在教的必须仍是活条目；片库里多出来的必须有冲突记录解释）；
+ * - 片库活条目 ↔ 教材正样本：**同一把尺现折一遍，逐条相等**（题名、年份；剔除清单的键是 (题名, 年份)）；
  * - 豆瓣双片单 / 简介总表：**一行都不许被解析器静默丢掉**；
  * - 随包模型 ↔ 教材派生表 ↔ 回测报告：同一组数（pos/neg1/neg2/特征数）、同一份模型 md5；
- * - 回测报告 §2 的整条阈值曲线 ↔ 随包模型在教材正样本上的实测：**逐档相等**。
+ * - 回测报告 §2 的整条阈值曲线 ↔ 随包模型在教材正样本上的实测：**逐档相等**（正负两列都逐档）；
+ * - 回测报告 §3 的通道路由 ↔ app 侧现数：**逐行相等**，且「走题名」与「简介有效字数不足」是同一批。
  *
  * 这四条合起来替掉了原来那枚分布指纹，而且更硬：手改模型、报告过期、教材与片库脱节，
  * 三种坏法一种都放不过；而一次合法人工裁决走完重训，一路绿。
@@ -42,26 +42,6 @@ class FilterModelShippedTest {
     /** 每次现读，不缓存：T5 重训完立刻就能验，不留"跑过旧模型"的绿 */
     private fun shipped(): FilterModel = FilterModel.parse(modelFile.readText(Charsets.UTF_8))
 
-    private data class Row(val title: String, val active: Boolean)
-
-    /** 副本打开：只读直开 assets/redtv.db 会长出 -wal/-shm 被打进 APK（已踩五次） */
-    private fun library(): List<Row> {
-        val copy = File.createTempFile("redtv-shipped", ".db").apply { deleteOnExit() }
-        File(assets, "redtv.db").copyTo(copy, overwrite = true)
-        val url = "jdbc:sqlite:" + copy.path.replace('\\', '/')
-        return DriverManager.getConnection(url).use { c ->
-            c.prepareStatement("SELECT title, deleted, status FROM tb_video").use { ps ->
-                ps.executeQuery().let { rs ->
-                    buildList {
-                        while (rs.next()) {
-                            add(Row(rs.getString(1) ?: "", rs.getInt(2) == 0 && rs.getInt(3) == 1))
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     private fun doulistTitles(): List<String> = listOf(
         "douban_doulist_2800791.csv", "douban_doulist_108592425.csv"
     ).flatMap { name ->
@@ -74,22 +54,39 @@ class FilterModelShippedTest {
             .map { line -> val t = line.indexOf('\t'); if (t <= 0) line.trim() else line.substring(0, t) }
             .filter { it.isNotBlank() }
 
-    /** 三份「都该留着」的语料拼成的名单，不去重（口径与 RedLineWordCollateralTest 一致：行数就是那些数） */
+    /**
+     * 三份「都该留着」的语料拼成的名单，不去重（口径与 RedLineWordCollateralTest 一致：行数就是那些数）。
+     *
+     * 活条目的题名走 [Mod1Artifacts]——片库只有一份读法（复制到临时目录再开，`assets` 里直开会长出
+     * `-wal/-shm` 打进 APK），这里不再自己开第二次。
+     */
     private fun positiveTitles(): List<String> =
-        library().filter { it.active }.map { it.title } + doulistTitles() + synopsisTitles()
+        Mod1Artifacts.liveRows().map { it.title } + doulistTitles() + synopsisTitles()
 
     // ===================== 仓库里的另外两件生成件 =====================
     // 解析收在 [Mod1Artifacts]：教材派生表与回测报告在两个出包门测试类里都要读，
     // 各写一遍就等于给「跨件互校」留一条缝——改一处漏一处，门禁会悄悄变成自说自话。
 
-    /** 教材派生表的正样本题名（折叠后） */
-    private fun textbookPositives(): List<String> = Mod1Artifacts.corpusTitles("pos")
-
     /** 教材派生表尾部的冲突剔除题名（正负两边都不进教材的那几部） */
     private fun textbookConflicts(): List<String> = Mod1Artifacts.corpusConflicts()
 
+    /**
+     * 教材两层的打分输入（题名 + 现 join 的简介）：join 的尺收在 [Mod1Artifacts.textbookInputs]，
+     * 两个出包门类共用同一份——一边按简介打分、一边按题名打分是最难看的门禁漂移。
+     */
+    private fun textbookInputs(): Pair<List<FilterInput>, List<FilterInput>> = Mod1Artifacts.textbookInputs()
+
     // ===================== 门 =====================
 
+    /**
+     * 体积与特征表预算。**预算不许写死任何一个总数**（v1 时代的 1500 写过、v2 时代的 3500 也想过）：
+     * 名额是模型自己在 meta 里声明的（`max_features` = 题名通道、`d_max_features` = 简介通道），
+     * 这里读它、再按命名空间现数两边各自自比。
+     *
+     * 为什么不自比就会互相冒充：钉死一个总数的话，「教材变了但没重训」与「重训了但预算被吃满」
+     * 会红在同一句话上；而 meta 是 `train` 现场写的，读 meta 自比只回答一件事——**出货的表有没有超出它自己声明的名额**。
+     * 牙还在：超了立刻红，且消息里印的是两个通道各自的实数与名额。
+     */
     @Test
     fun `随包模型出厂即关闭，体积与特征表都达标`() {
         assertTrue("没有随包模型：先跑 bash ./gradlew --offline :tools:trainer:train", modelFile.isFile)
@@ -97,33 +94,89 @@ class FilterModelShippedTest {
         assertEquals("出厂阈值必须是不可达的那一个", FilterModel.DISABLED_THRESHOLD, m.blockThreshold, 1e-9)
         assertFalse("阶段二不许随包开启", m.blockingEnabled)
         assertTrue("特征表为空＝模型没长出来", m.weights.isNotEmpty())
-        assertTrue("特征表超出 max_features=1500：${m.weights.size}", m.weights.size <= 1500)
+
+        val tBudget = m.meta["max_features"]?.toIntOrNull()
+            ?: error("模型 meta 读不出题名通道名额 max_features：${m.meta.keys}")
+        val dBudget = m.meta["d_max_features"]?.toIntOrNull()
+            ?: error("模型 meta 读不出简介通道名额 d_max_features：${m.meta.keys}")
+        val tCount = m.weights.keys.count { it.startsWith(FilterFeatures.TITLE_PREFIX) }
+        val dCount = m.weights.keys.count { it.startsWith(FilterFeatures.DESC_PREFIX) }
+        assertEquals("每条特征都必须落在两个命名空间之一里", m.weights.size, tCount + dCount)
+        assertTrue("题名通道超出自身名额 $tBudget：实收 $tCount 片", tCount <= tBudget)
+        assertTrue("简介通道超出自身名额 $dBudget：实收 $dCount 片", dCount <= dBudget)
+        assertTrue("特征表超出 t + d 预算 ${tBudget + dBudget}：实收 ${m.weights.size} 片", m.weights.size <= tBudget + dBudget)
         assertTrue("模型 ${modelFile.length()} B 超过 131072 B 上限", modelFile.length() <= 131072L)
     }
 
     /**
      * spec §11.3 门槛②的原话只有「**正样本口径未变**」。实现曾经把它翻译成"计数钉死 879"，
-     * 于是任何一次合法清退都会把它顶红。这条是它的真义：
+     * 于是任何一次合法清退都会把它顶红。这条是它的真义，且**解释白名单的键是 (题名, 年份)**：
      *
-     * - 教材还在教的正样本，必须**仍是**片库里的活条目（被清退了却没重训 → 这里红）；
-     * - 片库里多出来的活条目，必须**有冲突剔除记录**解释（片库改了、教材没跟上 → 这里红）。
+     * - 教材正样本必须与**片库现折出来的那一份**逐条相等（题名、年份都对得上）——
+     *   教材教的还活着、片库改了的教材跟上了、折叠与剔除用的是同一把尺，三件事一次问完；
+     * - 「豆瓣已核实非红」的剔除清单必须**逐对命中活条目**（一对命中 0 行 = 片库换代、清单过期，当场红）；
+     * - 剔除**按对不按名**：清单里那一年的同名片若还有别的活年份，那些年份必须仍在教材里
+     *   （《面具》2002 被剔、《面具》2018 仍进教材就是这一条的形状）；
+     * - 剩下的多出来者只有一种合法解释：冲突剔除（派生表尾部的成对清单）。
      *
-     * 用集合而不是计数：清退 7 条、改名 1 条、折叠掉 8 条重复，都不会让它误红；
-     * 真的脱节了（教材教着一条已被判死的片子）它一定红。
+     * 为什么键不能只写题名：2026-10-28 那批 8 部剔除里《面具》有两行活条目，只比题名的白名单要么
+     * 把还在教的那条也一并放过（门变钝），要么对不上（门误红）。名单本身从派生表头部现读——
+     * 那行字由训练器从 `EXCLUDED_POSITIVES` 现场写出，所以读它就是与那份名单同源，测试里一条都不抄。
      */
     @Test
     fun `正样本口径未变：教材教的都还活着，片库多出来的都有冲突记录`() {
-        val taught = textbookPositives().map { VideoNormalizer.normTitle(it) }.toSet()
-        val live = library().filter { it.active }.map { VideoNormalizer.normTitle(it.title) }.toSet()
-        val conflicts = textbookConflicts().map { VideoNormalizer.normTitle(it) }.toSet()
+        val excluded = Mod1Artifacts.corpusExcludedPositives()
+        assertTrue("派生表头部读不出「剔除正样本」清单", excluded.isNotEmpty())
+        assertTrue("剔除清单里同一个题名配了两个不同年（键必须精确到 (题名, 年份)）：$excluded",
+            excluded.map { VideoNormalizer.normTitle(it.first) }.distinct().size == excluded.size)
 
-        val stale = taught - live
-        assertEquals("教材还在教的正样本已经不在活条目里了（清退了却没重训）：$stale", emptyList<String>(), stale.toList())
+        val live = Mod1Artifacts.liveRows()
+        val taught = Mod1Artifacts.corpusRows().filter { it.layer == "pos" }
+        val taughtNorms = taught.map { it.normTitle }.toSet()
+        val folded = Mod1Artifacts.foldedPositives(excluded)
 
-        val unexplained = live - taught - conflicts
-        assertEquals("片库里多出来的活条目没有冲突记录解释（片库改了、教材没跟上）：$unexplained", emptyList<String>(), unexplained.toList())
+        // 每一对剔除都必须在活条目里命中行：命中 0 行说明片库换了、清单却没跟着换
+        val deadPairs = excluded.filter { e -> live.none { Mod1Artifacts.excludedHit(e, it.title, it.year) } }
+            .map { "${it.first}(${it.second})" }
+        assertEquals("剔除清单里有对已经在活条目里找不到落点（片库换代，清单过期）：$deadPairs", emptyList<String>(), deadPairs)
 
-        val orphanConflicts = conflicts - live
+        // 剔除按对不按名：被剔那一年若还有别的活年份的同名片，那些必须仍被教材教着
+        val keptSiblings = excluded.flatMap { e ->
+            val norm = VideoNormalizer.normTitle(e.first)
+            live.filter { VideoNormalizer.normTitle(it.title) == norm && !Mod1Artifacts.excludedHit(e, it.title, it.year) }
+        }.map { VideoNormalizer.normTitle(it.title) to Mod1Artifacts.normYear(it.year) }.distinct()
+        val taughtKeys = taught.map { it.normTitle to it.year }.toSet()
+        val lostSiblings = keptSiblings.filterNot { it in taughtKeys }
+        assertEquals("同名片未被剔的那些年份被连坐了（教材里没有它）：$lostSiblings", emptyList<String>(), lostSiblings)
+        assertTrue(
+            "剔除清单里没有任何「同名但另一年仍在库」的案例，按对不按名这条已经空转——得重新找案主",
+            keptSiblings.isNotEmpty()
+        )
+
+        // 现折的一份 ↔ 教材正样本：逐条相等（题名、年份），空则说明折叠口径与训练侧漂了
+        val missing = taught.filterNot { folded.containsKey(it.normTitle) }.map { it.title }
+        assertEquals("教材正样本在片库现折的结果里找不到（片库改了没重训，或折叠口径漂了）：$missing", emptyList<String>(), missing)
+        val extra = (folded.keys - taughtNorms).sorted()
+        assertEquals("片库现折出的条目没进教材（冲突剔除记录没跟上）：$extra", emptyList<String>(), extra)
+        val yearDiff = taught.mapNotNull { row ->
+            folded[row.normTitle]?.takeIf { it.year != row.year }
+                ?.let { "${row.title} 教材=${row.year} 片库=${it.year}" }
+        }
+        assertEquals("教材正样本的年份与片库折出来的不等：$yearDiff", emptyList<String>(), yearDiff)
+        val titleDiff = taught.filter { folded[it.normTitle]?.title != it.title }.map { "${it.title} ≠ ${folded[it.normTitle]?.title}" }
+        assertEquals("教材正样本首见行的题名与片库折出来的不等（折叠顺序漂了）：$titleDiff", emptyList<String>(), titleDiff)
+
+        // 只比题名都不许放过：多出来的活条目必须有解释，而「解释」只有冲突剔除与剔除清单两种
+        val conflicts = Mod1Artifacts.corpusConflicts().map { VideoNormalizer.normTitle(it) }.toSet()
+        val unexplained = live.filter { row ->
+            val norm = VideoNormalizer.normTitle(row.title)
+            norm !in taughtNorms &&
+                norm !in conflicts &&
+                excluded.none { Mod1Artifacts.excludedHit(it, row.title, row.year) }
+        }.map { "${it.title}(${Mod1Artifacts.normYear(it.year)})" }.distinct()
+        assertEquals("片库里多出来的活条目没有任何记录解释（片库改了、教材没跟上）：$unexplained", emptyList<String>(), unexplained)
+
+        val orphanConflicts = conflicts - live.map { VideoNormalizer.normTitle(it.title) }.toSet()
         assertEquals("冲突剔除记录指向的题名不是活条目：$orphanConflicts", emptyList<String>(), orphanConflicts.toList())
     }
 
@@ -188,12 +241,12 @@ class FilterModelShippedTest {
     }
 
     /**
-     * 随包模型的**逐片出处**必须与教材派生表现算的一致。
+     * 随包模型的**逐片出处**必须与教材派生表现算的一致，两个通道各数各的。
      *
-     * 这是原「分布指纹 529/52/322/174」的语义替代，而且**不受 1500 名截断影响**：
+     * 这是原「分布指纹 529/52/322/174」的语义替代，而且**不受名额截断影响**：
      * 模型文件每一行都带 `# neg=N pos=M`（训练器 render 写出来的出处计数），
      * 记的是「这一片在教材里出现于几条负样本、几条正样本」；
-     * 教材派生表里每条题名都能现算出同一个数，**逐片相等**才说明模型与教材同源。
+     * 教材派生表 + 片库简介能现算出同一个数，**逐片相等**才说明模型与教材同源。
      *
      * 三种坏法在这里露头：
      * - 改了裁决源却没重训（教材变、模型没变）→ 沾到改动的那些片对不上；
@@ -202,28 +255,43 @@ class FilterModelShippedTest {
      *
      * 一次合法重训（教材变、模型变、派生表也变）一路绿——判据量的是**自洽**，不是某一天的读数。
      *
-     * 口径：片段域只认 `FilterFeatures.of(normTitle)`，与训练侧同一把尺（`FilterFeatures` 是 app 与
-     * trainer 共编的同一份源，训练侧与推理侧不会各算各的）。
+     * 口径与训练侧逐字对齐（`Learner.growWithStats` 就是这两把尺）：
+     * - `t:` = `FilterFeatures.titleFeatures(title)`，**每一行都数**（生长不分路由，题名通道对全教材数）；
+     * - `d:` = `FilterFeatures.synopsisFeatures(title, 简介)`，**只数有简介的行**
+     *   （`featuresOf` 的 SYNOPSIS 分支 `require(简介非空)`，所以 d 通道的分母是「有简介的那批」）。
+     * 简介本身从预置库现取、现折（教材派生表不带简介，那是它的形状）——正样本走「先剔后折」，
+     * 负样本走「同名 + 撞年取最长」，与 `TrainingCorpus.foldLive` / `attachSynopsis` 同一把尺。
      */
     @Test
     fun `随包模型的逐片出处必须与教材派生表现算的一致`() {
         val provenance = shippedProvenance()
         assertTrue("随包模型里一片出处计数都没有（模型文件格式变了）：$modelFile", provenance.isNotEmpty())
+        assertTrue(
+            "模型出处计数里一条简介通道的片段都没有——d 侧这一半根本没在被测：$modelFile",
+            provenance.keys.any { it.startsWith(FilterFeatures.DESC_PREFIX) }
+        )
 
-        val posDf = HashMap<String, Int>()
-        val negDf = HashMap<String, Int>()
-        Mod1Artifacts.corpusRows().forEach { row ->
-            val df = if (row.layer == "neg1" || row.layer == "neg2") negDf else posDf
-            FilterFeatures.of(VideoNormalizer.normTitle(row.title)).forEach { f ->
-                df[f] = (df[f] ?: 0) + 1
-            }
-        }
+        val (posInputs, negInputs) = textbookInputs()
+
+        val posT = HashMap<String, Int>()
+        val negT = HashMap<String, Int>()
+        val posD = HashMap<String, Int>()
+        val negD = HashMap<String, Int>()
+        fun bump(df: HashMap<String, Int>, fragments: Set<String>) = fragments.forEach { df[it] = (df[it] ?: 0) + 1 }
+        posInputs.forEach { bump(posT, FilterFeatures.titleFeatures(it.title)) }
+        negInputs.forEach { bump(negT, FilterFeatures.titleFeatures(it.title)) }
+        posInputs.filter { it.synopsis.isNotBlank() }.forEach { bump(posD, FilterFeatures.synopsisFeatures(it.title, it.synopsis).features) }
+        negInputs.filter { it.synopsis.isNotBlank() }.forEach { bump(negD, FilterFeatures.synopsisFeatures(it.title, it.synopsis).features) }
 
         val mismatched = provenance.entries
             .filter { (frag, counts) ->
+                val negDf = if (frag.startsWith(FilterFeatures.DESC_PREFIX)) negD else negT
+                val posDf = if (frag.startsWith(FilterFeatures.DESC_PREFIX)) posD else posT
                 counts.first != (negDf[frag] ?: 0) || counts.second != (posDf[frag] ?: 0)
             }
             .map { (frag, counts) ->
+                val negDf = if (frag.startsWith(FilterFeatures.DESC_PREFIX)) negD else negT
+                val posDf = if (frag.startsWith(FilterFeatures.DESC_PREFIX)) posD else posT
                 "$frag 模型[neg=${counts.first} pos=${counts.second}] 教材[neg=${negDf[frag] ?: 0} pos=${posDf[frag] ?: 0}]"
             }
             .sorted()
@@ -248,20 +316,94 @@ class FilterModelShippedTest {
     }
 
     /**
-     * 报告 §2 的整条阈值曲线，必须与随包模型在**教材正样本**上的实测**逐档相等**。
+     * 报告 §2 的整条阈值曲线，必须与随包模型在**教材正样本**上的实测**逐档相等**，
+     * 「拦下负样本」那一列也一样逐档相等（分子与分母都来自报告自己）。
      *
      * 这是原分布指纹的语义版：指纹问"分布长什么样"，这条问"报告里印的每一档误杀数，
      * 是不是这个模型在这批教材正样本上真会杀出来的数"。手改模型、报告过期、教材换了模型没换，
      * 三种坏法都在这里露头；而一次合法重训（教材变、模型变、报告一起变）一路绿。
+     *
+     * 口径 = `Learner.curve`：`score >= 阈值`，且只对**可达档**（阈值 ≤ 1.0）计数——
+     * 出厂那一行（1.01）在报告里写死为 0，app 侧不重算它。
+     * 输入的简介不是抄来的：与 §1 那批行同一个 join（[textbookInputs]），
+     * 所以这一条同时在钉「报告按简介打分」与「app 按同一份简介打分」两件事。
      */
     @Test
     fun `回测报告的阈值曲线必须与随包模型在教材正样本上的实测逐档相等`() {
         val m = shipped()
-        val positives = textbookPositives()
-        Mod1Artifacts.reportCurve().forEach { (th, kill) ->
-            val measured = positives.count { m.score(FilterInput(it)) >= th }
-            assertEquals("阈值 $th 这一档：报告写误杀 $kill 条，模型实测 $measured 条", measured, kill)
+        val (positives, negatives) = textbookInputs()
+        val posScores = positives.map { m.score(it) }
+        val negScores = negatives.map { m.score(it) }
+        val curve = Mod1Artifacts.reportCurve()
+        assertTrue("报告 §2 阈值曲线读不出行", curve.isNotEmpty())
+
+        curve.forEach { row ->
+            val measuredPos = posScores.count { row.threshold <= 1.0 && it >= row.threshold }
+            assertEquals(
+                "阈值 ${row.threshold} 这一档：报告写误杀 ${row.killPos} 条，模型实测 $measuredPos 条",
+                row.killPos, measuredPos
+            )
+            val measuredNeg = negScores.count { row.threshold <= 1.0 && it >= row.threshold }
+            assertEquals(
+                "阈值 ${row.threshold} 这一档：报告写拦下 ${row.catchNeg}/${row.negTotal} 条，模型实测 $measuredNeg 条",
+                row.catchNeg, measuredNeg
+            )
         }
+
+        // 分母也必须是教材自己声明的那两个数：报告印的负样本总数 = 教材负样本层的条数
+        assertEquals("报告 §2 的负样本分母与教材派生表的层数不符", negatives.size, curve.first().negTotal)
+        val posCountInReport = Mod1Artifacts.reportTextbook()[0]
+        assertEquals("报告 §2 曲线的正样本口径与 §1 教材规模表不符", posCountInReport, positives.size)
+    }
+
+    /**
+     * 路由实读（计划 Step 8）：**走题名通道的那批，必须正好是简介有效字数不够的那批**，
+     * 且三行读数（活条目 / 教材正样本 / 教材层①）与报告 §3 逐行相等。
+     *
+     * 这条为什么单独立一条：整条链路上「走哪一路」只由 `FilterModel.route` 一处决定，
+     * 而它同时决定打分、角标文案与设置页读到的证据来源。它要是漂了（比如简介上限的截法变了、
+     * 或者 `DESC_MIN_CHARS` 与路由判据不再同一把尺），报告 §2/§3 与 app 实测会各说各话，
+     * 而上面那几条逐档相等的门反而会红在错误的地方。
+     *
+     * 「允许不逐字相等」的那半条不必放宽：app 侧喂的是**整段**简介（与 `corpus.liveRows` 同一份），
+     * SQL 那侧的 `SUBSTR(description, 1, 200)` 与 `rawDesc.take(200)` 只在增补平面字符（emoji 这类
+     * 占两个 UTF-16 code unit 的字）上才会差一位，而那由 `ReviewSynopsisWiringTest` 的宽度同源门看着；
+     * 今天实测逐行相等，所以这里钉死相等。
+     */
+    @Test
+    fun `路由实读：走题名通道的正好是简介有效字数不足的那批`() {
+        val m = shipped()
+        assertTrue("模型没有简介通道，路由无从可测", m.hasDescChannel)
+
+        // 活条目：与报告 §3「活条目 N」那一行互校（N 由报告自己印，这里现数）
+        val (liveLabel, liveRouting) = Mod1Artifacts.reportRoutingLive()
+        val declared = liveLabel.filter(Char::isDigit).toIntOrNull()
+            ?: error("报告 §3 的活条目行没把条数写在标签里：$liveLabel")
+        val live = Mod1Artifacts.liveRows()
+        assertEquals("报告 §3 印的活条目条数与片库现数的不等", declared, live.size)
+        val liveInputs = live.map { FilterInput(it.title, it.description) }
+        val liveD = liveInputs.count { m.channelOf(it) == FilterChannel.SYNOPSIS }
+        assertEquals("活条目走简介通道的条数与报告 §3 不符", liveRouting.first, liveD)
+        assertEquals("活条目走题名通道的条数与报告 §3 不符", liveRouting.second, live.size - liveD)
+
+        // 判据本身：走题名 ⇔ 简介有效字数不足 DESC_MIN_CHARS（等价，一条都不许多走或少走）
+        val shortDesc = liveInputs.filter {
+            FilterFeatures.synopsisFeatures(it.title, it.synopsis).effectiveChars < FilterFeatures.DESC_MIN_CHARS
+        }.toSet()
+        val routedTitle = liveInputs.filter { m.channelOf(it) == FilterChannel.TITLE }.toSet()
+        assertEquals("走题名通道的不是「简介有效字数不足」那批（路由判据与 DESC_MIN_CHARS 漂了）", shortDesc, routedTitle)
+
+        // 教材两行：与报告 §3 的另外两行互校，用的正是 §2 那份 join
+        val routing = Mod1Artifacts.reportRouting()
+        val (positives, negatives) = textbookInputs()
+        val pos = positives.count { m.channelOf(it) == FilterChannel.SYNOPSIS }
+        val neg = negatives.count { m.channelOf(it) == FilterChannel.SYNOPSIS }
+        val posRow = routing["教材正样本"] ?: error("报告 §3 没有「教材正样本」那一行")
+        assertEquals("教材正样本走简介通道的条数与报告 §3 不符", posRow.first, pos)
+        assertEquals("教材正样本走题名通道的条数与报告 §3 不符", posRow.second, positives.size - pos)
+        val negRow = routing.entries.first { it.key.startsWith("教材层") }.value
+        assertEquals("教材层①走简介通道的条数与报告 §3 不符", negRow.first, neg)
+        assertEquals("教材层①走题名通道的条数与报告 §3 不符", negRow.second, negatives.size - neg)
     }
 
     /**
@@ -331,16 +473,32 @@ class FilterModelShippedTest {
     }
 
     /**
-     * 训练侧与推理侧必须活在同一个特征域里。键不是 2~4 字，或者键过一遍 normTitle 会变样
-     * （繁简、大小写、标点没归一），推理侧就永远命中不了它——这种模型装上去是"看着有、其实空转"。
+     * 训练侧与推理侧必须活在同一个特征域里——**两个命名空间各有各的尺**，一条都不许放行：
+     *
+     * - `t:` = 归一题名的连续片段。键过 `normTitle` 必须不变样（繁简、大小写、标点没归一的片段，
+     *   推理侧永远命中不了），而且长度落在 2..4；
+     * - `d:` = 简介按字母表切段后的片段，**保留原大小写**（`normTitle` 会把字母压小写，所以不能拿它量 d）。
+     *   这里的尺是「推理侧现算一遍产不产得出这一片」：把片段塞进一段够长的填充简介，
+     *   让 `synopsisFeatures` 走完整的八步（截断、去 HTML、剥片名、按字母表切段），
+     *   产不出来说明模型里那片是训练侧另一套口径长出来的（带标点、带实体名、或者前缀写错）。
+     *
+     * 计划正文给 d 分支写的是 `-> false`（直接放过）。那等于两个通道里较宽的那个**没有尺**：
+     * 简介侧漂了口径这门永远绿。上面那把「现算一遍」的尺与 `t:` 同一形状，实测 0 条误报，
+     * 而接线前它把 2000 条 `d:` 片段全数出来过（`训练与推理的特征口径漂移了：[d:Jo, …]`）。
      */
     @Test
     fun `模型里每个特征都是推理侧产得出的归一片段`() {
-        val bad = shipped().weights.keys.filter {
-            val ns = it.substringBefore(':', "")
-            val frag = it.substringAfter(':', it)
-            ns !in setOf("t", "d") || frag.length !in 2..4 ||
-                VideoNormalizer.normTitle(frag) != frag || FilterFeatures.of(frag).isEmpty()
+        val filler = "剧情简介测试填充"
+        val bad = shipped().weights.keys.filter { key ->
+            val frag = key.substringAfter(':')
+            if (frag.length !in 2..4) return@filter true
+            when {
+                key.startsWith(FilterFeatures.TITLE_PREFIX) ->
+                    VideoNormalizer.normTitle(frag) != frag || FilterFeatures.of(frag).isEmpty()
+                key.startsWith(FilterFeatures.DESC_PREFIX) ->
+                    FilterFeatures.synopsisFeatures("", filler + frag + filler).features.none { it == key }
+                else -> true
+            }
         }
         assertEquals("训练与推理的特征口径漂移了：$bad", emptyList<String>(), bad)
     }

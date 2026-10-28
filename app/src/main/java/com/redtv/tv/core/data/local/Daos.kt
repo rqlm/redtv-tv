@@ -93,8 +93,11 @@ data class ReviewRow(
 )
 
 /**
- * 设置页计数的一行：只带判据要的三列。
- * 计数要逐条算模型分与豆瓣证据，但不用简介和线路数——那两样是复查卡片才用的。
+ * 设置页计数的一行：只带判据要的那四列。
+ * 计数要逐条算模型分与豆瓣证据，但不必带线路数与 category——那是复查卡片才用的重字段。
+ *
+ * `synopsis` 是**查询投影**，不是 schema：库里本来就有 `tb_video.description` 这一列，
+ * 这里只是按 [getReviewRows] 同一个宽度截进来看，不加列、不 bump 版本、不写迁移。
  */
 data class ReviewKeyRow(
     @ColumnInfo(name = "video_id")
@@ -102,7 +105,9 @@ data class ReviewKeyRow(
     @ColumnInfo(name = "title")
     val title: String,
     @ColumnInfo(name = "year")
-    val year: String?
+    val year: String?,
+    @ColumnInfo(name = "synopsis")
+    val synopsis: String?
 )
 
 /** 拦停分区的一行：status=0 且未删，只给人看、不参与任何读路径 */
@@ -314,10 +319,15 @@ interface VideoDao {
 
     /**
      * 设置页计数的扫描窗：与 [getReviewRows] **同一段谓词、同一个方向**，只少了几列重字段。
-     * 计数现在要逐条算模型分与豆瓣证据，不能再靠一条 COUNT 了事；但它也不必把简介和
+     * 计数现在要逐条算模型分与豆瓣证据，不能再靠一条 COUNT 了事；但它也不必把 category 和
      * 两条线路子查询拉进内存——设置页每次进来都会跑它。
+     *
+     * 简介这一列**必须与 [getReviewRows] 截同一个宽度**（`SUBSTR(..., 1, 200)`）：模型按简介打分，
+     * 两边一宽一窄，同一个条目就能算出两个通道、两个分，于是「设置页写 3 部、进去是空的」
+     * （见 `LocalRepository.countReviewPending` 的那段注释）。由 `ReviewSynopsisWiringTest` 钉住。
      */
-    @Query("""SELECT v.id AS video_id, v.title, v.year FROM tb_video v
+    @Query("""SELECT v.id AS video_id, v.title, v.year,
+        SUBSTR(v.description, 1, 200) AS synopsis FROM tb_video v
         WHERE v.deleted = 0 AND v.status = 1 AND v.create_time > :sinceMs
         ORDER BY v.create_time ASC LIMIT :limit""")
     suspend fun getReviewKeys(sinceMs: Long, limit: Int): List<ReviewKeyRow>
