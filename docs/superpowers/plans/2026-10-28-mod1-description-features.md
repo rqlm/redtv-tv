@@ -177,7 +177,8 @@ fun `简介通道去掉 HTML 与实体后按字母表切段`() {
     assertTrue("真实内容要留下", s.features.contains("d:红军"))
     assertFalse("HTML 标签不许变成片段", s.features.any { it.contains("<") || it.contains("em") })
     assertFalse("实体名不许变成片段", s.features.any { it.contains("quot") || it.contains("amp") })
-    assertEquals("红军长征1934年出发胜利".length, s.effectiveChars)
+    // 第 4 步已剥掉片名「长征」：红军(2)+1934年出发(7)+胜利(2)=11
+    assertEquals("红军1934年出发胜利".length, s.effectiveChars)
 }
 
 @Test
