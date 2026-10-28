@@ -58,7 +58,7 @@ data class FilterModel(
         return FilterChannel.TITLE to FilterFeatures.titleFeatures(input.title)
     }
 
-    /** 命中特征里权重最高的一片（去掉通道前缀），页面直接写"因为题名里有『总裁』" */
+    /** 命中特征里权重最高的一片（去掉 t:/d: 前缀）；页面按证据出自哪条通道写哪条，题名兜底时长这样："因为题名里有『总裁』" */
     fun topReason(input: FilterInput): String? =
         bestOf(evidenceOf(input))?.first?.substringAfter(':')
 
