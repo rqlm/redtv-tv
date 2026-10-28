@@ -2,6 +2,49 @@
 
 > **取证路径口径（2026-10-19 校正）**：本文早期条目的现场产物实际落在**工作区根**（本仓库上一级 `ae672c2c/`）的 `.test/`，原先写成仓库相对路径所以点不开，现已统一加一层为 `../.test/`。仓库内另有同名 `.test/`，装的是 2026-10-18 之后各轮取证（`qa-ld-r3/r4/r5`、`qa-q1-q5`、`qa-q3-q5`、`qa-endw1`、`qa-nav1`），那部分从仓库根直接可解析，不加 `../`。
 
+## v0.4.77-offline / versionCode 81（2026-10-28 打版；用户原话「打板」）
+
+**本版 = tag `v0.4.76-offline` 之后的 20 个工作提交（7 个 CERT 证书普查 + 1 个闭环 spec + 12 个 MOD-1 裁决闭环），另加 1 个打版提交**
+（领先条数现跑 `git rev-list --count v0.4.76-offline..HEAD`，本节不写死数值）。提交链（旧→新）：
+`933fe07` → `e2f8460` → `765a370` → `7d89b10` → `ce0ee59` → `8a5142f` → `71984d5`（CERT）→ `52bc7ca`（闭环 spec）
+→ `37f7f44` → `7eca2f5` → `9d78860` → `7f4279a` → `6b8486d` → `4c8025b` → `e0183a4` → `28da1dc` → `906b5c4` → `1f18045` → `1e55e04` → `3f204b9`（MOD-1 闭环 Task 1–8 与收口）。
+
+- **CERT 证书普查（7 个提交）**：`CertTrust` 判据（reset 整链优先排除）；主机级降权/回滚 SQL（哨兵权重 `CERT_WEIGHT = -100_000`，前缀匹配必须紧跟 `/`，防 `a.com` 误中 `a.com.evil`）；HTTP `HEAD`、4 秒、不跟重定向的探测档；三态缓存（每段 12 台 / 30 秒）；测速识别证书不可信并写哨兵权重；采集段首先普查、按缓存决定新线权重；播放失败链把 `certRejected` 带到降权上报（证书不可信写绝对值，普通失败仍走衰减）。
+- **MOD-1 人工裁决闭环（spec + 12 个提交）**：新增 `:tools:trainer:review` 裁决窗口——`labels.tsv` 是唯一人手账本，`review_purges.tsv` / `mod1_corpus.tsv` / `filter_model.txt` / `backtest.md` 全部由工具生成、不许手改；设备侧预检/取库/墓碑（拉库改走 base64 通道，避开 Windows 文本转换把库字节弄脏）；`ReviewPurgeMigration` 靠内容哈希幂等，按「标题 + 年份」只命中 `deleted = 0 AND status = 1` 的活行；重训/回测与四道门固化为流程；门禁②③从写死计数收窄为「口径自洽」语义判据；`ReviewServer.renderSearch` 的 `h.key` 未转义改 `data-key` + `esc()`（XSS 修法）。
+- **内容件（本版真正的片库变化）**：
+  - `assets/redtv.db`：**872 活 / 473 墓碑 / 总行 1345 / 拦停 0 / 线路 101,880 总、54,604 活 / 进度 0 / 源站 5**；md5 `7d1e24f77b5f9e7b0342c29f839ab00f` → `a889748e64c84d3d59fc287ebdfcd5e0`。差 7 条 `deleted 0→1`，即 479 条人工裁决里判「不留」的：`notred` ×3 = 谍战之特殊较量(2004) / 上海，上海(2010) / 警察世家(2001)；`red-reject` ×4 = 烽火线(2017) / 凯旋在子夜(1987) / 上海滩喋血枭雄(2013) / 五星红旗迎风飘扬(2011)。7 条名下 **356 条活线路同步软删**（线路总行数守恒）。
+  - `assets/filter_model.txt`：46,011 → **46,099 B**，md5 `9c2b178b06425d4f10a924eb8eeae58e` → `9210264c87e8d7bf17f832d6f6e58cfa`（随 479 条裁决重训）。
+  - `assets/review_purges.tsv`：**新增**，199 行 / 3,747 B / md5 `160df9e7d61f203764d6361f069087be`（设备侧清退派生表）。
+  - 台账 `labels.tsv` 708 行（`178d628fbfae7a67fe11caaa4efe8082`）与教材 `mod1_corpus.tsv` 1108 行（`5d92204366d3bc71fea93100cadbf567`）随源码提交，不进 APK。
+- **交付件**：`release/redtv-tv-v0.4.77-offline.apk` — **8,200,351 B** / md5 `64daece44deb61c08b625bf972d06626`（10:12 出包，`assembleRelease` 成功）。
+- **签名**：`apksigner verify --print-certs` → `CN=redtv, OU=redtv, O=redtv, C=CN`，SHA-256 `a9ee7c6ddb4a0ecd508eca8ee69f7708d4d860124b6236e7719e8f0ab5e7c6c7`（与 v0.4.76 同一正式密钥）。
+- **包内版本**：`aapt2 dump badging` → `versionCode='81' versionName='0.4.77-offline'`、`sdkVersion:'21'`、`targetSdkVersion:'34'`、`compileSdkVersion='34'`；版本改动只有 `app/build.gradle.kts:57-58` 两行。
+- **门禁（2026-10-28 打版前实跑；先删旧 test-results，`--rerun-tasks`，不是 UP-TO-DATE 缓存）**：
+  `:tools:trainer:test` **26 套件 / 285 tests / 0 failures / 0 errors / 0 skipped**；
+  `:app:testDebugUnitTest` **96 套件 / 863 tests / 0/0/0**（合计 **122 套件 1148 tests**，读数为本节写前重新汇总 122 份 XML 得出）。
+  `:app:lintRelease` **0 error / 14 warning**（报告 mtime 2026-10-28 10:11:41；按 R-3 裁定不做 warning 基线、不为清零去动）。
+- **四道门（闭环收口时实跑，读数见 `docs/superpowers/specs/evidence/2026-10-26-review-loop/smoke.md` §13.3）**：
+  ① 出包门（阈值 `1.01` 不可达 / 1500 片 / 46,099 B ≤ 131,072 B）绿；
+  ② 跨件互校 **20 tests / 0 failures**（本次全量跑里这两个类同样 20/0）；③ 变异对照压平 ⇒ rc=1、3 条红，还原 ⇒ rc=0；
+  ④ 全量单测见上。AGENTS.md「含内容改动的正式交付包必须在清零后打」——**清零已达成**。
+- **包内不变量核对**（`jar xf` 从交付包解出，非 `unzip -p`）：`assets/redtv.db` **只有一行**（无 `-wal`/`-shm` 边车）；
+  md5 `a889748e64c84d3d59fc287ebdfcd5e0` 与仓库源逐字节相同、`integrity_check=ok`、`room_master_table.identity_hash=e148e706026c4735652fcd3f6b6aa356`；
+  行数 **1345 总 / 872 活 / 473 墓碑 / 拦停 0 / 101,880 线路总行 / 54,604 活线路 / 进度 0 / 源站 5 / 零无线路孤儿**。
+  `assets/filter_model.txt` 46,099 B / `9210264c…`、`assets/review_purges.tsv` 3,747 B / `160df9e7…` 均与源逐字节相同。
+- **体积差如实归因**：对 v0.4.76 交付包（8,190,163 B）净 **+10,188 B**。条目 **470 → 471**（新增 `assets/review_purges.tsv` 3,747 B）。逐条目比对：
+  `classes.dex` 4,535,188 → **4,550,836（+15,648）**、`assets/filter_model.txt` 46,011 → 46,099（+88）、
+  `assets/dexopt/baseline.prof` 5,266 → 5,289（+23）、`baseline.profm` 640 → 658（+18）、`META-INF/CERT.SF` 与 `MANIFEST.MF` 各 +96（签名摘要）；
+  `META-INF/services` 两个条目名随 R8 重命名（`t8.x`/`y8.n` → `s8.x`/`x8.n`，各 6 B，属 R8 非确定性，不按内容变更解释）；
+  `assets/redtv.db` 长度不变（15,364,096 B）但内容已换（7 条墓碑 + 356 条线路软删）。
+- **硬约束核对**：`git diff --name-only v0.4.76-offline..HEAD -- app/src/main/res` **输出为空（0 个文件）**，无布局/图片资源改动；
+  assets 侧只动上述三件内容件（`redtv.db` / `filter_model.txt` / `review_purges.tsv`），均由本轮裁决闭环按用户裁定产出。
+- **设备**：本版**未装机**（打版不含设备轮）。`ReviewPurgeMigration` 的设备侧生效仍**未取证**（缺口 `REVLOOP-GAP-DEVICE`）；
+  CERT 批次只有 JVM 单测，无设备行为级验证。上次设备轮仍是 v0.4.76（r4 冷启 2/2 走【确定】兜底）。
+- **已知缺口（本轮不修，逐条留档）**：`REVLOOP-GAP-AGENTS`（根 `agents.md` 不在提交面）、`REVLOOP-GAP-DEVICE`、
+  `REVLOOP-GAP-GATEFILTER`（门禁只跑 20 条，其余 1128 条不在其视野内）、`REVLOOP-GAP-HISTORY`（`retrain_history.tsv` 不存在）、
+  `REVLOOP-GAP-RELOAD`、`REVLOOP-GAP-CHAIN`、`REVLOOP-GAP-NOTLIVE`（详见 smoke.md §7.1）；`DEF-QA-ANR-1` 仍 open。
+- **tag**：本版打轻量标签 `v0.4.77-offline`，落在打版提交上；**不 push**。
+
 ## v0.4.76-offline / versionCode 80（2026-10-26 打版；用户原话「提交改动 再打板」）
 
 **本版 = tag `v0.4.75-offline` 之后的 5 个工作提交（4 个代码/测试 + 1 个文档），另加 1 个打版提交**
