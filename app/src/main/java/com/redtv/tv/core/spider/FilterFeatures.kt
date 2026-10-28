@@ -19,6 +19,7 @@ object FilterFeatures {
     private val SIZES = intArrayOf(2, 3, 4)
     private val HTML_TAG = Regex("<[^>]*>")
     private val NUMERIC_ENTITY = Regex("&#(\\d+);")
+    private val RESIDUAL_ENTITY = Regex("&[#A-Za-z][A-Za-z0-9]*;")
     private val TRAILING_YEAR = Regex("\\s*[(（]?\\d{4}[)）]?$")
     private val NAMED_ENTITIES = listOf(
         "&quot;" to "\"", "&amp;" to "&", "&lt;" to "<",
@@ -42,19 +43,30 @@ object FilterFeatures {
 
     /**
      * 顺序是硬口径（换序会改变片段集合，属于静默漂移）：
-     * 截 200 → 去 HTML → 还原实体 → 反复剥片名 → 删结尾年份 → 按字母表切段 → 2/3/4 字片段加 `d:`。
-     * [Synopsis.effectiveChars] 是**路由判据**：第 5 步所有段长度之和，已扣掉 HTML、标点、片名。
+     * 截 200 → 去 HTML → 数字实体 → 命名实体 → 残留实体兜底 → 再去一次 HTML
+     * → 反复剥片名 → `trimEnd()` 后删结尾年份 → 按字母表切段 → 2/3/4 字片段加 `d:`。
+     *
+     * 数字实体只还原可解析且落在 `1..0xFFFF`、非代理区的码点，其余换成一个空格；
+     * 残留实体兜底负责 `&mdash;`/`&hellip;`/`&#x1F600;` 之类，避免实体名混进特征或有效字数。
+     * [Synopsis.effectiveChars] 是**路由判据**：第 6 步（切段）所有段长度之和，
+     * 已扣掉 HTML、标点、片名。
      */
     fun synopsisFeatures(title: String, rawDesc: String): Synopsis {
         var text = rawDesc.take(DESC_MAX_CHARS)
         text = HTML_TAG.replace(text, "")
-        for ((k, v) in NAMED_ENTITIES) text = text.replace(k, v)
         text = NUMERIC_ENTITY.replace(text) { m ->
             val cp = m.groupValues[1].toIntOrNull()
-            if (cp != null && cp in 1..0x7F) cp.toChar().toString() else m.value
+            if (cp != null && cp in 1..0xFFFF && cp !in 0xD800..0xDFFF) {
+                cp.toChar().toString()
+            } else {
+                " "
+            }
         }
+        for ((k, v) in NAMED_ENTITIES) text = text.replace(k, v)
+        text = RESIDUAL_ENTITY.replace(text, " ")
+        text = HTML_TAG.replace(text, "")
         text = stripTitle(text, title)
-        text = TRAILING_YEAR.replace(text, "")
+        text = TRAILING_YEAR.replace(text.trimEnd(), "")
 
         val segments = ArrayList<String>()
         val cur = StringBuilder()

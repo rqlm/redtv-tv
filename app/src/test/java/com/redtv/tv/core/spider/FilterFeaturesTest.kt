@@ -105,8 +105,76 @@ class FilterFeaturesTest {
     @Test
     fun `同名字不同年份的简介不会把片名当证据`() {
         val a = FilterFeatures.synopsisFeatures("面具", "面具 2002 年的故事：谍战风云")
-        assertFalse("片名与年份必须被剥掉：${a.features}", a.features.any { it == "d:面具" })
+        assertFalse("片名不许成为证据：${a.features}", a.features.any { it == "d:面具" })
         assertTrue(a.features.contains("d:谍战"))
+    }
+
+    // ---- 修复轮 1：实体兜底、双层编码、尾随空白 ----
+
+    @Test
+    fun `双层编码的 HTML 标签还原后必被再次剥掉`() {
+        val s = FilterFeatures.synopsisFeatures("长征", "&lt;em&gt;红军&lt;/em&gt;长征")
+        assertTrue("真实内容要留下：${s.features}", s.features.contains("d:红军"))
+        assertFalse("双层编码标签不许变成片段：${s.features}", s.features.any { it.contains("em") })
+    }
+
+    @Test
+    fun `未知命名实体被替换成空格而非特征`() {
+        val s = FilterFeatures.synopsisFeatures("长征", "红军&mdash;长征")
+        assertTrue("真实内容要留下：${s.features}", s.features.contains("d:红军"))
+        assertFalse(
+            "未知实体名不许泄漏：${s.features}",
+            s.features.any { f -> f.removePrefix(FilterFeatures.DESC_PREFIX).any { it in 'a'..'z' || it in 'A'..'Z' } }
+        )
+    }
+
+    @Test
+    fun `ASCII 数字实体还原后参与出特征`() {
+        val s = FilterFeatures.synopsisFeatures("长征", "红军&#65;队")
+        assertTrue("还原出的 A 应进入片段：${s.features}", s.features.contains("d:军A"))
+        assertFalse("实体源码不许泄漏：${s.features}", s.features.any { it.contains("65") })
+        assertEquals(4, s.effectiveChars)
+    }
+
+    @Test
+    fun `汉字数字实体还原后参与出特征`() {
+        val s = FilterFeatures.synopsisFeatures("长征", "红军&#20013;央")
+        assertTrue("还原出的 中 应进入片段：${s.features}", s.features.contains("d:红军"))
+        assertFalse("实体源码不许泄漏：${s.features}", s.features.any { it.contains("20013") })
+        assertEquals("红军中央".length, s.effectiveChars)
+    }
+
+    @Test
+    fun `码点 0 的数字实体当作分隔符不粘连两侧`() {
+        val s = FilterFeatures.synopsisFeatures("长征", "红&#0;军")
+        assertFalse("非法码点必须断开两侧：${s.features}", s.features.contains("d:红军"))
+        assertTrue("单字段不出片段：${s.features}", s.features.isEmpty())
+        assertEquals(2, s.effectiveChars)
+    }
+
+    @Test
+    fun `十六进制与超范围实体不许泄漏字母数字`() {
+        val s = FilterFeatures.synopsisFeatures("长征", "红军&#x1F600;长征")
+        assertTrue("真实内容要留下：${s.features}", s.features.contains("d:红军"))
+        assertFalse(
+            "实体源码不许泄漏：${s.features}",
+            s.features.any { f -> f.removePrefix(FilterFeatures.DESC_PREFIX).any { it in '0'..'9' || it in 'a'..'z' || it in 'A'..'Z' } }
+        )
+        assertEquals(2, s.effectiveChars)
+    }
+
+    @Test
+    fun `尾随空白不影响结尾年份被剥掉`() {
+        val s = FilterFeatures.synopsisFeatures("面具", "面具（2002） ")
+        assertTrue("尾随空白后年份仍须被剥掉：${s.features}", s.features.isEmpty())
+        assertEquals(0, s.effectiveChars)
+    }
+
+    @Test
+    fun `空简介不出特征也不计字`() {
+        val s = FilterFeatures.synopsisFeatures("长征", "")
+        assertTrue(s.features.isEmpty())
+        assertEquals(0, s.effectiveChars)
     }
 
     /** 特征字母表：汉字 U+4E00–U+9FFF ∪ ASCII 数字 ∪ ASCII 字母（训练与推理共用的这条接缝的契约） */
