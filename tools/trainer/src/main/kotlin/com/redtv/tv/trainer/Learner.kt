@@ -1,5 +1,6 @@
 package com.redtv.tv.trainer
 
+import com.redtv.tv.core.spider.FilterChannel
 import com.redtv.tv.core.spider.FilterFeatures
 import com.redtv.tv.core.spider.FilterInput
 import com.redtv.tv.core.spider.FilterModel
@@ -17,7 +18,7 @@ data class LearnParams(
     val holdoutEvery: Int = 5
 )
 
-data class Split(val train: List<String>, val hold: List<String>)
+data class Split(val train: List<FilterInput>, val hold: List<FilterInput>)
 
 /** 阈值 → (误杀正样本数, 拦下负样本数) */
 data class CurvePoint(val threshold: Double, val killPos: Int, val catchNeg: Int, val negTotal: Int)
@@ -42,7 +43,14 @@ data class CurvePoint(val threshold: Double, val killPos: Int, val catchNeg: Int
  */
 object Learner {
 
-    fun featuresOf(title: String): Set<String> = FilterFeatures.of(VideoNormalizer.normTitle(title))
+    /** 通道显式的特征提取：训练侧不做路由（路由依赖权重表，那是推理侧的事） */
+    fun featuresOf(input: FilterInput, channel: FilterChannel): Set<String> = when (channel) {
+        FilterChannel.TITLE -> FilterFeatures.titleFeatures(input.title)
+        FilterChannel.SYNOPSIS -> {
+            require(input.synopsis.isNotBlank()) { "简介通道的输入没有简介：${input.title}" }
+            FilterFeatures.synopsisFeatures(input.title, input.synopsis).features
+        }
+    }
 
     /**
      * 测量尺（**不是被强制的契约**）：汉字 U+4E00–U+9FFF ∪ ASCII 数字 ∪ ASCII 字母，
@@ -55,45 +63,51 @@ object Learner {
 
     /**
      * T1 遗留（`deferred-to-T5`）的测量：题名过 `normTitle` 之后**仍**落在字母表之外的字符。
-     * 与 [featuresOf] 同一个归一化口径，所以数出来的就是真会进特征片段的东西；
+     * 与 [featuresOf] 的题名通道同一个归一化口径，所以数出来的就是真会进特征片段的东西；
      * 本任务只测量不拦截，也不改 `normTitle` 的剥离表（那是 app 侧的行为，改它要另立任务）。
      */
     fun outsideFeatureAlphabet(title: String): Set<Char> =
         VideoNormalizer.normTitle(title).filterNot { isFeatureAlphabet(it) }.toSet()
 
-    fun grow(posTitles: List<String>, negTitles: List<String>, p: LearnParams = LearnParams()): List<Feature> {
+    fun grow(
+        pos: List<FilterInput>,
+        neg: List<FilterInput>,
+        params: LearnParams = LearnParams(),
+        channel: FilterChannel = FilterChannel.TITLE,
+        maxFeatures: Int = params.maxFeatures
+    ): List<Feature> {
         val posDf = HashMap<String, Int>()
         val negDf = HashMap<String, Int>()
-        posTitles.forEach { t -> featuresOf(t).forEach { f -> posDf[f] = (posDf[f] ?: 0) + 1 } }
-        negTitles.forEach { t -> featuresOf(t).forEach { f -> negDf[f] = (negDf[f] ?: 0) + 1 } }
-        val n = negTitles.size
-        val m = posTitles.size
-        val posDen = m + 2 * p.alpha
-        val negDen = n + 2 * p.alpha
+        pos.forEach { t -> featuresOf(t, channel).forEach { f -> posDf[f] = (posDf[f] ?: 0) + 1 } }
+        neg.forEach { t -> featuresOf(t, channel).forEach { f -> negDf[f] = (negDf[f] ?: 0) + 1 } }
+        val n = neg.size
+        val m = pos.size
+        val posDen = m + 2 * params.alpha
+        val negDen = n + 2 * params.alpha
         return (negDf.keys + posDf.keys).map { f ->
-            val negRate = ((negDf[f] ?: 0) + p.alpha) / negDen
-            val posRate = ((posDf[f] ?: 0) + p.alpha) / posDen
+            val negRate = ((negDf[f] ?: 0) + params.alpha) / negDen
+            val posRate = ((posDf[f] ?: 0) + params.alpha) / posDen
             Feature(f, ln(negRate / posRate), negDf[f] ?: 0, posDf[f] ?: 0)
         }
-            .filter { it.weight > 0.0 && it.negHits + it.posHits >= p.minSupport }
+            .filter { it.weight > 0.0 && it.negHits + it.posHits >= params.minSupport }
             .sortedWith(
                 compareByDescending<Feature> { quantizeForRanking(it.weight) }
                     .thenByDescending { it.negHits }.thenBy { it.fragment }
             )
-            .take(p.maxFeatures)
+            .take(maxFeatures)
     }
 
     /** 每 `every` 条留一条进留出集；无随机，切法可复现（层由调用方先分开再各自调） */
-    fun splitHoldout(titles: List<String>, every: Int = 5): Split {
-        val train = ArrayList<String>()
-        val hold = ArrayList<String>()
-        titles.forEachIndexed { i, t -> if ((i + 1) % every == 0) hold.add(t) else train.add(t) }
+    fun splitHoldout(inputs: List<FilterInput>, every: Int = 5): Split {
+        val train = ArrayList<FilterInput>()
+        val hold = ArrayList<FilterInput>()
+        inputs.forEachIndexed { i, t -> if ((i + 1) % every == 0) hold.add(t) else train.add(t) }
         return Split(train, hold)
     }
 
-    fun curve(model: FilterModel, pos: List<String>, neg: List<String>, thresholds: List<Double>): List<CurvePoint> {
-        val posScores = pos.map { model.score(FilterInput(it)) }
-        val negScores = neg.map { model.score(FilterInput(it)) }
+    fun curve(model: FilterModel, pos: List<FilterInput>, neg: List<FilterInput>, thresholds: List<Double>): List<CurvePoint> {
+        val posScores = pos.map { model.score(it) }
+        val negScores = neg.map { model.score(it) }
         return thresholds.map { th ->
             CurvePoint(
                 threshold = th,

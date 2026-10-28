@@ -1,5 +1,6 @@
 package com.redtv.tv.trainer
 
+import com.redtv.tv.core.spider.FilterInput
 import com.redtv.tv.core.spider.FilterModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -14,8 +15,8 @@ import org.junit.Test
  */
 class TrainMainTest {
 
-    private val pos = listOf("亮剑", "地道战", "铁道游击队")
-    private val neg = listOf("总裁的替身新娘", "总裁在上", "宫斗风云")
+    private val pos = listOf("亮剑", "地道战", "铁道游击队").map { FilterInput(it) }
+    private val neg = listOf("总裁的替身新娘", "总裁在上", "宫斗风云").map { FilterInput(it) }
 
     private val meta = mapOf("block_threshold" to "1.01", "model_version" to "1")
 
@@ -74,7 +75,7 @@ class TrainMainTest {
         assertTrue(text, text.contains("与上一版差异"))
         assertTrue(text, text.contains("新增 1 片"))
         assertTrue(text, text.contains("移除 2 片"))
-        assertTrue(text, text.contains("- 新增：${shipped.first().fragment}"))
+        assertTrue(text, text.contains("- 新增：${shipped.first().fragment.substringAfter(':')}"))
         assertTrue(text, text.contains("旧片段甲"))
         assertTrue(text, text.contains("旧片段乙"))
         assertTrue(text, text.contains("阈值 1.01 → 1.01"))
@@ -138,7 +139,7 @@ class TrainMainTest {
         return buildReport(
             corpus = Corpus(
                 positives = listOf(CorpusRow("亮剑", "亮剑", "2005", TrainingCorpus.LAYER_POS, 1, "test")),
-                negatives = neg.map { CorpusRow(it, it, "", TrainingCorpus.LAYER_1, 1, "test") },
+                negatives = neg.map { CorpusRow(it.title, it.title, "", TrainingCorpus.LAYER_1, 1, "test") },
                 conflicts = emptyList()
             ),
             shippedModel = model,

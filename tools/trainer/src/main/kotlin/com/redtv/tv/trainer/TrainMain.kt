@@ -1,5 +1,6 @@
 package com.redtv.tv.trainer
 
+import com.redtv.tv.core.spider.FilterInput
 import com.redtv.tv.core.spider.FilterModel
 import java.io.File
 import java.util.Locale
@@ -31,8 +32,8 @@ internal class TrainOutcome(
     val oosModel: FilterModel,
     val text: String,
     val report: String,
-    val holdPos: List<String>,
-    val holdNeg: List<String>
+    val holdPos: List<FilterInput>,
+    val holdNeg: List<FilterInput>
 ) {
     val bytes: ByteArray get() = text.toByteArray(Charsets.UTF_8)
     val digest: String get() = md5(bytes)
@@ -48,14 +49,16 @@ internal class TrainOutcome(
  */
 internal fun runTraining(dropLayer2: Boolean, previous: String?): TrainOutcome {
     val corpus = TrainingCorpus.build()
-    val pos = corpus.positives.map { it.title }
-    val neg = corpus.negatives.map { it.title }
+    val pos = corpus.positives.map { FilterInput(it.title, it.synopsis) }
+    val neg = corpus.negatives.map { FilterInput(it.title, it.synopsis) }
     val params = LearnParams()
 
     // 留出集：正样本一份、负样本按层各一份（按层切才能保证层② 也有自己的留出条目）
     val posSplit = Learner.splitHoldout(pos, params.holdoutEvery)
     val negSplits = corpus.negatives.groupBy { it.layer }
-        .mapValues { (_, rows) -> Learner.splitHoldout(rows.map { it.title }, params.holdoutEvery) }
+        .mapValues { (_, rows) ->
+            Learner.splitHoldout(rows.map { FilterInput(it.title, it.synopsis) }, params.holdoutEvery)
+        }
     val trainNeg = negSplits.values.flatMap { it.train }
     val holdNeg = negSplits.values.flatMap { it.hold }
 
@@ -197,8 +200,8 @@ internal fun buildReport(
     shippedModel: FilterModel,
     shipped: List<Feature>,
     oosModel: FilterModel,
-    holdPos: List<String>,
-    holdNeg: List<String>,
+    holdPos: List<FilterInput>,
+    holdNeg: List<FilterInput>,
     size: Int,
     digest: String,
     previous: String?,
@@ -223,10 +226,12 @@ internal fun buildReport(
     append("。\n\n")
 
     append("## 2. 阈值曲线（随包全量模型）\n\n| 阈值 | 误杀正样本 | 拦下负样本 | 负样本拦下率 |\n|---|---|---|---|\n")
-    val pos = corpus.positives.map { it.title }
-    val neg = corpus.negatives.map { it.title }
-    val n1 = corpus.negatives.filter { it.layer == TrainingCorpus.LAYER_1 }.map { it.title }
-    val n2 = corpus.negatives.filter { it.layer == TrainingCorpus.LAYER_2 }.map { it.title }
+    val pos = corpus.positives.map { FilterInput(it.title, it.synopsis) }
+    val neg = corpus.negatives.map { FilterInput(it.title, it.synopsis) }
+    val n1 = corpus.negatives.filter { it.layer == TrainingCorpus.LAYER_1 }
+        .map { FilterInput(it.title, it.synopsis) }
+    val n2 = corpus.negatives.filter { it.layer == TrainingCorpus.LAYER_2 }
+        .map { FilterInput(it.title, it.synopsis) }
     Learner.curve(shippedModel, pos, neg, thresholds()).forEach { p ->
         val th = if (p.threshold > 1.0) "1.01（出厂＝关闭）" else f2(p.threshold)
         append("| $th | ${p.killPos} | ${p.catchNeg}/${p.negTotal} | ")

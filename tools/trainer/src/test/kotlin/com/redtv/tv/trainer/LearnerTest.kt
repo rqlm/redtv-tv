@@ -1,6 +1,6 @@
 package com.redtv.tv.trainer
 
-import com.redtv.tv.core.spider.FilterFeatures
+import com.redtv.tv.core.spider.FilterChannel
 import com.redtv.tv.core.spider.FilterInput
 import com.redtv.tv.core.spider.FilterModel
 import org.junit.Assert.assertEquals
@@ -18,8 +18,8 @@ import java.util.Locale
  */
 class LearnerTest {
 
-    private val pos = listOf("亮剑", "地道战", "铁道游击队")
-    private val neg = listOf("总裁的替身新娘", "总裁在上", "宫斗风云")
+    private val pos = listOf("亮剑", "地道战", "铁道游击队").map { FilterInput(it) }
+    private val neg = listOf("总裁的替身新娘", "总裁在上", "宫斗风云").map { FilterInput(it) }
 
     private val savedLocale = Locale.getDefault()
 
@@ -34,7 +34,7 @@ class LearnerTest {
     @Test
     fun `权重是 ln 负率比正率 拉普拉斯 alpha 0 点五`() {
         val f = Learner.grow(pos, neg, LearnParams())
-        val 总裁 = f.first { it.fragment == "总裁" }
+        val 总裁 = f.first { it.fragment == "t:总裁" }
         // 3 条负样本里 2 条含「总裁」、3 条正样本里 0 条：手工套公式核对，不靠实现自证
         val nr = (2 + 0.5) / (3 + 2 * 0.5)
         val pr = (0 + 0.5) / (3 + 2 * 0.5)
@@ -51,7 +51,7 @@ class LearnerTest {
     @Test
     fun `对称小教材里非正权重一律丢掉`() {
         val f = Learner.grow(pos, neg, LearnParams())
-        assertTrue(f.none { it.fragment == "亮剑" })
+        assertTrue(f.none { it.fragment == "t:亮剑" })
         assertTrue(f.all { it.weight > 0.0 })
     }
 
@@ -64,10 +64,11 @@ class LearnerTest {
     @Test
     fun `不对称教材里正样本独有片段拿到正权重并进模型 钉住今天真实行为`() {
         val asymPos = listOf("亮剑", "地道战", "铁道游击队", "平原游击战", "红旗飘飘", "谷魂")
-        val asymNeg = listOf("总裁的替身新娘")
+            .map { FilterInput(it) }
+        val asymNeg = listOf("总裁的替身新娘").map { FilterInput(it) }
         val f = Learner.grow(asymPos, asymNeg, LearnParams())
 
-        val 亮剑 = f.firstOrNull { it.fragment == "亮剑" }
+        val 亮剑 = f.firstOrNull { it.fragment == "t:亮剑" }
         assertNotNull("neg=0 而 pos=1 的片段今天会带着正权重进模型", 亮剑)
         assertEquals(0, 亮剑!!.negHits)
         assertEquals(1, 亮剑.posHits)
@@ -76,7 +77,7 @@ class LearnerTest {
         assertTrue("正样本独有片段今天拿的是加分而不是负底", 亮剑.weight > 0.0)
 
         // 同一份教材里 pos≥2 才回到负底：游击 出现在 2 条正样本、0 条负样本 → ln(0.7) < 0 → 被丢
-        assertTrue(f.none { it.fragment == "游击" })
+        assertTrue(f.none { it.fragment == "t:游击" })
     }
 
     /**
@@ -89,12 +90,12 @@ class LearnerTest {
         val asymPos = listOf(
             "铁道游击队", "红一师特战", "红二师特战", "红三师特战", "红四师特战",
             "东海尖兵", "南岭暗哨", "北斗星辰", "西漠驼铃", "长江防线"
-        )
-        val asymNeg = listOf("总裁特战新娘", "宫斗风云")
+        ).map { FilterInput(it) }
+        val asymNeg = listOf("总裁特战新娘", "宫斗风云").map { FilterInput(it) }
         val f = Learner.grow(asymPos, asymNeg, LearnParams())
 
-        val 游击 = f.first { it.fragment == "游击" }   // neg=0 pos=1
-        val 特战 = f.first { it.fragment == "特战" }   // neg=1 pos=4
+        val 游击 = f.first { it.fragment == "t:游击" }   // neg=0 pos=1
+        val 特战 = f.first { it.fragment == "t:特战" }   // neg=1 pos=4
         assertEquals("两片渲染出来的权重必须同值", rendered(游击.weight), rendered(特战.weight))
         assertTrue(游击.weight > 0.0 && 特战.weight > 0.0)
         // 本机 Temurin 17 上这两片相差 1 ULP（0.2006707…54 vs …37），尾数在前会把 游击 排到前面；
@@ -123,10 +124,10 @@ class LearnerTest {
 
     @Test
     fun `留出集每五留一 两侧各自切 不重叠`() {
-        val titles = (1..11).map { "片子$it" }
+        val titles = (1..11).map { FilterInput("片子$it") }
         val s = Learner.splitHoldout(titles, every = 5)
         assertEquals(9, s.train.size)
-        assertEquals(listOf("片子5", "片子10"), s.hold)
+        assertEquals(listOf("片子5", "片子10"), s.hold.map { it.title })
         assertTrue(s.train.intersect(s.hold.toSet()).isEmpty())
         assertEquals(11, s.train.size + s.hold.size)
     }
@@ -138,8 +139,8 @@ class LearnerTest {
         val m = FilterModel.parse(text)
         assertEquals(1.01, m.blockThreshold, 1e-9)
         assertFalse(m.blockingEnabled)
-        assertEquals(f.map { FilterFeatures.TITLE_PREFIX + it.fragment }.toSet(), m.weights.keys)
-        f.forEach { assertEquals(it.weight, m.weights[FilterFeatures.TITLE_PREFIX + it.fragment]!!, 1e-4) }
+        assertEquals(f.map { it.fragment }.toSet(), m.weights.keys)
+        f.forEach { assertEquals(it.weight, m.weights[it.fragment]!!, 1e-4) }
     }
 
     /**
@@ -154,7 +155,7 @@ class LearnerTest {
         val text = Learner.render(f, mapOf("block_threshold" to "1.01", "model_version" to "1"))
         val m = FilterModel.parse(text)
         assertEquals("逗号 Locale 下权重整行被 parse 丢掉＝静默出货空模型", f.size, m.weights.size)
-        f.forEach { assertEquals(it.weight, m.weights[FilterFeatures.TITLE_PREFIX + it.fragment]!!, 1e-4) }
+        f.forEach { assertEquals(it.weight, m.weights[it.fragment]!!, 1e-4) }
     }
 
     /** 以 `#` 开头、含制表/换行或为空的片段会被 `FilterModel.parse` 静默丢行或截 key——render 当场拒绝 */
@@ -172,7 +173,7 @@ class LearnerTest {
     @Test
     fun `出厂阈值下曲线不可能杀任何一条`() {
         val model = FilterModel(
-            weights = Learner.grow(pos, neg, LearnParams()).associate { FilterFeatures.TITLE_PREFIX + it.fragment to it.weight },
+            weights = Learner.grow(pos, neg, LearnParams()).associate { it.fragment to it.weight },
             blockThreshold = FilterModel.DISABLED_THRESHOLD
         )
         // 曲线是按阈值参数扫的，与模型自带的 block_threshold 无关。
@@ -183,7 +184,7 @@ class LearnerTest {
         assertEquals(0, points.last().killPos)
         assertEquals(0, points.last().catchNeg)
         val disabled = model.copy(blockThreshold = FilterModel.DISABLED_THRESHOLD)
-        assertTrue((pos + neg).none { disabled.blocked(FilterInput(it)) })
+        assertTrue((pos + neg).none { disabled.blocked(it) })
         // 负向对照：阈值压到 0.0，同一份权重立刻开始拦人——证明上面那两个 0 不是空转
         val open = Learner.curve(model, pos, neg, listOf(0.0)).first()
         assertEquals(neg.size, open.catchNeg)
@@ -193,15 +194,15 @@ class LearnerTest {
     @Test
     fun `curve 与 blocked 在同一批阈值上给出同一份计数`() {
         val model = FilterModel(
-            weights = Learner.grow(pos, neg, LearnParams()).associate { FilterFeatures.TITLE_PREFIX + it.fragment to it.weight },
+            weights = Learner.grow(pos, neg, LearnParams()).associate { it.fragment to it.weight },
             blockThreshold = FilterModel.DISABLED_THRESHOLD
         )
         val thresholds = (50..99).map { it / 100.0 }
         val points = Learner.curve(model, pos, neg, thresholds)
         thresholds.forEachIndexed { i, th ->
             val m = model.copy(blockThreshold = th)
-            assertEquals("阈值 $th 误杀数不一致", pos.count { m.blocked(FilterInput(it)) }, points[i].killPos)
-            assertEquals("阈值 $th 拦下数不一致", neg.count { m.blocked(FilterInput(it)) }, points[i].catchNeg)
+            assertEquals("阈值 $th 误杀数不一致", pos.count { m.blocked(it) }, points[i].killPos)
+            assertEquals("阈值 $th 拦下数不一致", neg.count { m.blocked(it) }, points[i].catchNeg)
         }
     }
 
@@ -215,5 +216,34 @@ class LearnerTest {
         assertEquals(setOf('；'), Learner.outsideFeatureAlphabet("长津湖；水门桥"))
         // 字母表内的一律不报：汉字、ASCII 数字、大小写字母（小写化后）
         assertEquals(emptySet<Char>(), Learner.outsideFeatureAlphabet("兵变1929 4K"))
+    }
+
+    @Test
+    fun `d 通道用简介片段训练，t 通道用题名片段训练`() {
+        val pos = listOf(
+            FilterInput("亮剑", "平原作战纪实"),
+            FilterInput("地道战", "平原作战纪实"),
+            FilterInput("铁道游击队", "平原作战纪实"),
+            FilterInput("平原游击战", "平原作战纪实"),
+            FilterInput("红旗飘飘", "平原作战纪实"),
+            FilterInput("谷魂", "红军长征谍战上海"),
+        )
+        val neg = listOf(FilterInput("总裁的替身新娘", "都市甜宠爱情故事"))
+        val t = Learner.grow(pos, neg, LearnParams(), channel = FilterChannel.TITLE)
+        val d = Learner.grow(pos, neg, LearnParams(), channel = FilterChannel.SYNOPSIS)
+        assertTrue("题名通道一片都没长出来，前缀断言会空转", t.isNotEmpty())
+        assertTrue("简介通道一片都没长出来，前缀断言会空转", d.isNotEmpty())
+        assertTrue("题名通道的片段带 t:", t.all { it.fragment.startsWith("t:") })
+        assertTrue("简介通道的片段带 d:", d.all { it.fragment.startsWith("d:") })
+        assertTrue("简介里的谍战要成为 d 片段", d.any { it.fragment == "d:谍战" })
+        assertTrue("题名通道不许出现简介片段", t.none { it.fragment == "d:谍战" })
+    }
+
+    @Test
+    fun `简介通道拒绝没有简介的输入`() {
+        val e = assertThrows(IllegalArgumentException::class.java) {
+            Learner.grow(listOf(FilterInput("长征")), emptyList(), LearnParams(), channel = FilterChannel.SYNOPSIS)
+        }
+        assertTrue(e.message!!.contains("长征"))
     }
 }
