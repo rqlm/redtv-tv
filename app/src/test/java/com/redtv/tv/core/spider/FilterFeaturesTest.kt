@@ -1,13 +1,14 @@
 package com.redtv.tv.core.spider
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 特征域：模型唯一能看的只有**归一化后的标题**，切成 2~4 字的连续片段。
- * 简介一律不进（spec 约束①：正负两侧简介可得率 99% vs 0%，任何简介特征学到的第一条
- * 权重都是"有简介=红、没简介=非红"这个数据结构假象）。
+ * 特征域：`of` 只吃**归一化后的标题**，切成 2~4 字的连续片段，无前缀（旧模型的哨兵口径）；
+ * 新模型的"简介通道"走 [FilterFeatures.synopsisFeatures]，片段统一带 `d:` 前缀，
+ * 与 `of` 的取值域互不重叠。
  */
 class FilterFeaturesTest {
 
@@ -64,6 +65,48 @@ class FilterFeaturesTest {
         val f = FilterFeatures.of(VideoNormalizer.normTitle("《长津湖·水门桥【4K修复】版（2022）》"))
         assertTrue(f.isNotEmpty())
         assertTrue(f.none { seg -> seg.any { c -> !isFeatureAlphabet(c) } })
+    }
+
+    // ---- 双通道（MOD-1B）：题名带 `t:`，简介带 `d:` ----
+
+    @Test
+    fun `题名通道的片段一律带 t 前缀`() {
+        assertEquals(setOf("t:长征"), FilterFeatures.titleFeatures("《长征》"))
+    }
+
+    @Test
+    fun `简介通道去掉 HTML 与实体后按字母表切段`() {
+        val s = FilterFeatures.synopsisFeatures(
+            "长征",
+            "&quot;红军&quot;长征<em>1934</em>年出发&amp;胜利"
+        )
+        assertTrue("真实内容要留下", s.features.contains("d:红军"))
+        assertFalse("HTML 标签不许变成片段", s.features.any { it.contains("<") || it.contains("em") })
+        assertFalse("实体名不许变成片段", s.features.any { it.contains("quot") || it.contains("amp") })
+        // effectiveChars 已按第 4 步扣掉片名："长征"不在计数里，剩 红军(2)+1934年出发(7)+胜利(2)=11
+        assertEquals("红军1934年出发胜利".length, s.effectiveChars)
+    }
+
+    @Test
+    fun `简介只复述片名时不产生任何证据`() {
+        val s = FilterFeatures.synopsisFeatures("面具", "面具（2002）")
+        assertTrue("剥掉片名与年份后没有有效字符：${s.features}", s.features.isEmpty())
+        assertEquals(0, s.effectiveChars)
+    }
+
+    @Test
+    fun `简介先截前 200 字再提取`() {
+        val long = "红".repeat(300)
+        val s = FilterFeatures.synopsisFeatures("长征", long)
+        assertEquals(200, s.effectiveChars)
+        assertTrue(s.features.all { it.length in 4..6 })   // "d:" + 2~4 字
+    }
+
+    @Test
+    fun `同名字不同年份的简介不会把片名当证据`() {
+        val a = FilterFeatures.synopsisFeatures("面具", "面具 2002 年的故事：谍战风云")
+        assertFalse("片名与年份必须被剥掉：${a.features}", a.features.any { it == "d:面具" })
+        assertTrue(a.features.contains("d:谍战"))
     }
 
     /** 特征字母表：汉字 U+4E00–U+9FFF ∪ ASCII 数字 ∪ ASCII 字母（训练与推理共用的这条接缝的契约） */
