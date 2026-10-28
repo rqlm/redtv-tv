@@ -39,9 +39,17 @@ class ReviewViewModelTest {
         category = "抗战剧", doubanListed = true, synopsisListed = true
     )
 
-    private fun stubQueue(vararg items: ReviewItemDto, truncated: Boolean = false) {
+    private fun stubQueue(
+        vararg items: ReviewItemDto,
+        truncated: Boolean = false,
+        scannedUntil: Long = 0L,
+        modelMissing: Boolean = false
+    ) {
         coEvery { repo.getReviewQueue() } returns Result.success(
-            ReviewQueueDto(items = items.toList(), sinceMs = 999L, truncated = truncated)
+            ReviewQueueDto(
+                items = items.toList(), sinceMs = 999L, truncated = truncated,
+                scannedUntilMs = scannedUntil, modelMissing = modelMissing
+            )
         )
         // 拦停分区一并补桩：VM 从现在起会同时读两页，缺这一句凡是走 stubQueue 的测试全红——
         // 那不是它们变了，是新依赖没给桩。既有断言一条都不许动。
@@ -126,7 +134,7 @@ class ReviewViewModelTest {
 
     @Test
     fun `本次复查完成后反馈告诉用户下次只看新长的`() = runTest(testDispatcher) {
-        stubQueue(suspect)
+        stubQueue(suspect, scannedUntil = suspect.collectedAt)
         coEvery { repo.markReviewDone(any()) } returns Result.success(Unit)
 
         val vm = ReviewViewModel(repo)
@@ -141,7 +149,7 @@ class ReviewViewModelTest {
 
     @Test
     fun `游标没写上就别谎报完成`() = runTest(testDispatcher) {
-        stubQueue(suspect)
+        stubQueue(suspect, scannedUntil = suspect.collectedAt)
         coEvery { repo.markReviewDone(any()) } returns Result.failure(Exception("prefs 写失败"))
 
         val vm = ReviewViewModel(repo)
@@ -154,18 +162,19 @@ class ReviewViewModelTest {
     }
 
     /**
-     * DEF-R-A（方案 A2）：队列按入库时间升序取**最早**一页，所以本页装的是最老的 100 条；
-     * 游标推到本页最新一条（第 100 条的边界），下一轮 `> 游标` 才正好接上第 101 条起的那批，
-     * 既不漏（101..418）也不重（1..100）。
-     * 页面按模型分重排、不按时间排，所以这里让最新那条落在最后一屏，证明取的是时间不是位置。
+     * DEF-R-A（方案 A2）之后，游标的口径再往前走一步：它推的是仓库给的**扫描边界**（那一窗最后一行），
+     * 不再由页面拿展示项算。展示项已经被模型筛过、还按分数重排过，拿它当边界就会漏掉夹在中间、
+     * 没列出来的普通新增——那些行会被永久压在游标下面。
+     * 这里故意让边界（t+900）远在本页最大时间（t+300）之外，页面若还自己算 maxOf 就会红在这一行。
      */
     @Test
-    fun `截断时游标推到本页最新一条`() = runTest(testDispatcher) {
+    fun `截断时游标推到扫描边界，不是展示项的最大时间`() = runTest(testDispatcher) {
         val t = 1_700_000_000_000L
+        val boundary = t + 900
         val scoreTop = listed.copy(videoId = 1, collectedAt = t + 200, notRedScore = 0.9)
         val oldestMid = listed.copy(videoId = 2, collectedAt = t + 100, notRedScore = 0.5)
         val newestBottom = listed.copy(videoId = 3, collectedAt = t + 300, notRedScore = 0.1)
-        stubQueue(scoreTop, oldestMid, newestBottom, truncated = true)
+        stubQueue(scoreTop, oldestMid, newestBottom, truncated = true, scannedUntil = boundary)
         coEvery { repo.markReviewDone(any()) } returns Result.success(Unit)
 
         val vm = ReviewViewModel(repo)
@@ -174,22 +183,23 @@ class ReviewViewModelTest {
             "排序只认模型分，和入库时间无关",
             listOf(1L, 2L, 3L), vm.uiState.value.items.map { it.videoId }
         )
+        assertEquals("扫描边界要原样带进状态", boundary, vm.uiState.value.scannedUntilMs)
 
         vm.requestMarkDone()
         vm.requestMarkDone()
         advanceUntilIdle()
 
-        coVerify(exactly = 1) { repo.markReviewDone(t + 300) }
+        coVerify(exactly = 1) { repo.markReviewDone(boundary) }
+        coVerify(exactly = 0) { repo.markReviewDone(t + 300) }
     }
 
-    /** 一页装得下时整批都给人看过了，游标推到本页最新一条（也是全库最新），下一轮从头开始 */
     @Test
-    fun `没截断时游标推到本页最新一条`() = runTest(testDispatcher) {
+    fun `没截断时游标同样推到扫描边界`() = runTest(testDispatcher) {
         val t = 1_700_000_000_000L
         stubQueue(
             suspect.copy(videoId = 1, collectedAt = t + 200),
             suspect.copy(videoId = 2, collectedAt = t + 300),
-            truncated = false
+            truncated = false, scannedUntil = t + 700
         )
         coEvery { repo.markReviewDone(any()) } returns Result.success(Unit)
 
@@ -199,7 +209,7 @@ class ReviewViewModelTest {
         vm.requestMarkDone()
         advanceUntilIdle()
 
-        coVerify(exactly = 1) { repo.markReviewDone(t + 300) }
+        coVerify(exactly = 1) { repo.markReviewDone(t + 700) }
     }
 
     /**
@@ -220,10 +230,40 @@ class ReviewViewModelTest {
         coVerify(exactly = 0) { repo.markReviewDone(any()) }
     }
 
+    /**
+     * 筛过之后「页面空」不等于「没东西可看」：这一窗全是普通新增、没有一条存疑，行照样被逐条看过。
+     * 早退条件因此从「items 空」改成「一行都没扫到」（扫描边界没走过游标）。
+     * 若还按旧条件早退，游标永远推不动，下一轮还是这一窗。
+     */
+    @Test
+    fun `这一页没有条目但确实扫过，按完成照样推游标`() = runTest(testDispatcher) {
+        stubQueue(scannedUntil = 1_700_000_000_500L)
+        coEvery { repo.markReviewDone(any()) } returns Result.success(Unit)
+
+        val vm = ReviewViewModel(repo)
+        advanceUntilIdle()
+        vm.requestMarkDone()
+        vm.requestMarkDone()
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { repo.markReviewDone(1_700_000_000_500L) }
+    }
+
+    /** 模型没装好时仓库不筛（退回今天那一页），页面得知道，好在页头把这件事说清楚 */
+    @Test
+    fun `模型不可用时页面要知道`() = runTest(testDispatcher) {
+        stubQueue(suspect, scannedUntil = suspect.collectedAt, modelMissing = true)
+
+        val vm = ReviewViewModel(repo)
+        advanceUntilIdle()
+
+        assertTrue(vm.uiState.value.modelMissing)
+    }
+
     /** 截断时下一轮进来列的是升序队列的后一批（比本页更新），反馈不能再承诺"只看新采的" */
     @Test
     fun `截断时的反馈说下次接着看较新的`() = runTest(testDispatcher) {
-        stubQueue(suspect, truncated = true)
+        stubQueue(suspect, truncated = true, scannedUntil = suspect.collectedAt)
         coEvery { repo.markReviewDone(any()) } returns Result.success(Unit)
 
         val vm = ReviewViewModel(repo)

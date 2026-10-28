@@ -27,7 +27,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * 采后复查页：只列接口自己采回来的新增条目，逐条给证据、逐条一键退。
+ * 采后复查页：只列接口自己采回来、且本地模型拿不准的新增条目，逐条给证据、逐条一键退。
  *
  * 版式沿用设置那一脉的分组卡片（用户口径"设置页 要按照一个UI风格设置"），
  * 一条片子一块面板：片名行 → 证据与简介 → 「清退这一部」。
@@ -67,18 +67,26 @@ fun ReviewScreen(
             )
         } else {
             SettingHint(
-                "这些是影视接口自己采回来的新片子。红线口径：只收抗战、谍战、革命历史这类红色电视剧，" +
-                    "拿不准的就退掉。"
+                if (state.modelMissing) {
+                    "本地过滤模型没装好，这一页暂时列全部新增，没法只挑模型拿不准的。" +
+                        "红线口径：只收抗战、谍战、革命历史这类红色电视剧，拿不准的就退掉。"
+                } else {
+                    "只列模型拿不准的新采条目：题名像非红、或者豆瓣证据有缺口。" +
+                        "红线口径：只收抗战、谍战、革命历史这类红色电视剧，拿不准的就退掉。"
+                }
             )
             if (state.items.isEmpty()) {
-                SettingHint("自上次复查以来没有新增条目。")
+                SettingHint(
+                    if (state.modelMissing) "自上次复查以来没有新增条目。" else "没有模型存疑的新条目。"
+                )
             } else {
                 state.items.forEach { item ->
                     ReviewCard(item = item, onPurge = { viewModel.purge(item) })
                 }
                 if (state.truncated) {
+                    val over = if (state.modelMissing) "新增" else "存疑"
                     SettingHint(
-                        "新增超过 ${state.items.size} 部，这里先列最早这些；先把该退的退完，" +
+                        "${over}超过 ${state.items.size} 部，这里先列最早这些；先把该退的退完，" +
                             "点「本次复查已完成」后再进来接着看较新的。"
                     )
                 }

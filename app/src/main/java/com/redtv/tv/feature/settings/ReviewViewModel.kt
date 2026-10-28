@@ -23,6 +23,10 @@ data class ReviewUiState(
     val items: List<ReviewItemDto> = emptyList(),
     val truncated: Boolean = false,
     val sinceMs: Long = 0,
+    /** 这一轮扫到的最后一行入库时间（不是展示项的最大值）：「本次复查已完成」就推它 */
+    val scannedUntilMs: Long = 0,
+    /** 本地模型没装好或权重为空：这一页没筛，退回「列出全部新增」，页头要说明 */
+    val modelMissing: Boolean = false,
     /** 拦停分区（阶段二的账本）：出厂阈值不可达，恒空 */
     val blocked: List<BlockedItemDto> = emptyList(),
     /** 拦停总数，可能大于本页条数——页脚那句「共 N 条」用它 */
@@ -58,6 +62,7 @@ class ReviewViewModel(private val repository: LocalRepository) : ViewModel() {
             _uiState.update {
                 it.copy(
                     isLoading = false, items = items, truncated = queue.truncated, sinceMs = queue.sinceMs,
+                    scannedUntilMs = queue.scannedUntilMs, modelMissing = queue.modelMissing,
                     blocked = page.items, blockedTotal = page.total
                 )
             }
@@ -135,11 +140,13 @@ class ReviewViewModel(private val repository: LocalRepository) : ViewModel() {
 
     private fun markDone() {
         val state = _uiState.value
-        // 读队列失败时页面是空的：此时写任何游标都等于替人翻篇，干脆不写
-        if (state.items.isEmpty()) return
-        // 队列按入库时间升序取**最早**一页，本页最新一条就是这一批的边界：推到这里，
-        // 下一轮 `> 游标` 正好接上还没显示过的那批，既不漏也不重（DEF-R-A / A2）。
-        val mark = state.items.maxOf { it.collectedAt }
+        // 一行都没扫到（读队列失败，或游标之后确实没有新增）：写任何游标都等于替人翻篇，干脆不写。
+        // 早退条件不能再看「列表空不空」——筛完之后，一窗普通新增的页面同样是空的，可那批行
+        // 已经逐条看过了，游标必须往前走，否则下一轮还是这一窗。
+        if (state.scannedUntilMs <= state.sinceMs) return
+        // 推的是仓库给的扫描边界（那一窗眼睛真正扫到的最后一行），不是展示项的最大时间：
+        // 展示项被筛过、也按分数重排过，拿它当边界会漏掉夹在中间、没列出来的普通新增（DEF-R-A / A2）。
+        val mark = state.scannedUntilMs
         viewModelScope.launch {
             val ok = repository.markReviewDone(mark).isSuccess
             _uiState.update {

@@ -133,17 +133,49 @@ data class ReviewItemDto(
     val notRedReason: String = ""
 ) {
     /** 页面上要标红的三种情形：豆瓣两份证据都查不到这个名字，或者题名长得反常 */
-    val needsAttention: Boolean get() = titleTooLong || (!doubanListed && !synopsisListed)
+    val needsAttention: Boolean get() = needsAttentionOf(title, doubanListed, synopsisListed)
 
     /** 题名长得不像剧名（归一后 ≥12 字）：第三条独立线索，只标红不拒收。由题名自己算出，不留给调用方忘了传 */
     val titleTooLong: Boolean get() = VideoNormalizer.isLongTitle(title)
+
+    /** 模型拿不准、值得人看一眼的：与 PC 端 `ReviewQueue.admitted` 同一判据（spec §7.2） */
+    val doubtful: Boolean get() = isDoubtful(notRedScore, needsAttention)
+
+    companion object {
+        /**
+         * 存疑线：模型给的「非红置信度」到它就列进复查页。
+         *
+         * 与 `:tools:trainer` 的 `ReviewQueue.LINE` 是**同一个数**（spec §7.2 的 0.75）。
+         * 两个模块不共享代码，所以两边各写一份：改这里必须连同 trainer 那份一起改，
+         * 各自的单测（`ReviewDoubtWindowTest` / `ReviewQueueTest`）钉住自己这一侧。
+         */
+        const val DOUBT_LINE = 0.75
+    }
 }
 
-/** 复查队列一页：sinceMs 是上次复查的游标，truncated 表示还有更早的新增没显示 */
+/** 证据缺口：豆瓣两份证据都查不到这个名字，或题名长得不像剧名。实例与计数两条路共用这一份口径 */
+internal fun needsAttentionOf(title: String, doubanListed: Boolean, synopsisListed: Boolean): Boolean =
+    VideoNormalizer.isLongTitle(title) || (!doubanListed && !synopsisListed)
+
+/** 「模型拿不准」的唯一判据：到线 **或** 证据有缺口，任一成立 */
+internal fun isDoubtful(score: Double, needsAttention: Boolean): Boolean =
+    needsAttention || score >= ReviewItemDto.DOUBT_LINE
+
+/**
+ * 复查队列一页。
+ *
+ * `sinceMs` 是上次复查的游标；`scannedUntilMs` 是这一轮仓库**看了一眼的最后一行**的入库时间
+ * （不是展示项的最大值——展示项已被筛过、也按分数重排过），「本次复查已完成」就推它。
+ * 一行都没扫到时是 0，页面据此判断「本轮没有可记的」，不写游标。
+ *
+ * `modelMissing`＝本地模型没装好或权重为空：这一页没筛，退回「列出全部新增」。
+ */
 data class ReviewQueueDto(
     val items: List<ReviewItemDto> = emptyList(),
     val sinceMs: Long = 0,
-    val truncated: Boolean = false
+    val truncated: Boolean = false,
+    val scannedUntilMs: Long = 0,
+    val modelMissing: Boolean = false
 )
 
 /**

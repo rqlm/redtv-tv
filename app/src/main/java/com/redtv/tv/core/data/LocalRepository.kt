@@ -254,21 +254,52 @@ class LocalRepository(
         context.packageManager.getPackageInfo(context.packageName, 0).firstInstallTime
     }.getOrDefault(0L)
 
-    /** 设置页那一行只报"待查几部"，不整页拉队列、更不逐条算豆瓣证据 */
+    /**
+     * 设置页那一行报的「待查几部」：与复查页**同一判据、同一扇窗**。
+     *
+     * 判据是 [isDoubtful]（模型分到线或证据有缺口），窗口是 [ReviewWindow.SCAN_LIMIT] 条——
+     * 数字必须和点进去看到的那一页对得上，否则页面上写着 3 部、进去却是空的。
+     * 扫窗内只取题名/年/主键三列，简介与线路数一概不拉。
+     *
+     * 模型没装好时退回今天那句口径：游标之后有几条活条目就报几部（页面这时也不筛）。
+     */
     suspend fun countReviewPending(): Result<Int> = ioResult("countReviewPending") {
-        db.videoDao().countReviewRows(reviewSinceMs())
+        val since = reviewSinceMs()
+        val model = FilterModelSource.model(context)
+        if (model.weights.isEmpty()) return@ioResult db.videoDao().countReviewRows(since)
+        db.videoDao().getReviewKeys(since, ReviewWindow.SCAN_LIMIT).count { key ->
+            isDoubtful(
+                score = model.score(key.title),
+                needsAttention = needsAttentionOf(
+                    key.title,
+                    doubanListed = DoubanDoulist.listed(context, key.title, key.year),
+                    synopsisListed = SynopsisGate.listed(context, key.title)
+                )
+            )
+        }
     }
 
-    /** 一页复查队列（最早在前）：多取一条只为判断"还有更新的新增没显示"，不把它列给人看 */
+    /**
+     * 一页复查队列（最早在前）：只列模型拿不准的新增，其余行只是被"看过"。
+     *
+     * 装了这一版模型（权重非空）就扫一窗 [ReviewWindow.SCAN_LIMIT] 列，由 [ReviewWindow.pick]
+     * 挑出存疑项、并给出游标该停在哪一行；模型没装好时退回今天的行为——一页装多少看多少，不筛。
+     * 两种路径都多取一条，只为判断"后面还有没有"，那一条不列给人看、也不进游标。
+     */
     suspend fun getReviewQueue(limit: Int = REVIEW_PAGE_LIMIT): Result<ReviewQueueDto> =
         ioResult("getReviewQueue") {
             val since = reviewSinceMs()
-            val rows = db.videoDao().getReviewRows(since, limit + 1)
             val model = FilterModelSource.model(context)
+            val modelMissing = model.weights.isEmpty()
+            val queryLimit = ReviewWindow.queryLimit(modelMissing, limit)
+            val rows = db.videoDao().getReviewRows(since, queryLimit).map { it.toReviewDto(model) }
+            val picked = ReviewWindow.pick(rows, pageLimit = limit, modelMissing = modelMissing)
             ReviewQueueDto(
-                items = rows.take(limit).map { it.toReviewDto(model) },
+                items = picked.items,
                 sinceMs = since,
-                truncated = rows.size > limit
+                truncated = picked.truncated,
+                scannedUntilMs = picked.scannedUntilMs,
+                modelMissing = modelMissing
             )
         }
 
@@ -297,10 +328,10 @@ class LocalRepository(
     /**
      * 「本次复查已完成」：把游标写到调用方算好的 [mark]。
      *
-     * 队列按入库时间升序取最早一页，本页最新一条就是这一批的边界：推到这里，下一轮 `> mark`
-     * 正好接上还没显示过的那批（DEF-R-A / A2）。若改成 DESC 或推到全库最新，未显示的那批
-     * 会被永久压在游标下面——设备轮实测过「待查 418 → 按两次 → 待查 99」。
-     * 取哪一条由页面决定（见 `ReviewViewModel.markDone`），仓库只负责落盘。
+     * 队列按入库时间升序扫一窗，`mark` 是**眼睛扫到的最后一行**（[ReviewQueueDto.scannedUntilMs]）：
+     * 推到这里，下一轮 `> mark` 正好接上还没看过的行（DEF-R-A / A2）。若改成 DESC、推到全库最新、
+     * 或拿展示项的最大时间当边界，都会有行被永久压在游标下面——展示项是筛过的，不等于扫过的。
+     * 取哪一条由仓库算、页面只管原样推（见 `ReviewViewModel.markDone`），这里只负责落盘。
      */
     suspend fun markReviewDone(mark: Long): Result<Unit> = ioResult("markReviewDone") {
         reviewPrefs.edit().putLong(ReviewCursor.KEY, mark).apply()

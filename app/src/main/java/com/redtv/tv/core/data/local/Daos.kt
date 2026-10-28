@@ -92,6 +92,19 @@ data class ReviewRow(
     val episodeCount: Int
 )
 
+/**
+ * 设置页计数的一行：只带判据要的三列。
+ * 计数要逐条算模型分与豆瓣证据，但不用简介和线路数——那两样是复查卡片才用的。
+ */
+data class ReviewKeyRow(
+    @ColumnInfo(name = "video_id")
+    val id: Long,
+    @ColumnInfo(name = "title")
+    val title: String,
+    @ColumnInfo(name = "year")
+    val year: String?
+)
+
 /** 拦停分区的一行：status=0 且未删，只给人看、不参与任何读路径 */
 data class BlockedRow(
     @ColumnInfo(name = "video_id")
@@ -299,7 +312,17 @@ interface VideoDao {
         ORDER BY v.create_time ASC LIMIT :limit""")
     suspend fun getReviewRows(sinceMs: Long, limit: Int): List<ReviewRow>
 
-    /** 设置页那一行只报"待查几部"，犯不着把整页队列和豆瓣证据都算出来 */
+    /**
+     * 设置页计数的扫描窗：与 [getReviewRows] **同一段谓词、同一个方向**，只少了几列重字段。
+     * 计数现在要逐条算模型分与豆瓣证据，不能再靠一条 COUNT 了事；但它也不必把简介和
+     * 两条线路子查询拉进内存——设置页每次进来都会跑它。
+     */
+    @Query("""SELECT v.id AS video_id, v.title, v.year FROM tb_video v
+        WHERE v.deleted = 0 AND v.status = 1 AND v.create_time > :sinceMs
+        ORDER BY v.create_time ASC LIMIT :limit""")
+    suspend fun getReviewKeys(sinceMs: Long, limit: Int): List<ReviewKeyRow>
+
+    /** 模型没装好时的退路：不筛的「待查几部」就是游标之后的活条目总数 */
     @Query("SELECT COUNT(*) FROM tb_video WHERE deleted = 0 AND status = 1 AND create_time > :sinceMs")
     suspend fun countReviewRows(sinceMs: Long): Int
 
