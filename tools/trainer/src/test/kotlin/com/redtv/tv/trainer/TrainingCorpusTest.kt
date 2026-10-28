@@ -171,7 +171,8 @@ class TrainingCorpusTest {
     fun `一侧空年即算撞上 只剔这一对 其余条目一条不动`() {
         // 反方向的守卫：既有裁定只豁免"两侧都有年份且互不相同"，一侧空年就没法证明不是同一部，
         // 按红线（教材里不许留下自相矛盾的证据）必须算冲突；而剔除必须精确到撞上的那一对。
-        // 同名不同年的负样本在 fold 里就已按「归一题名+层」折成一条（教材宁可少一条证据），
+        // 原用例第三行（LAYER_2 的 2001 同名负样本）不能留下，原因是「层② 退出教材」，
+        // 不是 fold 合并——fold 键是「归一题名+层」，不同层根本不会折到一起。
         // 「不连坐」的正向守卫由上面《慈禧外传》1986/1990 那条用例承担。
         val corpus = TrainingCorpus.build(
             overridePositives = listOf("撞名空年测试" to "1986", "无关题名测试" to "1990"),
@@ -246,10 +247,70 @@ class TrainingCorpusTest {
     }
 
     @Test
+    fun `正样本折叠取最长简介 同长保留先出现 年份字段来自首行`() {
+        val rows = listOf(
+            LiveRow("简介折叠测试", "2001", "短的"),
+            LiveRow("简介折叠测试", "2002", "这是更长的一份简介"),
+            LiveRow("简介折叠测试", "2003", "这是更长的一份简介"),
+        )
+        val one = TrainingCorpus.foldLive(rows).single()
+        assertEquals(3, one.rows)
+        assertEquals("同组取最长简介", "这是更长的一份简介", one.synopsis)
+        // 第三行与第二行同长，不覆盖简介；而 year 来自折叠组的第一行（copy 只改 rows/sources/synopsis），
+        // 与简介取自哪一行无关——这条断言钉的是 year 字段的来源。
+        assertEquals("折叠组的 year 字段来自首行", "2001", one.year)
+        assertEquals("简介折叠测试", one.title)
+    }
+
+    @Test
     fun `D 通道：正样本全部有简介，负样本只覆盖库里有简介的那批`() {
         val c = TrainingCorpus.build()
         assertEquals(c.positives.size, c.positives.count { it.synopsis.isNotBlank() })
         assertTrue("层① 至少 89 条有简介", c.negatives.count { it.synopsis.isNotBlank() } >= 89)
+    }
+
+    @Test
+    fun `负样本简介按撞年取最长 同长取先出现 空简介与不撞年跳过`() {
+        val row = CorpusRow("负样本简介测试", "负样本简介测试", "2010", TrainingCorpus.LAYER_1, 1, "label#1")
+        val index = mapOf(
+            "负样本简介测试" to listOf(
+                AssetRow("负样本简介测试", "2010", "短", true),
+                AssetRow("负样本简介测试", "2010", "最长的一条简介", true),
+                AssetRow("负样本简介测试", "1999", "年份不撞且特别长的简介", true),
+                AssetRow("负样本简介测试", "2010", "", true),
+            )
+        )
+        val out = TrainingCorpus.attachSynopsis(listOf(row), index).single()
+        assertEquals("同年候选里取最长，空简介与不撞年的更长简介都不算", "最长的一条简介", out.synopsis)
+
+        // 同长：两条都撞年且非空，保留列表里先出现的那条（readAssetRows 已按 id 升序）
+        val tieRow = CorpusRow("同长选取测试", "同长选取测试", "2010", TrainingCorpus.LAYER_1, 1, "label#2")
+        val tieOut = TrainingCorpus.attachSynopsis(
+            listOf(tieRow),
+            mapOf(
+                "同长选取测试" to listOf(
+                    AssetRow("同长选取测试", "2010", "先出现的简介", true),
+                    AssetRow("同长选取测试", "2010", "后出现的简介", true),
+                )
+            )
+        ).single()
+        assertEquals("同长时保留先出现的那条", "先出现的简介", tieOut.synopsis)
+    }
+
+    @Test
+    fun `负样本简介没有可用候选时保持空串`() {
+        val row = CorpusRow("空简介兜底测试", "空简介兜底测试", "2010", TrainingCorpus.LAYER_1, 1, "label#3")
+        val out = TrainingCorpus.attachSynopsis(
+            listOf(row),
+            mapOf(
+                "空简介兜底测试" to listOf(
+                    AssetRow("空简介兜底测试", "1999", "年份不撞所以不采用的长简介", true),
+                    AssetRow("空简介兜底测试", "2010", "", true),
+                    AssetRow("空简介兜底测试", "2010", "   ", true),
+                )
+            )
+        ).single()
+        assertEquals("没有撞年且非空的简介时保持空串，不借用别的年份", "", out.synopsis)
     }
 
     @Test
@@ -260,6 +321,12 @@ class TrainingCorpusTest {
         assertTrue(tsv.contains("面具(2002)"))
         assertEquals(1, tsv.lines().count { it.startsWith("layer\t") })
         assertFalse(tsv.contains("\r"))
+        // 「仍是 6 列」不能只写在用例名里：所有数据行（不含 # 注释与 layer 表头）必须恰好 6 列。
+        val dataRows = tsv.lines().filter { it.isNotBlank() && !it.startsWith("#") && !it.startsWith("layer\t") }
+        assertTrue(
+            "派生表数据行必须仍是 6 列：${dataRows.firstOrNull()}",
+            dataRows.isNotEmpty() && dataRows.all { it.split('\t').size == 6 }
+        )
     }
 
     @Test
