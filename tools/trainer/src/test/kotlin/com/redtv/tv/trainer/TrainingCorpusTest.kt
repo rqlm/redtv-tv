@@ -250,14 +250,15 @@ class TrainingCorpusTest {
     fun `正样本折叠取最长简介 同长保留先出现 年份字段来自首行`() {
         val rows = listOf(
             LiveRow("简介折叠测试", "2001", "短的"),
-            LiveRow("简介折叠测试", "2002", "这是更长的一份简介"),
-            LiveRow("简介折叠测试", "2003", "这是更长的一份简介"),
+            LiveRow("简介折叠测试", "2002", "先出现的最长简介"),
+            LiveRow("简介折叠测试", "2003", "后出现的最长简介"),
         )
         val one = TrainingCorpus.foldLive(rows).single()
         assertEquals(3, one.rows)
-        assertEquals("同组取最长简介", "这是更长的一份简介", one.synopsis)
-        // 第三行与第二行同长，不覆盖简介；而 year 来自折叠组的第一行（copy 只改 rows/sources/synopsis），
-        // 与简介取自哪一行无关——这条断言钉的是 year 字段的来源。
+        assertEquals("同长取先出现", "先出现的最长简介", one.synopsis)
+        // 第二/三行等长不同文，`>=` 会取到后一条，故这条断言钉住「同长取先出现」；
+        // 而 year 来自折叠组的第一行（copy 只改 rows/sources/synopsis），与简介取自哪一行无关——
+        // 这条断言钉的是 year 字段的来源。
         assertEquals("折叠组的 year 字段来自首行", "2001", one.year)
         assertEquals("简介折叠测试", one.title)
     }
