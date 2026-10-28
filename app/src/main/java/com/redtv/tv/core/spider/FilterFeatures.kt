@@ -48,7 +48,7 @@ object FilterFeatures {
      *
      * 数字实体只还原可解析且落在 `1..0xFFFF`、非代理区的码点，其余换成一个空格；
      * 残留实体兜底负责 `&mdash;`/`&hellip;`/`&#x1F600;` 之类，避免实体名混进特征或有效字数。
-     * [Synopsis.effectiveChars] 是**路由判据**：第 6 步（切段）所有段长度之和，
+     * [Synopsis.effectiveChars] 是**路由判据**：第 8 步（切段）所有段长度之和，
      * 已扣掉 HTML、标点、片名。
      */
     fun synopsisFeatures(title: String, rawDesc: String): Synopsis {

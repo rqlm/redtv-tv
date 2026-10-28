@@ -83,7 +83,7 @@ class FilterFeaturesTest {
         assertTrue("真实内容要留下", s.features.contains("d:红军"))
         assertFalse("HTML 标签不许变成片段", s.features.any { it.contains("<") || it.contains("em") })
         assertFalse("实体名不许变成片段", s.features.any { it.contains("quot") || it.contains("amp") })
-        // effectiveChars 已按第 4 步扣掉片名："长征"不在计数里，剩 红军(2)+1934年出发(7)+胜利(2)=11
+        // effectiveChars 已按第 7 步剥掉片名："长征"不在计数里，剩 红军(2)+1934年出发(7)+胜利(2)=11
         assertEquals("红军1934年出发胜利".length, s.effectiveChars)
     }
 
