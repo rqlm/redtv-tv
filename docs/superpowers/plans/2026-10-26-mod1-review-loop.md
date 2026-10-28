@@ -30,15 +30,15 @@
 
 | 读数 | 值 | 出处 |
 |---|---|---|
-| 随包模型 md5 | `9c2b178b06425d4f10a924eb8eeae58e` | spec §基线 |
-| 随包模型体积 / 特征数 | 46,011 B / 1,500 片 | 同上 |
+| 随包模型 md5 | `9210264c87e8d7bf17f832d6f6e58cfa` | 2026-10-28 并回三件 + 重训后现取（smoke.md §8.1） |
+| 随包模型体积 / 特征数 | 46,099 B / 1,500 片 | 同上 |
 | 出厂阈值 | `1.01`（不可达＝阶段二关闭） | `FilterModel.DISABLED_THRESHOLD` |
-| 正样本（折叠后） | 871 条 / 折进 879 行 | 同上 |
-| 负样本层① / 层② | 178 / 32 | 同上 |
-| `labels.tsv` 现有数据行 | 223 行、8 列；notred 99 / form-reject 55 / keep 47 / red-reject 11 / wrong-work 11 | `docs/superpowers/specs/evidence/2026-10-12-mod1/labels.tsv` |
-| 其中负样本层裁决 | 165 条（notred + red-reject + form-reject） | 同上 |
-| asset 库活条目 | 879 | `app/src/main/assets/redtv.db` |
-| 长题名守卫 | 193 条 | spec §基线 |
+| 正样本（折叠后） | 864 条（片库活条目 872 条按归一题名去重后的集合） | 教材派生表 `pos` 层 864 行（smoke.md §8.1） |
+| 负样本层① / 层② | 194 / 47 | 教材派生表 `neg1` / `neg2` 层行数 |
+| `labels.tsv` 现有数据行 | 702 数据行、8 列；keep 493 / notred 116 / form-reject 56 / red-reject 26 / wrong-work 11 | `docs/superpowers/specs/evidence/2026-10-12-mod1/labels.tsv`（2026-10-28 现取） |
+| 其中负样本层裁决 | 198 条（notred + red-reject + form-reject） | 同上 |
+| asset 库活条目 | 872（总行 1,345 / 墓碑 473） | `app/src/main/assets/redtv.db`（`sqlite3` 直查） |
+| 长题名守卫 | 193 条 | spec §基线（`RedLinePurgeMigrationTest` 仍钉 193，全量绿） |
 | 设备包名 / 库路径 | `com.redtv.tv` / `/data/data/com.redtv.tv/databases/redtv.db` | `AppDatabase.DB_NAME` |
 | 雷电 adb | `C:/Users/Administrator/AppData/Local/Android/Sdk/platform-tools/adb.exe`（按 `local.properties` 的 `sdk.dir` 解析） | 记忆 [[reference-build-env]] |
 | `gradlew.bat` 在盘 | 是（`ProcessBuilder` 不能用 `bash ./gradlew`） | 仓库根 |
@@ -7651,3 +7651,112 @@ git worktree prune && git worktree list # 只剩 1 行
 工作区根 `agents.md` 流程节；**并把「对答标注 187 条 / 教材 871+178+32 / 模型 9c2b…」这类会漂的数字
 改成指向当场读数（smoke.md），不留快照数字**——记忆写死的快照正是最容易过期的那类。
 若 Step 7 复现出一个新 md5，同步改掉本计划「关键事实」表里那一行。
+
+---
+
+### 落地时对计划的修正（Task 8 段，编号续 Task 7 段）
+
+34. **「关键事实」表的读数全部作废重取**：模型 md5 / 体积、正负样本条数、台账行数、片库活条目都随本轮
+    裁决 + 重训漂了。表已就地改正（Step 15 本就要求「若复现出新 md5，同步改掉那一行」）；
+    原值留在 smoke.md §8.1 作对照，不删改历史判断。
+35. **Task 8 的范围被用户裁定扩大**：原计划 Task 8 只做「四道门 + 四条冒烟 + 双轴自查」。实际用户裁定
+    把「并回三件 → 修门禁②③ → 重训 → 更新连坐基线 → 全量单测跑绿」整段并进本轮，
+    Task 8 因此多出 smoke.md §8–§13 六节。
+36. **门禁②③按「收窄到语义判据」改写，等于改了计划 Task 6/Task 7 写下的门禁口径**：被拆掉的读数钉
+    （879 / 1501 / 1140 / 529-52-322-174 / 池 D 36-20-16 / D21..D36 / 0.9935358588660986 /
+    MIN_REJECT / MAX_KEEP / 3 条 / 5 条）逐条列在 smoke.md §8.2。
+    **这一步不是「按计划执行」，是「按用户裁定改口径执行」**，故登记在此而不是当作对计划的忠实实现。
+37. **变异取证的手法定为「压平权重表」**：计划 Step 13 只说「变异 X1–X7 各自变红」，没指定手法。
+    压平 1500 行权重 ⇒ 模型侧 3 条红、台账侧 8 条全绿——台账语义本就不该被模型权重影响，
+    这一绿反而是两组判据各管各的证据。
+38. **`retrain_history.tsv` 全仓不存在**：`Retrain.PATH_HISTORY`（`Retrain.kt:26`）指向
+    `docs/superpowers/specs/evidence/2026-10-26-review-loop/retrain_history.tsv`，盘上无此文件 ⇒
+    `GeneratedHygiene.kt:222` 传 `null` ⇒ 140–156 行整段跳过。成因是本轮走 `:tools:trainer:train`
+    而非 review 窗口的「重训 + 回测」。计划 Task 7 登记的「历史表」那一路互校本轮**空跑**，
+    新登记 `REVLOOP-GAP-HISTORY`。
+39. **Step 10 的副本端到端跑成了，但落点与计划相反**：计划说副本跑完整流程后**丢弃**，且明文
+    「不许为了凑相等把它们拷回主树」。实际用户裁定「并回三件，走完整闭环」⇒ 副本的台账 / 片库 /
+    墓碑表三件被**拷回主树**（md5 逐字相同，smoke.md §8.1）之后副本才丢。
+    计划那条禁令被用户裁定覆盖，如实登记。
+40. **冒烟④（键盘逐键）比计划提前单独跑完**：计划说「本步同一次会话里完成」，实际
+    2026-10-27 21:19–21:21 单独跑完并逐键落证（smoke.md §6）。
+41. **Step 13 的 smoke.md 从「至少七节」变成十三节**：多出的六节是计划没预见的新增范围
+    （并回与门禁收窄、变异重做、全量快照、XSS 修法、负样本学不动、历史表空跑、双轴遗留、交付态）。
+42. **缺口台账从计划 Step 13 列的 5 条扩到 14 行**：本轮实际多登记 9 条
+    （SHOT / KEYEVENT / RELOAD / CHAIN / NOTLIVE / PIN / GATEFILTER / RED / LEDGER），
+    其中 PIN、RED、LEDGER 三条**已解**（分别由门禁收窄、连坐基线更新、三件并回解掉），
+    E2E 一条因 Step 9 放行而**不成立**。逐行见 smoke.md §7.1。
+43. **Step 14 的「未获放行不 `git commit`」被用户预授权覆盖**：用户原话「提交 继续 不用每次都问我」。
+    仍遵守：不 push、不打 tag、不装机。
+44. **#600 的 Critical（`renderSearch` 把 `h.key` 未转义拼进 `onclick`）由双轴审查员提出、用户当轮放行修掉**：
+    计划 Step 12 只要求「把严重项落成工单或写进 smoke.md」，实际没停在工单。
+    修法与浏览器 A/B 实测见 smoke.md §9。
+45. **交付面零改动、交付包停在 `v0.4.76-offline`**：用户裁定的闭环顺序把「再议打版」放在闭环之后，
+    本轮不代劳。
+
+---
+
+### 执行结果（Task 1–8，2026-10-27 / 10-28）
+
+#### 1. 提交链（每 Task 一次提交；全程不 push、不打 tag、不装机）
+
+| Task | 提交 | 落了什么 |
+|---|---|---|
+| 1 | `37f7f44` | 判据核心：入队 / 排序 / 四态对账 / 吸收门 |
+| 2 | `7eca2f5` | 台账、派生表与证据索引 |
+| 3 | `9d78860` | 设备侧预检 / 取库 / 墓碑 |
+| 4 | `7f4279a` | 裁决窗口：守卫 / 页面 / 会话 / 服务 / 入口 |
+| 5 | `6b8486d` | 设备侧清退迁移 + 首轮派生表 |
+| 6 | `4c8025b` | 重训回测 + 磁盘判据回退 |
+| 7 | `e0183a4` | 流程固化 + 生成件互校 |
+| 8 | `28da1dc` `906b5c4` `1f18045` `1e55e04` + 本轮收尾提交 | 门禁与冒烟 + 三处接线修复（序列号 / 拉库 base64 / CSP / 页面级委托）；收尾提交里含 #600 的 XSS 修法、门禁②③收窄、三件并回 |
+
+#### 2. 四道门（当场读数，全文见 smoke.md §13.3）
+
+| 门 | 读数 | 判定 |
+|---|---|---|
+| ① 出包门 | 阈值 `1.01` 不可达 / 1,500 片 / 46,099 B ≤ 131,072 B | 绿 |
+| ② 跨件互校（20 条） | 还原态 20 tests / 0 failures / 0 errors | 绿 |
+| ③ 变异对照 | 压平权重 ⇒ rc=1、3 条红；还原 ⇒ rc=0 | 有牙 |
+| ④ 全量单测 | trainer 26 套 / 285 用例 + app 96 套 / 863 用例 = 1,148 条，0 failure 0 error | 绿 |
+
+外加 `lintRelease`：rc=0、**0 errors**、14 warnings（报告 mtime 2026-10-28 09:26:05）。
+按 AGENTS.md，warning 数以每次实跑报告为准、不做基线、不为清零去动。
+
+#### 3. 本轮内容改动（并回主树的三件 + 派生出的两件）
+
+| 件 | md5 | 规模 |
+|---|---|---|
+| `docs/…/2026-10-12-mod1/labels.tsv`（唯一人手台账） | `178d628fbfae7a67fe11caaa4efe8082` | 708 行（702 数据行） |
+| `app/src/test/resources/mod1_corpus.tsv`（教材派生表） | `5d92204366d3bc71fea93100cadbf567` | 1,108 行（pos 864 / neg1 194 / neg2 47） |
+| `app/src/main/assets/review_purges.tsv`（清退墓碑表） | `160df9e7d61f203764d6361f069087be` | 199 行 |
+| `app/src/main/assets/redtv.db`（随包片库） | `a889748e64c84d3d59fc287ebdfcd5e0` | 15,364,096 B（活 872 / 墓碑 473 / 总 1,345） |
+| `app/src/main/assets/filter_model.txt`（随包模型） | `9210264c87e8d7bf17f832d6f6e58cfa` | 46,099 B |
+
+台账的 702 条裁决由五个池拼成：A 3 / C 184 / D 36 / E 479；裁决词分布
+keep 493 / notred 116 / form-reject 56 / red-reject 26 / wrong-work 11。
+
+#### 4. 缺口与遗留（14 行，逐行见 smoke.md §7.1）
+
+本轮**已解**三条：`REVLOOP-GAP-PIN`（门禁收窄）、`REVLOOP-GAP-RED`（连坐基线更新后全量绿）、
+`REVLOOP-GAP-LEDGER`（三件并回主树）。
+**不成立**一条：`REVLOOP-GAP-E2E`（Step 9 已放行，副本端到端真跑了）。
+**常驻开放**：`AGENTS` / `KEYS` / `WIRING` / `DEVICE` / `SHOT` / `KEYEVENT` / `RELOAD` / `CHAIN` /
+`NOTLIVE` / `GATEFILTER`，另新登记 `REVLOOP-GAP-HISTORY`（见第 38 条）。
+
+#### 5. 双轴审查（原件在 `C:/tmp/review-loop/`，不进 git）
+
+- **标准轴**：Critical 1 / Major 7 / Minor 12 / Info 8。Critical（C1，`h.key` 未转义）**已由 #600 修掉**；
+  M1–M7 全部开放（明细见 smoke.md §12）。
+- **规格轴**：Critical 0 / Major 5 / Minor 11 / Info 6，**D1–D15 = 15/15 全部实现、无改判**。
+  缺口集中在三处：合并层把墓碑行全丢了、spec 明文要求的三个出口没做、§11.5「窗口展示四块」只落一半。
+  另记一处测试侧遮蔽：`ReviewSessionTest.kt:366` 与 `LibrarySourceTest.kt:118` 用手工构造的墓碑行做夹具，
+  把第 1 条盖住了。
+
+#### 6. 交付态
+
+`app/build.gradle.kts` / `RELEASES.md` / `release/` **零改动**；版本号仍是 `versionCode = 80` /
+`"0.4.76-offline"`；最新交付 tag 仍是 `v0.4.76-offline` → `8d1f7e5`。
+`origin/master` = `18b1410`，与本地已分叉，按既有裁定**不覆盖不合并**。
+本轮**未 bump 版本、未打 tag、未 push、未装机**；交付包停在 `v0.4.76-offline`，
+「再议打版」是用户裁定的下一步。

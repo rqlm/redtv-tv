@@ -1,0 +1,184 @@
+package com.redtv.tv.trainer
+
+import com.redtv.tv.core.spider.FilterModel
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.lang.reflect.InvocationTargetException
+
+/**
+ * spec §13.3 冒烟②的常驻化：同一份库、同一条 0.90 线，两条互不复用代码的实现
+ * （报告侧 `ScoreLibrary` 的 markdown、闭环侧 `LibrarySource` + `Retrain` 的行集合）
+ * 必须给出同一批条目。对不上就是有一边错了。
+ */
+class Q6ReportTest {
+
+    @JvmField @Rule val tmp = TemporaryFolder()
+
+    /** 按 ScoreLibrary.renderMarkdown 的真实版式造的最小报告 */
+    private fun report(
+        live: Int, tomb: Int, threshold: String, control: Int, rows: List<String>
+    ): String = buildString {
+        append("# Q6 全库模型打分表（交人工复审）\n\n")
+        append("- 库：`redtv.db` 活条目 ").append(live).append(" 部、墓碑 ").append(tomb).append(" 部\n")
+        append("- 复审线 score ≥ ").append(threshold).append("：不保留 **").append(rows.size).append(" 部**（占活条目 1.7%）\n\n")
+        append("## 1. 档位计数（放行线在这张表上画）\n\n| 阈值 | 不保留部数 | 占活条目 |\n|---|---|---|\n")
+        append("| 0.9500 | 666 | 88.8% |\n")
+        append("\n## 2. 不保留明细（共 ").append(rows.size).append(" 部，分数降序）\n\n")
+        if (rows.isEmpty()) append("本轮无条目。\n") else {
+            append("| # | id | 题名 | 年份 | 来源分类 | 分数 | 命中片段 |\n|---|---|---|---|---|---|---|\n")
+            rows.forEach { append(it).append('\n') }
+        }
+        append("\n## 3. 反向对照：已清退墓碑侧（模型成熟度读数）\n\n")
+        append("墓碑共 ").append(tomb).append(" 部，同一条码路径、同一复审线下命中 **").append(control).append(" 部**（命中率 50.0%）。\n")
+        if (control > 0) {
+            append("### 反向对照明细（前 ").append(control).append(" 条）\n\n")
+            append("| # | id | 题名 | 年份 | 来源分类 | 分数 | 命中片段 |\n|---|---|---|---|---|---|---|\n")
+            (1..control).forEach { append("| ").append(it).append(" | 900").append(it).append(" | 墓碑 |  |  | 0.9900 | `片` |\n") }
+        }
+    }
+
+    @Test
+    fun `§2 明细只取第二节不把反向对照的墓碑混进来`() {
+        val md = report(3, 2, "0.9000", 2,
+            listOf("| 1 | 11 | 甲 | 2001 |  | 0.9500 | `片段` |", "| 2 | 22 | 乙 |  |  | 0.9100 | `片段` |"))
+        val v = Q6Report.parse(md, 0.90)
+        assertEquals(setOf(11L, 22L), v.suspectIds)
+        assertEquals(3, v.live)
+        assertEquals(2, v.tomb)
+        assertEquals(2, v.controlHit)
+    }
+
+    @Test
+    fun `本轮无条目那行就是零存疑而不是解析失败`() {
+        val v = Q6Report.parse(report(3, 2, "0.9000", 0, emptyList()), 0.90)
+        assertTrue("§2 写「本轮无条目。」时集合必须为空", v.suspectIds.isEmpty())
+        assertEquals(0, v.controlHit)
+    }
+
+    @Test
+    fun `读不到活条目那行就报错而不是回 0`() {
+        val broken = report(3, 2, "0.9000", 0, emptyList())
+            .replace("活条目 3 部、墓碑 2 部", "活条目 ?? 部、墓碑 2 部")
+        val e = assertThrows(IllegalArgumentException::class.java) { Q6Report.parse(broken, 0.90) }
+        assertTrue(e.message!!.contains("活条目"))
+    }
+
+    @Test
+    fun `报告阈值与期望线不符就不许当成本轮复审线用`() {
+        val e = assertThrows(IllegalArgumentException::class.java) {
+            Q6Report.parse(report(3, 2, "0.8500", 0, emptyList()), 0.90)
+        }
+        assertTrue("报错要报出两个数：${e.message}", e.message!!.contains("0.85") && e.message!!.contains("0.9"))
+    }
+
+    @Test
+    fun `活加墓碑对不上库行数就点名差的那几行`() {
+        val rows = listOf(
+            row(1, "甲", "2001", live = true), row(2, "乙", null, live = true),
+            row(3, "丙", "2003", live = false), row(4, "丁", "2004", live = true)
+        )
+        val md = report(3, 2, "0.9000", 0, emptyList())   // 报告说共 5 行，库里 4 行
+        val problems = Q6Report.align(Q6Report.parse(md, 0.90), rows, flatModel)
+        assertTrue("要报出行数差：$problems", problems.any { it.contains("行数") && it.contains("5") && it.contains("4") })
+    }
+
+    /**
+     * 总数相等、只在「活/墓碑」这一维错位的情形必须单独点名。
+     * 这条是 Step 6 里 X4（删掉 `a.live != b.live` 那条比较）的牙——上一条只动总数，删掉这一维照样绿。
+     */
+    @Test
+    fun `总数相等但活这一维错位也要单独点名`() {
+        val rows = listOf(
+            row(1, "甲", "2001", live = true), row(2, "乙", null, live = true),
+            row(3, "丙", "2003", live = false), row(4, "丁", "2004", live = false)
+        )                                            // 闭环侧：活 2 + 墓碑 2 = 4
+        val md = report(3, 1, "0.9000", 0, emptyList())   // 报告侧：活 3 + 墓碑 1 = 4，总数一样
+        val problems = Q6Report.align(Q6Report.parse(md, 0.90), rows, flatModel)
+        assertEquals("只许报活条目这一维：$problems",
+            listOf("活条目数对不上：报告侧 3、闭环侧 2"), problems)
+    }
+
+    /**
+     * 墓碑（反向对照）命中数是「模型成熟度」那条读数，也是判据，不许漂。
+     * 这条是 X6（删掉 `a.controlHit != b.controlHit`）的牙。
+     */
+    @Test
+    fun `墓碑对照命中数对不上也要点名`() {
+        val rows = listOf(row(7, "甲", "2001", live = false))
+        val md = report(0, 1, "0.9000", 2, emptyList())   // 报告说命中 2 部；闭环侧同一判据数到 0
+        val problems = Q6Report.align(Q6Report.parse(md, 0.90), rows, flatModel)
+        assertEquals("只许报墓碑命中这一维：$problems",
+            listOf("反向对照命中数对不上：报告侧 2、闭环侧 0"), problems)
+    }
+
+    /**
+     * 「逐行对齐」这句话的证物：两侧条数一样、只在集合成员上错位，也必须点名。
+     * 这条是 X5（只比 `suspectIds.size`）的牙——只比数会把它当成对得上。
+     */
+    @Test
+    fun `同数不同集合不许当成对得上`() {
+        val rows = listOf(
+            row(11, "非红甲", "2001", live = false),   // 闭环侧：墓碑命中（不进存疑集合）
+            row(22, "非红乙", "2002", live = true)     // 闭环侧：唯一存疑条目
+        )
+        // 报告侧：活 1 + 墓碑 1；§2 只列 id 11（同样 1 条，但和闭环侧的 22 不是同一条）
+        val md = report(1, 1, "0.9000", 1, listOf("| 1 | 11 | 非红甲 | 2001 |  | 0.9900 | `非红` |"))
+        val problems = Q6Report.align(Q6Report.parse(md, 0.90), rows, hitModel)
+        assertEquals("只许报存疑集合这一维：$problems",
+            listOf("存疑条目逐行不齐：报告侧 1 条、闭环侧 1 条；只在报告侧 [11]、只在闭环侧 [22]"), problems)
+    }
+
+    @Test
+    fun `两条实现对同一份 asset 库给出同一批存疑条目`() {
+        val db = trainerRepoFile(TrainingCorpus.PATH_DB)
+        // 一律开副本：readTitles 自己会复制，但 LibrarySource.connect 是就地开库，
+        // 在工作树里跑出 -wal/-shm 边车就是给 git 添乱（.gitignore 挡得住，验收挡不住）。
+        val copy = File(tmp.root, "asset-copy.db")
+        db.copyTo(copy, overwrite = true)
+        val out = File(tmp.root, "q6").apply { mkdirs() }
+        runScoreLibraryMain(arrayOf("--db", copy.path, "--out", out.path, "--threshold", "0.90"))
+        val view = Q6Report.parse(File(out, "q6_review_table.md").readText(Charsets.UTF_8), 0.90)
+        val rows = LibrarySource.readRows(copy)
+        val model = FilterModel.parse(trainerRepoFile(PATH_MODEL).readText(Charsets.UTF_8))
+        val problems = Q6Report.align(view, rows, model)
+        assertEquals("两条实现不一致（报告侧 vs 闭环侧）：$problems", emptyList<String>(), problems)
+        // 与生产计数对一次账：align 里那份「有意重复」的表达式不许和 Retrain 各漂各的
+        assertEquals(Retrain.suspectsAt(model, rows, Retrain.LINE_090), view.suspectIds.size)
+        assertEquals(Retrain.controlHitAt(model, rows, Retrain.LINE_090), view.controlHit)
+    }
+
+    private fun row(id: Long, title: String, year: String?, live: Boolean) = VideoRow(
+        id = id.toString(), title = title, year = year, category = "", typeName = "",
+        sourceName = "", description = "", episodeCount = 1, lineCount = 1, createTime = 0L,
+        live = live, fromDevice = false
+    )
+
+    /**
+     * 反射调 `ScoreLibrary.kt` 的顶层 `main`（报告侧的真实生成入口，一行都不改它）。
+     * 非直调的原因写在 Task 8 开头的「为什么本任务还要落一个生产侧解析口」那段：
+     * 同包里有 `TrainMain.kt` 的另一份同签名顶层 `main`，裸调是重载歧义、`ScoreLibraryKt` 又不是 Kotlin 标识符。
+     */
+    private fun runScoreLibraryMain(args: Array<String>) {
+        val m = Class.forName("com.redtv.tv.trainer.ScoreLibraryKt")
+            .getMethod("main", Array<String>::class.java)
+        try {
+            m.invoke(null, args)
+        } catch (e: InvocationTargetException) {
+            throw e.targetException   // 让 require 的 IllegalArgumentException 原样露出来，别裹成反射异常
+        }
+    }
+
+    /** 权重表为空＝所有题名一律 0.5，落在 0.90 线下：夹具里存疑集合只由活/墓碑维度决定 */
+    private val flatModel: FilterModel = FilterModel.parse(
+        "pos_count=1\nneg1_count=1\nneg2_count=1\nfeature_count=0\nblock_threshold=1.01\n" +
+            FilterModel.WEIGHTS_MARKER + "\n"
+    )
+
+    /** 命中 `非红` 就顶到 1.0、其余题名仍 0.5：夹具里存疑集合只由「谁带这个词」决定 */
+    private val hitModel: FilterModel = FilterModel(mapOf("非红" to 20.0), FilterModel.DISABLED_THRESHOLD)
+}

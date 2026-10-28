@@ -176,15 +176,15 @@ class GeneratedHygieneTest {
         assertEquals("盘上生成件不自洽：\n" + GeneratedHygiene.format(f), emptyList<Finding>(), f.filter { it.fatal })
     }
 
-    /** 实盘锚点：这四个数是 2026-10-26 从文件里读出来的，不是抄 spec */
+    /** 实盘锚点：这六个数是 2026-10-28 从文件里读出来的，不是抄 spec */
     @Test
     fun `真仓库的读数就是这几个数`() {
         val model = FilterModel.parse(trainerRepoFile("app", "src", "main", "assets", "filter_model.txt").readText(Charsets.UTF_8))
-        assertEquals(871, model.meta.getValue("pos_count").toInt())
-        assertEquals(178, model.meta.getValue("neg1_count").toInt())
-        assertEquals(32, model.meta.getValue("neg2_count").toInt())
+        assertEquals(864, model.meta.getValue("pos_count").toInt())
+        assertEquals(194, model.meta.getValue("neg1_count").toInt())
+        assertEquals(47, model.meta.getValue("neg2_count").toInt())
         assertEquals(1500, model.weights.size)
         assertEquals(1.01, model.blockThreshold, 1e-9)
-        assertEquals(46011, trainerRepoFile("app", "src", "main", "assets", "filter_model.txt").length().toInt())
+        assertEquals(46099, trainerRepoFile("app", "src", "main", "assets", "filter_model.txt").length().toInt())
     }
 }

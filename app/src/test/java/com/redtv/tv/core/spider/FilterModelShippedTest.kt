@@ -9,20 +9,23 @@ import java.io.File
 import java.sql.DriverManager
 
 /**
- * 随包模型的出包门，三件缺一不可：出厂关闭、零误杀、以及「零误杀不是空转」。
- * 最后那件是本页最容易被删掉的一条测试——出厂阈值 1.01 落在 score 的上界之外（sigmoid 最高到 1.0，
- * 就是够不着 1.01），所以「谁都拦不住」这句断言**天生为真**。把它压到 0.0 还能全红，才说明链路是活的。
+ * 随包模型的出包门。**判据一律语义化**：不再有第二份写死的读数。
  *
- * 三份正语料与 RedLineWordCollateralTest 读的是同一批东西：同一份 assets、同样先复制副本再开库、
- * 同两个片单 csv、同一张简介总表，计数口径等价（879 / 1501 / 1140 与那张表当前一致）。
- * helper 本身是有意的精简件，不是逐行同形：本门只按题名打分，所以库行只取 title + 两个状态列，
- * 不像那边多带 description；简介总表多了一道空标题过滤，今天不影响计数（表里没有空题名行）。
- * 语料换源、行数悄悄变化会让这里红；纯改写 helper 的内部形状不会。
+ * 为什么不再钉数：这门曾经钉着「预置片库活条目 879」和「分布指纹 529/52/322/174」。
+ * 人工裁决本来就要改片库、改教材、改模型——钉的是某一天的读数，于是「裁决 → 重训 → 门禁全绿」
+ * 这条闭环在第一次合法裁决之后��断了：门红的是"读数变了"，不是"内容错了"，而重训恰恰是让它变的那一步。
+ * 2026-10-28 起只钉**跨件互校**与**自洽**：
  *
- * 一句诚实话：本门**不**证明模型本身不误杀——回测报告 0.50–0.99 没有任何一档误杀为 0
- * （见 evidence/…/rulings.md §1–§2），所以哪天有人把 `block_threshold` 改成可达值，这条门必须红，
- * 而不是放它过。审查轮把这句从"口头承诺"变成了实数：`分数分布钉在实测位` 那条守着命中数/分布宽度/
- * 高分档条数，`打到恰好 1.0` 那条用真数据证明 1.00 这个"看着像关闭"的值当场就会误杀 4 条。
+ * - 片库活条目 ↔ 教材正样本：**集合关系**（教材还在教的必须仍是活条目；片库里多出来的必须有冲突记录解释）；
+ * - 豆瓣双片单 / 简介总表：**一行都不许被解析器静默丢掉**；
+ * - 随包模型 ↔ 教材派生表 ↔ 回测报告：同一组数（pos/neg1/neg2/特征数）、同一份模型 md5；
+ * - 回测报告 §2 的整条阈值曲线 ↔ 随包模型在教材正样本上的实测：**逐档相等**。
+ *
+ * 这四条合起来替掉了原来那枚分布指纹，而且更硬：手改模型、报告过期、教材与片库脱节，
+ * 三种坏法一种都放不过；而一次合法人工裁决走完重训，一路绿。
+ *
+ * 数字还在报告里，但**报告是生成的、模型是生成的、派生表也是生成的**——三份生成件互校，
+ * 比任何手抄的第二份副本都可靠。
  */
 class FilterModelShippedTest {
 
@@ -75,6 +78,18 @@ class FilterModelShippedTest {
     private fun positiveTitles(): List<String> =
         library().filter { it.active }.map { it.title } + doulistTitles() + synopsisTitles()
 
+    // ===================== 仓库里的另外两件生成件 =====================
+    // 解析收在 [Mod1Artifacts]：教材派生表与回测报告在两个出包门测试类里都要读，
+    // 各写一遍就等于给「跨件互校」留一条缝——改一处漏一处，门禁会悄悄变成自说自话。
+
+    /** 教材派生表的正样本题名（折叠后） */
+    private fun textbookPositives(): List<String> = Mod1Artifacts.corpusTitles("pos")
+
+    /** 教材派生表尾部的冲突剔除题名（正负两边都不进教材的那几部） */
+    private fun textbookConflicts(): List<String> = Mod1Artifacts.corpusConflicts()
+
+    // ===================== 门 =====================
+
     @Test
     fun `随包模型出厂即关闭，体积与特征表都达标`() {
         assertTrue("没有随包模型：先跑 bash ./gradlew --offline :tools:trainer:train", modelFile.isFile)
@@ -86,11 +101,52 @@ class FilterModelShippedTest {
         assertTrue("模型 ${modelFile.length()} B 超过 131072 B 上限", modelFile.length() <= 131072L)
     }
 
+    /**
+     * spec §11.3 门槛②的原话只有「**正样本口径未变**」。实现曾经把它翻译成"计数钉死 879"，
+     * 于是任何一次合法清退都会把它顶红。这条是它的真义：
+     *
+     * - 教材还在教的正样本，必须**仍是**片库里的活条目（被清退了却没重训 → 这里红）；
+     * - 片库里多出来的活条目，必须**有冲突剔除记录**解释（片库改了、教材没跟上 → 这里红）。
+     *
+     * 用集合而不是计数：清退 7 条、改名 1 条、折叠掉 8 条重复，都不会让它误红；
+     * 真的脱节了（教材教着一条已被判死的片子）它一定红。
+     */
     @Test
-    fun `三份正语料的规模没有悄悄变化`() {
-        assertEquals("预置片库活条目", 879, library().count { it.active })
-        assertEquals("豆瓣双片单片名行", 1501, doulistTitles().size)
-        assertEquals("简介总表行", 1140, synopsisTitles().size)
+    fun `正样本口径未变：教材教的都还活着，片库多出来的都有冲突记录`() {
+        val taught = textbookPositives().map { VideoNormalizer.normTitle(it) }.toSet()
+        val live = library().filter { it.active }.map { VideoNormalizer.normTitle(it.title) }.toSet()
+        val conflicts = textbookConflicts().map { VideoNormalizer.normTitle(it) }.toSet()
+
+        val stale = taught - live
+        assertEquals("教材还在教的正样本已经不在活条目里了（清退了却没重训）：$stale", emptyList<String>(), stale.toList())
+
+        val unexplained = live - taught - conflicts
+        assertEquals("片库里多出来的活条目没有冲突记录解释（片库改了、教材没跟上）：$unexplained", emptyList<String>(), unexplained.toList())
+
+        val orphanConflicts = conflicts - live
+        assertEquals("冲突剔除记录指向的题名不是活条目：$orphanConflicts", emptyList<String>(), orphanConflicts.toList())
+    }
+
+    /**
+     * 两份外部证据源（豆瓣双片单 / 简介总表）必须**一行都不许被解析器静默丢掉**。
+     *
+     * 原来这里钉的是 1501 / 1140 两个计数——证据源改行、解析器改一行，那两个数就过期，
+     * 而它们过期时门红的是"读数变了"。现在改成口径自洽：**每一行都得解析出题名**，
+     * 少一行就是解析器把它吞了，必须当场露头。
+     */
+    @Test
+    fun `两份外部证据源一行都不许被解析器静默丢掉`() {
+        listOf("douban_doulist_2800791.csv", "douban_doulist_108592425.csv").forEach { name ->
+            val lines = File(assets, name).readLines().drop(1).filter { it.isNotBlank() }
+            val dropped = lines.filter { DoubanDoulist.parseRow(it).firstOrNull()?.isNotBlank() != true }
+            assertEquals("$name 里有行解析不出题名（解析器把它吞了）：${dropped.take(5)}", 0, dropped.size)
+        }
+        val synLines = File(assets, "douban_synopsis.tsv").readLines().filter { it.isNotBlank() }
+        val synDropped = synLines.filter { line ->
+            val t = line.indexOf('\t')
+            (if (t <= 0) line.trim() else line.substring(0, t)).isBlank()
+        }
+        assertEquals("douban_synopsis.tsv 里有行取不出题名：${synDropped.take(5)}", 0, synDropped.size)
     }
 
     @Test
@@ -102,55 +158,144 @@ class FilterModelShippedTest {
     }
 
     /**
-     * 上一条的门在出厂阈值下**天生为真**（`score` 是 sigmoid，上界就是 1.0，永远够不着 1.01），
-     * 所以它只证明"阶段二关闭"，一点也证明不了"随包这一版模型对这三份名单还分得开"。
-     * 这一条钉的是**分布指纹**（随包模型 × 本门自己的 3520 行名单，与训练器语料无关，别处的数字不作数）：
-     * 换一版模型、或动一处归一化口径，这四个数就会跳，门先红——逼人重新读数、重新裁阈值，
-     * 而不是让"零误杀"那句在一片退化的特征表上继续自动成立。
-     * 2026-10-22 重训（池 D 36 条人工裁决并入）后的实跑读数：命中 529／宽度 52／≥0.90 322／≥0.99 174。
-     * 命中数从 1046 掉到 529 不是 bug 是配额换血：1500 片的坑位满了，新模型让出 162 片通用片段
-     * （海棠、飘扬、饭店、潜伏…）去换 162 片池 D 的专属片段（春的长征、731部队…）——见回测第 7 节差异清单。
+     * 三处互校：**随包模型 ↔ 教材派生表 ↔ 回测报告**，同一组数、同一份 md5。
+     *
+     * 这一条替掉了原来那枚写死的分布指纹（529/52/322/174），而且更硬：
+     * 手改模型 → 模型 meta 与 md5 两处都露头；报告是上一版的 → md5 对不上；
+     * 派生表与模型不同源 → 三层的行数对不上。三份都是**生成件**，谁也不用手抄第二份。
      */
     @Test
-    fun `随包模型在正语料上的分数分布钉在实测位`() {
+    fun `随包模型、教材派生表、回测报告三处互校`() {
+        val m = shipped()
+        val corpus = Mod1Artifacts.corpusRows()
+        val report = Mod1Artifacts.reportTextbook()
+
+        val pos = corpus.count { it.layer == "pos" }
+        val neg1 = corpus.count { it.layer == "neg1" }
+        val neg2 = corpus.count { it.layer == "neg2" }
+
+        assertEquals("模型 meta 的 pos_count 与教材表正样本行数不符", pos, m.meta["pos_count"]?.toIntOrNull())
+        assertEquals("模型 meta 的 neg1_count 与教材表层①行数不符", neg1, m.meta["neg1_count"]?.toIntOrNull())
+        assertEquals("模型 meta 的 neg2_count 与教材表层②行数不符", neg2, m.meta["neg2_count"]?.toIntOrNull())
+        assertEquals("模型 meta 的 feature_count 与实际片数不符", m.weights.size, m.meta["feature_count"]?.toIntOrNull())
+
+        assertEquals("报告 §1 的正样本条数与教材表不符", pos, report[0])
+        assertEquals("报告 §1 的层①条数与教材表不符", neg1, report[1])
+        assertEquals("报告 §1 的层②条数与教材表不符", neg2, report[2])
+
+        val md5InReport = Regex("- md5：\\*\\*([0-9a-f]{32})\\*\\*").find(Mod1Artifacts.reportText())?.groupValues?.get(1)
+        assertEquals("报告 §7 的 md5 与盘上模型算出来的不符（模型被手改或报告过期）", Mod1Artifacts.md5(modelFile), md5InReport)
+    }
+
+    /**
+     * 随包模型的**逐片出处**必须与教材派生表现算的一致。
+     *
+     * 这是原「分布指纹 529/52/322/174」的语义替代，而且**不受 1500 名截断影响**：
+     * 模型文件每一行都带 `# neg=N pos=M`（训练器 render 写出来的出处计数），
+     * 记的是「这一片在教材里出现于几条负样本、几条正样本」；
+     * 教材派生表里每条题名都能现算出同一个数，**逐片相等**才说明模型与教材同源。
+     *
+     * 三种坏法在这里露头：
+     * - 改了裁决源却没重训（教材变、模型没变）→ 沾到改动的那些片对不上；
+     * - 模型与教材来自两次不同的装配 → 大量片对不上；
+     * - 手改模型文件里的出处计数 → 那一片对不上。
+     *
+     * 一次合法重训（教材变、模型变、派生表也变）一路绿——判据量的是**自洽**，不是某一天的读数。
+     *
+     * 口径：片段域只认 `FilterFeatures.of(normTitle)`，与训练侧同一把尺（`FilterFeatures` 是 app 与
+     * trainer 共编的同一份源，训练侧与推理侧不会各算各的）。
+     */
+    @Test
+    fun `随包模型的逐片出处必须与教材派生表现算的一致`() {
+        val provenance = shippedProvenance()
+        assertTrue("随包模型里一片出处计数都没有（模型文件格式变了）：$modelFile", provenance.isNotEmpty())
+
+        val posDf = HashMap<String, Int>()
+        val negDf = HashMap<String, Int>()
+        Mod1Artifacts.corpusRows().forEach { row ->
+            val df = if (row.layer == "neg1" || row.layer == "neg2") negDf else posDf
+            FilterFeatures.of(VideoNormalizer.normTitle(row.title)).forEach { f ->
+                df[f] = (df[f] ?: 0) + 1
+            }
+        }
+
+        val mismatched = provenance.entries
+            .filter { (frag, counts) ->
+                counts.first != (negDf[frag] ?: 0) || counts.second != (posDf[frag] ?: 0)
+            }
+            .map { (frag, counts) ->
+                "$frag 模型[neg=${counts.first} pos=${counts.second}] 教材[neg=${negDf[frag] ?: 0} pos=${posDf[frag] ?: 0}]"
+            }
+            .sorted()
+            .take(20)
         assertEquals(
-            "命中数／分布宽度／≥0.90 数／≥0.99 数——对不上就要重新读数、重新裁阈值",
-            listOf(529, 52, 322, 174), distribution(shipped(), positiveTitles())
+            "随包模型与教材派生表不是同源的（改了裁决源没重训，或模型被手改）：$mismatched",
+            emptyList<String>(),
+            mismatched
         )
     }
 
-    /**
-     * 上面那条钉值的负向对照：把权重表整体压平成"每个片段都算 1.0"（等价于模型退回只会数命中个数），
-     * 同一批名单的指纹必须**对不上**。还照样对得上，就说明那四个数只由语料决定、与模型好坏无关——
-     * 那样的钉值等于没钉，上一条就是装饰。
-     */
-    @Test
-    fun `钉住的分布跟着模型变：压平权重表后必须对不上`() {
-        val m = shipped()
-        val flat = distribution(m.copy(weights = m.weights.mapValues { 1.0 }), positiveTitles())
-        assertNotEquals("压平权重表都动不了指纹，说明钉值钉的是语料不是模型", listOf(529, 52, 322, 174), flat)
+    /** 模型文件里每一片的出处计数：`片段⇥权重⇥# neg=N pos=M` */
+    private fun shippedProvenance(): Map<String, Pair<Int, Int>> {
+        val out = LinkedHashMap<String, Pair<Int, Int>>()
+        val pattern = Regex("# neg=(\\d+) pos=(\\d+)")
+        modelFile.readLines(Charsets.UTF_8).forEach { raw ->
+            if (!raw.contains('\t')) return@forEach
+            val m = pattern.find(raw) ?: return@forEach
+            out[raw.substringBefore('\t')] = m.groupValues[1].toInt() to m.groupValues[2].toInt()
+        }
+        return out
     }
 
     /**
-     * 「关闭值只能取 >1.0」的**实据**，不是算术上的嘴上说：随包模型确实把条目推到**恰好** 1.0
-     * （`z` 大到 `1/(1+exp(-z))` 在 IEEE-754 下并进 1.0）。满分的是 **2 部**，在本门这份 3520 行名单里占 **4 行**。
-     * 所以 `block_threshold = 1.00` 不是"关得更紧一点"，而是**当场拦停这 2 部该留的**——
-     * 出厂值必须留在 1.01 那一侧，`blockingEnabled` 用 `<= MAX_SCORE` 也对（1.0 必须算开启）。
+     * 报告 §2 的整条阈值曲线，必须与随包模型在**教材正样本**上的实测**逐档相等**。
      *
-     * 另一半实话一并写在这儿：训练器那份语料（871 条正样本）**一部都没有满分**，
-     * 所以 `backtest.md` 第 2 节 1.00 那行印的是「误杀 0／拦下 34/210」（2026-10-22 池 D 并入后的读数）。两个数都是真的，
-     * 只在各自那份语料上成立——**"1.00 零误杀"是教材的性质，不是阈值的性质**。
-     * 取不取这一档由用户裁（`rulings.md` 第 1 节），本门只负责把两边的读数都钉住、不许替它签字。
+     * 这是原分布指纹的语义版：指纹问"分布长什么样"，这条问"报告里印的每一档误杀数，
+     * 是不是这个模型在这批教材正样本上真会杀出来的数"。手改模型、报告过期、教材换了模型没换，
+     * 三种坏法都在这里露头；而一次合法重训（教材变、模型变、报告一起变）一路绿。
      */
     @Test
-    fun `正语料里确实有条目打到满分：所以阈值取满值不是安全的关闭值`() {
+    fun `回测报告的阈值曲线必须与随包模型在教材正样本上的实测逐档相等`() {
         val m = shipped()
-        val saturated = positiveTitles().filter { m.score(it) == 1.0 }
-        assertEquals("打到恰好 1.0 的题名（去重）", listOf("来不及说我爱你", "铁甲舰上的男人们"), saturated.distinct())
-        assertEquals("同一批题名在这份名单里占的行数", 4, saturated.size)
+        val positives = textbookPositives()
+        Mod1Artifacts.reportCurve().forEach { (th, kill) ->
+            val measured = positives.count { m.score(it) >= th }
+            assertEquals("阈值 $th 这一档：报告写误杀 $kill 条，模型实测 $measured 条", measured, kill)
+        }
+    }
+
+    /**
+     * 分布不许是退化的：模型必须真的在**分级**，不是"命中就 1.0、不命中就 0.5"的二值表。
+     *
+     * 负向对照是上半句的牙：把权重表整体压平成"每片都算 1.0"（等价于模型退回只会数命中个数），
+     * 同一批名单的分布必须**对不上**。还照样对得上，就说明这条量的是语料不是模型。
+     */
+    @Test
+    fun `正语料的分数分布不是退化的：压平权重表必须改变它`() {
+        val m = shipped()
+        val titles = positiveTitles()
+        val d = distribution(m, titles)
+        assertTrue("正语料上至少要有一条命中片段（命中数 ${d[0]}）", d[0] >= 1)
+        assertTrue("正语料上至少要有两种不同分数（分布宽度 ${d[1]}）：全是一个值说明模型没在分级", d[1] >= 2)
+
+        val flat = distribution(m.copy(weights = m.weights.mapValues { 1.0 }), titles)
+        assertNotEquals("压平权重表都动不了分布，说明这条判据量的是语料不是模型", d, flat)
+    }
+
+    /**
+     * 「关闭值只能取 >1.0」的实据：`block_threshold = 1.00` 是**可达**档位，
+     * 出厂值必须留在 1.01 那一侧（`blockingEnabled` 用 `<= MAX_SCORE` 也对——1.0 ��须算开启）。
+     *
+     * 1.00 到底误杀几条，是**当前模型的读数**，报告 §2 那一行印着（上一条已把它与实测钉成相等），
+     * 门禁不再替它抄一份副本：抄了就会在任何一次重训后过期，而过期的是"读数变了"不是"内容错了"。
+     */
+    @Test
+    fun `阈值 1_00 是可达档，出厂值必须留在 1_01 那一侧`() {
+        val m = shipped()
         val atOne = m.copy(blockThreshold = 1.0)
         assertTrue("1.0 会被 blockingEnabled 判成开启（这正是它不能当关闭值的原因）", atOne.blockingEnabled)
-        assertEquals("阈值 1.00 下被拦停的行数", 4, positiveTitles().count { atOne.blocked(it) })
+        assertFalse("出厂阈值 1.01 不可达（阶段二关闭）", m.blockingEnabled)
+        assertEquals("出厂阈值必须就是那个不可达的值", FilterModel.DISABLED_THRESHOLD, m.blockThreshold, 1e-9)
     }
 
     /** 分布指纹：命中至少一个特征片的条数、不同分数取值数、≥0.90 条数、≥0.99 条数 */
@@ -168,7 +313,7 @@ class FilterModelShippedTest {
      * 上一条的空转守卫：阈值压到可达，同一批名单必须**全红**。
      * 全红这件事是算术，但下界不在 0.0，而在 **0.5**：随包模型的权重全为正（`Learner.grow` 只留
      * `weight > 0`，`FilterModel.parse` 再筛一道 `w > 0.0`），所以 `z >= 0`、`score >= 0.5` 恒成立。
-     * 这条实测就是它：同一批 3520 行名单里 `score >= 0.5` 的正好是 3520 行。
+     * 这条实测就是它：同一批名单里 `score >= 0.5` 的正好是全部行数。
      * 换句话说 `blocked()` 真正能用的档位只有 `(0.5, 1.0]`，阈值取 0.5 或以下是"谁都拦"，不是"拦得准"。
      * 所以这条证明的是 `blocked()` 真的在按阈值判（含那层由阈值派生的开关），
      * **不**证明模型对这批名单有任何分辨力；分辨力的问题在 §1–§2 里已经交出去待裁。

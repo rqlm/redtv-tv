@@ -174,7 +174,7 @@ redtv-tv/
 
 ### 4.6 片库与备份
 
-- 预置片库：1345 行（879 部在架、466 条墓碑），101,880 条线路；
+- 预置片库：1345 行（872 部在架、473 条墓碑），101,880 条线路；
   墓碑用于防止已清退条目被采集重新带回。
 - 片库只在数据库文件不存在时从 assets 复制，**覆盖安装不会重置用户片库**。
 - 片库备份：导出到 U 盘 → 扫描 → 恢复；恢复前有写闸、复检、原库改名，失败可回退。
@@ -493,6 +493,9 @@ bash ./gradlew --offline :app:assembleRelease
 
 # 模型训练（电脑端，不参与 APK）
 bash ./gradlew --offline :tools:trainer:train
+
+# MOD-1 人工裁决窗口，连设备、起本机 8777
+bash ./gradlew --offline :tools:trainer:review
 ```
 
 ### 9.3 签名
@@ -524,6 +527,7 @@ adb install -r release/redtv-tv-v0.4.73-offline.apk
 | 构建 | 必须 `bash ./gradlew --offline ...`，Gradle 8.7 + JDK 17 |
 | 设备验证 | 设备行为类改动须报"版本 × 机型 × 轮次 × 落地数"，每轮独立 logcat + 带时间戳截图 |
 | 护片库 | **禁止**在有真实数据的设备上跑 `connectedAndroidTest`；SQL 校验用"预置库副本 + node:sqlite 离线验真" |
+| 生成件跨件互校 | `bash ./gradlew --offline :tools:trainer:review --args="--hygiene"`（fatal 非零退出） |
 
 > 详细发布记录、每个版本的修复项与验证缺口见 `RELEASES.md`。
 

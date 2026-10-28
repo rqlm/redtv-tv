@@ -72,6 +72,23 @@ object ReviewPage {
         append("</div>")
     }
 
+    /**
+     * 搜索命中行。
+     *
+     * 键 = `normTitle(题名) + "|" + 年份`，而 `VideoNormalizer.normTitle` 不过滤 `"` `<` `>` `=`：
+     * 键一旦拼进 inline handler 的 JS 字面量（`onclick="pull('…')"`），就能闭合属性、塞进事件属性，
+     * 而 CSP 放行 inline script——爬来的题名等于能在有同源写权限的裁决窗口里执行脚本。
+     *
+     * 所以键不进 JS 源码，只以转义后的 `data-key` 属性传，JS 侧从属性取回（属性值天然带还原，
+     * 取回后仍走 `encodeURIComponent` 上行）。
+     */
+    fun searchHits(hits: List<SearchHit>): String = "<table>" + hits.joinToString("") { h ->
+        "<tr><td>${esc(h.title)}</td><td>${esc(h.year ?: "缺失")}</td>" +
+            "<td>${h.verdict?.wire ?: "未裁"}</td>" +
+            "<td><a href=\"#\" data-key=\"${esc(h.key)}\" " +
+            "onclick=\"pull(this.getAttribute('data-key'))\">拉回重裁</a></td></tr>"
+    } + "</table>"
+
     fun panel(p: Panel): String = buildString {
         append("<div class=\"panel\">")
         append("<span>存疑 ").append(p.suspects).append("</span>")

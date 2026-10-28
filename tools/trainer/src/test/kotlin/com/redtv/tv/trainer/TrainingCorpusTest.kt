@@ -47,12 +47,12 @@ class TrainingCorpusTest {
 
     @Test
     fun `标注表只吃 notred 与 red-reject 其余一律不进`() {
-        // 223 行裁决里只有这两类进教材：keep/form-reject/wrong-work 一律不吃
-        // 10-22 池D 并入 +16（notred 8 / red-reject 8），恰同学少年 翻案为 keep −1 → 95→110
+        // 台账里只有这两类进教材：keep/form-reject/wrong-work 一律不吃
+        // 10-28 MOD-1 裁决副本并回主树（479 条）后：notred 116 / red-reject 26 ⇒ 142 条
         val rows = TrainingCorpus.labelRulings(labelText)
-        assertEquals(110, rows.size)
-        assertEquals(99, rows.count { it.layer == TrainingCorpus.LAYER_1 })
-        assertEquals(11, rows.count { it.layer == TrainingCorpus.LAYER_2 })
+        assertEquals(142, rows.size)
+        assertEquals(116, rows.count { it.layer == TrainingCorpus.LAYER_1 })
+        assertEquals(26, rows.count { it.layer == TrainingCorpus.LAYER_2 })
     }
 
     @Test
@@ -82,7 +82,7 @@ class TrainingCorpusTest {
     }
 
     @Test
-    fun `真实两份裁决源折叠后：清退段 106 条 否决后 105 条 标注段 105 条`() {
+    fun `真实两份裁决源折叠后：清退段 106 条 否决后 105 条 标注段 137 条`() {
         val purge = TrainingCorpus.fold(TrainingCorpus.purgeRulings(rulingText))
         assertEquals(106, purge.size)
         assertEquals(21, purge.count { it.layer == TrainingCorpus.LAYER_2 })
@@ -92,8 +92,9 @@ class TrainingCorpusTest {
         )
         assertEquals(105, vetted.size)
         assertTrue("keep 否决必须精确到题名+年份，整段清退不能凭空少第二行", purge.size - vetted.size == 1)
+        // 标注段：142 条原始裁决折成 137 条（5 组同名不同年各折掉一条）
         val labeled = TrainingCorpus.fold(TrainingCorpus.labelRulings(labelText))
-        assertEquals(105, labeled.size)
+        assertEquals(137, labeled.size)
         assertEquals(5, labeled.count { it.rows > 1 })
     }
 
@@ -131,13 +132,13 @@ class TrainingCorpusTest {
     }
 
     @Test
-    fun `真实裁决源上 keep 只撤掉 purge 1492 那一条 负样本总数仍是 210`() {
+    fun `真实裁决源上 keep 只撤掉 purge 1492 那一条 负样本总数仍是 241`() {
         val purges = TrainingCorpus.purgeRulings(rulingText)
         val vetoed = TrainingCorpus.applyKeepVeto(purges, TrainingCorpus.keepRulings(labelText))
         assertEquals(listOf("purge#1492"), purges.filterNot { it in vetoed }.map { it.source })
         assertEquals(110, vetoed.size)
         val corpus = TrainingCorpus.build()
-        assertEquals(210, corpus.negatives.size)
+        assertEquals(241, corpus.negatives.size)
         assertTrue("否决掉了就不该再以任何年份出现", corpus.negatives.none { it.normTitle == "海棠依旧" })
     }
 
@@ -163,7 +164,7 @@ class TrainingCorpusTest {
         assertTrue(corpus.conflicts.isEmpty())
         assertEquals(1, corpus.positives.count { it.normTitle == "慈禧外传" })
         assertEquals(1, corpus.negatives.count { it.normTitle == "慈禧外传" })
-        assertEquals(210, corpus.negatives.size)
+        assertEquals(241, corpus.negatives.size)
     }
 
     @Test
@@ -225,23 +226,23 @@ class TrainingCorpusTest {
     }
 
     @Test
-    fun `正样本是预置库的 879 条活条目 折叠后 871 个题名`() {
+    fun `正样本是预置库的 872 条活条目 折叠后 864 个题名`() {
         val live = TrainingCorpus.readLiveTitles()
-        assertEquals(879, live.size)
+        assertEquals(872, live.size)
         val corpus = TrainingCorpus.build()
-        assertEquals(871, corpus.positives.size)                 // 8 组同名不同年的合法残留折掉 8 条
-        assertEquals(879, corpus.positives.sumOf { it.rows })
+        assertEquals(864, corpus.positives.size)                 // 8 组同名不同年的合法残留折掉 8 条
+        assertEquals(872, corpus.positives.sumOf { it.rows })
         assertTrue(corpus.negatives.all { it.layer != TrainingCorpus.LAYER_POS })
-        assertEquals(32, corpus.negatives.count { it.layer == TrainingCorpus.LAYER_2 })  // 21 + 11
-        assertEquals(178, corpus.negatives.count { it.layer == TrainingCorpus.LAYER_1 }) // 84 + 94
-        assertEquals(210, corpus.negatives.size)
+        assertEquals(47, corpus.negatives.count { it.layer == TrainingCorpus.LAYER_2 })
+        assertEquals(194, corpus.negatives.count { it.layer == TrainingCorpus.LAYER_1 })
+        assertEquals(241, corpus.negatives.size)
     }
 
     @Test
-    fun `不含层二的教材只少掉那 32 条`() {
+    fun `不含层二的教材只少掉那 47 条`() {
         val full = TrainingCorpus.build()
         val lean = full.withoutLayer2()
-        assertEquals(full.negatives.size - 32, lean.negatives.size)
+        assertEquals(full.negatives.size - 47, lean.negatives.size)
         assertEquals(full.positives.size, lean.positives.size)
         assertTrue(lean.negatives.none { it.layer == TrainingCorpus.LAYER_2 })
     }

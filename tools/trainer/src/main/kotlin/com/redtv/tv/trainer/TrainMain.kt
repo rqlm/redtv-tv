@@ -17,8 +17,36 @@ import java.util.Locale
  * **人类裁决不写在这条链路上**：`backtest.md` 每次 `train` 都被整体重写，放行线与裁决正文住在同目录
  * [PATH_RULINGS]（手维护，`train` 从不碰它），报告第 8 节只留一句指路。
  */
-fun main(args: Array<String>) {
-    val dropLayer2 = args.contains("--drop-layer2")
+/**
+ * 一次重训的全部产物。**不落盘**：落盘是 [main] 的事，这里只负责把东西算出来并自检通过。
+ *
+ * 抽出来是为了让"随包模型 == 当前教材现场重训的产物"这条判据能被单测走到
+ * （`ShippedModelFreshnessTest`）——它比任何写死的指纹都硬：教材变了而没重训、手改模型、
+ * 派生表与模型不同源，三种坏法它一种都放不过。
+ */
+internal class TrainOutcome(
+    val corpus: Corpus,
+    val shipped: List<Feature>,
+    val model: FilterModel,
+    val oosModel: FilterModel,
+    val text: String,
+    val report: String,
+    val holdPos: List<String>,
+    val holdNeg: List<String>
+) {
+    val bytes: ByteArray get() = text.toByteArray(Charsets.UTF_8)
+    val digest: String get() = md5(bytes)
+    val size: Int get() = bytes.size
+}
+
+/**
+ * 跑一次重训：装配教材 → 长权重 → 渲染 → **校验** → 出报告。**一个字节都不写盘**。
+ *
+ * [previous] 是盘上现有的模型文本（首版时传 null），只用来在报告第 7 节印差异；
+ * 它**不影响**模型文本本身——所以 `runTraining(..., null)` 产出的模型与真实 `train` 写出的模型逐字节相同，
+ * 「随包模型 == 现场重训产物」这条判据才立得住。
+ */
+internal fun runTraining(dropLayer2: Boolean, previous: String?): TrainOutcome {
     val corpus = if (dropLayer2) TrainingCorpus.build().withoutLayer2() else TrainingCorpus.build()
     val pos = corpus.positives.map { it.title }
     val neg = corpus.negatives.map { it.title }
@@ -60,20 +88,30 @@ fun main(args: Array<String>) {
     val model = validateShipped(text, shipped.size)
     val oosModel = FilterModel(oos.associate { it.fragment to it.weight }, FilterModel.DISABLED_THRESHOLD)
 
-    val asset = File(PATH_MODEL)
-    val previous = if (asset.isFile) asset.readText(Charsets.UTF_8) else null
     val report = buildReport(
         corpus = corpus, shippedModel = model, shipped = shipped, oosModel = oosModel,
         holdPos = posSplit.hold, holdNeg = holdNeg, size = bytes.size,
         digest = md5(bytes), previous = previous, dropLayer2 = dropLayer2
     )
-    // ===================== 写盘段：内容全部成形之后才落 =====================
-    File(PATH_CORPUS).apply { parentFile?.mkdirs() }.writeText(TrainingCorpus.toTsv(corpus), Charsets.UTF_8)
-    asset.apply { parentFile?.mkdirs() }.writeText(text, Charsets.UTF_8)
-    File(PATH_REPORT).apply { parentFile?.mkdirs() }.writeText(report, Charsets.UTF_8)
+    return TrainOutcome(
+        corpus = corpus, shipped = shipped, model = model, oosModel = oosModel,
+        text = text, report = report, holdPos = posSplit.hold, holdNeg = holdNeg
+    )
+}
 
-    println("textbook=${if (dropLayer2) "不含层②" else "含层②"} pos=${pos.size} neg=${neg.size} features=${shipped.size}")
-    println("model=$PATH_MODEL bytes=${bytes.size} md5=${md5(bytes)}")
+fun main(args: Array<String>) {
+    val dropLayer2 = args.contains("--drop-layer2")
+    val asset = File(PATH_MODEL)
+    val previous = if (asset.isFile) asset.readText(Charsets.UTF_8) else null
+    val out = runTraining(dropLayer2, previous)
+
+    // ===================== 写盘段：内容全部成形并自检通过之后才落 =====================
+    File(PATH_CORPUS).apply { parentFile?.mkdirs() }.writeText(TrainingCorpus.toTsv(out.corpus), Charsets.UTF_8)
+    asset.apply { parentFile?.mkdirs() }.writeText(out.text, Charsets.UTF_8)
+    File(PATH_REPORT).apply { parentFile?.mkdirs() }.writeText(out.report, Charsets.UTF_8)
+
+    println("textbook=${if (dropLayer2) "不含层②" else "含层②"} pos=${out.corpus.positives.size} neg=${out.corpus.negatives.size} features=${out.shipped.size}")
+    println("model=$PATH_MODEL bytes=${out.size} md5=${out.digest}")
     println("corpus=$PATH_CORPUS")
     val vetoReport = TrainingCorpus.keepVetoHitReport()
     val vetoHits = vetoReport.filter { it.second > 0 }
@@ -176,6 +214,7 @@ internal fun buildReport(
         append("| 负 | $name | ${rows.size} | ${rows.sumOf { it.rows }} |\n")
     }
     append("\n本次教材：**${if (dropLayer2) "不含层②（退让版）" else "含层②（完整版）"}**。")
+    append("预置库活条目（原始行）${corpus.liveTitles} 条，折叠后正样本 ${corpus.positives.size} 条。")
     append("冲突剔除 ${corpus.conflicts.size} 条")
     if (corpus.conflicts.isNotEmpty()) append("：${corpus.conflicts.joinToString("、")}")
     append("。\n\n")

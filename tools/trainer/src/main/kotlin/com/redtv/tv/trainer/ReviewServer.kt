@@ -139,17 +139,15 @@ internal class ReviewServer(
     /**
      * 搜索框里的中文要先解码再查库：`queryParam` 拿到的是百分号编码原文，
      * 直接拿去 `contains` 永远零命中（显示还得另外转义）。
+     *
+     * 命中行的渲染在 `ReviewPage.searchHits`：键来自源站题名，不许进 JS 源码。
      */
     private fun renderSearch(rawQuery: String): String {
         val q = rawQuery.trim()
         if (q.isEmpty()) return "<p>输入题名片段后回车</p>"
         val hits = session.search(q)
         if (hits.isEmpty()) return "<p>没有命中 [${ReviewPage.esc(q)}]</p>"
-        return "<table>" + hits.joinToString("") { h ->
-            "<tr><td>${ReviewPage.esc(h.title)}</td><td>${ReviewPage.esc(h.year ?: "缺失")}</td>" +
-                "<td>${h.verdict?.wire ?: "未裁"}</td>" +
-                "<td><a href=\"#\" onclick=\"pull('${h.key}')\">拉回重裁</a></td></tr>"
-        } + "</table>"
+        return ReviewPage.searchHits(hits)
     }
 
     private fun formParam(ex: HttpExchange, name: String): String? =

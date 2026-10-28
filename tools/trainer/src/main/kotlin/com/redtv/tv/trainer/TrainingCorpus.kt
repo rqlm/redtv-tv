@@ -21,7 +21,16 @@ data class CorpusRow(
 data class Corpus(
     val positives: List<CorpusRow>,
     val negatives: List<CorpusRow>,
-    val conflicts: List<String>
+    val conflicts: List<String>,
+    /**
+     * 预置库活条目数（**冲突剔除前**）：教材正样本的口径锚。
+     *
+     * 之前派生表头部把这个数写死成 `正样本=预置库活条目(879)`，改一次片库它就过期一次——
+     * 而片库本来就该被人工裁决改动，那行字等于把「裁决 → 重训」这条闭环锁死。
+     * 现在它从 [TrainingCorpus.build] 现场数出来落盘，谁也不再手抄第二份。
+     * 默认值取折叠后的原始行数（无冲突时两者相等），让手搓 [Corpus] 的测试不必多写一个字段。
+     */
+    val liveTitles: Int = positives.sumOf { it.rows }
 ) {
     /** 层② 是"红而用户不收"，连坐风险最大；回测一旦证明它杀正样本，就退到这一版重训 */
     fun withoutLayer2(): Corpus = copy(negatives = negatives.filter { it.layer != TrainingCorpus.LAYER_2 })
@@ -283,7 +292,9 @@ object TrainingCorpus {
         // 锚点 871/196/172/24 全变 845/170/148/22 —— 教材数字是契约，所以改的是这一行判据，不是数字。
         // 空年一侧不豁免：判据精确到"年份相同或任一侧空年"，见 [collides]。
         val pairs = conflictPairs(positives, negatives)
-        if (pairs.isEmpty()) return Corpus(positives, negatives, emptyList())
+        if (pairs.isEmpty()) {
+            return Corpus(positives, negatives, emptyList(), liveTitles = live.size)
+        }
         // 检出是成对的，剔除也必须是成对的：只剔真正参与撞对的行，同名但年份没撞上的行留在自己那侧，
         // 否则一条冲突会顺手删掉别个年份版本的合法正样本——正是项目否掉的连坐，而正样本变少会削弱下游零误放。
         // CorpusRow 是数据类，同一侧不会有六字段全等的两行（折叠键不同→sources 必不同），按等值剔除即按行剔除。
@@ -293,14 +304,17 @@ object TrainingCorpus {
             positives = positives.filterNot { it in dropPos },
             negatives = negatives.filterNot { it in dropNeg },
             // 公开契约不变：去重排序的归一题名清单（成对明细只在上面两个集合里）
-            conflicts = pairs.map { it.negative.normTitle }.distinct().sorted()
+            conflicts = pairs.map { it.negative.normTitle }.distinct().sorted(),
+            liveTitles = live.size
         )
     }
 
     /** 派生表：训练用的实际输入，明文可 diff。**改教材 = 改裁决源再重跑，不手改这张表** */
     fun toTsv(corpus: Corpus): String = buildString {
         append("# MOD-1 教材派生表：由 :tools:trainer:train 从两份人工裁决源派生，勿手改\n")
-        append("# 正样本=预置库活条目(879) 层neg1=内容非红 层neg2=红而用户不收 rows=折叠进来的裁决行数\n")
+        // 活条目数是**现场数出来的**（TrainingCorpus.build 里数的那一次），不是抄来的常量。
+        // 抄过一次（写死 879），代价是每裁一次片库这行字就过期一次，而人工裁决本来就要改片库。
+        append("# 正样本=预置库活条目(${corpus.liveTitles}) 层neg1=内容非红 层neg2=红而用户不收 rows=折叠进来的裁决行数\n")
         append("layer\tnorm_title\ttitle\tyear\trows\tsources\n")
         (corpus.positives + corpus.negatives).forEach { r ->
             append(r.layer).append('\t').append(r.normTitle).append('\t').append(r.title).append('\t')
