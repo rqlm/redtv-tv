@@ -41,7 +41,7 @@ class ReviewAbsorptionTest {
 
     @Test
     fun `满分题名不会被当成学不到`() {
-        // sigmoid 取得到恰好 1.0（记忆里的出包门有 2 部打到满分）：门是"<=0.5 才算没学"，
+        // sigmoid 取得到恰好 1.0（合成一个大权重就能打满）：门是「<=0.5 才算没学」，
         // 这条钉住它没被写成 ">=0.5"；RED_REJECT 现在压根不进模型，这个边界改由 NOTRED 承载
         val model = FilterModel(mapOf("t:总裁" to 99.0), FilterModel.DISABLED_THRESHOLD)
         val r = ReviewAbsorption.gate(model, listOf(row("总裁小甜妻", Verdict.NOTRED)))

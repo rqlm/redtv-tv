@@ -396,13 +396,13 @@ internal val EXCLUDED_POSITIVES = listOf(
 
 ### 6.4 变异取证（每条都要「改坏→变红→还原 md5」）
 
-1. 路由阈值 `30` 改成 `0`（题名永远兜底）→ 路由用例变红。
+1. 路由阈值 `30` 改成 `0` → 路由用例变红。**（括号注原文写「题名永远兜底」，方向反了，见 §7 第 20 条：阈值降到 0 是「简介通道恒开、题名永不兜底」。）**
 2. `parse` 的前缀映射删掉（无前缀键原样保留）→ 旧模型回归变红。
 3. 8 部剔除改成「按题名整组剔」→ 《面具》2018 保留用例变红。
-4. 层②丢弃挪到 `applyKeepVeto` 之前（或干脆不丢）→ `neg2_count == 0` 与自相矛盾用例变红。
+4. 层②丢弃挪到 `applyKeepVeto` 之前（或干脆不丢）→ `neg2_count == 0` 与自相矛盾用例变红。**（本条只有「干脆不丢」那一半有牙；「挪到 veto 之前」这一半在现有形状下无鉴别用例，见 §7 第 22 条。）**
 5. `synopsisFeatures` 跳过剥片名 → 「简介只复述片名时不产生 d 证据」用例变红。
 6. `d_pos_count` 手改成 856 → 生成件互校变红。
-7. 资格闸 `negHits >= 1` 写成 `>= 0`（等于不加闸）→ 裁定 B 的四条用例变红（`LearnerTest` 两通道各一条 + `GeneratedHygieneTest` 的「词表不许有 neg=0」+ `TrainMainTest` 的 §6 与 meta 同源）。
+7. 资格闸 `negHits >= 1` 写成 `>= 0`（等于不加闸）→ 裁定 B 的四条用例变红（`LearnerTest` 两通道各一条 + `GeneratedHygieneTest` 的「词表不许有 neg=0」+ `TrainMainTest` 的 §6 与 meta 同源）。**（实跑只有 `LearnerTest` 四条红，后两个套件结构性不可能红，见 §7 第 21 条。）**
 8. 把报告 §3「纳入 d 训练但路由不达标」那一行删掉，或把其中一格手改成与 meta 不符的数 → `GeneratedHygiene` 1d 变红（缺行报一次，不拆成两条；差额核不过报「必须是算出来的差额」）。
 9. 往模型权重区注入一片注释为 `# neg=0 pos=…` 的片段 → `GeneratedHygiene` 1c 变红（这条同时会被 §7 的 md5 互校抓到，两条各守各的口径，不重复也不替代）。
 
@@ -410,7 +410,7 @@ internal val EXCLUDED_POSITIVES = listOf(
 
 ## 7. 自审修正记录（相对已批准 §3–§6）
 
-以下 15 条是本轮写文档时对已批准设计的补全与修正（1–9 为首轮，10–15 为落盘后二次自审），逐条列出供复核：
+以下各条是本轮写文档时对已批准设计的补全与修正（1–9 为首轮，10–15 为落盘后二次自审，其后为修复轮裁定、执行期回写与审查结案回写，编号只顺延不自钉条数），逐条列出供复核：
 
 1. **吸收门连带改动**：层②不进教材后，`ReviewAbsorption` 里 `RED_REJECT` 永远拿不到 >0.5，吸收门会恒红。改为把 `RED_REJECT` 移出「模型可学」桶，新增 `excludedFromModel`。
 2. **`--drop-layer2` 退化为死代码**：删除参数、`main` 分支与 `Corpus.withoutLayer2()`；报告里不再有「退让版/完整版」二分。
@@ -440,6 +440,12 @@ internal val EXCLUDED_POSITIVES = listOf(
 
 18. **训练侧不做路由**：§5.6 的「`Learner.featuresOf(input)` 走路由」在训练期无法成立（路由依赖权重表里有没有 `d:`）。实现取「显式通道参数」：`Learner.featuresOf(input, channel)`，推理侧路由唯一实现在 `FilterModel.route`。`AssetRow` 另带 `live` 标志（原 §5.5.1 的形状无法从「读全部行」派生活条目）。
 19. **派生表增两行注释**（生成件）：「剔除正样本（8 行）」与「层② 退出教材 N 条」，供 `Mod1Artifacts.corpusExcludedPositives()` 与出包门「片库多出来的活条目都有解释」互校；表头与数据行仍是 6 列。
+
+审查结案回写（2026-10-29，最终全分支双轴审查后；三条都是 §6.4 文本与实测不符，不是设计变更）：
+
+20. **§6.4 第 1 条的括号注方向反了**：把 `DESC_MIN_CHARS` 从 30 改成 0 的效果是**简介通道恒开、题名永不兜底**，注里写的「题名永远兜底」是相反的那一侧。本轮按字面重跑（历史只跑过反向的 `if (hasDescChannel)` → `if (false)`），app 聚焦 27 tests / 3 failed、trainer 聚焦 41 tests / 2 failed，五条红的断言方向全部是 `expected:<TITLE> but was:<SYNOPSIS>`，与「简介通道恒开」的机理一致 ⇒ 牙是真的，但引用这条证据时不许再照抄括号注。
+21. **§6.4 第 7 条把两个不可能红的套件列进了预期**：变异态 `negHits >= 0` 下三套件一次跑 66 tests / 4 failed = `LearnerTest` 16/4 红 + `GeneratedHygieneTest` 36/0 绿 + `TrainMainTest` 14/0 绿。根因（读源码确认）：`GeneratedHygieneTest` 的 neg=0 检查吃的是**内联合成权重串**（纯函数夹具，不经过 `Learner.grow`），`TrainMainTest` 的 §6↔meta 同源断言吃的是**手填 fixture meta**，同样不依赖 `grow` 输出 ⇒ 任何 `grow` 侧源码变异都不可能触发这两处。口径改正为：**第 7 条的牙只有 `LearnerTest` 四条**；「词表不许有 neg=0」由 `GeneratedHygiene` 守的是**盘上模型文件**（§6.4 第 9 条注入变异已证 1c 会红），与 `grow` 是两条独立的腿，不是同一条的两次覆盖。
+22. **§6.4 第 4 条「挪到 `applyKeepVeto` 之前」这一半无鉴别用例**：该变体下层②仍然被丢弃（只是更早），`neg2_count` 依旧为 0；而自相矛盾 `require` 吃的是仍留在教材里、带 `#` 标记的行，行已在 veto 之前被丢掉 ⇒ 检查无从触发。`task-4-report.md` §5-c 当场如实登记「自相矛盾用例保持绿」。这一顺序不变量在现有形状下**不可证伪**：要加牙必须给 `TrainingCorpus.build()` 开注入缝（生产码改动），或改 `labels.tsv`（人手裁决账本，本轮禁写）；而 `overrideNegatives` 本来就会整段绕开 veto。本轮 trainer 冻结 ⇒ 只登记，不伪造牙、也不放宽现有断言。「干脆不丢」那一半由 `neg2_count == 0` 守住，是有牙的。
 
 ---
 
