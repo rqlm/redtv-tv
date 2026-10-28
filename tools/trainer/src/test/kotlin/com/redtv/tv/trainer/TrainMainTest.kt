@@ -3,6 +3,7 @@ package com.redtv.tv.trainer
 import com.redtv.tv.core.spider.FilterInput
 import com.redtv.tv.core.spider.FilterModel
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -18,7 +19,7 @@ class TrainMainTest {
     private val pos = listOf("亮剑", "地道战", "铁道游击队").map { FilterInput(it) }
     private val neg = listOf("总裁的替身新娘", "总裁在上", "宫斗风云").map { FilterInput(it) }
 
-    private val meta = mapOf("block_threshold" to "1.01", "model_version" to "1")
+    private val meta = mapOf("block_threshold" to "1.01", "model_version" to "1", "max_features" to "1500")
 
     @Test
     fun `闸门放行推理侧读得回来的合格写出`() {
@@ -75,12 +76,29 @@ class TrainMainTest {
         assertTrue(text, text.contains("与上一版差异"))
         assertTrue(text, text.contains("新增 1 片"))
         assertTrue(text, text.contains("移除 2 片"))
-        assertTrue(text, text.contains("- 新增：${shipped.first().fragment.substringAfter(':')}"))
+        assertTrue(text, text.contains("- 新增：${shipped.first().fragment}"))
         assertTrue(text, text.contains("旧片段甲"))
         assertTrue(text, text.contains("旧片段乙"))
         assertTrue(text, text.contains("阈值 1.01 → 1.01"))
         // 旧版 md5 要印得出来（32 位十六进制），否则报告里的差异无从复核
         assertTrue(text, Regex("旧 md5 `[0-9a-f]{32}`").containsMatchIn(text))
+    }
+
+    /**
+     * 差异段必须按**完整片段名**（带 t:/d: 前缀）做差集，不能 `substringAfter(':')` 把
+     * `t:上海` 与 `d:上海` 并成一片——那样 §7 差异会系统性低估（旧口径这里报「新增 0」，零鉴别力）。
+     */
+    @Test
+    fun `差异段按完整片段比较 t 与 d 不被并成一片`() {
+        // 上一版只有题名片 t:上海，本版加了同名简介片 d:上海 ⇒ 必须点名"新增 1 片 d:上海"
+        val previous = Learner.render(listOf(Feature("t:上海", 1.5, 4, 0)), meta)
+        val shipped = FilterModel(
+            mapOf("t:上海" to 1.5, "d:上海" to 1.2),
+            FilterModel.DISABLED_THRESHOLD
+        )
+        val text = previousDiffSection(previous, shipped)
+        assertTrue(text, text.contains("新增 1 片"))
+        assertTrue("必须点名带前缀的新片：$text", text.contains("d:上海"))
     }
 
     /**
@@ -133,6 +151,32 @@ class TrainMainTest {
         )
     }
 
+    /**
+     * 双通道报告的新读数一次钉齐：§1 剔除清单与 d 覆盖、§2 分数分布、§3 通道路由、§7 分通道与预算、
+     * §9 d 通道残留小节（R25：只要有标题与条数，不写那段空逻辑）。
+     */
+    @Test
+    fun `报告含双通道分数分布路由与 d 覆盖读数`() {
+        val report = minimalReport()
+        // §1 剔除清单 + d 覆盖（R23：剔除行数以 corpus 派生，不是写死 8）
+        assertTrue(report, report.contains("剔除正样本（豆瓣已核实非红"))
+        assertTrue(report, report.contains("d 通道覆盖：正 **"))
+        // §2 分数分布：G0 靠这张表读恰好 1.00 / 恰好 0.50 两档
+        assertTrue(report, report.contains("分数分布"))
+        assertTrue(report, report.contains("恰好 1.00"))
+        assertTrue(report, report.contains("恰好 0.50"))
+        // §3 通道路由与教材覆盖
+        assertTrue(report, report.contains("## 3. 通道路由与教材覆盖"))
+        assertTrue(report, report.contains("走简介通道"))
+        // §7 分通道片数与预算行
+        assertTrue(report, report.contains("feature_domain=title_ngram+desc_ngram"))
+        assertTrue(report, report.contains("预算：t `max_features=1500`"))
+        // §9 d 通道残留小节（R25：标题 + 条数 + 理由，绝不写那段空逻辑）
+        assertTrue(report, report.contains("参与 d 通道训练的条数"))
+        // 报告正文不许出现渲染成死方括号的 Kotlin 引用
+        assertFalse("报告不许留 [Kotlin引用] 死方括号", Regex("""\[\w+]\(`[^`]*`\)""").containsMatchIn(report))
+    }
+
     private fun minimalReport(): String {
         val features = Learner.grow(pos, neg, LearnParams())
         val model = FilterModel.parse(Learner.render(features, meta))
@@ -150,7 +194,8 @@ class TrainMainTest {
             size = 1000,
             digest = "0".repeat(32),
             previous = null,
-            dropLayer2 = false
+            tCount = features.count { it.fragment.startsWith("t:") },
+            dCount = features.count { it.fragment.startsWith("d:") }
         )
     }
 }

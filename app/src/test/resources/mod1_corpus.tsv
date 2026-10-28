@@ -1,5 +1,7 @@
 # MOD-1 教材派生表：由 :tools:trainer:train 从两份人工裁决源派生，勿手改
-# 正样本=预置库活条目(872) 层neg1=内容非红 层neg2=红而用户不收 rows=折叠进来的裁决行数
+# 正样本=预置库活条目(864) 层neg1=内容非红 层neg2=不进教材 行rows=折叠进来的裁决行数
+# 剔除正样本（豆瓣已核实非红，不进教材也不进负样本，共 8 行）：上海风云(2004),奠基者(2010),新猛龙过江(2015),新霍元甲(2001),暗战风云(2017),最后一张签证(2017),跤王(2007),面具(2002)
+# 层② 退出教材：47 条（红而用户不收，模型可学桶之外）
 layer	norm_title	title	year	rows	sources
 pos	1945黎明之战	1945黎明之战	2016	1	asset:live:2016
 pos	x女特工	X女特工	2013	1	asset:live:2013
@@ -16,7 +18,6 @@ pos	上将许世友	上将许世友	2006	1	asset:live:2006
 pos	上海滩生死较量	上海滩生死较量	2012	1	asset:live:2012
 pos	上海秘密战	上海秘密战	2000	1	asset:live:2000
 pos	上海迷雾	上海迷雾	2006	1	asset:live:2006
-pos	上海风云	上海风云	2004	1	asset:live:2004
 pos	上阵父子兵	上阵父子兵	2024	1	asset:live:2024
 pos	不可能完成的任务	不可能完成的任务	2016	1	asset:live:2016
 pos	与狼共舞	与狼共舞	2012	1	asset:live:2012
@@ -240,7 +241,6 @@ pos	太行山上	太行山上	2015	1	asset:live:2015
 pos	太行英雄传	太行英雄传	2017	1	asset:live:2017
 pos	夺宝	夺宝	2011	1	asset:live:2011
 pos	夺宝传奇	夺宝传奇	2015	1	asset:live:2015
-pos	奠基者	奠基者	2010	1	asset:live:2010
 pos	女人的抗战	女人的抗战	2014	1	asset:live:2014
 pos	女人魂	女人魂		1	asset:live:无年
 pos	女匪首传奇	女匪首传奇	2017	1	asset:live:2017
@@ -419,8 +419,6 @@ pos	新乌龙山剿匪记	新乌龙山剿匪记	2011	1	asset:live:2011
 pos	新亮剑	新亮剑	2011	1	asset:live:2011
 pos	新四军女兵	新四军女兵	2009	1	asset:live:2009
 pos	新燕子李三	新燕子李三	2013	1	asset:live:2013
-pos	新猛龙过江	新猛龙过江	2015	1	asset:live:2015
-pos	新霍元甲	新霍元甲	2001	1	asset:live:2001
 pos	旗袍	旗袍	2010	1	asset:live:2010
 pos	旗袍旗袍	旗袍旗袍	2011	1	asset:live:2011
 pos	无名卫士	无名卫士	2019	1	asset:live:2019
@@ -435,11 +433,9 @@ pos	智者无敌	智者无敌	2011	1	asset:live:2011
 pos	暗哨	暗哨	2010	1	asset:live:2010
 pos	暗夜与黎明	暗夜与黎明	2024	1	asset:live:2024
 pos	暗战危城	暗战危城	2016	1	asset:live:2016
-pos	暗战风云	暗战风云	2017	1	asset:live:2017
 pos	暗算	暗算	2006	1	asset:live:2006
 pos	暗红1936	暗红1936	2011	1	asset:live:2011
 pos	最后一个冬天	最后一个冬天	2014	1	asset:live:2014
-pos	最后一张签证	最后一张签证	2017	1	asset:live:2017
 pos	最后一战	最后一战	2015	1	asset:live:2015
 pos	最后一枪	最后一枪	2012	1	asset:live:2012
 pos	最后的99天	最后的99天	2009	1	asset:live:2009
@@ -737,7 +733,6 @@ pos	谍战深海之惊蛰	谍战深海之惊蛰	2019	1	asset:live:2019
 pos	走出硝烟的女人	走出硝烟的女人	2012	1	asset:live:2012
 pos	走打鬼子去	走，打鬼子去	2013	1	asset:live:2013
 pos	走西口	走西口	2009	1	asset:live:2009
-pos	跤王	跤王	2007	1	asset:live:2007
 pos	跨过鸭绿江	跨过鸭绿江	2020	1	asset:live:2020
 pos	踏破硝烟	踏破硝烟	2015	1	asset:live:2015
 pos	身份的证明	身份的证明	2009	1	asset:live:2009
@@ -826,7 +821,7 @@ pos	青岛往事	青岛往事	2015	1	asset:live:2015
 pos	青春之歌	青春之歌	1999	2	asset:live:1999+asset:live:2006
 pos	青盲	青盲	2012	1	asset:live:2012
 pos	非常出击	非常出击	2005	1	asset:live:2005
-pos	面具	面具	2002	2	asset:live:2002+asset:live:2018
+pos	面具	面具	2018	1	asset:live:2018
 pos	领袖	领袖	2014	1	asset:live:2014
 pos	风云传奇	风云传奇	2011	1	asset:live:2011
 pos	风云年代	风云年代	2016	1	asset:live:2016
@@ -865,43 +860,29 @@ pos	黑玫瑰	黑玫瑰	2009	1	asset:live:2009
 pos	黑色名单	黑色名单	2011	1	asset:live:2011
 pos	龙城1937	龙城1937	2018	1	asset:live:2018
 pos	龙虎人生	龙虎人生	2006	1	asset:live:2006
-neg2	731实录日本731部队新罪证披露	731实录：日本731部队新罪证披露	2026	1	label#D36:red-reject
 neg1	一双绣花鞋	一双绣花鞋	2022	1	label#366:notred
 neg1	一江春水	一江春水	2020	1	label#1023:notred
 neg1	一触即发	一触即发	2024	2	label#199:notred+label#200:notred
 neg1	七三一	七三一	2014	1	purge#1591
 neg1	上海上海	上海，上海	2010	1	label#968:notred
-neg2	上海滩喋血枭雄	上海滩喋血枭雄	2013	1	label#751:red-reject
 neg1	上海滩女杀手	上海滩女杀手	1991	1	label#D27:notred
 neg1	上海王	上海王	2016	1	label#962:notred
 neg1	世纪突击	世纪突击	2003	1	purge#1473
 neg1	东风破	东风破	2010	1	label#467:notred
-neg2	为了和平2020	为了和平2020	2020	1	label#1723:red-reject
 neg1	乱世三美人	乱世三美人	1988	1	label#936:notred
-neg2	五星红旗迎风飘扬	五星红旗迎风飘扬	2011	1	label#85:red-reject
-neg2	五星红旗迎风飘扬2	五星红旗迎风飘扬2	2012	1	purge#1391
 neg1	亚太战争审判	亚太战争审判	2020	1	purge#1600
 neg1	今天是个好日子2001	今天是个好日子2001	2001	1	purge#1466
 neg1	伪装者游戏	伪装者游戏	2026	1	label#1751:notred
 neg1	倾城之恋	倾城之恋	1984	1	label#965:notred
-neg2	先遣连2012	先遣连2012	2012	1	label#1608:red-reject
 neg1	光荣岁月	光荣岁月	2006	1	label#588:notred
 neg1	党员马大姐	党员马大姐	2002	1	purge#1382
 neg1	兵临城下	兵临城下	2001	1	label#429:notred
 neg1	兵峰	兵峰	2010	1	label#538:notred
 neg1	冰山上的来客2012	冰山上的来客2012	2006	1	label#1619:notred
-neg2	凯旋在子夜	凯旋在子夜	1987	1	label#513:red-reject
-neg2	刘少奇的故事	刘少奇的故事	2008	1	label#D26:red-reject
 neg1	剧场	剧场	2014	1	label#963:notred
 neg1	医学调查	医学调查	2005	1	purge#1407
 neg1	危情24小时	危情24小时	2005	1	purge#1252
 neg1	历史转折中的邓小平	历史转折中的邓小平	2014	2	purge#1490+purge#1749
-neg2	反恐特战队	反恐特战队	2015	1	purge#1158
-neg2	反恐特战队之天狼	反恐特战队之天狼	2019	1	purge#1283
-neg2	反恐特战队之猎影	反恐特战队之猎影	2017	2	purge#1284+purge#1770
-neg2	右玉和她的县委书记们	右玉和她的县委书记们	2018	1	purge#1544
-neg2	号手就位	号手就位	2021	1	purge#1485
-neg2	号手就位网络版	号手就位网络版	2021	1	purge#1758
 neg1	同学两亿岁	同学两亿岁	2018	2	purge#1201+purge#1736
 neg1	吐口唾沫是个钉	吐口唾沫是个钉	2026	1	purge#1118
 neg1	君是慕容卿似花	君是慕容卿似花	2023	1	purge#1674
@@ -911,7 +892,6 @@ neg1	回马枪	回马枪	2011	1	label#808:notred
 neg1	围屋里的桃花	围屋里的桃花	2008	1	label#1079:notred
 neg1	国家行动	国家行动	2009	1	purge#1221
 neg1	士兵突击	士兵突击	2006	1	label#503:notred
-neg2	外交风云2019	外交风云2019	2019	1	label#1646:red-reject
 neg1	大侦探	大侦探	1988	1	label#1067:notred
 neg1	大明太子府风云	大明太子府风云	2010	1	purge#1664
 neg1	大染坊	大染坊	2003	1	label#950:notred
@@ -921,7 +901,6 @@ neg1	天狗	天狗	2006	1	purge#1707
 neg1	天生要完美	天生要完美	2015	1	label#1071:notred
 neg1	天行健	天行健	2025	2	label#289:notred+label#290:notred
 neg1	天衣无缝	天衣无缝	2011	1	label#633:notred
-neg2	太行山上	太行山上	2005	1	label#604:red-reject
 neg1	太行赤子	太行赤子	2018	1	purge#1245
 neg1	女人的战争	女人的战争	2008	1	label#1055:notred
 neg1	女人花	女人花	2007	2	label#1008:notred+label#1009:notred
@@ -935,10 +914,8 @@ neg1	子夜	子夜	1981	2	label#1042:notred+label#1044:notred
 neg1	子夜枪声	子夜枪声	1995	1	label#514:notred
 neg1	密战2009	密战2009	2009	1	purge#1161
 neg1	封神第二部战火西岐	封神第二部：战火西岐	2025	1	purge#1117
-neg2	小英雄雨来2021	小英雄雨来 (2021)	2021	1	label#1724:red-reject
 neg1	少年特工	少年特工	1992	1	purge#1343
 neg1	山楂树之恋2010	山楂树之恋2010	2010	1	purge#1564
-neg2	山海情	山海情	2021	2	purge#1249+purge#1737
 neg1	库尔班大叔和他的子孙们	库尔班大叔和他的子孙们	2023	1	purge#1282
 neg1	康德第一保镖传奇	康德第一保镖传奇	1986	1	label#1552:notred
 neg1	开创盛世	开创盛世	2006	1	purge#1518
@@ -961,11 +938,8 @@ neg1	护国大将军	护国大将军	2011	1	label#669:notred
 neg1	故梦	故梦	2009	1	label#975:notred
 neg1	断桥	断桥	2014	1	label#511:notred
 neg1	新上海滩	新上海滩	1996	1	label#1022:notred
-neg2	新的长征之路	新的长征之路	2026	1	label#1776:red-reject
 neg1	新神探联盟	新神探联盟	2013	1	label#984:notred
-neg2	无名的功勋	无名的功勋	1999	1	purge#1328
 neg1	无懈可击	无懈可击	2007	1	label#196:notred
-neg2	春的长征	春的长征		1	label#D25:red-reject
 neg1	智慧风暴	智慧风暴	2005	1	purge#1374
 neg1	最后一战	最后一战	1987	1	label#475:notred
 neg1	最美的乡村	最美的乡村	2020	1	purge#1233
@@ -975,7 +949,6 @@ neg1	枪火	枪火	1999	1	label#36:notred
 neg1	梅花档案2	梅花档案2	2007	1	label#1710:notred
 neg1	梧桐外传	梧桐外传		1	label#D31:notred
 neg1	欢乐元帅	欢乐元帅	2012	1	purge#1487
-neg2	毛泽东书信故事	毛泽东书信故事	2023	1	label#1739:red-reject
 neg1	民国奇探	民国奇探	2020	1	label#969:notred
 neg1	民国秘档乱世人物与惊天谜案	民国秘档：乱世人物与惊天谜案	2022	1	label#1730:notred
 neg1	民国秘档乱世人物与惊天迷案	民国秘档：乱世人物与惊天迷案		1	label#D34:notred
@@ -990,21 +963,16 @@ neg1	湄洲岛奇缘	湄洲岛奇缘	2007	1	label#D33:notred
 neg1	激战	激战	2013	1	label#242:notred
 neg1	火线	火线	1984	1	label#905:notred
 neg1	火线特工队	火线特工队	2010	1	label#D29:notred
-neg2	火蓝刀锋	火蓝刀锋	2012	1	purge#1197
 neg1	灵与肉	灵与肉	2018	2	label#973:notred+label#974:notred
 neg1	灿若星河	灿若星河	2024	2	purge#1638+label#1762:notred
 neg1	烟雨斜阳	烟雨斜阳	2010	1	label#1050:notred
 neg1	热血青春	热血青春	2015	1	label#989:notred
 neg1	烽火佳人	烽火佳人	2013	1	label#970:notred
-neg2	烽火线	烽火线	2017	1	label#778:red-reject
-neg2	焦裕禄	焦裕禄	2012	1	purge#1145
 neg1	焦裕禄	焦裕禄	2022	1	label#1717:notred
 neg1	特工任务	特工任务	2023	1	purge#1226
 neg1	特工任务2023	特工任务2023	2023	1	purge#1632
 neg1	特工千金归来	特工千金归来	2023	1	purge#1716
 neg1	特工古德曼	特工古德曼	2026	1	purge#1499
-neg2	特战荣耀	特战荣耀	2022	1	purge#1316
-neg2	特战行动	特战行动	2022	1	purge#1281
 neg1	狂飙	狂飙	2023	1	label#1087:notred
 neg1	狐族公主的乱世基建	狐族公主的乱世基建	2026	1	purge#1683
 neg1	狙击生死线	狙击生死线	2008	1	label#1030:notred
@@ -1013,34 +981,24 @@ neg1	猎狐	猎狐	2020	1	label#978:notred
 neg1	猴娃	猴娃	1993	1	purge#1353
 neg1	王牌部队	王牌部队	2021	1	label#799:notred
 neg1	理发师	理发师	2006	1	label#1056:notred
-neg2	瓷都人之鱼水情深	瓷都人之鱼水情深	2014	1	label#1430:red-reject
 neg1	生死线	生死线	1985	1	label#235:notred
 neg1	百花深处	百花深处	2002	1	label#1034:notred
 neg1	盗梦特工	盗梦特工	2026	1	purge#1107
 neg1	知青	知青	2012	1	purge#1285
 neg1	破晓	破晓	2025	1	label#476:notred
-neg2	秋蝉	秋蝉	2022	1	label#643:red-reject
 neg1	空姐的战争	空姐的战争	2003	1	label#D30:notred
 neg1	穿越火线	穿越火线	2020	1	label#181:notred
 neg1	穿越烽火线	穿越烽火线	2018	1	label#458:notred
 neg1	突出重围	突出重围	2000	1	purge#1380
-neg2	第二条战线	第二条战线	1996	1	label#D28:red-reject
 neg1	纠缠不休潜伏别乱来	纠缠不休，潜伏别乱来	2023	1	purge#1717
 neg1	红旗渠	红旗渠	2021	1	purge#1258
-neg2	红旗谱	红旗谱	2004	1	label#D35:red-reject
-neg2	红相册邓小平的故事	红相册·邓小平的故事	2024	1	label#D21:red-reject
 neg1	红粉	红粉	1995	1	label#546:notred
 neg1	终极使命	终极使命	2001	1	label#410:notred
 neg1	绝密543	绝密543	2017	1	label#738:notred
 neg1	维和步兵营	维和步兵营	2017	1	purge#1250
-neg2	羊城暗哨	羊城暗哨	1957	1	label#240:red-reject
-neg2	聪明的顺溜	聪明的顺溜	2015	1	purge#1229
 neg1	胡同	胡同	2022	1	purge#1196
 neg1	至高利益	至高利益	2004	1	purge#1351
 neg1	英雄	英雄	2002	1	label#944:notred
-neg2	蓝军出击	蓝军出击	2020	1	purge#1231
-neg2	蓝军出击网络版	蓝军出击网络版	2020	1	purge#1747
-neg2	蓝盔特战队	蓝盔特战队	2025	1	label#D22:red-reject
 neg1	蓝盔特战队	蓝盔特战队	2024	1	label#1386:notred
 neg1	螳螂	螳螂	1978	1	label#225:notred
 neg1	血战到底2006	血战到底2006	2006	1	purge#1556
@@ -1048,7 +1006,6 @@ neg1	血色残阳	血色残阳	2005	1	label#961:notred
 neg1	血色迷雾	血色迷雾	2009	1	label#1017:notred
 neg1	警察世家	警察世家	2001	1	label#943:notred
 neg1	警察遇到兵	警察遇到兵	2010	1	label#1001:notred
-neg2	诗行万里长征路	诗行万里长征路	2026	1	label#1756:red-reject
 neg1	请跟我走	请跟我走	2009	1	purge#1321
 neg1	谁主中原	谁主中原	2005	1	purge#1513
 neg1	谍战之特殊较量	谍战之特殊较量	2004	1	label#1069:notred
@@ -1060,13 +1017,11 @@ neg1	谢文东第一季	谢文东第一季	2014	1	purge#1347
 neg1	谢文东第三季	谢文东第三季	2014	1	purge#1345
 neg1	谢文东第二季	谢文东第二季	2014	1	purge#1346
 neg1	谢文东第四季	谢文东第四季	2016	1	purge#1344
-neg2	谷文昌	谷文昌	2020	1	purge#1241
 neg1	象牙山的好人们	象牙山的好人们	2024	1	purge#1202
 neg1	边城	边城	1984	1	label#383:notred
 neg1	边城风云	边城风云	2005	1	label#752:notred
 neg1	这个家丁路子野	这个家丁路子野	2023	1	purge#1547
 neg1	远东第一监狱	远东第一监狱	2007	1	label#D23:notred
-neg2	述说第二季	述说 第二季	2026	1	label#1752:red-reject
 neg1	追捕	追捕	2017	1	label#441:notred
 neg1	追捕渣滓洞刽子手	追捕渣滓洞刽子手	2012	1	label#1622:notred
 neg1	追日	追日	1991	1	label#315:notred
@@ -1080,18 +1035,13 @@ neg1	金钗谍影	金钗谍影	2015	1	purge#1200
 neg1	铁甲舰上的男人们	铁甲舰上的男人们	2015	1	label#1084:notred
 neg1	铁血兄弟	铁血兄弟	2013	1	label#1011:notred
 neg1	铁血将军	铁血将军	1973	1	label#368:notred
-neg2	长征后来的故事	长征：后来的故事	2026	1	label#1745:red-reject
 neg1	长征青春的会师	长征，青春的会师	2026	1	purge#1680
 neg1	闯关东	闯关东	2008	1	label#951:notred
 neg1	间谍夫妇今天又又又撞任务了	间谍夫妇今天又又又撞任务了	2023	1	purge#1714
 neg1	阿麦从军	阿麦从军	2024	1	purge#1210
-neg2	陆军特战队	陆军特战队	2005	1	purge#1427
 neg1	难忘岁月红旗渠的故事	难忘岁月——红旗渠的故事	1998	1	purge#1532
-neg2	雪豹特战	雪豹特战	2022	1	purge#1605
 neg1	雪豹特战	雪豹特战	2021	1	label#1642:notred
-neg2	雪豹突击队之特战枪王	雪豹突击队之特战枪王	2021	1	purge#1262
 neg1	雪豹行动	雪豹行动	2011	1	purge#1481
-neg2	青春的长征	青春的长征	2026	1	label#D24:red-reject
 neg1	青橙芒果咖啡	青橙芒果咖啡	2016	1	purge#1292
 neg1	风云再起	风云再起	2014	1	purge#1699
 neg1	风筝奇缘	风筝奇缘	2004	1	purge#1465
@@ -1100,9 +1050,7 @@ neg1	风起陇西	风起陇西	2022	1	label#1086:notred
 neg1	飞越中原	飞越中原	2022	1	purge#1157
 neg1	高山清渠	高山清渠	2022	1	purge#1571
 neg1	鬼门关	鬼门关	2011	1	label#1013:notred
-neg2	鹰隼大队	鹰隼大队	2009	1	purge#1383
 neg1	黄文秀	黄文秀	2021	1	purge#1270
 neg1	黎明	黎明	1990	1	label#415:notred
 neg1	黎明之前	黎明之前	2016	1	label#154:notred
-neg2	黑三角2008	黑三角2008	2008	1	label#1583:red-reject
 neg1	龙之战	龙之战	2017	1	label#619:notred

@@ -1,5 +1,7 @@
 package com.redtv.tv.trainer
 
+import com.redtv.tv.core.spider.FilterChannel
+import com.redtv.tv.core.spider.FilterFeatures
 import com.redtv.tv.core.spider.FilterInput
 import com.redtv.tv.core.spider.FilterModel
 import java.io.File
@@ -47,13 +49,14 @@ internal class TrainOutcome(
  * 它**不影响**模型文本本身——所以 `runTraining(..., null)` 产出的模型与真实 `train` 写出的模型逐字节相同，
  * 「随包模型 == 现场重训产物」这条判据才立得住。
  */
-internal fun runTraining(dropLayer2: Boolean, previous: String?): TrainOutcome {
+internal fun runTraining(previous: String?): TrainOutcome {
     val corpus = TrainingCorpus.build()
     val pos = corpus.positives.map { FilterInput(it.title, it.synopsis) }
     val neg = corpus.negatives.map { FilterInput(it.title, it.synopsis) }
     val params = LearnParams()
 
-    // 留出集：正样本一份、负样本按层各一份（按层切才能保证层② 也有自己的留出条目）
+    // 两个通道共用同一份留出划分：按**行**切，正负各切一次，再按通道过滤
+    // （featuresOf 的 SYNOPSIS 分支 require 简介非空，所以喂 d 之前必须先滤掉空简介）
     val posSplit = Learner.splitHoldout(pos, params.holdoutEvery)
     val negSplits = corpus.negatives.groupBy { it.layer }
         .mapValues { (_, rows) ->
@@ -62,21 +65,45 @@ internal fun runTraining(dropLayer2: Boolean, previous: String?): TrainOutcome {
     val trainNeg = negSplits.values.flatMap { it.train }
     val holdNeg = negSplits.values.flatMap { it.hold }
 
-    val shipped = Learner.grow(pos, neg, params)              // 随包模型：全教材
-    val oos = Learner.grow(posSplit.train, trainNeg, params)  // 只用来报留出表现，不随包
+    val posDesc = pos.filter { it.synopsis.isNotBlank() }
+    val negDesc = neg.filter { it.synopsis.isNotBlank() }
+
+    // grow 产出的 fragment 已带通道前缀（t:/d:），这里不再手工拼
+    val tFeatures = Learner.grow(pos, neg, params, FilterChannel.TITLE, params.maxFeatures)
+    val dFeatures = Learner.grow(posDesc, negDesc, params, FilterChannel.SYNOPSIS, D_MAX_FEATURES)
+    val shipped = tFeatures + dFeatures
+    val tCount = tFeatures.size
+    val dCount = dFeatures.size
+
+    val oosT = Learner.grow(posSplit.train, trainNeg, params, FilterChannel.TITLE, params.maxFeatures)
+    val oosD = Learner.grow(
+        posSplit.train.filter { it.synopsis.isNotBlank() },
+        trainNeg.filter { it.synopsis.isNotBlank() },
+        params, FilterChannel.SYNOPSIS, D_MAX_FEATURES
+    )
+    val oos = oosT + oosD
 
     val meta = linkedMapOf(
-        "model_version" to "1",
-        "feature_domain" to "title_ngram",
+        "model_version" to "2",
+        "feature_domain" to "title_ngram+desc_ngram",
         "feature_sizes" to "2,3,4",
         "laplace_alpha" to params.alpha.toString(),
         "min_support" to params.minSupport.toString(),
         "max_features" to params.maxFeatures.toString(),
-        "holdout" to "每${params.holdoutEvery}留1",
-        "textbook" to if (dropLayer2) "不含层②" else "含层②",
+        "d_max_features" to D_MAX_FEATURES.toString(),
+        "holdout" to "每${params.holdoutEvery}留1（两通道共用同一划分）",
+        "textbook" to "层②不进教材；${corpus.excludedPos} 部豆瓣已核实非红从正样本剔除",
         "pos_count" to pos.size.toString(),
         "neg1_count" to corpus.negatives.count { it.layer == TrainingCorpus.LAYER_1 }.toString(),
         "neg2_count" to corpus.negatives.count { it.layer == TrainingCorpus.LAYER_2 }.toString(),
+        "neg2_excluded" to corpus.excludedNeg2.toString(),
+        "excluded_pos_count" to corpus.excludedPos.toString(),
+        "d_pos_count" to posDesc.size.toString(),
+        "d_neg_count" to negDesc.size.toString(),
+        "desc_max_chars" to FilterFeatures.DESC_MAX_CHARS.toString(),
+        "desc_min_chars" to FilterFeatures.DESC_MIN_CHARS.toString(),
+        "t_feature_count" to tCount.toString(),
+        "d_feature_count" to dCount.toString(),
         "feature_count" to shipped.size.toString(),
         "block_threshold" to FilterModel.DISABLED_THRESHOLD.toString(),
         "normalizer" to "VideoNormalizer.normTitle（与 app 同一份源）"
@@ -86,7 +113,8 @@ internal fun runTraining(dropLayer2: Boolean, previous: String?): TrainOutcome {
 
     // ===================== 校验段：任何一条不过，磁盘上一个字节都不动 =====================
     check(bytes.size <= MAX_MODEL_BYTES) {
-        "模型 ${bytes.size} B 超出预算 ${MAX_MODEL_BYTES} B：加大 max_features 前先看回测报告"
+        "模型 ${bytes.size} B 超出预算 ${MAX_MODEL_BYTES} B：" +
+            "把 D_MAX_FEATURES 按 100 递减后重跑，并把最终值写回 spec §5.6；不许放宽预算"
     }
     val model = validateShipped(text, shipped.size)
     val oosModel = FilterModel(oos.associate { it.fragment to it.weight }, FilterModel.DISABLED_THRESHOLD)
@@ -94,7 +122,7 @@ internal fun runTraining(dropLayer2: Boolean, previous: String?): TrainOutcome {
     val report = buildReport(
         corpus = corpus, shippedModel = model, shipped = shipped, oosModel = oosModel,
         holdPos = posSplit.hold, holdNeg = holdNeg, size = bytes.size,
-        digest = md5(bytes), previous = previous, dropLayer2 = dropLayer2
+        digest = md5(bytes), previous = previous, tCount = tCount, dCount = dCount
     )
     return TrainOutcome(
         corpus = corpus, shipped = shipped, model = model, oosModel = oosModel,
@@ -102,19 +130,25 @@ internal fun runTraining(dropLayer2: Boolean, previous: String?): TrainOutcome {
     )
 }
 
+/**
+ * 简介通道的预算。1500+2000 按 30.7 B/片是 ≈105 KiB 的上界（两通道各自 take(n) 吃满即最大体积），
+ * 距 128 KiB 预算约 23 KiB。超预算按 100 递减，不允许放宽硬门。
+ */
+internal const val D_MAX_FEATURES = 2000
+
 fun main(args: Array<String>) {
-    val dropLayer2 = args.contains("--drop-layer2")
     val asset = File(PATH_MODEL)
     val previous = if (asset.isFile) asset.readText(Charsets.UTF_8) else null
-    val out = runTraining(dropLayer2, previous)
+    val out = runTraining(previous)
 
     // ===================== 写盘段：内容全部成形并自检通过之后才落 =====================
     File(PATH_CORPUS).apply { parentFile?.mkdirs() }.writeText(TrainingCorpus.toTsv(out.corpus), Charsets.UTF_8)
     asset.apply { parentFile?.mkdirs() }.writeText(out.text, Charsets.UTF_8)
     File(PATH_REPORT).apply { parentFile?.mkdirs() }.writeText(out.report, Charsets.UTF_8)
 
-    println("textbook=${if (dropLayer2) "不含层②" else "含层②"} pos=${out.corpus.positives.size} neg=${out.corpus.negatives.size} features=${out.shipped.size}")
+    println("textbook=双通道 pos=${out.corpus.positives.size} neg=${out.corpus.negatives.size} features=${out.shipped.size}")
     println("model=$PATH_MODEL bytes=${out.size} md5=${out.digest}")
+    println("channels t=${out.shipped.count { it.fragment.startsWith(FilterFeatures.TITLE_PREFIX) }} d=${out.shipped.count { it.fragment.startsWith(FilterFeatures.DESC_PREFIX) }}")
     println("corpus=$PATH_CORPUS")
     val vetoReport = TrainingCorpus.keepVetoHitReport()
     val vetoHits = vetoReport.filter { it.second > 0 }
@@ -156,6 +190,12 @@ internal fun validateShipped(text: String, featureCount: Int): FilterModel {
         "写出 $featureCount 片，推理侧只读回 ${model.weights.size} 片" +
             "（小数分隔符或片段格式不对，parse 会整行静默跳过）：拒绝交出货"
     }
+    // 权重键必须带通道前缀。`parse` 会给无前缀的旧键自动补 `t:`，所以这条更多是防御：
+    // 一旦写出侧漏了前缀（既非 t: 也非 d: 的怪键），这里当场拒绝，而不是让推理侧静默归类。
+    val stray = model.weights.keys.filterNot {
+        it.startsWith(FilterFeatures.TITLE_PREFIX) || it.startsWith(FilterFeatures.DESC_PREFIX)
+    }
+    check(stray.isEmpty()) { "写出的权重键没有通道前缀：${stray.take(10)}：拒绝交出货" }
     return model
 }
 
@@ -172,13 +212,15 @@ internal fun previousDiffSection(previous: String?, shipped: FilterModel): Strin
         return@buildString
     }
     val old = FilterModel.parse(previous)
-    // 比较与上屏都用不带通道前缀的片段名：旧文件与 t:/d: 新命名空间在同一把尺上比
-    val added = shipped.weights.keys.mapTo(LinkedHashSet()) { it.substringAfter(':') } -
-        old.weights.keys.mapTo(LinkedHashSet()) { it.substringAfter(':') }
-    val removed = old.weights.keys.mapTo(LinkedHashSet()) { it.substringAfter(':') } -
-        shipped.weights.keys.mapTo(LinkedHashSet()) { it.substringAfter(':') }
+    // 按**完整片段名**（带 t:/d: 前缀）做差集：旧版侧 `parse` 已给无前缀键补过 `t:`，这里不再手工映射。
+    // 若像旧口径那样两侧都 substringAfter(':')，`t:上海` 与 `d:上海` 会被并成一片，§7 差异段系统性低估。
+    val added = shipped.weights.keys - old.weights.keys
+    val removed = old.weights.keys - shipped.weights.keys
+    val addedT = added.count { it.startsWith(FilterFeatures.TITLE_PREFIX) }
+    val removedT = removed.count { it.startsWith(FilterFeatures.TITLE_PREFIX) }
     append("- 与上一版差异：旧 md5 `${md5(previous.toByteArray(Charsets.UTF_8))}`，")
-    append("新增 ${added.size} 片，移除 ${removed.size} 片，")
+    append("新增 ${added.size} 片（t $addedT / d ${added.size - addedT}），")
+    append("移除 ${removed.size} 片（t $removedT / d ${removed.size - removedT}），")
     append("阈值 ${old.blockThreshold} → ${shipped.blockThreshold}\n")
     if (added.isNotEmpty()) append("  - 新增：${added.take(30).joinToString("、")}\n")
     if (removed.isNotEmpty()) append("  - 移除：${removed.take(30).joinToString("、")}\n")
@@ -205,7 +247,8 @@ internal fun buildReport(
     size: Int,
     digest: String,
     previous: String?,
-    dropLayer2: Boolean
+    tCount: Int,
+    dCount: Int
 ): String = buildString {
     append("# MOD-1 回测报告（2026-10-13）\n\n")
     append("> 由 `bash ./gradlew --offline :tools:trainer:train` 生成，**每次整体重写**：教材改动先改两份裁决源再重跑。\n")
@@ -219,18 +262,20 @@ internal fun buildReport(
         val rows = corpus.negatives.filter { it.layer == layer }
         append("| 负 | $name | ${rows.size} | ${rows.sumOf { it.rows }} |\n")
     }
-    append("\n本次教材：**${if (dropLayer2) "不含层②（退让版）" else "含层②（完整版）"}**。")
-    append("预置库活条目（原始行）${corpus.liveTitles} 条，折叠后正样本 ${corpus.positives.size} 条。")
+    append("\n本次教材：**双通道（题名 + 简介），层② 已退出**。")
+    append("\n\n**剔除正样本（豆瓣已核实非红，不进教材也不进负样本）${corpus.excludedPos} 行**：")
+    append(TrainingCorpus.EXCLUDED_POSITIVES.joinToString("、") { "${it.first}(${it.second})" })
+    append("。层② 退出教材：**${corpus.excludedNeg2} 条**。")
+    append("d 通道覆盖：正 **${corpus.positives.count { it.synopsis.isNotBlank() }}** / 负 **${corpus.negatives.count { it.synopsis.isNotBlank() }}**。")
+    append("原始活行 ${corpus.liveTitles + corpus.excludedPos} = 剔除 ${corpus.excludedPos} + 折叠输入 ${corpus.liveTitles}。")
     append("冲突剔除 ${corpus.conflicts.size} 条")
     if (corpus.conflicts.isNotEmpty()) append("：${corpus.conflicts.joinToString("、")}")
     append("。\n\n")
 
-    append("## 2. 阈值曲线（随包全量模型）\n\n| 阈值 | 误杀正样本 | 拦下负样本 | 负样本拦下率 |\n|---|---|---|---|\n")
+    append("## 2. 阈值曲线（随包全量模型，按推理同一路由打分）\n\n| 阈值 | 误杀正样本 | 拦下负样本 | 负样本拦下率 |\n|---|---|---|---|\n")
     val pos = corpus.positives.map { FilterInput(it.title, it.synopsis) }
     val neg = corpus.negatives.map { FilterInput(it.title, it.synopsis) }
     val n1 = corpus.negatives.filter { it.layer == TrainingCorpus.LAYER_1 }
-        .map { FilterInput(it.title, it.synopsis) }
-    val n2 = corpus.negatives.filter { it.layer == TrainingCorpus.LAYER_2 }
         .map { FilterInput(it.title, it.synopsis) }
     Learner.curve(shippedModel, pos, neg, thresholds()).forEach { p ->
         val th = if (p.threshold > 1.0) "1.01（出厂＝关闭）" else f2(p.threshold)
@@ -238,36 +283,62 @@ internal fun buildReport(
         append(pct1(100.0 * p.catchNeg / p.negTotal)).append(" |\n")
     }
 
-    // 第 3、4 节与第 2 节走同一条代码路径（Learner.curve），不再各扫一遍：
-    // 同一件事两套算法，任一侧改动就会让两张表静默对不上。curve 的 `th <= 1.0` 守卫与推理侧
-    // blocked() 的 blockingEnabled 在可达阈值上逐档等价，等价性由 LearnerTest 钉住。
-    append("\n## 3. 层② 的代价（这是它进不进教材的唯一依据）\n\n")
-    append("| 阈值 | 层① 拦下 | 层② 拦下 | 误杀正样本 |\n|---|---|---|---|\n")
-    val c1 = Learner.curve(shippedModel, pos, n1, reachable)
-    val c2 = Learner.curve(shippedModel, pos, n2, reachable)
-    reachable.forEachIndexed { i, th ->
-        append("| ").append(f2(th)).append(" | ")
-        append("${c1[i].catchNeg}/${n1.size} | ")
-        append("${c2[i].catchNeg}/${n2.size} | ")
-        append("${c1[i].killPos} |\n")
+    // G0 退化诊断读这张表：活条目"恰好 1.00"（满分饱和退化）与"恰好 0.50"（零信号退化）两档各占多少
+    append("\n分数分布（活条目 ${corpus.liveRows.size} / 层① ${n1.size}）：\n\n")
+    append("| 样本 | 恰好 0.50 | (0.50,0.75) | [0.75,0.90) | [0.90,1.00) | 恰好 1.00 |\n|---|---|---|---|---|---|\n")
+    fun bucketOf(s: Double): Int = when {
+        s <= 0.5 -> 0
+        s < 0.75 -> 1
+        s < 0.90 -> 2
+        s < 1.0 -> 3
+        else -> 4
     }
-    if (n2.isEmpty()) append("\n本版不含层②，这一列空。\n")
+    listOf(
+        "活条目" to corpus.liveRows.map { FilterInput(it.title, it.description) },
+        "层①" to n1
+    ).forEach { (name, inputs) ->
+        val c = IntArray(5)
+        inputs.forEach { c[bucketOf(shippedModel.score(it))]++ }
+        append("| $name | ${c[0]} | ${c[1]} | ${c[2]} | ${c[3]} | ${c[4]} |\n")
+    }
 
-    append("\n## 4. 留出集表现（模型没见过留出条目）\n\n")
+    append("\n## 3. 通道路由与教材覆盖\n\n")
+    val posD = corpus.positives.count { it.synopsis.isNotBlank() }
+    val negD = corpus.negatives.count { it.synopsis.isNotBlank() }
+    append("| 集合 | 走简介通道 | 走题名通道 |\n|---|---|---|\n")
+    val posDChan = corpus.positives.count { shippedModel.channelOf(FilterInput(it.title, it.synopsis)) == FilterChannel.SYNOPSIS }
+    append("| 教材正样本 | $posDChan | ${corpus.positives.size - posDChan} |\n")
+    val negDChan = corpus.negatives.count { shippedModel.channelOf(FilterInput(it.title, it.synopsis)) == FilterChannel.SYNOPSIS }
+    append("| 教材层① | $negDChan | ${corpus.negatives.size - negDChan} |\n")
+    val liveInputs = corpus.liveRows.map { FilterInput(it.title, it.description) }
+    val liveD = liveInputs.count { shippedModel.channelOf(it) == FilterChannel.SYNOPSIS }
+    append("| 活条目 ${liveInputs.size} | $liveD | ${liveInputs.size - liveD} |\n")
+    append("\nd 通道教材覆盖：正 $posD / 负 $negD（纳入判据＝简介非空；路由判据＝有效字数 ≥ ${FilterFeatures.DESC_MIN_CHARS}）。\n")
+
+    append("\n## 4. 留出集表现（模型没见过留出条目；留出条目按推理同一路由打分）\n\n")
     append("| 阈值 | 误杀留出正样本 | 拦下留出负样本 |\n|---|---|---|\n")
     Learner.curve(oosModel, holdPos, holdNeg, reachable).forEach { p ->
         append("| ").append(f2(p.threshold)).append(" | ")
         append("${p.killPos} | ${p.catchNeg}/${p.negTotal} |\n")
     }
 
-    append("\n## 5. 权重最高的 20 个片段\n\n| 片段 | 权重 | 负命中 | 正命中 |\n|---|---|---|---|\n")
-    shipped.take(20).forEach {
+    val topT = shipped.filter { it.fragment.startsWith(FilterFeatures.TITLE_PREFIX) }
+    val topD = shipped.filter { it.fragment.startsWith(FilterFeatures.DESC_PREFIX) }
+    append("\n## 5. 权重最高的片段（分通道各取前 10）\n\n")
+    append("### 5.1 题名通道 `t:`\n\n| 片段 | 权重 | 负命中 | 正命中 |\n|---|---|---|---|\n")
+    topT.take(10).forEach {
+        append("| `${it.fragment}` | ${f4(it.weight)} | ${it.negHits} | ${it.posHits} |\n")
+    }
+    append("\n### 5.2 简介通道 `d:`\n\n| 片段 | 权重 | 负命中 | 正命中 |\n|---|---|---|---|\n")
+    topD.take(10).forEach {
         append("| `${it.fragment}` | ${f4(it.weight)} | ${it.negHits} | ${it.posHits} |\n")
     }
 
-    append("\n## 6. support 直方图（负命中数 → 片段个数）\n\n| 负命中 | 片段数 |\n|---|---|\n")
-    shipped.groupingBy { it.negHits.coerceAtMost(9) }.eachCount().toSortedMap().forEach { (k, v) ->
-        append("| ${if (k == 9) "9+" else k} | $v |\n")
+    append("\n## 6. support 直方图（负命中数 → 片段个数，按通道分列）\n\n| 负命中 | 题名 t | 简介 d |\n|---|---|---|\n")
+    val hT = topT.groupingBy { it.negHits.coerceAtMost(9) }.eachCount()
+    val hD = topD.groupingBy { it.negHits.coerceAtMost(9) }.eachCount()
+    (hT.keys + hD.keys).toSortedSet().forEach { k ->
+        append("| ${if (k == 9) "9+" else k} | ${hT[k] ?: 0} | ${hD[k] ?: 0} |\n")
     }
 
     append("\n## 7. 模型文件\n\n")
@@ -275,6 +346,8 @@ internal fun buildReport(
     append("- 体积：**$size B**（预算 131072 B）\n")
     append("- md5：**$digest**\n")
     append("- 特征数：${shipped.size}，出厂 `block_threshold=${FilterModel.DISABLED_THRESHOLD}`（不可达＝阶段二关闭）\n")
+    append("- 特征：t 通道 **$tCount** 片 / d 通道 **$dCount** 片 / 合计 ${shipped.size} 片（`feature_domain=title_ngram+desc_ngram`）\n")
+    append("- 预算：t `max_features=${shippedModel.meta.getValue("max_features")}` + d `d_max_features=$D_MAX_FEATURES` ≈ 上界 105 KiB，硬门 131072 B\n")
     append("- 写出后立刻用推理侧 `FilterModel.parse` 回读核对：阈值、`blockingEnabled`、")
     append("读回片数 == 写出片数（出货闸门 validateShipped），任一条不过就不会有这份文件\n")
     append(previousDiffSection(previous, shippedModel))
@@ -314,5 +387,21 @@ internal fun buildReport(
         if (leaked.size > shown.size) {
             append("  - ……另有 ${leaked.size - shown.size} 条未列\n")
         }
+    }
+
+    // 9.1 简介通道（d）参与训练的条数与残留口径（R25 最小版：标题 + 条数 + 一句理由，不列字符种类）
+    val posDn = corpus.positives.count { it.synopsis.isNotBlank() }
+    val negDn = corpus.negatives.count { it.synopsis.isNotBlank() }
+    append("\n### 9.1 简介通道（d）参与条数与残留口径\n\n")
+    append("- 参与 d 通道训练的条数 = 正 $posDn + 负 $negDn = ${posDn + negDn}。\n")
+    append("- 简介的切段规则本身就是字母表白名单（`FilterFeatures.synopsisFeatures` 第 8 步按 `isEffective` 切段），")
+    append("字母表外的字符在切段那一步已被丢弃；逐字符残留要另立口径、留给下一轮，本节不重复列字符种类。\n")
+    // R21-④：非空但有效字数为 0 的简介会静默产出空 d 特征集，核一次条数（纯函数，不吞）
+    val zeroCharRows = rows.filter { it.synopsis.isNotBlank() }
+        .count { FilterFeatures.synopsisFeatures(it.title, it.synopsis).effectiveChars == 0 }
+    if (zeroCharRows == 0) {
+        append("- 非空简介但**有效字数为 0**（切段后什么都不剩、静默产出空 d 特征集）的行：**0 条**。\n")
+    } else {
+        append("- 非空简介但**有效字数为 0** 的行：**$zeroCharRows 条**（这些条目走 d 通道时拿不到任何片段，须人工核对）。\n")
     }
 }

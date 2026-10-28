@@ -1,5 +1,6 @@
 package com.redtv.tv.trainer
 
+import com.redtv.tv.core.spider.FilterFeatures
 import com.redtv.tv.core.spider.FilterModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -12,16 +13,28 @@ class GeneratedHygieneTest {
 
     private val md5Ok = "0000000000000000000000000000000a"
 
-    private fun modelText(pos: Int = 3, neg1: Int = 2, neg2: Int = 1, threshold: String = "1.01", featureCount: Int = 2) =
-        buildString {
-            append("# redtv MOD-1 本地过滤模型（:tools:trainer:train 生成，勿手改）\n")
-            append("pos_count=$pos\nneg1_count=$neg1\nneg2_count=$neg2\n")
-            append("feature_count=$featureCount\nblock_threshold=$threshold\n")
-            append(FilterModel.WEIGHTS_MARKER).append('\n')
-            append("总裁\t1.5\t# neg=2 pos=0\n").append("长桥\t1.25\t# neg=1 pos=0\n")
-        }
+    /** 双通道默认夹具：t/d 各 1 片、层② 退出、meta 读数字字与代码常量对齐，`自洽的五件` 才立得住 */
+    private fun modelText(
+        pos: Int = 3, neg1: Int = 2, neg2: Int = 0, threshold: String = "1.01",
+        featureCount: Int = 2, tCount: Int = 1, dCount: Int = 1,
+        domain: String = "title_ngram+desc_ngram", version: String = "2",
+        descMax: Int = FilterFeatures.DESC_MAX_CHARS, descMin: Int = FilterFeatures.DESC_MIN_CHARS,
+        excludedPos: Int = TrainingCorpus.EXCLUDED_POSITIVES.size,
+        dPos: Int = 1, dNeg: Int = 1,
+        weights: String = "t:总裁\t1.5\t# neg=2 pos=0\nd:长桥\t1.25\t# neg=1 pos=0\n"
+    ) = buildString {
+        append("# redtv MOD-1 本地过滤模型（:tools:trainer:train 生成，勿手改）\n")
+        append("model_version=$version\nfeature_domain=$domain\n")
+        append("pos_count=$pos\nneg1_count=$neg1\nneg2_count=$neg2\n")
+        append("excluded_pos_count=$excludedPos\nd_pos_count=$dPos\nd_neg_count=$dNeg\n")
+        append("desc_max_chars=$descMax\ndesc_min_chars=$descMin\n")
+        append("t_feature_count=$tCount\nd_feature_count=$dCount\n")
+        append("feature_count=$featureCount\nblock_threshold=$threshold\n")
+        append(FilterModel.WEIGHTS_MARKER).append('\n')
+        append(weights)
+    }
 
-    private fun corpusText(pos: Int = 3, neg1: Int = 2, neg2: Int = 1) = buildString {
+    private fun corpusText(pos: Int = 3, neg1: Int = 2, neg2: Int = 0) = buildString {
         append("# 教材派生表\n")
         append("layer\tnorm_title\ttitle\tyear\trows\tsources\n")
         repeat(pos) { append("pos\tt$it\t题名$it\t2020\t1\tasset:live:2020\n") }
@@ -29,20 +42,23 @@ class GeneratedHygieneTest {
         repeat(neg2) { append("neg2\tr$it\t不收$it\t2018\t1\tlabel#3\n") }
     }
 
-    private fun reportText(pos: Int = 3, neg1: Int = 2, neg2: Int = 1, md5: String = md5Ok, bytes: Int = 999, features: Int = 2) =
-        buildString {
-            append("# MOD-1 回测报告\n\n## 1. 教材规模\n\n")
-            append("| 侧 | 层 | 条数（折叠后）| 折进来的原始裁决行 |\n|---|---|---|---|\n")
-            append("| 正 | 预置库活条目 | $pos | 879 |\n")
-            append("| 负 | ① 内容非红 | $neg1 | 186 |\n")
-            append("| 负 | ② 红而用户不收 | $neg2 | 34 |\n")
-            append("\n## 4. 留出集表现（模型没见过留出条目）\n\n")
-            append("| 阈值 | 误杀留出正样本 | 拦下留出负样本 |\n|---|---|---|\n| 0.90 | 0 | 1/2 |\n")
-            append("\n## 5. 权重最高的 20 个片段\n\n## 7. 模型文件\n\n")
-            append("- 体积：**$bytes B**（预算 131072 B）\n")
-            append("- md5：**$md5**\n")
-            append("- 特征数：$features，出厂 `block_threshold=1.01`（不可达＝阶段二关闭）\n")
-        }
+    private fun reportText(
+        pos: Int = 3, neg1: Int = 2, neg2: Int = 0, md5: String = md5Ok, bytes: Int = 999,
+        features: Int = 2, dPos: Int = 1, dNeg: Int = 1, includeDCover: Boolean = true
+    ) = buildString {
+        append("# MOD-1 回测报告\n\n## 1. 教材规模\n\n")
+        append("| 侧 | 层 | 条数（折叠后）| 折进来的原始裁决行 |\n|---|---|---|---|\n")
+        append("| 正 | 预置库活条目 | $pos | 879 |\n")
+        append("| 负 | ① 内容非红 | $neg1 | 186 |\n")
+        append("| 负 | ② 红而用户不收 | $neg2 | 34 |\n")
+        if (includeDCover) append("d 通道覆盖：正 **$dPos** / 负 **$dNeg**。\n")
+        append("\n## 4. 留出集表现（模型没见过留出条目）\n\n")
+        append("| 阈值 | 误杀留出正样本 | 拦下留出负样本 |\n|---|---|---|\n| 0.90 | 0 | 1/2 |\n")
+        append("\n## 5. 权重最高的 20 个片段\n\n## 7. 模型文件\n\n")
+        append("- 体积：**$bytes B**（预算 131072 B）\n")
+        append("- md5：**$md5**\n")
+        append("- 特征数：$features，出厂 `block_threshold=1.01`（不可达＝阶段二关闭）\n")
+    }
 
     private val ledgerOk = "pool\tid\ttitle\tyear\tsynmatch\tverdict\tnote\tlabeled_at\n" +
         "E\t1\t甲\t2020\t未比\tnotred\tnote\t2026-10-26T10:00\n" +
@@ -176,15 +192,95 @@ class GeneratedHygieneTest {
         assertEquals("盘上生成件不自洽：\n" + GeneratedHygiene.format(f), emptyList<Finding>(), f.filter { it.fatal })
     }
 
-    /** 实盘锚点：这六个数是 2026-10-28 从文件里读出来的，不是抄 spec */
+    // ---- 双通道新检查：每条正负配对（夹具默认全绿，逐条打破一次当场红）----
+
     @Test
-    fun `真仓库的读数就是这几个数`() {
-        val model = FilterModel.parse(trainerRepoFile("app", "src", "main", "assets", "filter_model.txt").readText(Charsets.UTF_8))
-        assertEquals(864, model.meta.getValue("pos_count").toInt())
-        assertEquals(194, model.meta.getValue("neg1_count").toInt())
-        assertEquals(47, model.meta.getValue("neg2_count").toInt())
-        assertEquals(1500, model.weights.size)
+    fun `d 片被写成 t 片（前缀丢失）会让 t 分项与实际不符`() {
+        // 两片都挂 t: → meta 说 t 1 d 1，实际 t: 有 2 片，前缀丢失在这条上露头
+        val f = GeneratedHygiene.check(
+            input(modelText = modelText(weights = "t:总裁\t1.5\t# n=2 p=0\nt:长桥\t1.25\t# n=1 p=0\n"))
+        )
+        assertTrue("要点名 t_feature_count 与实际不符：${f.map { it.problem }}",
+            f.any { it.fatal && it.problem.contains("t_feature_count") })
+    }
+
+    @Test
+    fun `t 加 d 不等于实际片数就报`() {
+        val f = GeneratedHygiene.check(input(modelText = modelText(tCount = 3, dCount = 5)))
+        assertTrue("要点名 t+d≠片数：${f.map { it.problem }}",
+            f.any { it.fatal && it.problem.contains("实际片数") })
+    }
+
+    @Test
+    fun `层② 进教材就是致命`() {
+        val f = GeneratedHygiene.check(input(modelText = modelText(neg2 = 1)))
+        assertTrue("要点名层②：${f.map { it.problem }}",
+            f.any { it.fatal && it.problem.contains("层② 不许进教材") })
+    }
+
+    @Test
+    fun `feature_domain 不对就报`() {
+        val f = GeneratedHygiene.check(input(modelText = modelText(domain = "title_ngram")))
+        assertTrue("要点名 feature_domain：${f.map { it.problem }}",
+            f.any { it.fatal && it.problem.contains("feature_domain") })
+    }
+
+    @Test
+    fun `model_version 不是 2 就报`() {
+        val f = GeneratedHygiene.check(input(modelText = modelText(version = "1")))
+        assertTrue("要点名 model_version：${f.map { it.problem }}",
+            f.any { it.fatal && it.problem.contains("model_version") })
+    }
+
+    @Test
+    fun `desc 常量与代码不符就报`() {
+        val f = GeneratedHygiene.check(input(modelText = modelText(descMax = 999)))
+        assertTrue("要点名 desc_max_chars：${f.map { it.problem }}",
+            f.any { it.fatal && it.problem.contains("desc_max_chars") })
+    }
+
+    @Test
+    fun `excluded_pos_count 与剔除清单不符就报`() {
+        val f = GeneratedHygiene.check(input(modelText = modelText(excludedPos = TrainingCorpus.EXCLUDED_POSITIVES.size + 1)))
+        assertTrue("要点名 excluded_pos_count：${f.map { it.problem }}",
+            f.any { it.fatal && it.problem.contains("excluded_pos_count") })
+    }
+
+    @Test
+    fun `报告缺 d 通道覆盖两数就报`() {
+        val f = GeneratedHygiene.check(input(reportText = reportText(includeDCover = false)))
+        assertTrue("要点名 d 通道覆盖：${f.map { it.problem }}",
+            f.any { it.fatal && it.problem.contains("d 通道覆盖") })
+    }
+
+    @Test
+    fun `报告 d 正覆盖与 meta 不符就报`() {
+        val f = GeneratedHygiene.check(input(reportText = reportText(dPos = 9)))
+        assertTrue("要点名 d 正覆盖不符：${f.map { it.problem }}",
+            f.any { it.fatal && it.problem.contains("d 正覆盖") })
+    }
+
+    /** 实盘锚点：这些读数从 TrainingCorpus 与模型自身派生，绝不再手抄五个数（R27，与 R23 同源） */
+    @Test
+    fun `真仓库的读数由教材与模型自派生`() {
+        val modelFile = trainerRepoFile("app", "src", "main", "assets", "filter_model.txt")
+        val model = FilterModel.parse(modelFile.readText(Charsets.UTF_8))
+        val corpus = TrainingCorpus.build()
+        // 教材侧读数现场数出来，meta 只是抄一份——两处必须同源
+        assertEquals(corpus.positives.size, model.meta.getValue("pos_count").toInt())
+        assertEquals(corpus.negatives.count { it.layer == TrainingCorpus.LAYER_1 }, model.meta.getValue("neg1_count").toInt())
+        // 层② 已退出教材：meta 必须是 0，且教材里也不许有层②
+        assertEquals(0, model.meta.getValue("neg2_count").toInt())
+        assertEquals(0, corpus.negatives.count { it.layer == TrainingCorpus.LAYER_2 })
+        // 片数：meta 的 t/d 分项之和 == 实际片数 == 各自前缀计数
+        val t = model.meta.getValue("t_feature_count").toInt()
+        val d = model.meta.getValue("d_feature_count").toInt()
+        assertEquals(model.weights.size, t + d)
+        assertEquals(model.weights.keys.count { it.startsWith(FilterFeatures.TITLE_PREFIX) }, t)
+        assertEquals(model.weights.keys.count { it.startsWith(FilterFeatures.DESC_PREFIX) }, d)
+        // 体积从文件实测，且必须落在预算内（不再抄 46099）
+        assertEquals(modelFile.readBytes().size.toLong(), modelFile.length())
+        assertTrue("模型体积 ${modelFile.length()} 超出预算", modelFile.length() in 1..131072L)
         assertEquals(1.01, model.blockThreshold, 1e-9)
-        assertEquals(46099, trainerRepoFile("app", "src", "main", "assets", "filter_model.txt").length().toInt())
     }
 }

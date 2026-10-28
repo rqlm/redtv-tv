@@ -1,5 +1,6 @@
 package com.redtv.tv.trainer
 
+import com.redtv.tv.core.spider.FilterFeatures
 import com.redtv.tv.core.spider.FilterModel
 import java.io.File
 
@@ -69,6 +70,60 @@ internal object GeneratedHygiene {
             out.add(Finding(PATH_MODEL, "模型 meta 里读不到 feature_count", true))
         } else if (declaredFeatures != model.weights.size) {
             out.add(Finding(PATH_MODEL, "meta 自报特征数 $declaredFeatures，实际片数 ${model.weights.size}", true))
+        }
+
+        // 1b) 双通道：前缀、t/d 分项、v2 meta 读数（判据全部从代码常量或模型自身派生，不钉写死计数）
+        val stray = model.weights.keys.filterNot {
+            it.startsWith(FilterFeatures.TITLE_PREFIX) || it.startsWith(FilterFeatures.DESC_PREFIX)
+        }
+        if (stray.isNotEmpty()) {
+            out.add(Finding(PATH_MODEL, "权重键没有 t:/d: 前缀：${stray.take(10)}", true))
+        }
+        val tMeta = model.meta["t_feature_count"]?.toIntOrNull()
+        val dMeta = model.meta["d_feature_count"]?.toIntOrNull()
+        if (tMeta == null || dMeta == null) {
+            out.add(Finding(PATH_MODEL, "模型 meta 缺 t_feature_count / d_feature_count", true))
+        } else if (tMeta + dMeta != model.weights.size) {
+            out.add(Finding(PATH_MODEL, "t($tMeta) + d($dMeta) ≠ 实际片数 ${model.weights.size}", true))
+        } else if (tMeta != model.weights.keys.count { it.startsWith(FilterFeatures.TITLE_PREFIX) }) {
+            out.add(Finding(PATH_MODEL, "t_feature_count=$tMeta 与实际 t: 片数不符", true))
+        } else if (dMeta != model.weights.keys.count { it.startsWith(FilterFeatures.DESC_PREFIX) }) {
+            out.add(Finding(PATH_MODEL, "d_feature_count=$dMeta 与实际 d: 片数不符", true))
+        }
+        if (model.meta["neg2_count"] != "0") {
+            out.add(Finding(PATH_MODEL, "neg2_count=${model.meta["neg2_count"]}，层② 不许进教材", true))
+        }
+        if (model.meta["feature_domain"] != "title_ngram+desc_ngram") {
+            out.add(Finding(PATH_MODEL, "feature_domain=${model.meta["feature_domain"]}", true))
+        }
+        if (model.meta["model_version"] != "2") {
+            out.add(Finding(PATH_MODEL, "model_version=${model.meta["model_version"]}，应为 2", true))
+        }
+        if (model.meta["desc_max_chars"] != FilterFeatures.DESC_MAX_CHARS.toString() ||
+            model.meta["desc_min_chars"] != FilterFeatures.DESC_MIN_CHARS.toString()
+        ) {
+            out.add(Finding(PATH_MODEL, "desc_max_chars/desc_min_chars 与代码常量不一致", true))
+        }
+        if (model.meta["excluded_pos_count"] != TrainingCorpus.EXCLUDED_POSITIVES.size.toString()) {
+            out.add(
+                Finding(
+                    PATH_MODEL,
+                    "excluded_pos_count=${model.meta["excluded_pos_count"]}，应为 ${TrainingCorpus.EXCLUDED_POSITIVES.size}",
+                    true
+                )
+            )
+        }
+        // d 覆盖：报告 §1 的两个数必须与 meta 的 d_pos_count/d_neg_count 同源
+        val dCover = Regex("d 通道覆盖：正 \\*\\*(\\d+)\\*\\* / 负 \\*\\*(\\d+)\\*\\*").find(i.reportText)
+        if (dCover == null) {
+            out.add(Finding(PATH_REPORT, "报告 §1 读不出 d 通道覆盖两数", true))
+        } else {
+            if (dCover.groupValues[1] != model.meta["d_pos_count"]) {
+                out.add(Finding(PATH_REPORT, "报告 §1 d 正覆盖 ${dCover.groupValues[1]} ≠ meta d_pos_count", true))
+            }
+            if (dCover.groupValues[2] != model.meta["d_neg_count"]) {
+                out.add(Finding(PATH_REPORT, "报告 §1 d 负覆盖 ${dCover.groupValues[2]} ≠ meta d_neg_count", true))
+            }
         }
 
         // 2) 模型 vs 报告 §7：md5、体积、特征数、阈值字面

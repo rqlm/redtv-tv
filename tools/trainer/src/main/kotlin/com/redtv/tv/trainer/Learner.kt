@@ -130,7 +130,7 @@ object Learner {
      */
     fun render(features: List<Feature>, meta: Map<String, String>): String = buildString {
         append("# redtv MOD-1 本地过滤模型（:tools:trainer:train 生成，勿手改）\n")
-        append("# 判断依据只有题名里的字符片段；拦停开关就是 block_threshold 这一行\n")
+        append("# 判断依据是片段：简介为主、题名兜底，走哪一路由由推理侧按有效字数决定；拦停开关就是 block_threshold 这一行\n")
         meta.forEach { (k, v) -> append(k).append('=').append(v).append('\n') }
         append(FilterModel.WEIGHTS_MARKER).append('\n')
         features.forEach { f ->

@@ -26,7 +26,7 @@ class ShippedModelFreshnessTest {
     @Test
     fun `随包模型必须等于当前教材现场重训的产物`() {
         assertTrue("没有随包模型：先跑 bash ./gradlew --offline :tools:trainer:train", shippedModel.isFile)
-        val fresh = runTraining(dropLayer2 = false, previous = null)
+        val fresh = runTraining(previous = null)
         val onDisk = shippedModel.readText(Charsets.UTF_8)
         assertEquals(
             "随包模型与「当前教材现场重训」的产物不是同一份：要么教材改了没重训，要么模型被手改过",
@@ -45,16 +45,17 @@ class ShippedModelFreshnessTest {
     }
 
     /**
-     * 派生表头部那行「正样本=预置库活条目(N)」的 N 必须**等于现场数出来的活条目数**——
-     * 它曾经写死成 879，于是每裁一次片库就过期一次。现在它由 [TrainingCorpus.build] 现数，
-     * 这条钉的是"它确实是现数的"，不是"它是 879"。
+     * 派生表头部那行「正样本=预置库活条目(N)」的 N 必须**等于现场数出来的折叠输入行数**——
+     * 它曾经写死成 879，于是每裁一次片库就过期一次。现在它由 [TrainingCorpus.build] 现数（剔除 8 部后的
+     * 折叠输入行数），这条钉的是"它确实是现数的"，不是"它是某个写死的数"。
+     * 用 [TrainingCorpus.readLiveTitles] 会拿到剔除**前**的全活行数，与头部口径不同，永不吻合。
      */
     @Test
     fun `派生表头部的活条目数是现场数出来的`() {
         val header = shippedCorpus.readLines().first { it.startsWith("# 正样本=") }
         val declared = Regex("预置库活条目\\((\\d+)\\)").find(header)?.groupValues?.get(1)?.toIntOrNull()
         assertTrue("派生表头部读不出活条目数：$header", declared != null)
-        val live = TrainingCorpus.readLiveTitles().size
-        assertEquals("派生表头部与现场数出来的活条目数对不上", live, declared)
+        val live = TrainingCorpus.build().liveTitles
+        assertEquals("派生表头部与现场数出来的折叠输入行数对不上", live, declared)
     }
 }
