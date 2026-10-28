@@ -49,16 +49,20 @@ object Q6Report {
         )
     }
 
-    /** 空清单＝两条实现对得上；非空＝逐条点名，一条都不许吞 */
+    /**
+     * 闭环侧的现算：与报告侧（`ScoreLibrary`）**同一口径**把题名 + 简介一起交给模型，
+     * 只改一边就会在这里当场报不齐——那是这两份独立实现互校的设计意图。
+     * 空清单＝两条实现对得上；非空＝逐条点名，一条都不许吞。
+     */
     fun align(r: View, rows: List<VideoRow>, m: FilterModel): List<String> = problemsOf(
         r,
         View(
             threshold = r.threshold,
             live = rows.count { it.live },
             tomb = rows.count { !it.live },
-            suspectIds = rows.filter { it.live && m.score(FilterInput(it.title)) >= r.threshold }
+            suspectIds = rows.filter { it.live && m.score(FilterInput(it.title, it.description)) >= r.threshold }
                 .map { it.numericId }.toSet(),
-            controlHit = rows.count { !it.live && m.score(FilterInput(it.title)) >= r.threshold }
+            controlHit = rows.count { !it.live && m.score(FilterInput(it.title, it.description)) >= r.threshold }
         )
     )
 

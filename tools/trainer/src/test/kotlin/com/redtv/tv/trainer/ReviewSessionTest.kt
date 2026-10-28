@@ -1,5 +1,6 @@
 package com.redtv.tv.trainer
 
+import com.redtv.tv.core.spider.FilterChannel
 import com.redtv.tv.core.spider.FilterModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -22,7 +23,8 @@ class ReviewSessionTest {
         assetLiveIn: Set<String> = emptySet(),
         deviceLiveIn: Set<String> = emptySet(),
         purgeError: String? = null,
-        gateGreen: Boolean = true
+        gateGreen: Boolean = true,
+        modelIn: FilterModel = model
     ) {
         var ledger = ledgerText
         var table = tableText
@@ -33,7 +35,7 @@ class ReviewSessionTest {
         var purgeError = purgeError
 
         val session = ReviewSession(
-            model = model,
+            model = modelIn,
             rows = rowsIn,
             evidence = EvidenceIndex(mapOf("真红军长" to setOf("2012")), setOf("真红军长")),
             writers = Writers(
@@ -412,5 +414,61 @@ class ReviewSessionTest {
         assertEquals(0, p.debt)
         assertEquals(0, p.queueLeft)
         assertFalse("clear 必须是四条与门，回测绿也算一条", p.clear)
+    }
+
+    // ---- Task 7：会话侧接简介（分数、通道标识、落批的裁决行）--------------------
+
+    /** 双通道小权重表：`t:总裁` 只有题名路命中，`d:乡下` 只有简介路命中 */
+    private val dualModel = FilterModel(
+        weights = mapOf("t:总裁" to 5.0, "d:乡下" to 6.0),
+        blockThreshold = FilterModel.DISABLED_THRESHOLD
+    )
+
+    /** 32 个有效字，够 `FilterFeatures.DESC_MIN_CHARS`（30）才会被路由到简介通道 */
+    private val longSynopsis = "乡下出生的少年十岁进城打工，二十年后再回故乡，母亲那间面馆已经关了门。"
+
+    @Test
+    fun `候选把简介一起交给模型并标出证据来自简介`() {
+        val h = Harness(
+            listOf(video("1", "总裁的替身新娘", description = longSynopsis)),
+            modelIn = dualModel
+        )
+        val c = h.session.current()!!
+        assertEquals(FilterChannel.SYNOPSIS, c.channel)
+        assertEquals("乡下", c.reason)
+        assertTrue("卡片那行要带通道标识：${h.session.noteOf(c)}",
+            h.session.noteOf(c).contains("score=0.9975（简介）"))
+    }
+
+    @Test
+    fun `短简介走题名兜底并标出题名`() {
+        val h = Harness(listOf(video("1", "总裁的替身新娘")), modelIn = dualModel)
+        val c = h.session.current()!!
+        assertEquals(FilterChannel.TITLE, c.channel)
+        assertTrue("卡片那行要带通道标识：${h.session.noteOf(c)}",
+            h.session.noteOf(c).contains("score=0.9933（题名）"))
+    }
+
+    @Test
+    fun `旧模型没有简介通道时逐位兼容并标题名`() {
+        // 随包这份之前的旧模型（无前缀键 → parse 后只有 t: 权重）：喂了简介也照样走题名
+        val h = Harness(listOf(video("1", "总裁的替身新娘", description = longSynopsis)), modelIn = model)
+        val c = h.session.current()!!
+        assertEquals(FilterChannel.TITLE, c.channel)
+        assertEquals("总裁", c.reason)
+        assertTrue(h.session.noteOf(c).contains("（题名）"))
+    }
+
+    @Test
+    fun `落批的裁决行要带上这条的简介`() {
+        val h = Harness(
+            listOf(video("1", "总裁的替身新娘", description = longSynopsis)),
+            modelIn = dualModel,
+            assetLiveIn = setOf(mergeKey("总裁的替身新娘", "2026"))
+        )
+        h.session.actKey("2")
+        assertTrue(h.session.confirm() is Outcome.Advanced)
+        val b = h.session.batchSnapshot().single()
+        assertEquals(longSynopsis, b.synopsis)
     }
 }

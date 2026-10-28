@@ -176,11 +176,11 @@ internal object Retrain {
 
     /** 存疑侧只看活条目：墓碑是已判死的，它们命中再多也不是模型今天该拦的新东西 */
     fun suspectsAt(m: FilterModel, rows: List<VideoRow>, line: Double): Int =
-        rows.count { it.live && m.score(FilterInput(it.title)) >= line }
+        rows.count { it.live && m.score(FilterInput(it.title, it.description)) >= line }
 
     /** 反向对照只看墓碑：这一路是模型成熟度唯一不掺水的读数 */
     fun controlHitAt(m: FilterModel, rows: List<VideoRow>, line: Double): Int =
-        rows.count { !it.live && m.score(FilterInput(it.title)) >= line }
+        rows.count { !it.live && m.score(FilterInput(it.title, it.description)) >= line }
 
     /**
      * 同一份快照、两个模型的对照。
@@ -190,8 +190,10 @@ internal object Retrain {
      */
     fun compare(before: FilterModel, after: FilterModel, rows: List<VideoRow>, purged: Set<String>): Deltas {
         val live = rows.filter { it.live }
-        val oldKeys = live.filter { before.score(FilterInput(it.title)) >= LINE_075 }.map { it.key }
-        val newKeys = live.filter { after.score(FilterInput(it.title)) >= LINE_075 }.map { it.key }
+        fun keys(m: FilterModel) =
+            live.filter { m.score(FilterInput(it.title, it.description)) >= LINE_075 }.map { it.key }
+        val oldKeys = keys(before)
+        val newKeys = keys(after)
         return Deltas(
             suspectsOld = oldKeys.size,
             suspectsNew = newKeys.size,
@@ -361,8 +363,10 @@ internal object Retrain {
                 .append(d.controlNew).append("</li></ul>")
         }
         r.absorption?.let { a ->
-            if (a.unabsorbed.isNotEmpty() || a.unlearnable.isNotEmpty() || a.ruleOnly.isNotEmpty()) {
-                append("<h4>4. 吸收门三种收口</h4><ul>")
+            if (a.unabsorbed.isNotEmpty() || a.unlearnable.isNotEmpty() || a.ruleOnly.isNotEmpty() ||
+                a.excludedFromModel.isNotEmpty()
+            ) {
+                append("<h4>4. 吸收门四种收口</h4><ul>")
                 a.unabsorbed.forEach { (title, score) ->
                     append("<li>未吸收：").append(ReviewPage.esc(title)).append(" score=")
                         .append(ReviewIo.formatScore(score)).append("</li>")
@@ -371,6 +375,8 @@ internal object Retrain {
                     .append(ReviewPage.esc(a.unlearnable.joinToString("、"))).append("</li>")
                 if (a.ruleOnly.isNotEmpty()) append("<li>只靠规则（形态拒收，不进教材）：")
                     .append(ReviewPage.esc(a.ruleOnly.joinToString("、"))).append("</li>")
+                if (a.excludedFromModel.isNotEmpty()) append("<li>层② 不进教材（红而用户不收，模型可学桶之外）：")
+                    .append(ReviewPage.esc(a.excludedFromModel.joinToString("、"))).append("</li>")
                 append("</ul>")
             }
         }

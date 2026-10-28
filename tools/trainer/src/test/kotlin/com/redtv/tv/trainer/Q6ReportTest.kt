@@ -133,6 +133,27 @@ class Q6ReportTest {
             listOf("存疑条目逐行不齐：报告侧 1 条、闭环侧 1 条；只在报告侧 [11]、只在闭环侧 [22]"), problems)
     }
 
+    /**
+     * 报告侧与闭环侧是两份独立实现（`Q6Report.kt:10` 注释原文），本任务两边必须**同一口径**接简介。
+     * 这两条用「只有 `d:` 权重的模型 + 一条 ≥30 有效字的简介」把差异放大到必然：
+     * 闭环侧只要有一处还只喂题名，`align` 就会报不齐。
+     */
+    @Test
+    fun `align 闭环侧的存疑集合也要按简介打分`() {
+        val rows = listOf(row(11, "甲乙丙丁戊", "2001", live = true, description = longSynopsis))
+        val md = report(1, 0, "0.9000", 0, listOf("| 1 | 11 | 甲乙丙丁戊 | 2001 |  | 0.9999 | `乡下` |"))
+        val problems = Q6Report.align(Q6Report.parse(md, 0.90), rows, synopsisModel)
+        assertEquals("闭环侧没把简介交给模型（报告侧 vs 闭环侧）：$problems", emptyList<String>(), problems)
+    }
+
+    @Test
+    fun `align 闭环侧的反向对照也要按简介打分`() {
+        val rows = listOf(row(12, "甲乙丙丁戊", "2001", live = false, description = longSynopsis))
+        val md = report(0, 1, "0.9000", 1, emptyList())
+        val problems = Q6Report.align(Q6Report.parse(md, 0.90), rows, synopsisModel)
+        assertEquals("墓碑侧没把简介交给模型：$problems", emptyList<String>(), problems)
+    }
+
     @Test
     fun `两条实现对同一份 asset 库给出同一批存疑条目`() {
         val db = trainerRepoFile(TrainingCorpus.PATH_DB)
@@ -152,9 +173,9 @@ class Q6ReportTest {
         assertEquals(Retrain.controlHitAt(model, rows, Retrain.LINE_090), view.controlHit)
     }
 
-    private fun row(id: Long, title: String, year: String?, live: Boolean) = VideoRow(
+    private fun row(id: Long, title: String, year: String?, live: Boolean, description: String = "") = VideoRow(
         id = id.toString(), title = title, year = year, category = "", typeName = "",
-        sourceName = "", description = "", episodeCount = 1, lineCount = 1, createTime = 0L,
+        sourceName = "", description = description, episodeCount = 1, lineCount = 1, createTime = 0L,
         live = live, fromDevice = false
     )
 
@@ -181,4 +202,11 @@ class Q6ReportTest {
 
     /** 命中 `非红` 就顶到 1.0、其余题名仍 0.5：夹具里存疑集合只由「谁带这个词」决定 */
     private val hitModel: FilterModel = FilterModel(mapOf("t:非红" to 20.0), FilterModel.DISABLED_THRESHOLD)
+
+    /** 只有 `d:` 一片权重：不喂简介就永远停在 0.5，喂了够长的简介必然越过 0.90 */
+    private val synopsisModel: FilterModel =
+        FilterModel(mapOf("d:乡下" to 9.0), FilterModel.DISABLED_THRESHOLD)
+
+    /** 32 个有效字，过 `FilterFeatures.DESC_MIN_CHARS`（30）这道路由闸 */
+    private val longSynopsis = "乡下出生的少年十岁进城打工，二十年后再回故乡，母亲那间面馆已经关了门。"
 }

@@ -28,13 +28,38 @@ class ReviewAbsorptionTest {
     }
 
     @Test
+    fun `层二红而不要不进模型分母`() {
+        // Task 6 起层② 就不进教材（`TrainingCorpus` 的 `excludedNeg2`、随包模型 meta 里 neg2_count=0），
+        // 所以「要求 RED_REJECT 被模型吸收」这条门永远是红的。旧断言（用有 `t:总裁` 权重的模型判它被吸收）
+        // 在这轮改成：无论模型认不认得，它都必须明确落在 excludedFromModel 里，且不进 unabsorbed 分母。
+        val r = ReviewAbsorption.gate(FilterModel.EMPTY, listOf(row("总裁小甜妻", Verdict.RED_REJECT)))
+        assertEquals(listOf("总裁小甜妻"), r.excludedFromModel)
+        assertTrue("层② 不进分母，空模型也不算失败", r.passed)
+        assertTrue(r.unabsorbed.isEmpty())
+        assertTrue("不许再混进「零片段学不到」那一桶", r.unlearnable.isEmpty())
+    }
+
+    @Test
     fun `满分题名不会被当成学不到`() {
         // sigmoid 取得到恰好 1.0（记忆里的出包门有 2 部打到满分）：门是"<=0.5 才算没学"，
-        // 这条钉住它没被写成 ">=0.5"，否则满分那批反而全被当成未吸收
+        // 这条钉住它没被写成 ">=0.5"；RED_REJECT 现在压根不进模型，这个边界改由 NOTRED 承载
         val model = FilterModel(mapOf("t:总裁" to 99.0), FilterModel.DISABLED_THRESHOLD)
-        val r = ReviewAbsorption.gate(model, listOf(row("总裁小甜妻", Verdict.RED_REJECT)))
+        val r = ReviewAbsorption.gate(model, listOf(row("总裁小甜妻", Verdict.NOTRED)))
         assertTrue(r.passed)
         assertTrue(r.unabsorbed.isEmpty())
+        assertTrue("层① 不许落进 excludedFromModel 那一桶", r.excludedFromModel.isEmpty())
+    }
+
+    @Test
+    fun `NOTRED 把简介一起交给模型`() {
+        // 只有 d: 权重的双通道模型：题名一片都命中不了，喂了够长的简介才算吸收
+        val model = FilterModel(mapOf("d:乡下" to 9.0), FilterModel.DISABLED_THRESHOLD)
+        val withSynopsis = VerdictRow("战争风云", "2020", Verdict.NOTRED, "乡下出生的少年十岁进城打工，二十年后再回故乡，母亲那间面馆已经关了门。")
+        assertTrue("简介能证明模型学到了这一片：门却是红的", ReviewAbsorption.gate(model, listOf(withSynopsis)).passed)
+        val titleOnly = VerdictRow("战争风云", "2020", Verdict.NOTRED)
+        val r = ReviewAbsorption.gate(model, listOf(titleOnly))
+        assertEquals(listOf("战争风云"), r.unabsorbed.map { it.first })
+        assertFalse(r.passed)
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.redtv.tv.trainer
 
+import com.redtv.tv.core.spider.FilterChannel
 import com.redtv.tv.core.spider.VideoNormalizer
 
 /**
@@ -30,8 +31,17 @@ enum class Verdict(val wire: String, val purge: Boolean, val layer: String?) {
     }
 }
 
-/** 吸收门的最小入参：不让 `ReviewAbsorption` 反向依赖台账解析 */
-data class VerdictRow(val title: String, val year: String?, val verdict: Verdict)
+/**
+ * 吸收门的最小入参：不让 `ReviewAbsorption` 反向依赖台账解析。
+ * `synopsis` 是 Task 7 接进来的第二路证据：层① 的吸收判定要按模型的通道路由算，
+ * 只喂题名就会让「模型按简介判成吸收、门按题名判成没学」两边打架。
+ */
+data class VerdictRow(
+    val title: String,
+    val year: String?,
+    val verdict: Verdict,
+    val synopsis: String = ""
+)
 
 data class VideoRow(
     val id: String,
@@ -64,5 +74,7 @@ data class Candidate(
     val score: Double,
     val reason: String,
     val evidence: Evidence,
-    val ruled: Verdict?
+    val ruled: Verdict?,
+    /** 这一分的证据来自哪一路（简介 / 题名兜底），卡片要显示给人看 */
+    val channel: FilterChannel = FilterChannel.TITLE
 )

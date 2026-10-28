@@ -313,6 +313,36 @@ class RetrainTest {
         assertEquals(1, Retrain.controlHitAt(m, rows, Retrain.LINE_090))
     }
 
+    /**
+     * Task 7：这三处打分点（`suspectsAt` / `controlHitAt` / `compare`）必须和报告侧同一口径接简介。
+     * 夹具刻意让题名一个字都打不中、只有简介命中：只喂题名时两侧计数都会掉回 0。
+     */
+    @Test
+    fun `存疑与墓碑对照都要把简介一起交给模型`() {
+        val rows = listOf(
+            row("甲乙丙丁戊", description = longSynopsis),
+            row("戊丁丙乙甲", live = false, description = longSynopsis),
+            row("空简介的那部", description = "")
+        )
+        assertEquals(1, Retrain.suspectsAt(synopsisModel, rows, Retrain.LINE_090))
+        assertEquals(1, Retrain.controlHitAt(synopsisModel, rows, Retrain.LINE_090))
+    }
+
+    @Test
+    fun `compare 的两侧模型都按简介打分`() {
+        val rows = listOf(
+            row("甲乙丙丁戊", description = longSynopsis),
+            row("戊丁丙乙甲", live = false, description = longSynopsis)
+        )
+        val d = Retrain.compare(synopsisModel, synopsisModel, rows, emptySet())
+        assertEquals(1, d.suspectsOld)
+        assertEquals(1, d.suspectsNew)
+        assertEquals(emptyList<String>(), d.entered)
+        assertEquals(emptyList<String>(), d.leftByModel)
+        assertEquals(1, d.controlOld)
+        assertEquals(1, d.controlNew)
+    }
+
     @Test
     fun `盘上真实报告的表结构还能读`() {
         val f = File(PATH_REPORT)
@@ -325,20 +355,26 @@ class RetrainTest {
         assertTrue(Retrain.killAt(rows, "0.90") >= Retrain.killAt(rows, "1.00"))
     }
 
-    private fun row(title: String, live: Boolean = true) = VideoRow(
+    private fun row(title: String, live: Boolean = true, description: String = "") = VideoRow(
         id = "asset:1",
         title = title,
         year = "2020",
         category = "",
         typeName = "",
         sourceName = "",
-        description = "",
+        description = description,
         episodeCount = 1,
         lineCount = 1,
         createTime = 1L,
         live = live,
         fromDevice = false
     )
+
+    /** 只有 `d:` 一片权重的双通道模型：不喂简介就一片打不中（恒 0.5），喂了够长的简介必然越过 0.90 */
+    private val synopsisModel = FilterModel(mapOf("d:乡下" to 9.0), FilterModel.DISABLED_THRESHOLD)
+
+    /** 32 个有效字，过 `FilterFeatures.DESC_MIN_CHARS`（30）这道路由闸 */
+    private val longSynopsis = "乡下出生的少年十岁进城打工，二十年后再回故乡，母亲那间面馆已经关了门。"
 
     // ---- 流程：gradle 是假的，文件系统与判定是真的 ------------------------------
 
@@ -476,6 +512,19 @@ class RetrainTest {
         val html = Retrain.html(r)
         assertTrue("未吸收清单要点名题名", html.contains("血色长桥"))
         assertTrue("要给出可原地重试的备份目录", html.contains(r.backupDir))
+    }
+
+    @Test
+    fun `层二红而不要不进门槛四的分母且在第 4 块单独列一行`() {
+        val root = repoRoot()
+        val batch = batchGreen + VerdictRow("红而不要的那部", "2020", Verdict.RED_REJECT)
+        val r = harness(root, FakeGradle(root)).retrain(beforeModel, flowRows, batch)
+        assertEquals("层② 不进教材，模型学不会它不算门槛④ 失败：gate=${r.gate}", Retrain.Gate.NONE, r.gate)
+        assertFalse(r.rolledBack)
+        assertEquals(listOf("红而不要的那部"), r.absorption!!.excludedFromModel)
+        val html = Retrain.html(r)
+        assertTrue("第 4 块要有一行讲清层② 的去处：$html", html.contains("层② 不进教材"))
+        assertTrue("排除桶也要点名题名：$html", html.contains("红而不要的那部"))
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.redtv.tv.trainer
 
+import com.redtv.tv.core.spider.FilterChannel
 import com.redtv.tv.core.spider.FilterInput
 import com.redtv.tv.core.spider.FilterModel
 import com.redtv.tv.core.spider.VideoNormalizer
@@ -106,12 +107,15 @@ class ReviewSession(
         val ruled = ruledByKey()
         return rows.map { r ->
             val key = r.key
+            // 一次 suspectOf：分数、片段、通道同源，不会出现「分数是简介的、片段是题名的」那种卡片
+            val s = model.suspectOf(FilterInput(r.title, r.description))
             Candidate(
                 row = r,
-                score = model.score(FilterInput(r.title)),
-                reason = model.topReason(FilterInput(r.title)) ?: "",
+                score = s.score,
+                reason = s.reason,
                 evidence = evidence.evidenceOf(r.title, r.year),
-                ruled = ruled[key]
+                ruled = ruled[key],
+                channel = s.channel
             )
         }
     }
@@ -167,9 +171,10 @@ class ReviewSession(
 
     fun isClear(): Boolean = panel().clear
 
-    /** §9.1 的自证 note：改判时"当初为什么裁它"要留在同一行里 */
+    /** §9.1 的自证 note：改判时"当初为什么裁它"要留在同一行里；通道标识说明这一分的证据来自哪一路 */
     fun noteOf(c: Candidate): String = buildString {
         append("score=").append(ReviewIo.formatScore(c.score))
+        append(if (c.channel == FilterChannel.SYNOPSIS) "（简介）" else "（题名）")
         append(" reason=").append(c.reason.ifBlank { "无片段命中" })
         append(" · ")
         if (!c.evidence.doubanListed && !c.evidence.synopsisListed) append("片单未命中/简介缺失")
@@ -266,7 +271,8 @@ class ReviewSession(
             }
         }
         // 台账已经含这个结论（刚写成，或上次 asset 失败后重试读到 AlreadyRuled）：都算本轮点过
-        batch[c.row.key] = VerdictRow(c.row.title, c.row.year, verdict)
+        // 简介一起进批次：门槛④ 的吸收判定与卡片用的是同一个模型的同一通道路由
+        batch[c.row.key] = VerdictRow(c.row.title, c.row.year, verdict, c.row.description)
         pending = null
         if (verdict.purge) {
             val entry = TitleYearPair(c.row.title, c.row.year)

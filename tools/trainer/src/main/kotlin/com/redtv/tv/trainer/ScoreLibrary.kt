@@ -5,10 +5,16 @@ import com.redtv.tv.core.spider.FilterModel
 import java.io.File
 import java.util.Locale
 
-/** 库里的一条待打分条目（只取打分要用的四列） */
-data class LibraryTitle(val id: Long, val title: String, val year: String, val typeName: String)
+/** 库里的一条待打分条目（只取打分要用的列：题名 + 简介，年份/来源分类只为人看表） */
+data class LibraryTitle(
+    val id: Long,
+    val title: String,
+    val year: String,
+    val typeName: String,
+    val description: String = ""
+)
 
-/** 打完分的一条：分数 = 非红置信度，reason = 题名里权重最高的那片 */
+/** 打完分的一条：分数 = 非红置信度，reason = 这一分里权重最高的那片（可能是题名片段，也可能是简介片段） */
 data class ScoredTitle(val row: LibraryTitle, val score: Double, val reason: String)
 
 /**
@@ -27,8 +33,9 @@ data class ScoreReport(
 /**
  * Q6：把随包模型整库打一遍分，出「不保留」清单交人工复审。
  *
- * 打分口径全部走 app 侧同一份 [FilterModel]（`score` / `topReason`），这里不重算任何统计量：
+ * 打分口径全部走 app 侧同一份 [FilterModel]（`suspectOf`），这里不重算任何统计量：
  * 手搓一遍就会得到一张和线上不一致的表，而这张表是要拿去做裁决的。
+ * 简介一起交过去，走哪一路由 `FilterModel.route` 自己定（旧模型没有 `d:` 权重时逐位退回题名）。
  */
 object ScoreLibrary {
 
@@ -40,7 +47,12 @@ object ScoreLibrary {
 
     /** 分数降序；同分时按 id 升序，保证两次跑出来的表逐行可比 */
     fun scoreAll(model: FilterModel, titles: List<LibraryTitle>): List<ScoredTitle> =
-        titles.map { ScoredTitle(it, model.score(FilterInput(it.title)), model.topReason(FilterInput(it.title)) ?: "") }
+        titles.map {
+            // 一次 suspectOf 拿齐分数与命中片段：score + topReason 要各自 route 一遍，
+            // 两趟路由之间模型若被换过就会印出「分数是简介的、片段是题名的」那种假表
+            val s = model.suspectOf(FilterInput(it.title, it.description))
+            ScoredTitle(it, s.score, s.reason)
+        }
             .sortedWith(compareByDescending<ScoredTitle> { it.score }.thenBy { it.row.id })
 
     /** 含边界：`score == threshold` 算不保留 */
@@ -70,7 +82,8 @@ object ScoreLibrary {
             append("- 模型：").append(r.modelLabel).append('\n')
             append("- 复审线 score ≥ ").append(f4(r.threshold)).append("：不保留 **")
             .append(drop.size).append(" 部**（占活条目 ").append(pct(drop.size, r.scored.size)).append("）\n")
-            append("- 口径：分数只由**题名**算出（`FilterFeatures` 的 2/3/4 字片段），与简介、年份、分类无关\n\n")
+            append("- 口径：分数由**简介为主、题名兜底**算出（`FilterFeatures` 的 2/3/4 字片段），与年份、分类无关；" +
+                "简介有效字数不足 30（`FilterFeatures.DESC_MIN_CHARS`）的那条自动退回题名一路\n\n")
 
             append("## 1. 档位计数（放行线在这张表上画）\n\n| 阈值 | 不保留部数 | 占活条目 |\n|---|---|---|\n")
             thresholdCounts(r.scored, r.thresholds).forEach { (th, n) ->
@@ -181,7 +194,8 @@ private fun readTitles(db: File, where: String): List<LibraryTitle> {
         return java.sql.DriverManager.getConnection("jdbc:sqlite:" + copy.path.replace('\\', '/')).use { c ->
             c.createStatement().use { st ->
                 st.executeQuery(
-                    "SELECT id, title, year, type_name FROM tb_video WHERE $where ORDER BY id"
+                    "SELECT id, title, year, type_name, IFNULL(SUBSTR(description, 1, 200), '') " +
+                        "FROM tb_video WHERE $where ORDER BY id"
                 ).let { rs ->
                     val out = ArrayList<LibraryTitle>()
                     while (rs.next()) {
@@ -190,7 +204,10 @@ private fun readTitles(db: File, where: String): List<LibraryTitle> {
                                 id = rs.getLong(1),
                                 title = rs.getString(2) ?: "",
                                 year = rs.getString(3) ?: "",
-                                typeName = rs.getString(4) ?: ""
+                                typeName = rs.getString(4) ?: "",
+                                // 截 200 与 `FilterFeatures.DESC_MAX_CHARS` 同宽：模型自己也会再截一次，
+                                // 所以这一列与闭环侧（`LibrarySource` 取全量简介）打出来的分逐位相同
+                                description = rs.getString(5) ?: ""
                             )
                         )
                     }
