@@ -1,6 +1,7 @@
 package com.redtv.tv.trainer
 
 import com.redtv.tv.core.spider.FilterFeatures
+import com.redtv.tv.core.spider.FilterInput
 import com.redtv.tv.core.spider.FilterModel
 import com.redtv.tv.core.spider.VideoNormalizer
 
@@ -31,7 +32,7 @@ object ReviewAbsorption {
                     if (FilterFeatures.of(VideoNormalizer.normTitle(r.title)).isEmpty()) {
                         unlearnable.add(r.title)
                     } else {
-                        val s = model.score(r.title)
+                        val s = model.score(FilterInput(r.title))
                         if (s <= 0.5) unabsorbed.add(r.title to s)
                     }
                 }

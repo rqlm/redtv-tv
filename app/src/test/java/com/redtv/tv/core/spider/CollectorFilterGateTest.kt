@@ -14,18 +14,18 @@ import org.junit.Test
  */
 class CollectorFilterGateTest {
 
-    private val hitModel = FilterModel(mapOf("总裁" to 1.8342), blockThreshold = 0.8)
-    private val shipped = FilterModel(mapOf("总裁" to 1.8342), FilterModel.DISABLED_THRESHOLD)
+    private val hitModel = FilterModel(mapOf("t:总裁" to 1.8342), blockThreshold = 0.8)
+    private val shipped = FilterModel(mapOf("t:总裁" to 1.8342), FilterModel.DISABLED_THRESHOLD)
 
     @Test
     fun `出厂阈值下连命中特征的也照收`() {
         assertEquals(
             GateOutcome(status = 1, blockedSoFar = 0, overQuota = false),
-            CollectorService.decideStatus("总裁的替身新娘", shipped, blockedSoFar = 0)
+            CollectorService.decideStatus(FilterInput("总裁的替身新娘"), shipped, blockedSoFar = 0)
         )
         assertEquals(
             GateOutcome(status = 1, blockedSoFar = 7, overQuota = false),
-            CollectorService.decideStatus("总裁的替身新娘", shipped, blockedSoFar = 7)
+            CollectorService.decideStatus(FilterInput("总裁的替身新娘"), shipped, blockedSoFar = 7)
         )
     }
 
@@ -33,7 +33,7 @@ class CollectorFilterGateTest {
     fun `开启后命中特征压成拦停态并把计数推进一格`() {
         assertEquals(
             GateOutcome(status = 0, blockedSoFar = 1, overQuota = false),
-            CollectorService.decideStatus("总裁的替身新娘", hitModel, blockedSoFar = 0)
+            CollectorService.decideStatus(FilterInput("总裁的替身新娘"), hitModel, blockedSoFar = 0)
         )
     }
 
@@ -42,7 +42,7 @@ class CollectorFilterGateTest {
         val quota = CollectorService.BLOCK_QUOTA_PER_ROUND
         assertEquals(
             GateOutcome(status = 1, blockedSoFar = quota, overQuota = true),
-            CollectorService.decideStatus("总裁的替身新娘", hitModel, blockedSoFar = quota)
+            CollectorService.decideStatus(FilterInput("总裁的替身新娘"), hitModel, blockedSoFar = quota)
         )
     }
 
@@ -50,7 +50,7 @@ class CollectorFilterGateTest {
     fun `没命中特征的既不收进拦停态也不消耗配额`() {
         assertEquals(
             GateOutcome(status = 1, blockedSoFar = 3, overQuota = false),
-            CollectorService.decideStatus("亮剑", hitModel, blockedSoFar = 3)
+            CollectorService.decideStatus(FilterInput("亮剑"), hitModel, blockedSoFar = 3)
         )
     }
 
@@ -63,8 +63,8 @@ class CollectorFilterGateTest {
     @Test
     fun `照收的另外两种形态都不算超配额`() {
         val quota = CollectorService.BLOCK_QUOTA_PER_ROUND
-        assertFalse(CollectorService.decideStatus("亮剑", hitModel, blockedSoFar = quota).overQuota)
-        assertFalse(CollectorService.decideStatus("总裁的替身新娘", shipped, blockedSoFar = quota).overQuota)
-        assertFalse(CollectorService.decideStatus("总裁的替身新娘", hitModel, blockedSoFar = quota - 1).overQuota)
+        assertFalse(CollectorService.decideStatus(FilterInput("亮剑"), hitModel, blockedSoFar = quota).overQuota)
+        assertFalse(CollectorService.decideStatus(FilterInput("总裁的替身新娘"), shipped, blockedSoFar = quota).overQuota)
+        assertFalse(CollectorService.decideStatus(FilterInput("总裁的替身新娘"), hitModel, blockedSoFar = quota - 1).overQuota)
     }
 }

@@ -1,5 +1,6 @@
 package com.redtv.tv.trainer
 
+import com.redtv.tv.core.spider.FilterInput
 import com.redtv.tv.core.spider.FilterModel
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -175,11 +176,11 @@ internal object Retrain {
 
     /** 存疑侧只看活条目：墓碑是已判死的，它们命中再多也不是模型今天该拦的新东西 */
     fun suspectsAt(m: FilterModel, rows: List<VideoRow>, line: Double): Int =
-        rows.count { it.live && m.score(it.title) >= line }
+        rows.count { it.live && m.score(FilterInput(it.title)) >= line }
 
     /** 反向对照只看墓碑：这一路是模型成熟度唯一不掺水的读数 */
     fun controlHitAt(m: FilterModel, rows: List<VideoRow>, line: Double): Int =
-        rows.count { !it.live && m.score(it.title) >= line }
+        rows.count { !it.live && m.score(FilterInput(it.title)) >= line }
 
     /**
      * 同一份快照、两个模型的对照。
@@ -189,8 +190,8 @@ internal object Retrain {
      */
     fun compare(before: FilterModel, after: FilterModel, rows: List<VideoRow>, purged: Set<String>): Deltas {
         val live = rows.filter { it.live }
-        val oldKeys = live.filter { before.score(it.title) >= LINE_075 }.map { it.key }
-        val newKeys = live.filter { after.score(it.title) >= LINE_075 }.map { it.key }
+        val oldKeys = live.filter { before.score(FilterInput(it.title)) >= LINE_075 }.map { it.key }
+        val newKeys = live.filter { after.score(FilterInput(it.title)) >= LINE_075 }.map { it.key }
         return Deltas(
             suspectsOld = oldKeys.size,
             suspectsNew = newKeys.size,

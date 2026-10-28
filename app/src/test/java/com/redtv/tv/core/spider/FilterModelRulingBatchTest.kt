@@ -193,8 +193,8 @@ class FilterModelRulingBatchTest {
     @Test
     fun `随包模型对教材负样本层有判别力（负向对照：抽掉负证据必须变红）`() {
         val m = shipped()
-        val posScores = corpus.filter { it.layer == "pos" }.map { m.score(it.title) }
-        val negScores = negatives.map { m.score(it.title) }
+        val posScores = corpus.filter { it.layer == "pos" }.map { m.score(FilterInput(it.title)) }
+        val negScores = negatives.map { m.score(FilterInput(it.title)) }
 
         val posAbove = posScores.count { it > 0.5 }
         val negAbove = negScores.count { it > 0.5 }
@@ -210,9 +210,9 @@ class FilterModelRulingBatchTest {
             negMedian > posMedian
         )
 
-        val stripped = m.copy(weights = m.weights.filterKeys { (provenance[it]?.first ?: 0) == 0 })
-        val strippedNeg = negatives.count { stripped.score(it.title) > 0.5 }
-        val strippedPos = corpus.filter { it.layer == "pos" }.count { stripped.score(it.title) > 0.5 }
+        val stripped = m.copy(weights = m.weights.filterKeys { (provenance[it.substringAfter(':')]?.first ?: 0) == 0 })
+        val strippedNeg = negatives.count { stripped.score(FilterInput(it.title)) > 0.5 }
+        val strippedPos = corpus.filter { it.layer == "pos" }.count { stripped.score(FilterInput(it.title)) > 0.5 }
         assertTrue(
             "抽掉负证据后判据依然成立（负 $strippedNeg / 正 $strippedPos）——这两条量的是语料不是模型",
             !(strippedNeg > strippedPos)
@@ -230,7 +230,7 @@ class FilterModelRulingBatchTest {
     @Test
     fun `出厂阈值下台账一条都不拦停`() {
         val m = shipped()
-        assertEquals("拦停数", 0, ledger.count { m.blocked(it.title) })
+        assertEquals("拦停数", 0, ledger.count { m.blocked(FilterInput(it.title)) })
         assertEquals("开关必须是关的", false, m.blockingEnabled)
     }
 
@@ -244,7 +244,7 @@ class FilterModelRulingBatchTest {
         assertTrue("0.0 会被 blockingEnabled 判成开启", live.blockingEnabled)
         assertEquals(
             "这条对不上就说明 blocked() 没在按阈值判",
-            ledger.size, ledger.count { live.blocked(it.title) }
+            ledger.size, ledger.count { live.blocked(FilterInput(it.title)) }
         )
     }
 
@@ -268,7 +268,7 @@ class FilterModelRulingBatchTest {
         val m = shipped()
 
         val orphan = m.weights.keys
-            .filter { (provenance[it]?.first ?: 0) > 0 && it !in negativeFragments }
+            .filter { (provenance[it.substringAfter(':')]?.first ?: 0) > 0 && it.substringAfter(':') !in negativeFragments }
             .sorted()
         assertEquals(
             "模型里还留着没人背书的负证据片段（撤裁决没生效，或改了裁决没重训）：$orphan",
@@ -282,14 +282,14 @@ class FilterModelRulingBatchTest {
 
         val collateral = ledger.filter { it.verdict == "keep" }.filter { k ->
             FilterFeatures.of(VideoNormalizer.normTitle(k.title)).any { f ->
-                f in m.weights && (provenance[f]?.first ?: 0) > 0 && f in negativeFragments
+                (FilterFeatures.TITLE_PREFIX + f) in m.weights && (provenance[f]?.first ?: 0) > 0 && f in negativeFragments
             }
         }
         assertTrue(
             "台账判『留』的条目里没有一条与活着的负样本共享带负出处的片段——『连坐』这条结论已空转，得重新读数",
             collateral.isNotEmpty()
         )
-        val topped = collateral.filter { m.score(it.title) > 0.5 }
+        val topped = collateral.filter { m.score(FilterInput(it.title)) > 0.5 }
         assertEquals(
             "共享片段的判留条目没有被顶离下界（连坐结论不成立）：${collateral.map { it.title }}",
             collateral.size, topped.size
@@ -310,8 +310,8 @@ class FilterModelRulingBatchTest {
         val keeps = ledger.filter { it.verdict == "keep" }.map { it.title }
         assertTrue("台账里没有『不留』条目", rejects.isNotEmpty())
         assertTrue("台账里没有『留』条目", keeps.isNotEmpty())
-        val minReject = rejects.map { m.score(it) }.min()
-        val maxKeep = keeps.map { m.score(it) }.max()
+        val minReject = rejects.map { m.score(FilterInput(it)) }.min()
+        val maxKeep = keeps.map { m.score(FilterInput(it)) }.max()
         assertTrue(
             "两栏不再交叉＝这批裁决被分开了，得重新读数：min(不留)=$minReject vs max(留)=$maxKeep",
             minReject < maxKeep

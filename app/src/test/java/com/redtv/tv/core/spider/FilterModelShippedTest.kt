@@ -153,7 +153,7 @@ class FilterModelShippedTest {
     fun `随包模型对三份正语料零误杀`() {
         val m = shipped()
         val titles = positiveTitles()
-        val killed = titles.filter { m.blocked(it) }.distinct()
+        val killed = titles.filter { m.blocked(FilterInput(it)) }.distinct()
         assertEquals("以下该留的条目被随包模型判成拦停：$killed", 0, killed.size)
     }
 
@@ -259,7 +259,7 @@ class FilterModelShippedTest {
         val m = shipped()
         val positives = textbookPositives()
         Mod1Artifacts.reportCurve().forEach { (th, kill) ->
-            val measured = positives.count { m.score(it) >= th }
+            val measured = positives.count { m.score(FilterInput(it)) >= th }
             assertEquals("阈值 $th 这一档：报告写误杀 $kill 条，模型实测 $measured 条", measured, kill)
         }
     }
@@ -300,9 +300,9 @@ class FilterModelShippedTest {
 
     /** 分布指纹：命中至少一个特征片的条数、不同分数取值数、≥0.90 条数、≥0.99 条数 */
     private fun distribution(m: FilterModel, titles: List<String>): List<Int> {
-        val scores = titles.map { m.score(it) }
+        val scores = titles.map { m.score(FilterInput(it)) }
         return listOf(
-            titles.count { m.topReason(it) != null },
+            titles.count { m.topReason(FilterInput(it)) != null },
             scores.distinct().size,
             scores.count { it >= 0.9 },
             scores.count { it >= 0.99 }
@@ -325,9 +325,9 @@ class FilterModelShippedTest {
         val titles = positiveTitles()
         assertEquals(
             "这条对不上就说明 blocked() 根本没在按阈值判——上一条的零误杀是假绿",
-            titles.size, titles.count { live.blocked(it) }
+            titles.size, titles.count { live.blocked(FilterInput(it)) }
         )
-        assertEquals("权重全正 ⇒ score 下界是 0.5 不是 0.0", titles.size, titles.count { shipped().score(it) >= 0.5 })
+        assertEquals("权重全正 ⇒ score 下界是 0.5 不是 0.0", titles.size, titles.count { shipped().score(FilterInput(it)) >= 0.5 })
     }
 
     /**
@@ -337,7 +337,10 @@ class FilterModelShippedTest {
     @Test
     fun `模型里每个特征都是推理侧产得出的归一片段`() {
         val bad = shipped().weights.keys.filter {
-            it.length !in 2..4 || VideoNormalizer.normTitle(it) != it || FilterFeatures.of(it).isEmpty()
+            val ns = it.substringBefore(':', "")
+            val frag = it.substringAfter(':', it)
+            ns !in setOf("t", "d") || frag.length !in 2..4 ||
+                VideoNormalizer.normTitle(frag) != frag || FilterFeatures.of(frag).isEmpty()
         }
         assertEquals("训练与推理的特征口径漂移了：$bad", emptyList<String>(), bad)
     }

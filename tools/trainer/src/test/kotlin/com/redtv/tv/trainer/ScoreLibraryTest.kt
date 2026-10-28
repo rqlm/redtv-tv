@@ -13,7 +13,7 @@ import org.junit.Test
 class ScoreLibraryTest {
 
     private val model = FilterModel(
-        weights = mapOf("总裁" to 5.0, "契约" to 2.0, "英雄" to 0.001),
+        weights = mapOf("t:总裁" to 5.0, "t:契约" to 2.0, "t:英雄" to 0.001),
         blockThreshold = FilterModel.DISABLED_THRESHOLD
     )
 

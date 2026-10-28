@@ -1,5 +1,6 @@
 package com.redtv.tv.trainer
 
+import com.redtv.tv.core.spider.FilterInput
 import com.redtv.tv.core.spider.FilterModel
 import java.io.File
 import java.util.Locale
@@ -39,7 +40,7 @@ object ScoreLibrary {
 
     /** 分数降序；同分时按 id 升序，保证两次跑出来的表逐行可比 */
     fun scoreAll(model: FilterModel, titles: List<LibraryTitle>): List<ScoredTitle> =
-        titles.map { ScoredTitle(it, model.score(it.title), model.topReason(it.title) ?: "") }
+        titles.map { ScoredTitle(it, model.score(FilterInput(it.title)), model.topReason(FilterInput(it.title)) ?: "") }
             .sortedWith(compareByDescending<ScoredTitle> { it.score }.thenBy { it.row.id })
 
     /** 含边界：`score == threshold` 算不保留 */

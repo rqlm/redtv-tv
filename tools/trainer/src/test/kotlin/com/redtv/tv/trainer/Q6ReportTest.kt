@@ -180,5 +180,5 @@ class Q6ReportTest {
     )
 
     /** 命中 `非红` 就顶到 1.0、其余题名仍 0.5：夹具里存疑集合只由「谁带这个词」决定 */
-    private val hitModel: FilterModel = FilterModel(mapOf("非红" to 20.0), FilterModel.DISABLED_THRESHOLD)
+    private val hitModel: FilterModel = FilterModel(mapOf("t:非红" to 20.0), FilterModel.DISABLED_THRESHOLD)
 }

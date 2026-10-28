@@ -21,7 +21,7 @@ class ReviewAbsorptionTest {
 
     @Test
     fun `权重里有题名片段就算吸收`() {
-        val model = FilterModel(mapOf("战争" to 5.0), FilterModel.DISABLED_THRESHOLD)
+        val model = FilterModel(mapOf("t:战争" to 5.0), FilterModel.DISABLED_THRESHOLD)
         val r = ReviewAbsorption.gate(model, listOf(row("战争风云", Verdict.NOTRED)))
         assertTrue(r.passed)
         assertTrue(r.unabsorbed.isEmpty())
@@ -31,7 +31,7 @@ class ReviewAbsorptionTest {
     fun `满分题名不会被当成学不到`() {
         // sigmoid 取得到恰好 1.0（记忆里的出包门有 2 部打到满分）：门是"<=0.5 才算没学"，
         // 这条钉住它没被写成 ">=0.5"，否则满分那批反而全被当成未吸收
-        val model = FilterModel(mapOf("总裁" to 99.0), FilterModel.DISABLED_THRESHOLD)
+        val model = FilterModel(mapOf("t:总裁" to 99.0), FilterModel.DISABLED_THRESHOLD)
         val r = ReviewAbsorption.gate(model, listOf(row("总裁小甜妻", Verdict.RED_REJECT)))
         assertTrue(r.passed)
         assertTrue(r.unabsorbed.isEmpty())
@@ -40,7 +40,7 @@ class ReviewAbsorptionTest {
     @Test
     fun `归一后没片段的题名学不到，单独收口`() {
         val r = ReviewAbsorption.gate(
-            FilterModel(mapOf("战争" to 5.0), FilterModel.DISABLED_THRESHOLD),
+            FilterModel(mapOf("t:战争" to 5.0), FilterModel.DISABLED_THRESHOLD),
             listOf(row("《》", Verdict.NOTRED))
         )
         assertEquals(1, r.unlearnable.size)

@@ -169,8 +169,11 @@ internal fun previousDiffSection(previous: String?, shipped: FilterModel): Strin
         return@buildString
     }
     val old = FilterModel.parse(previous)
-    val added = shipped.weights.keys - old.weights.keys
-    val removed = old.weights.keys - shipped.weights.keys
+    // 比较与上屏都用不带通道前缀的片段名：旧文件与 t:/d: 新命名空间在同一把尺上比
+    val added = shipped.weights.keys.mapTo(LinkedHashSet()) { it.substringAfter(':') } -
+        old.weights.keys.mapTo(LinkedHashSet()) { it.substringAfter(':') }
+    val removed = old.weights.keys.mapTo(LinkedHashSet()) { it.substringAfter(':') } -
+        shipped.weights.keys.mapTo(LinkedHashSet()) { it.substringAfter(':') }
     append("- 与上一版差异：旧 md5 `${md5(previous.toByteArray(Charsets.UTF_8))}`，")
     append("新增 ${added.size} 片，移除 ${removed.size} 片，")
     append("阈值 ${old.blockThreshold} → ${shipped.blockThreshold}\n")

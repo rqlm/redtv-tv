@@ -1,5 +1,6 @@
 package com.redtv.tv.trainer
 
+import com.redtv.tv.core.spider.FilterInput
 import com.redtv.tv.core.spider.FilterModel
 import com.redtv.tv.core.spider.VideoNormalizer
 
@@ -107,8 +108,8 @@ class ReviewSession(
             val key = r.key
             Candidate(
                 row = r,
-                score = model.score(r.title),
-                reason = model.topReason(r.title) ?: "",
+                score = model.score(FilterInput(r.title)),
+                reason = model.topReason(FilterInput(r.title)) ?: "",
                 evidence = evidence.evidenceOf(r.title, r.year),
                 ruled = ruled[key]
             )

@@ -1,5 +1,7 @@
 package com.redtv.tv.trainer
 
+import com.redtv.tv.core.spider.FilterFeatures
+import com.redtv.tv.core.spider.FilterInput
 import com.redtv.tv.core.spider.FilterModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -136,8 +138,8 @@ class LearnerTest {
         val m = FilterModel.parse(text)
         assertEquals(1.01, m.blockThreshold, 1e-9)
         assertFalse(m.blockingEnabled)
-        assertEquals(f.map { it.fragment }.toSet(), m.weights.keys)
-        f.forEach { assertEquals(it.weight, m.weights[it.fragment]!!, 1e-4) }
+        assertEquals(f.map { FilterFeatures.TITLE_PREFIX + it.fragment }.toSet(), m.weights.keys)
+        f.forEach { assertEquals(it.weight, m.weights[FilterFeatures.TITLE_PREFIX + it.fragment]!!, 1e-4) }
     }
 
     /**
@@ -152,7 +154,7 @@ class LearnerTest {
         val text = Learner.render(f, mapOf("block_threshold" to "1.01", "model_version" to "1"))
         val m = FilterModel.parse(text)
         assertEquals("逗号 Locale 下权重整行被 parse 丢掉＝静默出货空模型", f.size, m.weights.size)
-        f.forEach { assertEquals(it.weight, m.weights[it.fragment]!!, 1e-4) }
+        f.forEach { assertEquals(it.weight, m.weights[FilterFeatures.TITLE_PREFIX + it.fragment]!!, 1e-4) }
     }
 
     /** 以 `#` 开头、含制表/换行或为空的片段会被 `FilterModel.parse` 静默丢行或截 key——render 当场拒绝 */
@@ -170,7 +172,7 @@ class LearnerTest {
     @Test
     fun `出厂阈值下曲线不可能杀任何一条`() {
         val model = FilterModel(
-            weights = Learner.grow(pos, neg, LearnParams()).associate { it.fragment to it.weight },
+            weights = Learner.grow(pos, neg, LearnParams()).associate { FilterFeatures.TITLE_PREFIX + it.fragment to it.weight },
             blockThreshold = FilterModel.DISABLED_THRESHOLD
         )
         // 曲线是按阈值参数扫的，与模型自带的 block_threshold 无关。
@@ -181,7 +183,7 @@ class LearnerTest {
         assertEquals(0, points.last().killPos)
         assertEquals(0, points.last().catchNeg)
         val disabled = model.copy(blockThreshold = FilterModel.DISABLED_THRESHOLD)
-        assertTrue((pos + neg).none { disabled.blocked(it) })
+        assertTrue((pos + neg).none { disabled.blocked(FilterInput(it)) })
         // 负向对照：阈值压到 0.0，同一份权重立刻开始拦人——证明上面那两个 0 不是空转
         val open = Learner.curve(model, pos, neg, listOf(0.0)).first()
         assertEquals(neg.size, open.catchNeg)
@@ -191,15 +193,15 @@ class LearnerTest {
     @Test
     fun `curve 与 blocked 在同一批阈值上给出同一份计数`() {
         val model = FilterModel(
-            weights = Learner.grow(pos, neg, LearnParams()).associate { it.fragment to it.weight },
+            weights = Learner.grow(pos, neg, LearnParams()).associate { FilterFeatures.TITLE_PREFIX + it.fragment to it.weight },
             blockThreshold = FilterModel.DISABLED_THRESHOLD
         )
         val thresholds = (50..99).map { it / 100.0 }
         val points = Learner.curve(model, pos, neg, thresholds)
         thresholds.forEachIndexed { i, th ->
             val m = model.copy(blockThreshold = th)
-            assertEquals("阈值 $th 误杀数不一致", pos.count { m.blocked(it) }, points[i].killPos)
-            assertEquals("阈值 $th 拦下数不一致", neg.count { m.blocked(it) }, points[i].catchNeg)
+            assertEquals("阈值 $th 误杀数不一致", pos.count { m.blocked(FilterInput(it)) }, points[i].killPos)
+            assertEquals("阈值 $th 拦下数不一致", neg.count { m.blocked(FilterInput(it)) }, points[i].catchNeg)
         }
     }
 

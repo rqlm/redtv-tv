@@ -11,6 +11,7 @@ import com.redtv.tv.core.data.local.ReviewRow
 import com.redtv.tv.core.data.local.SourceSiteEntity
 import com.redtv.tv.core.data.local.VideoBriefRow
 import com.redtv.tv.core.spider.DoubanDoulist
+import com.redtv.tv.core.spider.FilterInput
 import com.redtv.tv.core.spider.FilterModel
 import com.redtv.tv.core.spider.FilterModelSource
 import com.redtv.tv.core.spider.SynopsisGate
@@ -269,7 +270,7 @@ class LocalRepository(
         if (model.weights.isEmpty()) return@ioResult db.videoDao().countReviewRows(since)
         db.videoDao().getReviewKeys(since, ReviewWindow.SCAN_LIMIT).count { key ->
             isDoubtful(
-                score = model.score(key.title),
+                score = model.score(FilterInput(key.title)),
                 needsAttention = needsAttentionOf(
                     key.title,
                     doubanListed = DoubanDoulist.listed(context, key.title, key.year),
@@ -369,7 +370,7 @@ class LocalRepository(
     }
 
     private suspend fun ReviewRow.toReviewDto(model: FilterModel): ReviewItemDto {
-        val (score, reason) = model.suspectOf(title)
+        val (score, reason) = model.suspectOf(FilterInput(title)).let { it.score to it.reason }
         return ReviewItemDto(
             videoId = id,
             title = title,

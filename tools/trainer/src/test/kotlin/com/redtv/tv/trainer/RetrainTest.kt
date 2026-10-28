@@ -293,7 +293,7 @@ class RetrainTest {
     /** 打分对照：同一份快照、两个模型（spec §11.5 第 4 块） */
     @Test
     fun `因本轮清退出队的不算模型功劳`() {
-        val before = FilterModel(mapOf("总裁" to 9.0), FilterModel.DISABLED_THRESHOLD)
+        val before = FilterModel(mapOf("t:总裁" to 9.0), FilterModel.DISABLED_THRESHOLD)
         val after = FilterModel(emptyMap(), FilterModel.DISABLED_THRESHOLD)
         val rows = listOf(row("总裁爱上我"), row("霸道总裁"), row("志愿军"), row("征途", live = false))
         val d = Retrain.compare(before, after, rows, setOf(mergeKey("霸道总裁", "2020")))
@@ -307,7 +307,7 @@ class RetrainTest {
 
     @Test
     fun `存疑与墓碑对照按活死分侧计数`() {
-        val m = FilterModel(mapOf("总裁" to 9.0), FilterModel.DISABLED_THRESHOLD)
+        val m = FilterModel(mapOf("t:总裁" to 9.0), FilterModel.DISABLED_THRESHOLD)
         val rows = listOf(row("总裁爱上我"), row("志愿军"), row("旧总裁", live = false))
         assertEquals(1, Retrain.suspectsAt(m, rows, Retrain.LINE_090))
         assertEquals(1, Retrain.controlHitAt(m, rows, Retrain.LINE_090))
@@ -420,7 +420,7 @@ class RetrainTest {
     private fun harness(
         root: File,
         fake: FakeGradle,
-        parseModel: (String) -> FilterModel = { FilterModel(mapOf("总裁" to 9.0), FilterModel.DISABLED_THRESHOLD) }
+        parseModel: (String) -> FilterModel = { FilterModel(mapOf("t:总裁" to 9.0), FilterModel.DISABLED_THRESHOLD) }
     ) = Retrain.Session(
         root = root,
         cacheDir = File(root, "cache").apply { mkdirs() },
@@ -507,7 +507,7 @@ class RetrainTest {
             isWindows = false,
             runCmd = { cmd, log -> fake.run(cmd, log).copy(code = 1) },
             now = { "2026-10-26T21:30" },
-            parseModel = { FilterModel(mapOf("总裁" to 9.0), FilterModel.DISABLED_THRESHOLD) }
+            parseModel = { FilterModel(mapOf("t:总裁" to 9.0), FilterModel.DISABLED_THRESHOLD) }
         )
         val r = forced.retrain(beforeModel, flowRows, batchGreen)
         assertEquals(Retrain.Gate.TRAIN, r.gate)
@@ -590,7 +590,7 @@ class RetrainTest {
                 } else Run(0, "BUILD SUCCESSFUL\n", false)
             },
             now = { "2026-10-26T21:30" },
-            parseModel = { FilterModel(mapOf("总裁" to 9.0), FilterModel.DISABLED_THRESHOLD) }
+            parseModel = { FilterModel(mapOf("t:总裁" to 9.0), FilterModel.DISABLED_THRESHOLD) }
         )
         val r = broken.retrain(beforeModel, flowRows, batchGreen)
         assertEquals(Retrain.Gate.READOUT, r.gate)

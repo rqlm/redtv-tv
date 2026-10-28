@@ -1,6 +1,7 @@
 package com.redtv.tv.trainer
 
 import com.redtv.tv.core.spider.FilterFeatures
+import com.redtv.tv.core.spider.FilterInput
 import com.redtv.tv.core.spider.FilterModel
 import com.redtv.tv.core.spider.VideoNormalizer
 import java.util.Locale
@@ -91,8 +92,8 @@ object Learner {
     }
 
     fun curve(model: FilterModel, pos: List<String>, neg: List<String>, thresholds: List<Double>): List<CurvePoint> {
-        val posScores = pos.map { model.score(it) }
-        val negScores = neg.map { model.score(it) }
+        val posScores = pos.map { model.score(FilterInput(it)) }
+        val negScores = neg.map { model.score(FilterInput(it)) }
         return thresholds.map { th ->
             CurvePoint(
                 threshold = th,

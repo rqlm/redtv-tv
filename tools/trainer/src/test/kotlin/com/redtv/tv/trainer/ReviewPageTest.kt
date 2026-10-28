@@ -1,5 +1,6 @@
 package com.redtv.tv.trainer
 
+import com.redtv.tv.core.spider.FilterInput
 import com.redtv.tv.core.spider.FilterModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -165,8 +166,8 @@ class ReviewPageTest {
     @Test
     fun `打分用的模型读数与页面一致`() {
         // 这一条钉住"页面显示的分确实是模型算出来的分"：卡片分数必须由 session 传进来的 score 渲染
-        assertEquals(0.5, model.score("无关题名"), 1e-9)
-        assertTrue(model.score("总裁的替身新娘") >= 0.5)
+        assertEquals(0.5, model.score(FilterInput("无关题名")), 1e-9)
+        assertTrue(model.score(FilterInput("总裁的替身新娘")) >= 0.5)
     }
 
     @Test

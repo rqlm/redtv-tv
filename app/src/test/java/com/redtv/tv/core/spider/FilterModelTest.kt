@@ -15,50 +15,50 @@ import org.junit.Test
 class FilterModelTest {
 
     private val model = FilterModel(
-        weights = mapOf("总裁" to 1.8342, "和离" to 1.7011, "特战" to 0.9),
+        weights = mapOf("t:总裁" to 1.8342, "t:和离" to 1.7011, "t:特战" to 0.9),
         blockThreshold = FilterModel.DISABLED_THRESHOLD
     )
 
     @Test
     fun `没有命中特征时 z 为零、分数是中性的零点五`() {
-        assertEquals(0.0, model.z("亮剑"), 1e-9)
-        assertEquals(0.5, model.score("亮剑"), 1e-9)
+        assertEquals(0.0, model.z(FilterInput("亮剑")), 1e-9)
+        assertEquals(0.5, model.score(FilterInput("亮剑")), 1e-9)
         assertFalse(model.blockingEnabled)
     }
 
     @Test
     fun `命中多个特征时权重求和，分数随之抬高`() {
-        assertTrue(model.score("总裁与公主的和离大戏") > model.score("总裁"))
-        assertTrue(model.z("总裁与公主的和离大戏") > model.z("总裁"))
+        assertTrue(model.score(FilterInput("总裁与公主的和离大戏")) > model.score(FilterInput("总裁")))
+        assertTrue(model.z(FilterInput("总裁与公主的和离大戏")) > model.z(FilterInput("总裁")))
     }
 
     @Test
     fun `topReason 给命中特征里权重最高的那一片`() {
-        assertEquals("总裁", model.topReason("总裁与和离"))
-        assertEquals("特战", model.topReason("特战行动"))
-        assertNull(model.topReason("亮剑"))
+        assertEquals("总裁", model.topReason(FilterInput("总裁与和离")))
+        assertEquals("特战", model.topReason(FilterInput("特战行动")))
+        assertNull(model.topReason(FilterInput("亮剑")))
     }
 
     @Test
     fun `出厂阈值不可达，谁都拦不住`() {
-        assertFalse(model.blocked("总裁与和离"))
-        assertEquals(FilterDecision.COLLECT, model.decide("总裁与和离", blockedSoFar = 0, quotaPerRound = 200))
+        assertFalse(model.blocked(FilterInput("总裁与和离")))
+        assertEquals(FilterDecision.COLLECT, model.decide(FilterInput("总裁与和离"), blockedSoFar = 0, quotaPerRound = 200))
     }
 
     @Test
     fun `开了线以后按分数拦，配额用满则照收`() {
         val on = model.copy(blockThreshold = 0.8)
         assertTrue(on.blockingEnabled)
-        assertEquals(FilterDecision.BLOCK, on.decide("总裁与和离", 0, 200))
-        assertEquals(FilterDecision.COLLECT, on.decide("亮剑", 0, 200))
-        assertEquals(FilterDecision.OVER_QUOTA_COLLECT, on.decide("总裁与和离", 200, 200))
+        assertEquals(FilterDecision.BLOCK, on.decide(FilterInput("总裁与和离"), 0, 200))
+        assertEquals(FilterDecision.COLLECT, on.decide(FilterInput("亮剑"), 0, 200))
+        assertEquals(FilterDecision.OVER_QUOTA_COLLECT, on.decide(FilterInput("总裁与和离"), 200, 200))
     }
 
     @Test
     fun `空模型等于没装模型：分数中性、永不拦停`() {
-        assertEquals(0.5, FilterModel.EMPTY.score("总裁与和离"), 1e-9)
-        assertNull(FilterModel.EMPTY.topReason("总裁与和离"))
-        assertEquals(FilterDecision.COLLECT, FilterModel.EMPTY.decide("总裁与和离", 0, 200))
+        assertEquals(0.5, FilterModel.EMPTY.score(FilterInput("总裁与和离")), 1e-9)
+        assertNull(FilterModel.EMPTY.topReason(FilterInput("总裁与和离")))
+        assertEquals(FilterDecision.COLLECT, FilterModel.EMPTY.decide(FilterInput("总裁与和离"), 0, 200))
     }
 
     @Test
@@ -75,8 +75,8 @@ class FilterModelTest {
         val m = FilterModel.parse(text)
         assertEquals(1.01, m.blockThreshold, 1e-9)
         assertEquals("title_ngram", m.meta["feature_domain"])
-        assertEquals(setOf("总裁", "和离"), m.weights.keys)
-        assertEquals(1.8342, m.weights["总裁"]!!, 1e-9)
+        assertEquals(setOf("t:总裁", "t:和离"), m.weights.keys)
+        assertEquals(1.8342, m.weights["t:总裁"]!!, 1e-9)
     }
 
     @Test
@@ -89,7 +89,31 @@ class FilterModelTest {
             append("游击\t2.0\n")
         }
         val m = FilterModel.parse(text)
-        assertEquals(setOf("游击"), m.weights.keys)
+        assertEquals(setOf("t:游击"), m.weights.keys)
+    }
+
+    @Test
+    fun `有 d 权重时 简介有效字数达标就走简介通道`() {
+        val m = FilterModel(
+            weights = mapOf("d:谍战" to 1.0, "t:总裁" to 1.0),
+            blockThreshold = FilterModel.DISABLED_THRESHOLD
+        )
+        val short = m.channelOf(FilterInput("总裁", "谍战"))
+        assertEquals("有效字数不足 30 必须退回题名", FilterChannel.TITLE, short)
+
+        val long = m.channelOf(FilterInput("总裁", "谍战".repeat(20)))
+        assertEquals("简介够长就走简介", FilterChannel.SYNOPSIS, long)
+        // R8：40 字简介会切出 d:战谍 / d:谍战谍 / d:战谍战 … 等 3/4 字片段，不能只断言集合恰好一片
+        val evidence = m.evidenceOf(FilterInput("总裁", "谍战".repeat(20)))
+        assertTrue("简介通道的证据必须全部来自 d: 命名空间：$evidence", evidence.all { it.startsWith(FilterFeatures.DESC_PREFIX) })
+        assertTrue("简介通道必须看到 d:谍战：$evidence", evidence.contains("d:谍战"))
+        assertEquals("只有 d:谍战 带权重 1.0", 1.0, m.z(FilterInput("亮剑", "谍战".repeat(20))), 1e-9)
+        assertEquals(
+            "走简介时题名一分不加：t:总裁 有权重也不许进来",
+            m.z(FilterInput("亮剑", "谍战".repeat(20))),
+            m.z(FilterInput("总裁", "谍战".repeat(20))),
+            1e-9
+        )
     }
 
     @Test

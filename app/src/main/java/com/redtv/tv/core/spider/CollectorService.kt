@@ -206,14 +206,14 @@ class CollectorService(
          * 所以整条拦停链路里唯一能被单测钉住的可观测点就在这里。
          */
         internal fun decideStatus(
-            title: String,
+            input: FilterInput,
             model: FilterModel,
             blockedSoFar: Int,
             quota: Int = BLOCK_QUOTA_PER_ROUND
-        ): GateOutcome = when (model.decide(title, blockedSoFar, quota)) {
+        ): GateOutcome = when (model.decide(input, blockedSoFar, quota)) {
             FilterDecision.BLOCK -> GateOutcome(status = 0, blockedSoFar = blockedSoFar + 1)
             FilterDecision.OVER_QUOTA_COLLECT -> {
-                android.util.Log.w("CollectorService", "《$title》命中非红但拦停配额已用满（$quota），照收")
+                android.util.Log.w("CollectorService", "《${input.title}》命中非红但拦停配额已用满（$quota），照收")
                 GateOutcome(status = 1, blockedSoFar = blockedSoFar, overQuota = true)
             }
             FilterDecision.COLLECT -> GateOutcome(status = 1, blockedSoFar = blockedSoFar)
@@ -415,7 +415,7 @@ class CollectorService(
                     } else {
                         // 模型说了算：出厂阈值不可达 ⇒ 这一句今天恒等于 status = 1
                         val gate = decideStatus(
-                            item.name, FilterModelSource.model(context), blockedSoFar
+                            FilterInput(item.name), FilterModelSource.model(context), blockedSoFar
                         )
                         val status = gate.status
                         blockedSoFar = gate.blockedSoFar

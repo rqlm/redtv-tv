@@ -1,5 +1,6 @@
 package com.redtv.tv.trainer
 
+import com.redtv.tv.core.spider.FilterInput
 import com.redtv.tv.core.spider.FilterModel
 import java.util.Locale
 
@@ -55,9 +56,9 @@ object Q6Report {
             threshold = r.threshold,
             live = rows.count { it.live },
             tomb = rows.count { !it.live },
-            suspectIds = rows.filter { it.live && m.score(it.title) >= r.threshold }
+            suspectIds = rows.filter { it.live && m.score(FilterInput(it.title)) >= r.threshold }
                 .map { it.numericId }.toSet(),
-            controlHit = rows.count { !it.live && m.score(it.title) >= r.threshold }
+            controlHit = rows.count { !it.live && m.score(FilterInput(it.title)) >= r.threshold }
         )
     )
 
