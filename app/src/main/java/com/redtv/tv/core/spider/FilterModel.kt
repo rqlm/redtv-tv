@@ -66,6 +66,7 @@ data class FilterModel(
         var best: Pair<String, Double>? = null
         for (f in evidence) {
             val w = weights[f] ?: continue
+            if (w <= 0.0) continue
             if (best == null || w > best.second) best = f to w
         }
         return best

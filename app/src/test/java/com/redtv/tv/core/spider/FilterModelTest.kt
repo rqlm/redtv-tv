@@ -80,6 +80,24 @@ class FilterModelTest {
     }
 
     @Test
+    fun `parse 只给无前缀键补 t 前缀，已带命名空间的键原样保留`() {
+        val text = buildString {
+            append("block_threshold=1.01\n")
+            append(FilterModel.WEIGHTS_MARKER).append("\n")
+            append("总裁\t1.0\n")
+            append("t:总裁\t1.0\n")
+            append("d:谍战\t1.0\n")
+        }
+        val m = FilterModel.parse(text)
+        assertEquals(
+            "裸键补 t:、已带 t:/d: 的键原样保留，绝不允许双前缀",
+            listOf("t:总裁", "d:谍战"),
+            m.weights.keys.toList()
+        )
+        assertTrue("d: 键必须让模型知道自己有简介通道", m.hasDescChannel)
+    }
+
+    @Test
     fun `parse 丢掉非正权重与残缺行，不把坏行变成坏模型`() {
         val text = buildString {
             append("block_threshold=1.01\n")
@@ -114,6 +132,32 @@ class FilterModelTest {
             m.z(FilterInput("总裁", "谍战".repeat(20))),
             1e-9
         )
+    }
+
+    @Test
+    fun `suspectOf 在简介通道返回 SYNOPSIS 与前缀无关的理由`() {
+        val m = FilterModel(
+            weights = mapOf("d:谍战" to 1.0, "t:总裁" to 1.0),
+            blockThreshold = FilterModel.DISABLED_THRESHOLD
+        )
+        val long = m.suspectOf(FilterInput("总裁", "谍战".repeat(20)))
+        assertEquals(FilterChannel.SYNOPSIS, long.channel)
+        assertEquals("谍战", long.reason)
+        assertFalse("上屏理由不得带命名空间前缀", long.reason.contains(":"))
+
+        val short = m.suspectOf(FilterInput("总裁", "谍战"))
+        assertEquals(FilterChannel.TITLE, short.channel)
+        assertEquals("总裁", short.reason)
+    }
+
+    @Test
+    fun `零权重特征永远不能成为上屏理由`() {
+        val zero = FilterModel(
+            weights = mapOf("t:总裁" to 0.0),
+            blockThreshold = FilterModel.DISABLED_THRESHOLD
+        )
+        assertNull(zero.topReason(FilterInput("总裁")))
+        assertEquals("", zero.suspectOf(FilterInput("总裁")).reason)
     }
 
     @Test
