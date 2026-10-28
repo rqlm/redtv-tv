@@ -132,13 +132,13 @@ class TrainingCorpusTest {
     }
 
     @Test
-    fun `真实裁决源上 keep 只撤掉 purge 1492 那一条 负样本总数仍是 241`() {
+    fun `真实裁决源上 keep 只撤掉 purge 1492 那一条 负样本总数仍是 194（层② 退出后）`() {
         val purges = TrainingCorpus.purgeRulings(rulingText)
         val vetoed = TrainingCorpus.applyKeepVeto(purges, TrainingCorpus.keepRulings(labelText))
         assertEquals(listOf("purge#1492"), purges.filterNot { it in vetoed }.map { it.source })
         assertEquals(110, vetoed.size)
         val corpus = TrainingCorpus.build()
-        assertEquals(241, corpus.negatives.size)
+        assertEquals(194, corpus.negatives.size)
         assertTrue("否决掉了就不该再以任何年份出现", corpus.negatives.none { it.normTitle == "海棠依旧" })
     }
 
@@ -164,35 +164,32 @@ class TrainingCorpusTest {
         assertTrue(corpus.conflicts.isEmpty())
         assertEquals(1, corpus.positives.count { it.normTitle == "慈禧外传" })
         assertEquals(1, corpus.negatives.count { it.normTitle == "慈禧外传" })
-        assertEquals(241, corpus.negatives.size)
+        assertEquals(194, corpus.negatives.size)
     }
 
     @Test
-    fun `一侧空年即算撞上 只剔这一对 同名未撞年的第三行存活`() {
+    fun `一侧空年即算撞上 只剔这一对 其余条目一条不动`() {
         // 反方向的守卫：既有裁定只豁免"两侧都有年份且互不相同"，一侧空年就没法证明不是同一部，
         // 按红线（教材里不许留下自相矛盾的证据）必须算冲突；而剔除必须精确到撞上的那一对。
+        // 同名不同年的负样本在 fold 里就已按「归一题名+层」折成一条（教材宁可少一条证据），
+        // 「不连坐」的正向守卫由上面《慈禧外传》1986/1990 那条用例承担。
         val corpus = TrainingCorpus.build(
             overridePositives = listOf("撞名空年测试" to "1986", "无关题名测试" to "1990"),
             overrideNegatives = listOf(
                 // 正样本 1986、负样本空年（`\N` 与真实裁决源同形）→ 撞上
                 Ruling("撞名空年测试", "\\N", TrainingCorpus.LAYER_1, "syn:空年侧"),
-                // 同名，但两侧年份都非空且互不相同 → 合法残留，必须活下来
-                Ruling("撞名空年测试", "2001", TrainingCorpus.LAYER_2, "syn:异年侧"),
                 Ruling("另一题名测试", "1986", TrainingCorpus.LAYER_1, "syn:无关侧")
             )
         )
         assertEquals(listOf("撞名空年测试"), corpus.conflicts)
         // 撞上的那一对：正负两侧各只剔掉这一行
         assertEquals(0, corpus.positives.count { it.normTitle == "撞名空年测试" })
-        assertEquals(0, corpus.negatives.count { it.normTitle == "撞名空年测试" && it.layer == TrainingCorpus.LAYER_1 })
-        // 第三行：同名、但年份没撞上 → 连坐就是它被误杀的样子
-        assertEquals(1, corpus.negatives.count { it.normTitle == "撞名空年测试" && it.layer == TrainingCorpus.LAYER_2 })
-        assertEquals("2001", corpus.negatives.first { it.normTitle == "撞名空年测试" }.year)
+        assertEquals(0, corpus.negatives.count { it.normTitle == "撞名空年测试" })
         // 无关条目一条都不许被牵连
         assertEquals(1, corpus.positives.count { it.normTitle == "无关题名测试" })
         assertEquals(1, corpus.negatives.count { it.normTitle == "另一题名测试" })
         assertEquals(1, corpus.positives.size)
-        assertEquals(2, corpus.negatives.size)
+        assertEquals(1, corpus.negatives.size)
     }
 
     @Test
@@ -226,25 +223,43 @@ class TrainingCorpusTest {
     }
 
     @Test
-    fun `正样本是预置库的 872 条活条目 折叠后 864 个题名`() {
+    fun `正样本是 872 活行里剔除 8 部后折叠成 857 组`() {
         val live = TrainingCorpus.readLiveTitles()
-        assertEquals(872, live.size)
+        assertEquals("活行总数（未剔除）", 872, live.size)
         val corpus = TrainingCorpus.build()
-        assertEquals(864, corpus.positives.size)                 // 8 组同名不同年的合法残留折掉 8 条
-        assertEquals(872, corpus.positives.sumOf { it.rows })
-        assertTrue(corpus.negatives.all { it.layer != TrainingCorpus.LAYER_POS })
-        assertEquals(47, corpus.negatives.count { it.layer == TrainingCorpus.LAYER_2 })
-        assertEquals(194, corpus.negatives.count { it.layer == TrainingCorpus.LAYER_1 })
-        assertEquals(241, corpus.negatives.size)
+        assertEquals("剔除 8 行后的活行", 864, corpus.liveTitles)
+        assertEquals("剔除行数", 8, corpus.excludedPos)
+        assertEquals("折叠后的正样本组", 857, corpus.positives.size)
+        assertEquals("层①", 194, corpus.negatives.count { it.layer == TrainingCorpus.LAYER_1 })
+        assertEquals("层② 不进教材", 0, corpus.negatives.count { it.layer == TrainingCorpus.LAYER_2 })
+        assertEquals("层② 退出计数", 47, corpus.excludedNeg2)
+        assertEquals(194, corpus.negatives.size)
+        assertTrue("活行快照要带全部 872 条（含被剔除的）", corpus.liveRows.size == 872)
     }
 
     @Test
-    fun `不含层二的教材只少掉那 47 条`() {
-        val full = TrainingCorpus.build()
-        val lean = full.withoutLayer2()
-        assertEquals(full.negatives.size - 47, lean.negatives.size)
-        assertEquals(full.positives.size, lean.positives.size)
-        assertTrue(lean.negatives.none { it.layer == TrainingCorpus.LAYER_2 })
+    fun `8 部剔除按年份作用域：面具 2018 仍在正样本里`() {
+        val titles = TrainingCorpus.build().positives.map { it.title }
+        assertTrue(titles.any { it == "面具" })
+        val maskYears = TrainingCorpus.build().positives.filter { it.title == "面具" }.map { it.year }
+        assertEquals("面具只剩 2018（2002 被剔、2018 留下）", listOf("2018"), maskYears)
+    }
+
+    @Test
+    fun `D 通道：正样本全部有简介，负样本只覆盖库里有简介的那批`() {
+        val c = TrainingCorpus.build()
+        assertEquals(c.positives.size, c.positives.count { it.synopsis.isNotBlank() })
+        assertTrue("层① 至少 89 条有简介", c.negatives.count { it.synopsis.isNotBlank() } >= 89)
+    }
+
+    @Test
+    fun `派生表带剔除清单且仍是 6 列`() {
+        val tsv = TrainingCorpus.toTsv(TrainingCorpus.build())
+        assertTrue(tsv.contains("# 剔除正样本"))
+        assertTrue(tsv.contains("上海风云(2004)"))
+        assertTrue(tsv.contains("面具(2002)"))
+        assertEquals(1, tsv.lines().count { it.startsWith("layer\t") })
+        assertFalse(tsv.contains("\r"))
     }
 
     @Test
@@ -252,7 +267,8 @@ class TrainingCorpusTest {
         val tsv = TrainingCorpus.toTsv(TrainingCorpus.build())
         val lines = tsv.trim().lines()
         assertTrue(lines[0].startsWith("# MOD-1 教材派生表"))
-        assertTrue(lines.any { it.startsWith("neg2\t") })
+        assertTrue("层② 退出计数要写在头部", lines.any { it.startsWith("# 层② 退出教材：47 条") })
+        assertFalse("层② 数据行不进派生表", lines.any { it.startsWith("neg2\t") })
         assertFalse(tsv.contains("\r"))
         assertEquals(1, lines.count { it.startsWith("layer\t") })
     }

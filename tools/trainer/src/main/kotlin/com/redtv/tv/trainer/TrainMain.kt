@@ -47,7 +47,7 @@ internal class TrainOutcome(
  * 「随包模型 == 现场重训产物」这条判据才立得住。
  */
 internal fun runTraining(dropLayer2: Boolean, previous: String?): TrainOutcome {
-    val corpus = if (dropLayer2) TrainingCorpus.build().withoutLayer2() else TrainingCorpus.build()
+    val corpus = TrainingCorpus.build()
     val pos = corpus.positives.map { it.title }
     val neg = corpus.negatives.map { it.title }
     val params = LearnParams()

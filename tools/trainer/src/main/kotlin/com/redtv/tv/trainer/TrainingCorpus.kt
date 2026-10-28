@@ -8,6 +8,12 @@ import java.sql.DriverManager
 /** 一行原始人工裁决（还没折叠） */
 data class Ruling(val title: String, val year: String, val layer: String, val source: String)
 
+/** 预置库的一行（不筛 deleted/status）：活行与墓碑都要，负样本的简介从全表取 */
+data class AssetRow(val title: String, val year: String, val description: String, val live: Boolean)
+
+/** 活条目的一行（折叠前的正样本输入） */
+data class LiveRow(val title: String, val year: String, val description: String)
+
 /** 教材里的一条：一个归一标题 + 层 + 它背后折进来的行数与出处 */
 data class CorpusRow(
     val normTitle: String,
@@ -15,7 +21,8 @@ data class CorpusRow(
     val year: String,
     val layer: String,
     val rows: Int,
-    val sources: String
+    val sources: String,
+    val synopsis: String = ""
 )
 
 data class Corpus(
@@ -30,11 +37,11 @@ data class Corpus(
      * 现在它从 [TrainingCorpus.build] 现场数出来落盘，谁也不再手抄第二份。
      * 默认值取折叠后的原始行数（无冲突时两者相等），让手搓 [Corpus] 的测试不必多写一个字段。
      */
-    val liveTitles: Int = positives.sumOf { it.rows }
-) {
-    /** 层② 是"红而用户不收"，连坐风险最大；回测一旦证明它杀正样本，就退到这一版重训 */
-    fun withoutLayer2(): Corpus = copy(negatives = negatives.filter { it.layer != TrainingCorpus.LAYER_2 })
-}
+    val liveTitles: Int = positives.sumOf { it.rows },
+    val excludedPos: Int = 0,
+    val excludedNeg2: Int = 0,
+    val liveRows: List<LiveRow> = emptyList()
+)
 
 /**
  * 冲突对的内部明细：真正撞上的那一"对"正负行。
@@ -71,6 +78,19 @@ object TrainingCorpus {
     /** 出处的两种前缀：`purge#` = 历史快照，`label#` = 现行裁决源——否决只跨前者生效 */
     private const val SOURCE_PURGE = "purge#"
     private const val SOURCE_LABEL = "label#"
+
+    // 用户 2026-10-28 批准：豆瓣已核实为非红，从正样本剔除，**不进负样本**（改「无标签」）。
+    // 作用域 = 归一题名 + 年份（相同，或任一侧空年）；《面具》2018 仍在库、仍进正样本。
+    internal val EXCLUDED_POSITIVES = listOf(
+        "上海风云" to "2004",
+        "奠基者" to "2010",
+        "新猛龙过江" to "2015",
+        "新霍元甲" to "2001",
+        "暗战风云" to "2017",
+        "最后一张签证" to "2017",
+        "跤王" to "2007",
+        "面具" to "2002",
+    )
 
     /** 层② 判据：只匹"军旅/年代"两张词表，其余一律算内容非红（层①） */
     fun layerOf(normTitle: String): String {
@@ -214,26 +234,42 @@ object TrainingCorpus {
         return out.values.toMutableList().apply { sortBy { it.normTitle } }
     }
 
+    private fun excludedHit(exTitle: String, exYear: String, title: String, year: String): Boolean {
+        val norm = VideoNormalizer.normTitle(title)
+        if (VideoNormalizer.normTitle(exTitle) != norm) return false
+        return collides(VideoNormalizer.cleanYear(year) ?: "", exYear)
+    }
+
     /**
-     * 读预置库活条目做正样本。**必须先复制到临时目录再开**：直接在 `assets` 里开库，
-     * sqlite 会长出 `redtv.db-wal` / `redtv.db-shm`，Gradle 打 assets 时把它们一起塞进 APK（这坑踩过五次）。
+     * 读预置库**全表**（不筛 deleted/status）：正样本只取活行，负样本的简介则要从墓碑那侧也能找到。
+     * **必须先复制到临时目录再开**：直接在 `assets` 里开库，sqlite 会长出 `redtv.db-wal` / `redtv.db-shm`，
+     * Gradle 打 assets 时把它们一起塞进 APK（这坑踩过五次）。
      */
-    fun readLiveTitles(assetDbPath: String = PATH_DB): List<Pair<String, String>> {
+    fun readAssetRows(assetDbPath: String = PATH_DB): List<AssetRow> {
         val dir = Files.createTempDirectory("redtv-corpus").toFile()
         val copy = File(dir, "redtv.db")
         try {
             File(assetDbPath).copyTo(copy, overwrite = true)
-            // 块体函数不会把末表达式的值自动返回，try/finally 更不行，这里必须显式 return
-            // （finally 里的删临时副本照样执行，WAL 残骸不会留在 assets）。
             return DriverManager.getConnection("jdbc:sqlite:" + copy.path.replace('\\', '/')).use { c ->
                 c.createStatement().use { st ->
                     st.executeQuery(
-                        "SELECT title, year FROM tb_video WHERE deleted = 0 AND status = 1 ORDER BY id"
+                        "SELECT title, year, IFNULL(description, ''), " +
+                            "CASE WHEN deleted = 0 AND status = 1 THEN 1 ELSE 0 END " +
+                            "FROM tb_video ORDER BY id"
                     ).let { rs ->
-                        val out = ArrayList<Pair<String, String>>()
+                        val out = ArrayList<AssetRow>()
                         // year 列在库里可为 NULL，JDBC 取回的是 null 而不是空串，而 [VideoNormalizer.cleanYear]
                         // 的入参是非空 String（实测 NPE：Parameter specified as non-null is null），统一兜成空串。
-                        while (rs.next()) out.add((rs.getString(1) ?: "") to (rs.getString(2) ?: ""))
+                        while (rs.next()) {
+                            out.add(
+                                AssetRow(
+                                    title = rs.getString(1) ?: "",
+                                    year = rs.getString(2) ?: "",
+                                    description = rs.getString(3) ?: "",
+                                    live = rs.getInt(4) == 1
+                                )
+                            )
+                        }
                         out
                     }
                 }
@@ -242,6 +278,44 @@ object TrainingCorpus {
             copy.delete()
             dir.delete()
         }
+    }
+
+    /** 活条目（ORDER BY id 保持稳定：折叠时「同长取最小 id」靠这个顺序） */
+    fun readLiveTitles(assetDbPath: String = PATH_DB): List<LiveRow> =
+        readAssetRows(assetDbPath).filter { it.live }
+            .map { LiveRow(it.title, it.year, it.description) }
+
+    /** 正样本折叠：同组取**最长简介**；长度相同保留先出现的那行（SQL 已按 id 升序） */
+    fun foldLive(rows: List<LiveRow>): List<CorpusRow> {
+        val out = LinkedHashMap<String, CorpusRow>()
+        for (r in rows) {
+            val norm = VideoNormalizer.normTitle(r.title)
+            require(norm.isNotEmpty()) { "预置库活条目题名归一后为空：[$r]" }
+            val year = VideoNormalizer.cleanYear(r.year) ?: ""
+            val key = "$norm|$LAYER_POS"
+            val old = out[key]
+            out[key] = if (old == null) {
+                CorpusRow(norm, r.title.trim(), year, LAYER_POS, 1, "asset:live:${year.ifEmpty { "无年" }}", r.description)
+            } else {
+                old.copy(
+                    rows = old.rows + 1,
+                    sources = "${old.sources}+asset:live:${year.ifEmpty { "无年" }}",
+                    synopsis = if (r.description.length > old.synopsis.length) r.description else old.synopsis
+                )
+            }
+        }
+        return out.values.toMutableList().apply { sortBy { it.normTitle } }
+    }
+
+    /** 负样本按「归一题名 + 撞年」从 asset 全表取最长简介；同长取先出现（id 最小），找不到就是空串 */
+    fun attachSynopsis(rows: List<CorpusRow>, index: Map<String, List<AssetRow>>): List<CorpusRow> = rows.map { r ->
+        var best: String? = null
+        for (a in index[r.normTitle] ?: emptyList()) {
+            if (a.description.isBlank()) continue
+            if (!collides(r.year, VideoNormalizer.cleanYear(a.year) ?: "")) continue
+            if (best == null || a.description.length > best.length) best = a.description
+        }
+        if (best == null) r else r.copy(synopsis = best)
     }
 
     /**
@@ -270,20 +344,53 @@ object TrainingCorpus {
         overridePositives: List<Pair<String, String>>? = null,
         overrideNegatives: List<Ruling>? = null
     ): Corpus {
-        val live = overridePositives ?: readLiveTitles()
-        val positives = fold(live.map { (t, y) ->
-            Ruling(t, y, LAYER_POS, "asset:live:${VideoNormalizer.cleanYear(y) ?: "无年"}")
-        })
-        val negatives = fold(
-            overrideNegatives ?: run {
-                // labels.tsv 只读一遍：notred/red-reject 进负样本，keep 负责否决历史快照里同名那行
-                val labelText = File(PATH_LABELS).readText()
-                applyKeepVeto(
-                    purgeRulings(File(PATH_RULING).readText()) + labelRulings(labelText),
-                    keepRulings(labelText)
-                )
+        val index: Map<String, List<AssetRow>>
+        val positiveRows: List<LiveRow>
+        val liveCount: Int
+        val excludedPos: Int
+        val allLive: List<LiveRow>
+
+        if (overridePositives != null) {
+            index = emptyMap()
+            excludedPos = 0
+            positiveRows = overridePositives.map { LiveRow(it.first, it.second, "") }
+            allLive = positiveRows
+            liveCount = positiveRows.size
+        } else {
+            val all = readAssetRows()
+            index = all.groupBy { VideoNormalizer.normTitle(it.title) }
+            val rawLive = all.filter { it.live }
+            val kept = rawLive.filterNot { row ->
+                EXCLUDED_POSITIVES.any { (t, y) -> excludedHit(t, y, row.title, row.year) }
             }
-        )
+            excludedPos = rawLive.size - kept.size
+            val missed = EXCLUDED_POSITIVES.filter { (t, y) ->
+                rawLive.none { excludedHit(t, y, it.title, it.year) }
+            }
+            require(excludedPos == EXCLUDED_POSITIVES.size && missed.isEmpty()) {
+                "8 部剔除只命中 $excludedPos 行（应为 ${EXCLUDED_POSITIVES.size}），没找到：$missed" +
+                    "（片库换代了？改这份清单要重新取证，不许静默失效）"
+            }
+            positiveRows = kept.map { LiveRow(it.title, it.year, it.description) }
+            allLive = rawLive.map { LiveRow(it.title, it.year, it.description) }
+            liveCount = kept.size
+        }
+
+        val positives = foldLive(positiveRows)
+
+        val ruledNegatives = overrideNegatives ?: run {
+            // labels.tsv 只读一遍：notred/red-reject 进负样本，keep 负责否决历史快照里同名那行
+            val labelText = File(PATH_LABELS).readText()
+            applyKeepVeto(
+                purgeRulings(File(PATH_RULING).readText()) + labelRulings(labelText),
+                keepRulings(labelText)
+            )
+        }
+        // 层②（红而用户不收）不进教材：必须在 applyKeepVeto 之后丢（自相矛盾检查要照跑）。
+        // 计数口径与教材一致：折成教材行之后的条数（原始裁决行里有同名重复，23+26 折成 21+26=47）。
+        val excludedNeg2 = fold(ruledNegatives.filter { it.layer == LAYER_2 }).size
+        val negatives = attachSynopsis(fold(ruledNegatives.filter { it.layer != LAYER_2 }), index)
+
         // 撞名口径 = 归一标题 + 年份（相同，或任一侧空年。brief 正文只比题名，与它自己的锚点数字冲突，实测取与此一致的那条）：
         // 2026-10-13 的今天，196 条负样本与 871 个活条目题名按"只比题名"相撞 26 组，逐组核对**两侧年份都非空且互不相同**
         // （悬崖 判非红 2021 / 库内 2012；一触即发、秋蝉、太行山上、子夜、理发师……），全是"同名不同年的不同作品"，
@@ -293,7 +400,11 @@ object TrainingCorpus {
         // 空年一侧不豁免：判据精确到"年份相同或任一侧空年"，见 [collides]。
         val pairs = conflictPairs(positives, negatives)
         if (pairs.isEmpty()) {
-            return Corpus(positives, negatives, emptyList(), liveTitles = live.size)
+            return Corpus(
+                positives, negatives, emptyList(),
+                liveTitles = liveCount, excludedPos = excludedPos,
+                excludedNeg2 = excludedNeg2, liveRows = allLive
+            )
         }
         // 检出是成对的，剔除也必须是成对的：只剔真正参与撞对的行，同名但年份没撞上的行留在自己那侧，
         // 否则一条冲突会顺手删掉别个年份版本的合法正样本——正是项目否掉的连坐，而正样本变少会削弱下游零误放。
@@ -305,7 +416,10 @@ object TrainingCorpus {
             negatives = negatives.filterNot { it in dropNeg },
             // 公开契约不变：去重排序的归一题名清单（成对明细只在上面两个集合里）
             conflicts = pairs.map { it.negative.normTitle }.distinct().sorted(),
-            liveTitles = live.size
+            liveTitles = liveCount,
+            excludedPos = excludedPos,
+            excludedNeg2 = excludedNeg2,
+            liveRows = allLive
         )
     }
 
@@ -314,7 +428,10 @@ object TrainingCorpus {
         append("# MOD-1 教材派生表：由 :tools:trainer:train 从两份人工裁决源派生，勿手改\n")
         // 活条目数是**现场数出来的**（TrainingCorpus.build 里数的那一次），不是抄来的常量。
         // 抄过一次（写死 879），代价是每裁一次片库这行字就过期一次，而人工裁决本来就要改片库。
-        append("# 正样本=预置库活条目(${corpus.liveTitles}) 层neg1=内容非红 层neg2=红而用户不收 rows=折叠进来的裁决行数\n")
+        append("# 正样本=预置库活条目(${corpus.liveTitles}) 层neg1=内容非红 层neg2=不进教材 行rows=折叠进来的裁决行数\n")
+        append("# 剔除正样本（豆瓣已核实非红，不进教材也不进负样本，共 ${corpus.excludedPos} 行）：")
+        append(EXCLUDED_POSITIVES.joinToString(",") { "${it.first}(${it.second})" }).append('\n')
+        append("# 层② 退出教材：${corpus.excludedNeg2} 条（红而用户不收，模型可学桶之外）\n")
         append("layer\tnorm_title\ttitle\tyear\trows\tsources\n")
         (corpus.positives + corpus.negatives).forEach { r ->
             append(r.layer).append('\t').append(r.normTitle).append('\t').append(r.title).append('\t')
