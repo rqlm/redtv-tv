@@ -190,7 +190,7 @@ opset=17  quant=dynamic QInt8 per-channel (MatMul,Gemm,Gather)
 eval=<pos_pass>/<pos>  neg=<neg_pass>/<neg>  test=<N>
 ```
 
-取数命令（A8 Step 2）：
+取数命令（A8 Step 1–2）：
 
 ```bash
 md5sum app/src/main/assets/mod1/model_int8.onnx app/src/main/assets/mod1/vocab.txt app/src/test/resources/mod1/parity.tsv
