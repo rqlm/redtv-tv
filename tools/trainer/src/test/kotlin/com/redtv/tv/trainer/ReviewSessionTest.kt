@@ -33,6 +33,7 @@ class ReviewSessionTest {
         val purged = ArrayList<String>()
         var assetLiveKeys = assetLiveIn
         var purgeError = purgeError
+        var purgeNotInAsset = false
 
         val session = ReviewSession(
             model = modelIn,
@@ -46,11 +47,14 @@ class ReviewSessionTest {
                 purgeAsset = { entry ->
                     // this. 不能省：同名的构造参数在初始化块里会遮住可变属性，重试测试翻转属性就失效了
                     val err = this.purgeError
-                    if (err != null) err
-                    else {
-                        purged += mergeKey(entry.title, entry.year)
-                        assetLiveKeys = assetLiveKeys - mergeKey(entry.title, entry.year)
-                        null
+                    when {
+                        err != null -> PurgeOutcome.Failed(err)
+                        this.purgeNotInAsset -> PurgeOutcome.NotInAsset
+                        else -> {
+                            purged += mergeKey(entry.title, entry.year)
+                            assetLiveKeys = assetLiveKeys - mergeKey(entry.title, entry.year)
+                            PurgeOutcome.Purged
+                        }
                     }
                 }
             ),
@@ -470,5 +474,30 @@ class ReviewSessionTest {
         assertTrue(h.session.confirm() is Outcome.Advanced)
         val b = h.session.batchSnapshot().single()
         assertEquals(longSynopsis, b.synopsis)
+    }
+
+    @Test
+    fun `预置库查无此条时如实告知且队列照走`() {
+        val h = Harness(three)                 // assetLiveIn 为空：预置库里本就没有这一条
+        h.purgeNotInAsset = true
+        assertTrue("仍要先二次确认", h.session.actKey("2") is Outcome.NeedConfirm)
+        val out = h.session.confirm()
+        assertTrue("查无此条不是失败，队列必须照走：$out", out is Outcome.Advanced)
+        assertEquals("2", h.session.current()?.row?.id)
+        assertTrue("台账照写", h.ledger.contains("\tnotred\t"))
+        assertTrue("派生表照写（设备指令不能少）", h.table!!.contains("总裁的替身新娘\t2026"))
+        assertEquals("asset 一个字节都不该被写成墓碑", emptyList<String>(), h.purged)
+        val warn = (out as Outcome.Advanced).warn
+        assertTrue("要给出实话：$warn", warn != null && warn.contains("预置片库里本就没有"))
+        assertEquals("本就不存在不算欠账（spec §9.4）", 0, h.session.panel().debt)
+    }
+
+    @Test
+    fun `真清退成功时不许冒出查无此条的话`() {
+        val h = Harness(three, assetLiveIn = setOf(mergeKey("总裁的替身新娘", "2026")))
+        h.session.actKey("2")
+        val out = h.session.confirm() as Outcome.Advanced
+        assertNull("成功清退不该带警告：${out.warn}", out.warn)
+        assertEquals(listOf(mergeKey("总裁的替身新娘", "2026")), h.purged)
     }
 }

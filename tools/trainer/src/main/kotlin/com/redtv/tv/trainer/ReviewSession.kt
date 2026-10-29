@@ -31,13 +31,26 @@ enum class Action(val key: String, val verdict: Verdict?) {
     }
 }
 
+/**
+ * 清退的三种真结果（spec §9.3）。
+ *
+ * `NotInAsset` **不是失败**：预置库里本就没有这一条，按 spec §9.4 也不算欠账。
+ * 但它绝不能被静默当成功——卡片承诺的是「将从预置片库与设备下次开机时清退」，
+ * 少说一句就等于让裁决人以为 asset 里已经打过墓碑。
+ */
+sealed class PurgeOutcome {
+    object Purged : PurgeOutcome()
+    object NotInAsset : PurgeOutcome()
+    data class Failed(val reason: String) : PurgeOutcome()
+}
+
 /** 落盘三件事的注入点：单测给假件，`ReviewMain` 给真件（spec §9.3 的写入顺序由会话保证） */
 data class Writers(
     val readLedger: () -> String,
     val writeLedger: (String) -> Unit,
     val readPurgeTable: () -> String?,
     val writePurgeTable: (String) -> Unit,
-    val purgeAsset: (TitleYearPair) -> String?
+    val purgeAsset: (TitleYearPair) -> PurgeOutcome
 )
 
 data class Panel(
@@ -61,7 +74,8 @@ data class Panel(
 data class SearchHit(val key: String, val title: String, val year: String?, val verdict: Verdict?)
 
 sealed class Outcome {
-    data class Advanced(val nextKey: String?) : Outcome()
+    /** `warn`：这一条已经落地了、不需要人再动手，但有一句实话必须当面说（spec §9.3 的「不许看起来答完了」） */
+    data class Advanced(val nextKey: String?, val warn: String? = null) : Outcome()
     data class NeedConfirm(val text: String) : Outcome()
     data class Notice(val text: String) : Outcome()
     data class Failed(val text: String) : Outcome()
@@ -274,10 +288,17 @@ class ReviewSession(
         // 简介一起进批次：门槛④ 的吸收判定与卡片用的是同一个模型的同一通道路由
         batch[c.row.key] = VerdictRow(c.row.title, c.row.year, verdict, c.row.description)
         pending = null
+        var warn: String? = null
         if (verdict.purge) {
             val entry = TitleYearPair(c.row.title, c.row.year)
-            val err = runCatching { writers.purgeAsset(entry) }.getOrElse { return Outcome.Failed("asset 墓碑写坏：${it.message}") }
-            if (err != null) return Outcome.Failed("台账已写、片库还没退：$err（重试幂等，不用重新裁决）")
+            val purged = runCatching { writers.purgeAsset(entry) }
+                .getOrElse { return Outcome.Failed("asset 墓碑写坏：${it.message}") }
+            when (purged) {
+                is PurgeOutcome.Failed ->
+                    return Outcome.Failed("台账已写、片库还没退：${purged.reason}（重试幂等，不用重新裁决）")
+                PurgeOutcome.NotInAsset -> warn = NOT_IN_ASSET
+                PurgeOutcome.Purged -> Unit
+            }
         }
         val rebuildErr = runCatching { writers.writePurgeTable(rebuildTableText()) }.exceptionOrNull()
         if (rebuildErr != null) return Outcome.Failed("台账和片库都落了、派生表没写成：${rebuildErr.message}")
@@ -285,7 +306,7 @@ class ReviewSession(
         dropped.remove(key)
         pinned.remove(key)
         stuck = null
-        return Outcome.Advanced(current()?.row?.key)
+        return Outcome.Advanced(current()?.row?.key, warn)
     }
 
     /** 整表派生（spec §10.2）：不是增量追加，labels 才是唯一事实源 */
@@ -347,5 +368,10 @@ class ReviewSession(
 
     companion object {
         const val MAX_SEARCH_HITS = 20
+
+        /** 预置库查无此条时的实话（spec §9.4 不算欠账、§10.5 回采防线不归本工具） */
+        const val NOT_IN_ASSET =
+            "预置片库里本就没有这一条（题名+年份没命中），没打墓碑；台账与派生表已写，" +
+                "装机后设备侧照派生表清退。源站换个年份再带回来不在这一次的射程内，防回采要靠题名黑名单（spec §10.5），本工具不自动动。"
     }
 }

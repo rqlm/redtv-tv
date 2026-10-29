@@ -111,11 +111,11 @@ internal class ReviewServer(
         }
     }
 
-    private fun render(out: Outcome?, retrainHtml: String = ""): String {
+    internal fun render(out: Outcome?, retrainHtml: String = ""): String {
         val card = session.current()
         val confirm = if (out is Outcome.NeedConfirm) out.text else null
         val error = (out as? Outcome.Failed)?.text
-        val notice = (out as? Outcome.Notice)?.text
+        val notice = (out as? Outcome.Notice)?.text ?: (out as? Outcome.Advanced)?.warn
         val body = buildString {
             append(ReviewPage.panel(session.panel()))
             append(retrainHtml)

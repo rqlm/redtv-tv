@@ -101,8 +101,9 @@ fun main(args: Array<String>) {
             writePurgeTable = { ReviewIo.atomicReplace(tableFile, it) },
             purgeAsset = { entry ->
                 when (val o = AssetTombstone.purge(at(TrainingCorpus.PATH_DB), backupRoot, entry, System.currentTimeMillis())) {
-                    is TombstoneOutcome.Refused -> o.reason
-                    else -> null
+                    is TombstoneOutcome.Refused -> PurgeOutcome.Failed(o.reason)
+                    TombstoneOutcome.NotLive -> PurgeOutcome.NotInAsset
+                    is TombstoneOutcome.Purged -> PurgeOutcome.Purged
                 }
             }
         ),
