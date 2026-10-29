@@ -272,7 +272,14 @@ class RetrainTest {
             assertEquals(cache, list[list.indexOf("--project-cache-dir") + 1])
         }
         assertEquals(":tools:trainer:train", win.last())
-        assertEquals("com.redtv.tv.core.spider.FilterModelRulingBatchTest", nix.last())
+        assertEquals(":app:testReleaseUnitTest", nix.last())
+    }
+
+    @Test
+    fun `门禁跑全量单测不许再用类级过滤`() {
+        // 类级过滤让「门禁绿」只描述两个类共 20 条用例，视野外的红一概看不见（smoke §7.2 B）
+        assertEquals(listOf(":app:testReleaseUnitTest"), Retrain.GATE_TASKS)
+        assertFalse("门禁参数里不许出现 --tests：$Retrain.GATE_TASKS", Retrain.GATE_TASKS.contains("--tests"))
     }
 
     @Test

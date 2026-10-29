@@ -43,11 +43,15 @@ internal object Retrain {
     const val TIMEOUT_MIN = 10L
 
     val TRAIN_TASKS = listOf(":tools:trainer:train")
-    val GATE_TASKS = listOf(
-        ":app:testReleaseUnitTest",
-        "--tests", "com.redtv.tv.core.spider.FilterModelShippedTest",
-        "--tests", "com.redtv.tv.core.spider.FilterModelRulingBatchTest"
-    )
+    /**
+     * 门槛②③：跑**完整** app 单测。旧版用两个 `--tests` 类级过滤，「门禁绿」只等于 20 条绿，
+     * 视野外的真失败一概看不见——smoke.md §7.2 B 就记过这样一茬（那是 2026-10-26 的历史读数，
+     * 非现状）：门禁收窄到语义判据后命令本身仍是类级过滤（GAP-GATEFILTER 遗留），当时 4 条失败里
+     * 2 条落在门禁视野外。改跑全量后「门禁绿＝全量绿」。
+     * 耗时实测依据（本机 HEAD 现跑）：全量 release 单测 `BUILD SUCCESSFUL in 51s`（912 条全绿、0 红），
+     * `TIMEOUT_MIN=10` 有约 11 倍余量。
+     */
+    val GATE_TASKS = listOf(":app:testReleaseUnitTest")
 
     enum class Gate(val label: String) {
         NONE("—"),
