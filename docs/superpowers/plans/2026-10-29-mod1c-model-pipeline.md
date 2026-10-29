@@ -96,7 +96,7 @@ numpy==1.26.4
 
 - [ ] **Step 4: 建工作目录并核对数据行数**
 
-总数与非空简介数是两个数，必须分开印：负样本表 1562 行里有 17 行简介为空，训练只认非空那 1545 行，把两个数混成一个会让后面每一处分母都错位。
+总数、非空简介数、唯一简介数是三个数，必须分开印：负样本表当前 1562 行全部有简介，但其中 17 行是别行的重复（15 组），唯一文本只有 1545 条——与 spec §4.1 的 1545 数值一致、成因不同（spec 记的是「17 行为空」）。训练只认唯一文本，把三个数混成一个会让后面每一处分母都错位。
 
 ```bash
 mkdir -p /c/tmp/mod1c
@@ -105,22 +105,14 @@ from openpyxl import load_workbook
 for name in ["zhengmian", "fumian"]:
     wb = load_workbook(rf"D:/Users/Desktop/{name}.xlsx", read_only=True, data_only=True)
     ws = wb.worksheets[0]
-    total = non_empty = 0
-    first = ""
-    for r in ws.iter_rows(values_only=True):
-        if not r or all(c in (None, "") for c in r):
-            continue
-        total += 1
-        text = r[0]
-        if text not in (None, "") and str(text).strip():
-            non_empty += 1
-            if not first:
-                first = str(text)[:20]
-    print(name, "total=", total, "non_empty_desc=", non_empty, "first=", first)
+    texts = [str(r[0]) for r in ws.iter_rows(values_only=True)
+             if r and r[0] not in (None, "") and str(r[0]).strip()]
+    print(name, "total=", len(texts), "non_empty_desc=", len(texts),
+          "unique=", len(set(texts)), "dup_extra=", len(texts) - len(set(texts)))
 PY
 ```
 
-预期：`zhengmian total= 1404 non_empty_desc= 1404`、`fumian total= 1562 non_empty_desc= 1545`（若与预期不符，**停下来报数**，不要自行改分母；`total` 差 1 时先看是不是表头行被算进去了）。
+预期：`zhengmian total= 1404 non_empty_desc= 1404 unique= 1404 dup_extra= 0`、`fumian total= 1562 non_empty_desc= 1562 unique= 1545 dup_extra= 17`（若与预期不符，**停下来报数**，不要自行改分母；`total` 差 1 时先看是不是表头行被算进去了）。
 
 - [ ] **Step 5: 写 README 并提交**
 
@@ -335,9 +327,12 @@ git -c user.name=redtv-dev -c user.email=dev@redtv.local commit -m "feat(mod1c):
 
 **Interfaces:**
 - Consumes: `common.clean`、`label_review.tsv`。
-- Produces: `corpus.tsv` 列 `id\tlabel\ttext`（label 1=符合/0=不符合）；`split.json` 形如 `{"train":[id...],"val":[...],"test":[...],"seed":20261029,"dropped_short":N,"pos":N,"neg":N}`。A4/A5/A7 全部只读这两个文件。
+- Produces: `corpus.tsv` 列 `id\tlabel\ttext`（label 1=符合/0=不符合）；`split.json` 形如 `{"train":[id...],"val":[...],"test":[...],"seed":20261029,"dropped_short":N,"dropped_dup":N,"pos":N,"neg":N}`。A4/A5/A7 全部只读这两个文件。
+- 数据事实（2026-10-29 实测）：负样本表 1562 行全非空，但同名文本有 17 行冗余（唯一 1545）；正样本 1404 行无重复、无跨类重叠。**全局去重按清洗后文本做**，重复样本跨切分会泄漏进测试集、把指标抬高。
 
 - [ ] **Step 1: 写失败测试（分母与剔除口径）**
+
+`test_common.py` 顶部补 `import unittest`、`from common import take_utf16, effective_chars, clean`、`from prep import keep_eligible, dedup_rows, build_corpus_rows, split_ids`。
 
 ```python
 class SplitTest(unittest.TestCase):
@@ -347,10 +342,20 @@ class SplitTest(unittest.TestCase):
         self.assertEqual(2, len(kept))
         self.assertEqual(1, dropped)
 
+    def test_duplicate_text_is_dropped_once_and_cross_class_is_fatal(self):
+        rows = [("红军长征" * 20, 0), ("红军长征" * 20, 0), ("总裁爱上我" * 20, 0)]
+        kept, ddup = dedup_rows(rows)
+        self.assertEqual(2, len(kept))
+        self.assertEqual(1, ddup)
+        # 同一段文本同时标成正/负是数据事故，必须直接炸掉而不是悄悄丢一条
+        with self.assertRaises(SystemExit):
+            dedup_rows([("红军长征" * 20, 1), ("红军长征" * 20, 0)])
+
     def test_split_is_stratified_and_disjoint(self):
         rows = [(f"红军长征{i}" * 20, 1) for i in range(100)] + [(f"总裁爱上我{i}" * 20, 0) for i in range(100)]
-        ids, labels = build_corpus_rows(rows)
-        s = split_ids(ids, labels, seed=20261029)
+        texts, labels = build_corpus_rows(rows)
+        ids = list(range(len(texts)))
+        s = split_ids(dict(zip(ids, labels)), seed=20261029)
         self.assertFalse(set(s["train"]) & set(s["test"]))
         self.assertFalse(set(s["train"]) & set(s["val"]))
         self.assertFalse(set(s["val"]) & set(s["test"]))
@@ -384,6 +389,21 @@ def keep_eligible(rows):
         if chars < DESC_MIN_CHARS:
             dropped += 1
             continue
+        kept.append((raw, label))
+    return kept, dropped
+
+
+def dedup_rows(rows):
+    """清洗后文本全局去重。重复样本跨切分会泄漏进测试集；同文本同时标正/负＝数据事故，直接停。"""
+    seen, kept, dropped = {}, [], 0
+    for raw, label in rows:
+        text, _ = clean("", raw, MOD1_MAX_CHARS, False)
+        if text in seen:
+            if seen[text] != label:
+                raise SystemExit(f"跨类重复文本（正/负同文），停下报用户：{text[:40]!r}")
+            dropped += 1
+            continue
+        seen[text] = label
         kept.append((raw, label))
     return kept, dropped
 
@@ -433,7 +453,7 @@ def assemble(out_dir: Path) -> None:
 
     kept_pos, dpos = keep_eligible([(t, 1) for t in pos])
     kept_neg, dneg = keep_eligible([(t, 0) for t in neg])
-    kept = kept_pos + kept_neg
+    kept, ddup = dedup_rows(kept_pos + kept_neg)
 
     texts, labels = build_corpus_rows(kept)
     ids = list(range(len(texts)))
@@ -442,10 +462,12 @@ def assemble(out_dir: Path) -> None:
     with (out_dir / "corpus.tsv").open("w", encoding="utf-8", newline="\n") as f:
         f.write("id\tlabel\ttext\n")
         for i, (t, lab) in enumerate(zip(texts, labels)):
-            f.write(f"{i}\t{lab}\t{t}\n")
+            # 文本里的制表/换行会串列，写盘前统一压成单空格（A8 夹具从这里取 raw，两侧同源）
+            f.write(f"{i}\t{lab}\t{re.sub(r'\\s+', ' ', t).strip()}\n")
 
     meta = dict(split, seed=20261029, dropped_short_pos=dpos, dropped_short_neg=dneg,
-                pos=len(kept_pos), neg=len(kept_neg), dropped_by_review=len(drop_rows))
+                dropped_dup=ddup, dropped_by_review=len(drop_rows),
+                pos=sum(1 for _, l in kept if l == 1), neg=sum(1 for _, l in kept if l == 0))
     (out_dir / "split.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps({k: (len(v) if isinstance(v, list) else v) for k, v in meta.items()}, ensure_ascii=False))
 ```
@@ -459,8 +481,8 @@ cd tools/mod1c && "$USERPROFILE/miniconda3/envs/mod1c/python.exe" -m unittest te
 "$USERPROFILE/miniconda3/envs/mod1c/python.exe" prep.py --assemble
 ```
 
-预期：打印 `train/val/test` 三个数、`dropped_short_pos/neg`、`pos/neg`。
-spec §4.3 写的是 2359/295/295（对应 2949 条、零剔除）；**实际数必须以本步输出为准**，并把与 2949 的差额（=复核剔除 + 短简介剔除）在报告里逐项列出。
+预期：打印 `train/val/test` 三个数、`dropped_short_pos/neg`、`dropped_dup`、`pos/neg`。
+spec §4.3 写的是 2359/295/295（对应 2949 条、零剔除）——2949 = 1404 + 1545（去重后）正好对得上；**实际数必须以本步输出为准**，并把与 2949 的差额（=短简介剔除）与 `dropped_dup`（应为 17）在报告里逐项列出。
 
 - [ ] **Step 5: 检查语料卫生**
 
@@ -986,8 +1008,6 @@ grep -E '"(do_lower_case|strip_accents|tokenize_chinese_chars)"' docs/superpower
 - [ ] **Step 2: 核对资产不变量**
 
 ```bash
-python - <<'PY' 2>/dev/null || true
-PY
 ls -l app/src/main/assets/mod1/
 wc -l app/src/main/assets/mod1/vocab.txt
 head -5 app/src/main/assets/mod1/vocab.txt
