@@ -1,6 +1,7 @@
 package com.redtv.tv.trainer
 
 import com.redtv.tv.core.spider.FilterModel
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -55,5 +56,21 @@ class ReviewServerRenderTest {
         val out = h.session.confirm() as Outcome.Advanced
         val html = ReviewServer(h.session).render(out)
         assertTrue("横幅要说清预置库没动：$html", html.contains("预置片库里本就没有"))
+    }
+
+    @Test
+    fun `刷新（GET 根路径）要重放待确认横幅`() {
+        val h = Harness()
+        assertTrue(h.session.actKey("2") is Outcome.NeedConfirm)
+        val html = ReviewServer(h.session).render(null)
+        assertTrue("按 Enter 确认必须还在：$html", html.contains("按 Enter 确认"))
+        assertTrue("横幅要指名清退后果：$html", html.contains("预置片库"))
+    }
+
+    @Test
+    fun `没有待确认时刷新不许凭空冒出横幅`() {
+        val h = Harness()
+        assertFalse("平时刷新不该假装有确认在等",
+            ReviewServer(h.session).render(null).contains("按 Enter 确认"))
     }
 }

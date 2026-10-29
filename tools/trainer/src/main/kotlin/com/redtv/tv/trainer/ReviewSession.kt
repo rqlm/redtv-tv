@@ -222,6 +222,20 @@ class ReviewSession(
         return out
     }
 
+    /**
+     * 待确认横幅的自报口（spec §8.3）。
+     *
+     * 横幅过去只从本次 `Outcome.NeedConfirm` 取，`pending` 却活在会话内存里：刷新（`GET /`）后
+     * 横幅消失、pending 还在，用户看不见承诺却只要按 Enter 就真的清退。
+     * 条目一旦不再是当前卡片就返回 null——那说明状态已经变了，宁可让人重按原键。
+     */
+    fun pendingConfirmText(): String? {
+        val (key, action) = pending ?: return null
+        val verdict = action.verdict ?: return null
+        val c = current() ?: return null
+        return if (key == c.row.key) confirmText(c, verdict) else null
+    }
+
     /** 同一个 Esc 键两种含义：确认态里是取消，平时是跳过（spec §8.3） */
     fun esc(): Outcome = if (pending != null) cancel() else actKey("Esc")
 

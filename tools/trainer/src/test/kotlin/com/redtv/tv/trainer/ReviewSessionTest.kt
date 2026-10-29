@@ -500,4 +500,16 @@ class ReviewSessionTest {
         assertNull("成功清退不该带警告：${out.warn}", out.warn)
         assertEquals(listOf(mergeKey("总裁的替身新娘", "2026")), h.purged)
     }
+
+    @Test
+    fun `待确认态要能被会话自报而不只靠本次按键结果`() {
+        val h = Harness(three)
+        assertNull("平时没有待确认", h.session.pendingConfirmText())
+        val first = h.session.actKey("2") as Outcome.NeedConfirm
+        val replay = h.session.pendingConfirmText()
+        assertNotNull("刷新要还能看见横幅", replay)
+        assertEquals("重放的文案必须与按键结果逐字相同", first.text, replay)
+        h.session.cancel()
+        assertNull("取消后不许再重放", h.session.pendingConfirmText())
+    }
 }
