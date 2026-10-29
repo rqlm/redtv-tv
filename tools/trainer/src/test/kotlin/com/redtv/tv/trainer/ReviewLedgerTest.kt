@@ -202,4 +202,58 @@ class ReviewLedgerTest {
         val neg = ReviewLedger.negativesOf(ReviewLedger.parse(text)).map { it.title }
         assertEquals(listOf("一", "三", "四"), neg)
     }
+
+    @Test
+    fun `留痕链超长时丢最旧一跳且最新一跳逐字在场`() {
+        var text = rowLine("战争风云", "notred", note = "甲".repeat(150)) + "\n"
+        listOf("乙" to Verdict.KEEP, "丙" to Verdict.NOTRED, "丁" to Verdict.KEEP).forEach { (c, v) ->
+            text = (ReviewLedger.upsert(text, intent("战争风云", v, c.repeat(150)))
+                as LedgerOutcome.Written).text
+        }
+        val note = ReviewLedger.parse(text).first().note
+        assertTrue("最新一跳必须逐字在场：$note", note.contains("丁".repeat(150)))
+        assertFalse("最旧的「甲」跳要被折叠掉：$note", note.contains("甲".repeat(150)))
+        assertTrue("要留下折叠痕迹：$note", note.contains("更早"))
+        assertTrue("note 仍要 <= NOTE_MAX，实测 ${note.length}", note.length <= ReviewLedger.NOTE_MAX)
+        assertEquals(1, Regex("原判 ").findAll(note).count())
+    }
+
+    @Test
+    fun `预算够的时候一个字都不许折叠`() {
+        val text = rowLine("战争风云", "notred", note = "简介通篇是民国", at = "2026-10-12T09:00") + "\n"
+        val note = ReviewLedger.parse(
+            (ReviewLedger.upsert(text, intent("战争风云", Verdict.KEEP, note = "重看确认是红色"))
+                as LedgerOutcome.Written).text
+        ).first().note
+        assertFalse("没超预算就别乱折叠：$note", note.contains("更早"))
+        assertTrue(note.contains("简介通篇是民国"))
+        assertTrue("最新一跳要落在末尾：$note", note.endsWith("重裁: 重看确认是红色"))
+    }
+
+    @Test
+    fun `连最新一跳自身都放不下时只截它自己的尾部`() {
+        val text = rowLine("战争风云", "notred", note = "甲".repeat(490)) + "\n"
+        val note = ReviewLedger.parse(
+            (ReviewLedger.upsert(text, intent("战争风云", Verdict.KEEP, note = "乙".repeat(480)))
+                as LedgerOutcome.Written).text
+        ).first().note
+        assertTrue("改判标记必须在场：$note", note.startsWith("原判 notred "))
+        assertTrue("最新一跳的前缀必须在场：$note", note.contains("乙".repeat(50)))
+        assertTrue("整条仍要 <= NOTE_MAX，实测 ${note.length}", note.length <= ReviewLedger.NOTE_MAX)
+        assertTrue("截断要留省略号：$note", note.endsWith("…"))
+    }
+
+    @Test
+    fun `折叠后原判标记仍然只有一处且改判链不断`() {
+        var text = rowLine("战争风云", "notred", note = "甲".repeat(400)) + "\n"
+        repeat(6) { i ->
+            val v = if (i % 2 == 0) Verdict.KEEP else Verdict.NOTRED
+            text = (ReviewLedger.upsert(text, intent("战争风云", v, "段$i".padEnd(120, '填')))
+                as LedgerOutcome.Written).text
+        }
+        val note = ReviewLedger.parse(text).first().note
+        assertEquals(1, Regex("原判 ").findAll(note).count())
+        assertTrue("最后一跳必须在场：$note", note.contains("段5"))
+        assertTrue(note.length <= ReviewLedger.NOTE_MAX)
+    }
 }

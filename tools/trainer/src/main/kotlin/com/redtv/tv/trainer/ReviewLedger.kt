@@ -94,8 +94,39 @@ object ReviewLedger {
 
     private fun stripChain(note: String): String = CHAIN.replace(note, "").trim()
 
+    /** 一跳重裁的分隔符。整条形状：`原判 <wire> <ts> → 当初判由 · 重裁: 第一次 · 重裁: 第二次` */
+    private const val HOP_SEP = " · 重裁: "
+
+    /** 折叠痕迹：丢掉的必须是链子上最旧的几段（当初判由最旧），绝不许是最新那段 */
+    private fun foldMarker(dropped: Int): String = if (dropped == 0) "" else " · 更早 $dropped 段留痕已折叠"
+
+    private fun assemble(head: String, segments: List<String>, from: Int): String {
+        val kept = segments.subList(from, segments.size).joinToString(HOP_SEP)
+        // 当初判由被丢掉时，第一段保留的仍是「重裁」，所以分隔符要补在开头，不能让裸判由冒充当初判由
+        val body = if (from == 0) kept else HOP_SEP + kept
+        return head + body + foldMarker(from)
+    }
+
+    /**
+     * 从最旧一段开始丢，一路丢到只剩最新一跳为止。
+     * 上面 `CHAIN` 的注释早就写了「链子不许越叠越长」，但旧实现把这件事交给 `clamp` 从尾部截，
+     * 切掉的正是最新一跳——那是本次改判的判由，也是 `ruledHintOf` 之外唯一的痕迹。
+     * 只剩最新一跳仍超预算（裁决人自己写满 500 字判由）时，`clamp` 截的是这一跳**自己的尾部**：
+     * 这是唯一能动到最新证据的入口，且 `原判 <wire> ` 标记始终保住。
+     */
+    private fun foldChain(head: String, segments: List<String>): String {
+        var from = 0
+        while (from < segments.size - 1 && assemble(head, segments, from).length > NOTE_MAX) from++
+        return assemble(head, segments, from)
+    }
+
     private fun reviseNote(old: LedgerRow, newNote: String): String = clamp(
-        squeeze("原判 ${old.verdict.wire} ${old.labeledAt} → ${stripChain(old.note)} · 重裁: $newNote")
+        squeeze(
+            foldChain(
+                "原判 ${old.verdict.wire} ${old.labeledAt} → ",
+                stripChain(old.note).split(HOP_SEP) + newNote
+            )
+        )
     )
 
     /** 追加到末尾，返回新文本与它的 1 基行号 */
