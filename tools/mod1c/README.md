@@ -41,9 +41,9 @@ curl -L -o "$HOME/Downloads/Miniconda3-latest-Windows-x86_64.exe" \
 `-x http://127.0.0.1:7897`，不得改全局网络配置。`/D=` 必须是最后一个参数且不加引号。
 
 - `curl` 报 `curl: (35) CRYPT_E_REVOCATION_OFFLINE` 时，给这一条加 `--ssl-no-revoke` 重试。
-- Git Bash **不会**展开参数里的 `%USERPROFILE%`：`/D=` 那一步改用 PowerShell
-  `Start-Process -Wait -ArgumentList '/InstallationType=JustMe','/RegisterPython=0','/S','/D=C:\Users\<用户名>\miniconda3'`，
-  或写成 `-D=C:\Users\<用户名>\miniconda3` 绝对路径。
+- Git Bash **不会**展开参数里的 `%USERPROFILE%`：`/D=` 那一步改用 PowerShell 执行
+  `Start-Process -Wait -FilePath "$HOME\Downloads\Miniconda3-latest-Windows-x86_64.exe" -ArgumentList '/InstallationType=JustMe /RegisterPython=0 /S /D=C:\Users\<用户名>\miniconda3'`。
+  `/D=` 仍是最后一个参数、不加引号。
 
 ### 0b. 建环境、装依赖并核对六个版本
 
@@ -224,16 +224,18 @@ grep -E '"(do_lower_case|strip_accents|tokenize_chinese_chars)"' docs/superpower
 
 ### `C:/tmp/mod1c` 的删除前提
 
-`C:/tmp/mod1c/` 是临时工作目录：除了 `label_review.tsv` 的人工填写列与 `test_pred.tsv`，其余产物都可重算。
-整个删掉后按上面四步重跑即可重建 `corpus.tsv`、`split.json`、checkpoint 与各份报告
+`C:/tmp/mod1c/` 是临时工作目录：除了 `label_review.tsv` 的人工填写列、`test_pred.tsv` 与 `eval_report.md`，其余产物都可重算。
+整个删掉后按上面四步重跑只可重建 `corpus.tsv`、`split.json`、checkpoint 与 `train_report.md`
 （`label_review.tsv` 的**清单行**会由 `--review-list` 重新生成）。
+`fp32_alignment.txt` / `quant_report.md` 需要 `test_pred.tsv` 存在才能重算（从不重跑 fp32 推理）；
+`eval_report.md` 与 `test_pred.tsv` 一旦丢失不能重建。
 
 但 `label_review.tsv` 的 `verdict` / `reason` 是**人工逐条裁决**，脚本无法重建；重跑只会得到空白列。
 因此该文件**必须**在 A2 Step 6 归档到
 `docs/superpowers/specs/evidence/2026-10-29-mod1c/label_review.tsv`（即第 1 步 1c 的 `cp`），
 删 `C:/tmp/mod1c` 前先确认这份留档存在。
 
-`test_pred.tsv` 同属不可重建：它是测试集唯一一次推理的输出，丢了**无法重跑恢复**（重跑违反硬规矩 1），
+`test_pred.tsv` 同上：它是测试集唯一一次推理的输出，丢了**无法重跑恢复**（重跑违反硬规矩 1），
 删 `C:/tmp/mod1c` 前必须先备份。
 
 ## 硬规矩

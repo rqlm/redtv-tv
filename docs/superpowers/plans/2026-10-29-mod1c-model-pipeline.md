@@ -116,7 +116,7 @@ PY
 
 - [ ] **Step 5: 写 README 并提交**
 
-`tools/mod1c/README.md` 必须写清：四步命令（prep/train/export+quantize/fixture）、每个产物的落点、`C:/tmp/mod1c` 可随时删、**测试集只跑一次**。
+`tools/mod1c/README.md` 必须写清：四步命令（prep/train/export+quantize/fixture）、每个产物的落点、`C:/tmp/mod1c` 的删除前提（`label_review.tsv` 人工列与 `test_pred.tsv` 不可重建）、**测试集只跑一次**。
 
 ```bash
 git add tools/mod1c/README.md tools/mod1c/requirements.txt
