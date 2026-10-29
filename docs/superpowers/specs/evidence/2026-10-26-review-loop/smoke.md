@@ -367,10 +367,10 @@ a889748e64c84d3d59fc287ebdfcd5e0 *app/src/main/assets/redtv.db          （15,36
 | `REVLOOP-GAP-SHOT` | MCP 浏览器无可见视口（`viewport=0x0 / visibilityState=hidden`）⇒ 计划要求的「每键一次成对截图」不可得 | 改以逐键 DOM 读数表代替（`C:/tmp/mod1-e2e/keys/keys-table.txt`），本行常驻登记 |
 | `REVLOOP-GAP-KEYEVENT` | MCP 浏览器 `press_key` 不派发真实按键事件 | 改走页面自身 keydown 委托（`document.dispatchEvent(new KeyboardEvent(...))`）派发，页面行为与真人按键同路径 |
 | `REVLOOP-GAP-RELOAD` | `GET /` 刷新不重放任何 outcome 文案：确认态刷新后横幅消失但服务端 pending 仍在 ⇒ 用户再按 `Enter` 会盲确认 | **已解（2026-10-29，用户裁定「刷新重放待确认横幅」）**：`ReviewSession.pendingConfirmText()` + `ReviewServer.render` 从会话状态取横幅，提交 `a838b92` |
-| `REVLOOP-GAP-CHAIN` | 改判留痕链越叠越长：`stripChain` 只剥 `原判 … → ` 前缀，不剥尾部的 ` · 重裁: …` 链；`NOTE_MAX=500` 的 `clamp` 叠够后从尾部截断，会把最新「重裁:」证据切掉 | **已解（2026-10-29，用户裁定「超长从最旧一跳丢，保最新」）**：`ReviewLedger.foldChain` 从最旧段折叠并留 ` · 更早 n 段留痕已折叠`，提交 `55071a7`。主树现值（2026-10-29 15:19 实跑）：`rows=702 chainRows=2 maxHops=1 maxNoteLen=333 tailEllipsis=`——旧登记那组「第 480 行 3 段重裁」量的是副本工作树，不是主树 |
+| `REVLOOP-GAP-CHAIN` | 改判留痕链越叠越长：`stripChain` 只剥 `原判 … → ` 前缀，不剥尾部的 ` · 重裁: …` 链；`NOTE_MAX=500` 的 `clamp` 叠够后从尾部截断，会把最新「重裁:」证据切掉 | **已解（2026-10-29，用户裁定「超长从最旧一跳丢，保最新」）**：`ReviewLedger.foldChain` 从最旧段折叠并留 ` · 更早 n 段留痕已折叠`，提交 `55071a7`。主树现值（2026-10-29 15:19 实跑）：`rows=702 chainRows=2 maxHops=1 maxNoteLen=333 tailEllipsis=0`（原始 awk 在零命中时打印空串，此处记为 `0`）——旧登记那组「第 480 行 3 段重裁」量的是副本工作树，不是主树 |
 | `REVLOOP-GAP-NOTLIVE` | asset 清退走 `TombstoneChoice.None` 时**静默当成功**：库里没有该条目，面板照说「将从预置片库与设备下次开机时清退」，实际库一个字节没动 | **已解（2026-10-29，用户裁定「如实报『预置库无此条』，不卡队列」）**：`Writers.purgeAsset` 改三态 `PurgeOutcome`，`NotInAsset` 走 `Outcome.Advanced.warn` 上屏；台账与派生表照写、队列照走、`panel().debt` 仍为 0（spec §9.4 本就不算欠账），提交 `88c0702` |
 | `REVLOOP-GAP-PIN` | 门禁②③的「读数钉」与人工裁决互锁：任何一次裁决改动教材/片库后，硬编码的计数钉必红 | **已解（2026-10-28，用户裁定「门禁收窄到语义判据」）**：钉死的计数与分布指纹全拆，改钉跨件互校（见 §8.2） |
-| `REVLOOP-GAP-GATEFILTER` | 门禁命令是**类级过滤**（`--tests` 两个类，共 20 条 = `FilterModelShippedTest` 12 + `FilterModelRulingBatchTest` 8），门禁视野外的真实失败看不见 | **已解（2026-10-29，用户裁定「门禁改跑 app 全量单测」）**：`Retrain.GATE_TASKS` 去掉两个 `--tests` 类级过滤，提交 `eaea5af` |
+| `REVLOOP-GAP-GATEFILTER` | 门禁命令是**类级过滤**（`--tests` 两个类，共 20 条 = `FilterModelShippedTest` 12 + `FilterModelRulingBatchTest` 8），门禁视野外的真实失败看不见 | **已解（2026-10-29，用户裁定「门禁改跑 app 全量单测」）**：`Retrain.GATE_TASKS` 去掉两个 `--tests` 类级过滤，提交 `eaea5af`。2026-10-29 实跑：`FilterModelShippedTest` 13 条 + `FilterModelRulingBatchTest` 8 条 = 21 条，app 全量 912 条；缺口描述里的「20 = 12 + 8」是 2026-10-26 读数 |
 | `REVLOOP-GAP-RED` | 本轮裁决后 app 全量单测 **858 tests / 4 failed** ⇒ 按 AGENTS.md 现在不能打交付包 | **已解（2026-10-28）**：连坐基线随裁决更新后全量 **863 tests / 0 failed / 0 error**（§8.4） |
 | `REVLOOP-GAP-LEDGER` | 479 条人工裁决 + 7 条清退只存在于副本工作树，未并回主树 | **已解（2026-10-28，用户裁定「并回三件，走完整闭环」）**：三件已并回主树，md5 与保全件逐字相同（§8.1） |
 
@@ -429,7 +429,7 @@ com.redtv.tv.core.spider.RedLineWordCollateralTest > 体裁排除词的连坐实
 > 但**仍不打版、不装机**：用户裁定的闭环顺序是「并回三件 → 修门禁 → 重训 → 更新连坐基线 → 全量绿 → **再议打版**」，
 > 「再议打版」这一步尚未发生。交付包仍是 v0.4.75-offline（§13.2 复核）。
 
-### 7.3 两条代码级遗留（不改，留给后续任务）
+### 7.3 两条代码级遗留（不改，留给后续任务）（2026-10-29 已解，见节末）
 
 1. **改判留痕链越叠越长 + 500 字截断**（`ReviewLedger.stripChain` / `reviseNote`）：
    `stripChain` 用 `CHAIN.replace(note, "")` 只剥掉 `原判 … → ` 前缀，尾部的 ` · 重裁: …` 段每改判一次叠一段，
@@ -439,7 +439,7 @@ com.redtv.tv.core.spider.RedLineWordCollateralTest > 体裁排除词的连坐实
    `TombstoneChoice.None`（库里查不到该条目）被当成功返回 ⇒ 面板说「已清退」，库不变，「待装机生效」的数也不是库侧的真账。
 
 > **处置（2026-10-29）**：上面两条已在 `docs/superpowers/plans/2026-10-29-review-loop-gap-fixes.md` 的四件修复里结案（§7.1 对应行的提交号）。
-> 第 1 条里「台账第 480 行实测 3 段重裁」的出处是副本工作树，主树现值见 §7.1 同行的 2026-10-29 实跑数字。
+> 第 1 条提到的「第 480 行 3 段重裁」出自副本工作树，主树现值见 §7.1 同行的 2026-10-29 实跑数字。
 
 ### 7.4 交付态与未动的东西
 
@@ -559,14 +559,14 @@ bash ./gradlew --offline --no-build-cache --rerun-tasks :app:testReleaseUnitTest
 §7.2 记的「本轮裁决把 app 全量单测打成红（4 条失败，其中 2 条在门禁视野外）」至此**清零**：
 连坐基线随裁决更新后全量跑绿。
 
-### 8.5 门禁视野本身的盲区仍在（登记为常驻行 `REVLOOP-GAP-GATEFILTER`）
+### 8.5 门禁视野本身的盲区仍在（登记为常驻行 `REVLOOP-GAP-GATEFILTER`）（2026-10-29 已改，见节末）
 
 门禁命令（`Retrain.kt:46-49`）本轮**未改**，仍是 `--tests` 两个类的类级过滤 ⇒ 只跑 20 条，
 全量 1148 条里的其余 1128 条不在门禁视野内。§8.3 的变异取证是在**门禁视野内**做的，
 所以只能证明「门禁视野内的那 20 条仍有牙」，不能证明「全量对模型变化敏感」。
 这与 §7.2-B 是同一件事的两面，如实登记，不在本轮修。
 
-> **后续（2026-10-29）**：门禁命令已改为完整 `:app:testReleaseUnitTest`（`REVLOOP-GAP-GATEFILTER` 结案），「门禁绿＝全量绿」从此成立。
+> **后续（2026-10-29）**：门禁命令已改为完整 `:app:testReleaseUnitTest`（`REVLOOP-GAP-GATEFILTER` 结案），「门禁绿＝app 单测全量绿」从此成立；trainer 单测仍不在 `GATE_TASKS` 里，按另行实跑计。
 
 ## 9. #600 XSS 修法与浏览器 A/B（2026-10-28 当场读数）
 

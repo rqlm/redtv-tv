@@ -419,7 +419,7 @@ bash ./gradlew --offline :tools:trainer:train
 bash ./gradlew --offline :app:testReleaseUnitTest
 ```
 
-> 2026-10-29 更新：门槛②③原写作两个 `--tests` 类级过滤（只跑那两个类的用例），实测造成门禁视野盲区（`smoke.md` §7.2 B），现按用户裁定改为完整 app 单测。两个具名类仍是全量里的普通一员（本树实测 `FilterModelShippedTest` 13 条 + `FilterModelRulingBatchTest` 8 条，共 912 条里的 21 条），门槛②③的语义判据未变，只是门禁不再只看这 21 条。
+> 2026-10-29 更新：门槛②③原写作两个 `--tests` 类级过滤，实测造成门禁视野盲区（`smoke.md` §7.2 B），现按用户裁定改为完整 app 单测。两个具名类仍作为全量里的普通一员照常执行，门槛②③的语义判据未变；本树实测数字与历史读数见 `smoke.md` §7.1 `REVLOOP-GAP-GATEFILTER` 行。
 
 - 工具只调进程、读报告、判门槛；模型生成仍由 `TrainMain` 决定。
 - `train` 的原子性照旧：`mod1_corpus.tsv`、`assets/filter_model.txt`、`backtest.md` 三件工件在体积预算、`validateShipped` 回读片数、阈值恒 1.01、旧模型可解析四条校验全过之前，一个字节都不写。

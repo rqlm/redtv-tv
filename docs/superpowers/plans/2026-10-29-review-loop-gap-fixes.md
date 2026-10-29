@@ -777,7 +777,7 @@ bash ./gradlew --offline :app:testReleaseUnitTest
 ```
 
 ```markdown
-> 2026-10-29 更新：门槛②③原写作两个 `--tests` 类级过滤（只跑 20 条），实测造成门禁视野盲区（`smoke.md` §7.2 B），现按用户裁定改为完整 app 单测。
+> 2026-10-29 更新：门槛②③原写作两个 `--tests` 类级过滤（只跑那两个类的用例：2026-10-26 读数 12+8=20；2026-10-29 本树实测 21），实测造成门禁视野盲区（`smoke.md` §7.2 B），现按用户裁定改为完整 app 单测。
 ```
 
 - [ ] **Step 5: 全量门禁 + 生成件字节核对**
@@ -839,8 +839,8 @@ Expected: 干净。汇报口径（中文）：四件各自修法 + 提交短号 
 
 执行 Task 1–4 期间出现与计划/简报不符的口径，就地回写（与既往计划一致；只记录，不改已完成代码）：
 
-- **Task 1（`55071a7`）**：计划里 4 跳用例的折叠轮数/丢弃段数是手算值；实跑与审查算出的丢弃段数与之不同，且断言只钉 `contains("更早")`、不钉具体段数 —— 实施按简报逐字落地、未改断言，差异登记为覆盖 Minor。
+- **Task 1（`55071a7`）**：计划里的折叠轮次/丢弃段数是派单前的手算（末次 `from=2`、`更早 2 段`）；审查员另算得 `from=1`，两者均为手算、并不一致。断言只钉 `contains("更早")` 不钉具体段数，故两种手算都绿——实现按简报逐字落地、未改断言；该数字无断言覆盖，登记为覆盖 Minor。
 - **Task 2（`88c0702`）**：计划对 M2 变异的预期「两条断言都变红」在单测粒度上观测不到 —— 同一用例里第一条 `assertTrue`（`out is Outcome.Advanced`）抛出后 JUnit 不再执行后续断言；正确读法是「该用例变红即证明队列照走受测」。
-- **Task 3（`eaea5af`）**：简报 KDoc 里的 `1m 2s` / `858 条含 4 红` 是 2026-10-26 的历史读数，已换成当场实测；历史数字的出处记为 `smoke.md` §7.2 B。本轮收口实跑（HEAD `a838b92`）`bash ./gradlew --offline :app:testReleaseUnitTest --rerun-tasks`：`BUILD SUCCESSFUL in 1m 19s`，XML 聚合 `app tests=912 failures=0 errors=0`。
+- **Task 3（`eaea5af`）**：简报 KDoc 里的 `1m 2s` / `858 条含 4 红` 是 2026-10-26 的历史读数，已换成当场实测；历史数字的出处记为 `smoke.md` §7.2 B。本轮收口实跑（HEAD `a838b92`）`bash ./gradlew --offline :app:testReleaseUnitTest --rerun-tasks`（`--rerun-tasks` 仅为本次强制真跑；`Retrain.GATE_TASKS` 不含该参数）：`BUILD SUCCESSFUL in 1m 19s`，XML 聚合 `app tests=912 failures=0 errors=0`。
 - **Task 4（`a838b92`）**：简报的用例名 `刷新（GET /）…` 含 `/`，不能作 JVM 方法名，改为 `刷新（GET 根路径）要重放待确认横幅`；用例体与断言未动。M3 变异如预期保持全绿：`pendingConfirmText()` 里「pending 已不再指向当前卡片 ⇒ 返回 null」一支当前没有任何断言覆盖，已登记，未粉饰。
 - **新登记、本计划不修**：`REVLOOP-GAP-WARNRELOAD` —— `Outcome.Advanced.warn`（如「预置库无此条」这句）只活在当次 `/act` 响应里，刷新即丢；与 `-RELOAD` 同一类缺口，但不在本轮四条裁定范围内。
