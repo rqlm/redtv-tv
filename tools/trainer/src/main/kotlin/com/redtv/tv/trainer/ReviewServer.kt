@@ -120,18 +120,22 @@ internal class ReviewServer(
             append(ReviewPage.panel(session.panel()))
             append(retrainHtml)
             session.startupWarnings().forEach { append("<div class=\"err\">").append(ReviewPage.esc(it)).append("</div>") }
-            append(
-                if (card == null) "<div class=\"card\"><h2>队列已空</h2><p>能收工就点「重训 + 回测」，欠账不为 0 先点「补齐欠账」。</p>" +
-                    "<div class=\"keys\"><kbd>Q</kbd><span>结束本轮</span></div></div>"
-                else ReviewPage.card(
+            if (card == null) {
+                // 队列排空的那一次响应同样要说话：最后一条清退的实话/报错不能只因为没卡片就消失
+                if (error != null) append("<div class=\"err\">").append(ReviewPage.esc(error)).append("</div>")
+                if (notice != null) append("<div class=\"notice\">").append(ReviewPage.esc(notice)).append("</div>")
+                append("<div class=\"card\"><h2>队列已空</h2><p>能收工就点「重训 + 回测」，欠账不为 0 先点「补齐欠账」。</p>" +
+                    "<div class=\"keys\"><kbd>Q</kbd><span>结束本轮</span></div></div>")
+            } else {
+                append(ReviewPage.card(
                     c = card,
                     sameKey = session.sameKeyLinesOf(card),
                     ruledHint = session.ruledHintOf(card.row.key),
                     confirm = confirm,
                     error = error,
                     notice = notice
-                )
-            )
+                ))
+            }
         }
         return ReviewPage.page(body)
     }

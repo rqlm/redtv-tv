@@ -2,6 +2,7 @@ package com.redtv.tv.trainer
 
 import com.redtv.tv.core.spider.FilterModel
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -24,14 +25,16 @@ class ReviewServerRenderTest {
         createTime = id.toLong(), live = true, fromDevice = true
     )
 
-    private inner class Harness {
+    private inner class Harness(
+        rowsIn: List<VideoRow> = listOf(video("1", "总裁的替身新娘"), video("2", "血色长桥"))
+    ) {
         var ledger = ""
         var table: String? = ReviewPurgeTable.derive(emptyList())
         var notInAsset = false
 
         val session = ReviewSession(
             model = model,
-            rows = listOf(video("1", "总裁的替身新娘"), video("2", "血色长桥")),
+            rows = rowsIn,
             evidence = EvidenceIndex(mapOf("真红军长" to setOf("2012")), setOf("真红军长")),
             writers = Writers(
                 readLedger = { ledger },
@@ -55,7 +58,19 @@ class ReviewServerRenderTest {
         h.session.actKey("2")
         val out = h.session.confirm() as Outcome.Advanced
         val html = ReviewServer(h.session).render(out)
-        assertTrue("横幅要说清预置库没动：$html", html.contains("预置片库里本就没有"))
+        assertTrue("横幅要说清预置库没动：$html", html.contains("预置片库里没有可清退的活行"))
+    }
+
+    @Test
+    fun `最后一条清退时队列排空也要把实话上屏`() {
+        val h = Harness(rowsIn = listOf(video("2", "血色长桥")))
+        h.notInAsset = true
+        assertTrue("仍要先二次确认", h.session.actKey("2") is Outcome.NeedConfirm)
+        val out = h.session.confirm() as Outcome.Advanced
+        assertNull("队列这时已经排空", out.nextKey)
+        val html = ReviewServer(h.session).render(out)
+        assertTrue("队列已空不等于可以把实话吞掉：$html", html.contains("预置片库里没有可清退的活行"))
+        assertTrue("空队列的提示仍要在：$html", html.contains("队列已空"))
     }
 
     @Test

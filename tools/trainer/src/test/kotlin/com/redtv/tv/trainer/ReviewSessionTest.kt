@@ -34,6 +34,7 @@ class ReviewSessionTest {
         var assetLiveKeys = assetLiveIn
         var purgeError = purgeError
         var purgeNotInAsset = false
+        var purgeTableError: String? = null
 
         val session = ReviewSession(
             model = modelIn,
@@ -43,7 +44,12 @@ class ReviewSessionTest {
                 readLedger = { ledger },
                 writeLedger = { ledger = it; ledgerWrites++ },
                 readPurgeTable = { table },
-                writePurgeTable = { table = it; tableWrites++ },
+                writePurgeTable = {
+                    // this. 同理：构造参数同名会遮住属性
+                    this.purgeTableError?.let { msg -> throw IllegalStateException(msg) }
+                    table = it
+                    tableWrites++
+                },
                 purgeAsset = { entry ->
                     // this. 不能省：同名的构造参数在初始化块里会遮住可变属性，重试测试翻转属性就失效了
                     val err = this.purgeError
@@ -488,7 +494,7 @@ class ReviewSessionTest {
         assertTrue("派生表照写（设备指令不能少）", h.table!!.contains("总裁的替身新娘\t2026"))
         assertEquals("asset 一个字节都不该被写成墓碑", emptyList<String>(), h.purged)
         val warn = (out as Outcome.Advanced).warn
-        assertTrue("要给出实话：$warn", warn != null && warn.contains("预置片库里本就没有"))
+        assertTrue("要给出实话：$warn", warn != null && warn.contains("预置片库里没有可清退的活行"))
         assertEquals("本就不存在不算欠账（spec §9.4）", 0, h.session.panel().debt)
     }
 
@@ -511,5 +517,25 @@ class ReviewSessionTest {
         assertEquals("重放的文案必须与按键结果逐字相同", first.text, replay)
         h.session.cancel()
         assertNull("取消后不许再重放", h.session.pendingConfirmText())
+    }
+
+    @Test
+    fun `清退成功但派生表失败后重试，不许再说本就没有这一条`() {
+        val h = Harness(three, assetLiveIn = setOf(mergeKey("总裁的替身新娘", "2026")))
+        h.session.actKey("2")
+        h.purgeTableError = "磁盘满"
+        val first = h.session.confirm()
+        assertTrue("派生表失败要停住：$first", first is Outcome.Failed)
+        assertEquals("asset 这一轮真的清退过", listOf(mergeKey("总裁的替身新娘", "2026")), h.purged)
+
+        // 真实 AssetTombstone 第二次会把已墓碑化的条目回成 NotLive：这里用开关模拟同一事实
+        h.purgeTableError = null
+        h.purgeNotInAsset = true
+        assertTrue("重按清退键仍要二次确认", h.session.actKey("2") is Outcome.NeedConfirm)
+        val warn = (h.session.confirm() as Outcome.Advanced).warn
+        assertTrue("重试路径仍要有一句实话：$warn", warn != null)
+        assertFalse("上一轮已经打过墓碑，不能说成没打：$warn", warn!!.contains("没打墓碑"))
+        assertFalse("也不能再说成片库里本就没有：$warn", warn.contains("本就没有"))
+        assertTrue("要说清是两种可能之一：$warn", warn.contains("或上一轮已经清退过"))
     }
 }
