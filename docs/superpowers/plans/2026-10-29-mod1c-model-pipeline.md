@@ -87,12 +87,12 @@ numpy==1.26.4
 ```
 
 ```bash
-"$USERPROFILE/miniconda3/Scripts/conda.exe" create -y -n mod1c python=3.11
+"$USERPROFILE/miniconda3/Scripts/conda.exe" create -y -n mod1c python=3.11 -c conda-forge --override-channels
 "$USERPROFILE/miniconda3/envs/mod1c/python.exe" -m pip install -r tools/mod1c/requirements.txt
 "$USERPROFILE/miniconda3/envs/mod1c/python.exe" -c "import torch,transformers,onnx,onnxruntime,openpyxl;print(torch.__version__,transformers.__version__,onnx.__version__,onnxruntime.__version__)"
 ```
 
-预期：四个版本号与 `requirements.txt` 一致。
+预期：四个版本号与 `requirements.txt` 一致。本机 conda 26.x 裸 `create` 会因 pkgs/main 等频道 ToS 未接受报 `CondaToSNonInteractiveError`，故用 conda-forge 单通道覆盖。
 
 - [ ] **Step 4: 建工作目录并核对数据行数**
 

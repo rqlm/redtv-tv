@@ -9,7 +9,7 @@
 
 ## 当前状态（以计划 A 的落地进度为准）
 
-`tools/mod1c/` 的 6 个 Python 脚本由 **A2–A8 逐步落地**，不是 A1 的产物。此刻目录里只有
+`tools/mod1c/` 的 8 个 Python 脚本由 **A2–A8 逐步落地**，不是 A1 的产物。此刻目录里只有
 `README.md` 与 `requirements.txt`；下文四步命令**在 A8 全部完成后才能完整跑通**，
 中途执行会因脚本不存在而 `FileNotFoundError`，这不是环境问题。落地顺序：
 
@@ -40,16 +40,24 @@ curl -L -o "$HOME/Downloads/Miniconda3-latest-Windows-x86_64.exe" \
 期望：打印 `conda 24.x` 或更高。若下载被网络挡住，只给这一条 `curl` 临时加本机代理
 `-x http://127.0.0.1:7897`，不得改全局网络配置。`/D=` 必须是最后一个参数且不加引号。
 
+- `curl` 报 `curl: (35) CRYPT_E_REVOCATION_OFFLINE` 时，给这一条加 `--ssl-no-revoke` 重试。
+- Git Bash **不会**展开参数里的 `%USERPROFILE%`：`/D=` 那一步改用 PowerShell
+  `Start-Process -Wait -ArgumentList '/InstallationType=JustMe','/RegisterPython=0','/S','/D=C:\Users\<用户名>\miniconda3'`，
+  或写成 `-D=C:\Users\<用户名>\miniconda3` 绝对路径。
+
 ### 0b. 建环境、装依赖并核对六个版本
 
 ```bash
-"$USERPROFILE/miniconda3/Scripts/conda.exe" create -y -n mod1c python=3.11
+"$USERPROFILE/miniconda3/Scripts/conda.exe" create -y -n mod1c python=3.11 -c conda-forge --override-channels
 "$USERPROFILE/miniconda3/envs/mod1c/python.exe" -m pip install -r tools/mod1c/requirements.txt
 "$USERPROFILE/miniconda3/envs/mod1c/python.exe" -c "import torch,transformers,onnx,onnxruntime,openpyxl,numpy;print('torch',torch.__version__);print('transformers',transformers.__version__);print('onnx',onnx.__version__);print('onnxruntime',onnxruntime.__version__);print('openpyxl',openpyxl.__version__);print('numpy',numpy.__version__)"
 ```
 
-期望逐行与 `requirements.txt` 一致：`torch 2.2.2`、`transformers 4.44.2`、`onnx 1.16.2`、
-`onnxruntime 1.20.0`、`openpyxl 3.1.5`、`numpy 1.26.4`。任一不符先停下报数，不要带着偏差继续。
+本机 conda 26.x 裸 `create` 会因 pkgs/main 等频道 ToS 未接受报 `CondaToSNonInteractiveError`，故用 conda-forge 单通道覆盖。
+
+期望逐行与 `requirements.txt` 一致：`torch 2.2.2+cpu`、`transformers 4.44.2`、`onnx 1.16.2`、
+`onnxruntime 1.20.0`、`openpyxl 3.1.5`、`numpy 1.26.4`（`+cpu` 是本机 CPU 轮子的本地版本后缀）。
+判据：其余五项逐字相等、`torch` 前缀为 `2.2.2` 即通过；任一不符先停下报数，不要带着偏差继续。
 
 下文命令默认在**仓库根**执行；Python 一律用
 `"$USERPROFILE/miniconda3/envs/mod1c/python.exe"`。
@@ -185,7 +193,7 @@ eval=<pos_pass>/<pos>  neg=<neg_pass>/<neg>  test=<N>
 取数命令（A8 Step 2）：
 
 ```bash
-md5sum app/src/main/assets/mod1/model_int8.onnx app/src/main/assets/mod1/vocab.txt
+md5sum app/src/main/assets/mod1/model_int8.onnx app/src/main/assets/mod1/vocab.txt app/src/test/resources/mod1/parity.tsv
 wc -l app/src/main/assets/mod1/vocab.txt app/src/test/resources/mod1/parity.tsv
 grep -E '"(do_lower_case|strip_accents|tokenize_chinese_chars)"' docs/superpowers/specs/evidence/2026-10-29-mod1c/tokenizer_config.json
 ```
@@ -214,16 +222,19 @@ grep -E '"(do_lower_case|strip_accents|tokenize_chinese_chars)"' docs/superpower
 | `tokenizer_config.json` | A8 Step 1（第 4 步 4a 的 `cp`） | 原样拷贝，供计划 B 核对分词器开关 |
 | `artifact_manifest.txt` | A8 Step 3（第 4 步 4c 手工填写） | 无脚本生成，按实测值写 |
 
-### `C:/tmp/mod1c` 可随时删
+### `C:/tmp/mod1c` 的删除前提
 
-`C:/tmp/mod1c/` 是临时工作目录：除了 `label_review.tsv` 的人工填写列，其余产物都可重算。
-整个删掉后按上面四步重跑即可重建 `corpus.tsv`、`split.json`、checkpoint、`test_pred.tsv` 与各份报告
+`C:/tmp/mod1c/` 是临时工作目录：除了 `label_review.tsv` 的人工填写列与 `test_pred.tsv`，其余产物都可重算。
+整个删掉后按上面四步重跑即可重建 `corpus.tsv`、`split.json`、checkpoint 与各份报告
 （`label_review.tsv` 的**清单行**会由 `--review-list` 重新生成）。
 
 但 `label_review.tsv` 的 `verdict` / `reason` 是**人工逐条裁决**，脚本无法重建；重跑只会得到空白列。
 因此该文件**必须**在 A2 Step 6 归档到
 `docs/superpowers/specs/evidence/2026-10-29-mod1c/label_review.tsv`（即第 1 步 1c 的 `cp`），
 删 `C:/tmp/mod1c` 前先确认这份留档存在。
+
+`test_pred.tsv` 同属不可重建：它是测试集唯一一次推理的输出，丢了**无法重跑恢复**（重跑违反硬规矩 1），
+删 `C:/tmp/mod1c` 前必须先备份。
 
 ## 硬规矩
 
