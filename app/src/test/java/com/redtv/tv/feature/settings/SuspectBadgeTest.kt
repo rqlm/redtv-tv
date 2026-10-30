@@ -1,6 +1,7 @@
 package com.redtv.tv.feature.settings
 
 import com.redtv.tv.core.data.ReviewItemDto
+import com.redtv.tv.core.spider.FilterModel
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -14,15 +15,18 @@ import org.junit.Test
  *   于是退回题名——先补简介再看，别急着清退；
  * - 「题名里的『谍战』」：装的是旧模型，压根没有简介通道。
  * 合成一级的话，第二种会被读成第三种，而这两种的处置恰好相反。
+ *
+ * 三条夹具都走**旧通道**（新通道没有片段证据，见 [ReviewSuspectBadgeTest]）。DTO 里存的是符合度，
+ * 页面上那句报的是非红置信度，所以 [item] 的入参按人眼看到的百分比给，内部换算成 `1.0 - 疑似度`。
  */
 class SuspectBadgeTest {
 
-    private fun item(score: Double, reason: String, source: String) =
+    private fun item(suspect: Double, reason: String, source: String) =
         ReviewItemDto(
             videoId = 1, title = "面具", year = "2002", synopsis = "", category = "",
             sourceName = "", lineCount = 1, episodeCount = 20, collectedAt = 0,
             doubanListed = false, synopsisListed = false,
-            redFit = score, notRedReason = reason, notRedReasonSource = source
+            redFit = 1.0 - suspect, notRedReason = reason, notRedReasonSource = source
         )
 
     @Test
@@ -45,7 +49,7 @@ class SuspectBadgeTest {
 
     @Test
     fun `没算或没命中不挂角标`() {
-        assertEquals(null, suspectBadge(item(-1.0, "谍战", "")))
+        assertEquals(null, suspectBadge(item(0.91, "谍战", "").copy(redFit = FilterModel.UNSCORED)))
         assertEquals(null, suspectBadge(item(0.91, "", "")))
     }
 }

@@ -5,6 +5,7 @@ import com.redtv.tv.core.data.BlockedPageDto
 import com.redtv.tv.core.data.LocalRepository
 import com.redtv.tv.core.data.ReviewItemDto
 import com.redtv.tv.core.data.ReviewQueueDto
+import com.redtv.tv.core.spider.FilterRouter
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -166,21 +167,24 @@ class ReviewViewModelTest {
      * 不再由页面拿展示项算。展示项已经被模型筛过、还按分数重排过，拿它当边界就会漏掉夹在中间、
      * 没列出来的普通新增——那些行会被永久压在游标下面。
      * 这里故意让边界（t+900）远在本页最大时间（t+300）之外，页面若还自己算 maxOf 就会红在这一行。
+     *
+     * 三条的符合度是 0.1 / 0.5 / 0.9（升序＝最像非红的在前），入库时间打乱摆，
+     * 于是"排序只认模型分"这一句和方向一起钉住：方向若翻回降序，这里就红。
      */
     @Test
     fun `截断时游标推到扫描边界，不是展示项的最大时间`() = runTest(testDispatcher) {
         val t = 1_700_000_000_000L
         val boundary = t + 900
-        val scoreTop = listed.copy(videoId = 1, collectedAt = t + 200, redFit = 0.9)
-        val oldestMid = listed.copy(videoId = 2, collectedAt = t + 100, redFit = 0.5)
-        val newestBottom = listed.copy(videoId = 3, collectedAt = t + 300, redFit = 0.1)
-        stubQueue(scoreTop, oldestMid, newestBottom, truncated = true, scannedUntil = boundary)
+        val mostSuspect = listed.copy(videoId = 1, collectedAt = t + 200, redFit = 0.1)
+        val middleFit = listed.copy(videoId = 2, collectedAt = t + 100, redFit = 0.5)
+        val mostRed = listed.copy(videoId = 3, collectedAt = t + 300, redFit = 0.9)
+        stubQueue(mostRed, middleFit, mostSuspect, truncated = true, scannedUntil = boundary)
         coEvery { repo.markReviewDone(any()) } returns Result.success(Unit)
 
         val vm = ReviewViewModel(repo)
         advanceUntilIdle()
         assertEquals(
-            "排序只认模型分，和入库时间无关",
+            "排序只认符合度（升序），和入库时间无关",
             listOf(1L, 2L, 3L), vm.uiState.value.items.map { it.videoId }
         )
         assertEquals("扫描边界要原样带进状态", boundary, vm.uiState.value.scannedUntilMs)
@@ -391,16 +395,40 @@ class ReviewViewModelTest {
         assertEquals(listOf(11L, 12L), vm.uiState.value.items.map { it.videoId })
     }
 
-    /** 阶段一的排序主键是模型分数：豆瓣证据齐全但被模型判定高非红的那条，要顶到标红条目前面 */
+    /**
+     * 排序主键是模型给的**符合度**，升序＝最像非红的置顶：豆瓣证据齐全、但模型说它最不像红色的那条，
+     * 要顶到更像红色的那条前面（原 `模型分数高的排在最前`——B9 把分数语义换成符合度，方向跟着翻）。
+     */
     @Test
-    fun `模型分数高的排在最前`() = runTest(testDispatcher) {
-        val suspectByModel = listed.copy(redFit = 0.91, notRedReason = "总裁")
-        stubQueue(suspect, suspectByModel)
+    fun `模型符合度低的排在最前`() = runTest(testDispatcher) {
+        val mostSuspect = listed.copy(
+            videoId = 12, redFit = 1.0 - 0.91, notRedReason = "总裁", notRedReasonSource = "title"
+        )
+        val mostRed = listed.copy(videoId = 13, redFit = 0.93, notRedReasonSource = FilterRouter.MODEL_SOURCE)
+        stubQueue(mostRed, mostSuspect)
 
         val vm = ReviewViewModel(repo)
         advanceUntilIdle()
 
-        assertEquals(listOf(12L, 11L), vm.uiState.value.items.map { it.videoId })
+        assertEquals(listOf(12L, 13L), vm.uiState.value.items.map { it.videoId })
+    }
+
+    /**
+     * 「没算」不参与排序：`UNSCORED` 是 -1，朴素升序会把它顶到最前——那是把"模型没给答案"演成
+     * "最像非红"，一屏没角标的行排在顶端，人只会以为模型在瞎说。它必须落在**最后**。
+     * 混一页（一条没算 + 两条有分）钉住这一点。
+     */
+    @Test
+    fun `没算的排在最后`() = runTest(testDispatcher) {
+        val unscored = listed.copy(videoId = 14)
+        val mostSuspect = listed.copy(videoId = 15, redFit = 0.1)
+        val mostRed = listed.copy(videoId = 16, redFit = 0.9)
+        stubQueue(mostRed, unscored, mostSuspect)
+
+        val vm = ReviewViewModel(repo)
+        advanceUntilIdle()
+
+        assertEquals(listOf(15L, 16L, 14L), vm.uiState.value.items.map { it.videoId })
     }
 
     private val blockedItem = BlockedItemDto(

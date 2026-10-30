@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.redtv.tv.core.data.BlockedItemDto
 import com.redtv.tv.core.data.ReviewItemDto
+import com.redtv.tv.core.spider.FilterRouter
 import com.redtv.tv.ui.components.ScreenHeader
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
@@ -205,23 +206,39 @@ internal fun evidenceText(item: ReviewItemDto): String {
 }
 
 /**
- * 「疑似非红」角标：只在**模型算过**且**命中了至少一个特征**时出现。
- * 没命中就不挂——一屏 50% 的角标等于没有角标，只会让人以为模型在瞎说。
+ * 「疑似非红」/「模型判…」角标，两条通道各说一句、各挂各的：
+ * - 新通道（`notRedReasonSource == [com.redtv.tv.core.spider.FilterRouter.MODEL_SOURCE]`）：
+ *   **只要算过就挂**，文案是「模型判三态 · 符合度 N%」。它不产出片段证据（`notRedReason` 恒空），
+ *   所以这一句绝不写「某某片段」——那等于让人去核对一段根本不存在的原文；
+ * - 旧 n-gram 通道：**算过且命中了至少一个特征**（`notRedReason` 非空）才挂，文案仍是
+ *   「疑似非红 N% · 来路里的「片段」」。N 是非红置信度，由 `100 - 符合度` 还原
+ *   （DTO 里存的 `redFit` 是符合度，见 [com.redtv.tv.core.data.ReviewItemDto.redFit]）。
+ *   没命中就不挂——一屏 50% 的角标等于没有角标，只会让人以为模型在瞎说。
+ * - 没算（[com.redtv.tv.core.spider.FilterModel.UNSCORED]）两条都不挂。
  *
- * 后半句必须写明证据是从哪儿来的（[com.redtv.tv.core.data.ReviewItemDto.notRedReasonSource]）：
+ * 旧通道那半句必须写明证据是从哪儿来的（[com.redtv.tv.core.data.ReviewItemDto.notRedReasonSource]）：
  * 这一版模型的判据是简介，题名只在简介不足时兜底。同一个 91% 挂在「简介里的」和挂在
  * 「题名（简介不足）里的」，人的处置是两件事——前者看剧情、后者去补简介；写成同一句就会误导。
  * **只改这一行字的措辞**，卡片布局、焦点顺序、条目结构一概不动（项目硬约束：功能不变 + UI 不变）。
  */
 internal fun suspectBadge(item: ReviewItemDto): String? {
-    if (item.redFit < 0.0 || item.notRedReason.isEmpty()) return null
+    if (item.redFit < 0.0) return null
     val pct = (item.redFit * 100).roundToInt().coerceIn(0, 100)
+    if (item.notRedReasonSource == FilterRouter.MODEL_SOURCE) {
+        val state = when (item.mod1State) {
+            FilterRouter.STATE_FIT -> "符合"
+            FilterRouter.STATE_DOUBT -> "待确认"
+            else -> "不符合"
+        }
+        return "模型判$state · 符合度 $pct%"
+    }
+    if (item.notRedReason.isEmpty()) return null
     val where = when (item.notRedReasonSource) {
         "synopsis" -> "简介里的"
         "title_fallback" -> "题名（简介不足）里的"
         else -> "题名里的"
     }
-    return "疑似非红 $pct% · $where「${item.notRedReason}」"
+    return "疑似非红 ${100 - pct}% · $where「${item.notRedReason}」"
 }
 
 /** 简介在库里存的是源站原文，可能带换行；页面上只给人看前 80 字，够判"是不是红色"了 */

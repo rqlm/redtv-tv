@@ -54,10 +54,12 @@ class ReviewViewModel(private val repository: LocalRepository) : ViewModel() {
         viewModelScope.launch {
             val queue = repository.getReviewQueue().getOrNull() ?: ReviewQueueDto()
             val page = repository.getBlockedPage().getOrNull() ?: BlockedPageDto()
-            // 模型说最像非红的置顶，其次才是豆瓣双证据缺失/题名反常的那几条。
-            // sortedWith 是稳定排序：分数相同（含空模型时的全部 -1）仍是入库时间倒序，等于今天。
+            // 符合度升序＝最像非红的在前（旧通道 fit = 1 - 非红置信度，所以顺序与改造前逐条相同）。
+            // UNSCORED(-1) 不参与排序：拿 MAX_VALUE 顶到末位，否则升序会把"模型没给答案"演成"最像非红"。
+            // sortedWith 是稳定排序：同分（含空模型时的全部 -1）仍是入库时间倒序，等于今天。
             val items = queue.items.sortedWith(
-                compareByDescending<ReviewItemDto> { it.redFit }.thenByDescending { it.needsAttention }
+                compareBy<ReviewItemDto> { if (it.redFit < 0.0) Double.MAX_VALUE else it.redFit }
+                    .thenByDescending { it.needsAttention }
             )
             _uiState.update {
                 it.copy(
