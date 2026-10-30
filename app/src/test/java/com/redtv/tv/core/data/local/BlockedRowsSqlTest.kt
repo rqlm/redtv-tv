@@ -351,6 +351,8 @@ class BlockedRowsSqlTest {
         assertTrue("拦停分区谓词漂移", daoSource.contains("WHERE v.deleted = 0 AND v.status = 0"))
         assertTrue("countBlockedRows 缺 status=0", daoSource.contains("SELECT COUNT(*) FROM tb_video WHERE deleted = 0 AND status = 0"))
         assertTrue("放行 UPDATE 漂移", daoSource.contains("SET status = 1, mod1_state = 1, update_time = :now WHERE id = :id AND deleted = 0 AND status = 0"))
+        assertTrue("墓碑复活必须重置 mod1_state（残留 0 会让行 status=1 却在目录里永久不可见）",
+            daoSource.contains("SET deleted = 0, status = 1, mod1_state = 1, update_time = :now WHERE id = :id"))
         assertTrue("getActiveIdsByTitleYear 缺 status=1（清退普查会把拦停行写成墓碑）",
             daoSource.contains("SELECT id FROM tb_video WHERE title = :title AND year IS :year AND deleted = 0 AND status = 1"))
         assertTrue("getActiveTitleRows 缺 status=1（赛事清扫普查同上）",
