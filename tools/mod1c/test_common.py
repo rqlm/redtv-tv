@@ -22,6 +22,13 @@ class SplitTest(unittest.TestCase):
         self.assertEqual(2, len(kept))
         self.assertEqual(1, dropped)
 
+    def test_short_boundary_29_30_31(self):
+        # effective_chars 只数中英文数字："红"*29 有效字符 29，30/31 为边界另一侧
+        rows = [("红" * 29, 1), ("红" * 30, 1), ("红" * 31, 0)]
+        kept, dropped = keep_eligible(rows)
+        self.assertEqual([("红" * 30, 1), ("红" * 31, 0)], kept)
+        self.assertEqual(1, dropped)
+
     def test_duplicate_text_is_dropped_once_and_cross_class_is_fatal(self):
         rows = [("红军长征" * 20, 0), ("红军长征" * 20, 0), ("总裁爱上我" * 20, 0)]
         kept, ddup = dedup_rows(rows)
@@ -44,6 +51,18 @@ class SplitTest(unittest.TestCase):
         for part in ("train", "val", "test"):
             lab = {labels[i] for i in s[part]}
             self.assertEqual({0, 1}, lab)
+
+    def test_split_is_deterministic_per_seed(self):
+        rows = [(f"红军长征{i}" * 20, 1) for i in range(100)] + [(f"总裁爱上我{i}" * 20, 0) for i in range(100)]
+        texts, labels = build_corpus_rows(rows)
+        by_id = dict(zip(range(len(texts)), labels))
+        a = split_ids(by_id, seed=20261029)
+        b = split_ids(by_id, seed=20261029)
+        for part in ("train", "val", "test"):
+            self.assertEqual(a[part], b[part])
+        # 换种子必须改变切分；删掉 rng.shuffle 后这里会退化成完全相同
+        c = split_ids(by_id, seed=1)
+        self.assertTrue(any(a[part] != c[part] for part in ("train", "val", "test")))
 
 if __name__ == "__main__":
     unittest.main()

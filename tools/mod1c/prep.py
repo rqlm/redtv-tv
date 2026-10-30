@@ -31,6 +31,11 @@ def sha1_12(s: str) -> str:
     return hashlib.sha1(s.encode("utf-8")).hexdigest()[:12]
 
 
+def corpus_cell(text: str) -> str:
+    """去重键与 corpus.tsv 落盘共用同一把尺子：制表/换行/连续空白压成单空格。"""
+    return re.sub(r"\s+", " ", text).strip()
+
+
 def review_list(out: Path) -> None:
     rows = read_column(Path(r"D:/Users/Desktop/zhengmian.xlsx"))
     picked = []
@@ -77,12 +82,13 @@ def dedup_rows(rows):
     seen, kept, dropped = {}, [], 0
     for raw, label in rows:
         text, _ = clean("", raw, MOD1_MAX_CHARS, False)
-        if text in seen:
-            if seen[text] != label:
+        key = corpus_cell(text)
+        if key in seen:
+            if seen[key] != label:
                 raise SystemExit(f"跨类重复文本（正/负同文），停下报用户：{text[:40]!r}")
             dropped += 1
             continue
-        seen[text] = label
+        seen[key] = label
         kept.append((raw, label))
     return kept, dropped
 
@@ -91,7 +97,7 @@ def build_corpus_rows(rows):
     texts, labels = [], []
     for i, (raw, label) in enumerate(rows):
         text, _ = clean("", raw, MOD1_MAX_CHARS, False)
-        texts.append(text)
+        texts.append(corpus_cell(text))
         labels.append(label)
     return texts, labels
 
@@ -116,6 +122,7 @@ def split_ids(labels_by_id, seed: int):
 
 
 def assemble(out_dir: Path) -> None:
+    out_dir.mkdir(parents=True, exist_ok=True)
     pos = read_column(Path(r"D:/Users/Desktop/zhengmian.xlsx"))
     neg = read_column(Path(r"D:/Users/Desktop/fumian.xlsx"))
     # 负样本表只有 A 列原文，B 列旧判定不读；label_review.tsv 是唯一人手账本，只读。
@@ -145,10 +152,10 @@ def assemble(out_dir: Path) -> None:
         f.write("id\tlabel\ttext\n")
         for i, (t, lab) in enumerate(zip(texts, labels)):
             # 文本里的制表/换行会串列，写盘前统一压成单空格（A8 夹具从这里取 raw，两侧同源）
-            cell = re.sub(r"\s+", " ", t).strip()
-            f.write(f"{i}\t{lab}\t{cell}\n")
+            f.write(f"{i}\t{lab}\t{corpus_cell(t)}\n")
 
-    meta = dict(split, seed=20261029, dropped_short_pos=dpos, dropped_short_neg=dneg,
+    meta = dict(split, seed=20261029, dropped_short=dpos + dneg,
+                dropped_short_pos=dpos, dropped_short_neg=dneg,
                 dropped_dup=ddup, dropped_by_review=len(drop_rows), kept_cautious=kept_cautious,
                 pos=sum(1 for _, l in kept if l == 1), neg=sum(1 for _, l in kept if l == 0))
     (out_dir / "split.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
