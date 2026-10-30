@@ -11,6 +11,7 @@ import android.util.Log
 import androidx.work.Configuration
 import androidx.work.WorkManager
 import com.redtv.tv.core.spider.CollectWorkerFactory
+import com.redtv.tv.core.spider.Mod1Scheduler
 import com.redtv.tv.core.util.BatteryExemptionPlan
 
 class RedtvApp : Application(), Configuration.Provider {
@@ -25,6 +26,8 @@ class RedtvApp : Application(), Configuration.Provider {
         super.onCreate()
         ServiceLocator.init(this)
         cancelLegacyDailyCollect()
+        runCatching { Mod1Scheduler.scheduleIfNeeded(this) }
+            .onFailure { Log.w(TAG, "补判工单排布失败（不影响启动）: ${it.message}") }
         requestBatteryOptimizationExemption()
     }
 

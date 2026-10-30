@@ -158,7 +158,44 @@ class CollectWorkerFactory : WorkerFactory() {
         return when (workerClassName) {
             CollectWorker::class.java.name -> CollectWorker(appContext, parameters)
             BackfillWorker::class.java.name -> BackfillWorker(appContext, parameters)
+            Mod1BackfillWorker::class.java.name -> Mod1BackfillWorker(appContext, parameters)
             else -> null
         }
+    }
+}
+
+/**
+ * 存量补判 Worker：一次跑完整个游标（872 条约 30–90 秒），写闸忙就 retry。
+ * 进度与完成标记都在 prefs 里，工单被杀最多重跑当前一批。
+ */
+class Mod1BackfillWorker(
+    appContext: Context,
+    params: WorkerParameters
+) : CoroutineWorker(appContext, params) {
+
+    override suspend fun doWork(): Result = try {
+        val batch = Mod1BackfillService(applicationContext).run()
+        if (batch.deferred) {
+            Result.retry()
+        } else {
+            Result.success(
+                workDataOf(
+                    "judged" to batch.judged,
+                    "fit" to batch.fit,
+                    "doubt" to batch.doubt,
+                    "reject" to batch.reject,
+                    "total" to batch.total
+                )
+            )
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        android.util.Log.e("Mod1Backfill", "补判批次异常，稍后重试", e)
+        Result.retry()
+    }
+
+    companion object {
+        const val WORK_NAME = "mod1_backfill"
     }
 }
