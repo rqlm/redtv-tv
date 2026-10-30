@@ -56,7 +56,16 @@ android {
         targetSdk = 34
         versionCode = 81
         versionName = "0.4.77-offline"
+        // 交付只带两套 ABI；雷电验证包用 -Pmod1.abix86=true 额外加 x86_64，不进交付件
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
+        if ((project.findProperty("mod1.abix86") as String?)?.toBoolean() == true) {
+            ndk { abiFilters += "x86_64" }
+        }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        val mod1Onnx = (project.findProperty("mod1.onnx") as String?)?.toBoolean() ?: true
+        buildConfigField("boolean", "MOD1_ENABLED", mod1Onnx.toString())
     }
 
     if (signingProps.isNotEmpty()) {
@@ -94,6 +103,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     testOptions {
         unitTests.isReturnDefaultValues = true
@@ -149,6 +159,9 @@ dependencies {
 
     // opencc4j for traditional-simplified conversion
     implementation("com.github.houbb:opencc4j:1.8.0")
+
+    // ONNX Runtime：full 包（mobile 包 op 集不确定，省的体积不值得），1.20.0 起 minSdk 21 可用
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
 
     // JVM 单元测试（不参与打包，零 APK 体积影响）
     testImplementation("junit:junit:4.13.2")

@@ -20,3 +20,7 @@
 -dontwarn sun.misc.BASE64Decoder
 -dontwarn sun.misc.BASE64Encoder
 -dontwarn sun.reflect.generics.reflectiveObjects.WildcardTypeImpl
+
+# ONNX Runtime 通过 JNI 反查这几个类/方法，R8 裁掉就是运行时 UnsatisfiedLinkError
+-keep class ai.onnxruntime.** { *; }
+-keepclassmembers class ai.onnxruntime.** { *; }
