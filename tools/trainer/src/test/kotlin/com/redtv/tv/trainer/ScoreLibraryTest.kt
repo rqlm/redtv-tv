@@ -163,6 +163,14 @@ class ScoreLibraryTest {
                 "同一题名、只有简介不同 ⇒ 分数必须不同（两边都是 ${rows.getValue("21")} 就是没把简介交给模型）",
                 rows.getValue("21"), rows.getValue("22")
             )
+            // I-1：模型身份行说的必须是**实际在打分的那个模型**。随包 ONNX 就位时，
+            // 这一行只印旧 n-gram 的 md5/片数，就等于让读表人把兜底通道的身份当成打分模型的身份。
+            val modelLine = File(out, "q6_review_table.md").readText(Charsets.UTF_8)
+                .lines().first { it.startsWith("- 模型：") }
+            assertTrue("身份行要点出实际打分的 ONNX：$modelLine",
+                modelLine.contains("model_int8.onnx") && modelLine.contains("INT8 ELECTRA"))
+            assertTrue("旧 n-gram 只能在身份行里以「兜底通道」的身份出现：$modelLine",
+                modelLine.contains("题名兜底通道"))
         } finally {
             db.delete()
             out.deleteRecursively()

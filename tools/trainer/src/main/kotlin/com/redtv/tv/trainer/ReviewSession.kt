@@ -2,6 +2,7 @@ package com.redtv.tv.trainer
 
 import com.redtv.tv.core.spider.FilterChannel
 import com.redtv.tv.core.spider.VideoNormalizer
+import com.redtv.tv.core.spider.Verdict as RouterVerdict
 
 /** 六个键位（spec §8.3）：verdict=null 的那条是跳过，不写台账 */
 enum class Action(val key: String, val verdict: Verdict?) {
@@ -84,7 +85,8 @@ sealed class Outcome {
  * 一轮裁决的状态机（spec §8/§9）。
  *
  * 队列每问一次现算：台账是唯一事实源，缓存队列就会在改判/并行写盘时读到过期结论，
- * 而这份数据是要拿去清退片库的。整库一千行、每条一次模型前向，人眼等不出来。
+ * 而这份数据是要拿去清退片库的。模型前向只在整库第一问打一遍并按行内容记忆化（见 [verdicts]），
+ * 后续按键复用同一份分数；队列、台账与 panel 仍然每问一次现算，一样都不跟着缓存。
  *
  * `dropped`（跳过两次）与 `skipped`（跳过一次）分开，就是为了 §9.5 的「未裁」数得对。
  */
@@ -116,12 +118,32 @@ class ReviewSession(
         runCatching { ReviewLedger.parse(writers.readLedger()).associate { it.key to it.verdict } }
             .getOrDefault(emptyMap())
 
+    /**
+     * 模型前向的记忆化表（B12-fix1 / S-1：一次全库前向 ≈19 秒，原来每个按键要重打 3–5 遍）。
+     *
+     * 缓存键**必须是 `title to description`**——也就是 [Mod1Scoring.judge] 的真实输入对，
+     * 不许用 `row.key`：`rows` 里同一个 `key` 允许同时存在活行与墓碑行（`search()` 用
+     * `distinctBy { it.key }`、`sameKeyLinesOf` 也在处理同键异行），用 key 做键会让一行读到
+     * **另一行的简介**打出来的分——那是行为改变，不是提速。
+     *
+     * 值存**整个 verdict**（fit / reason / channel 三件一起），保住下面那句
+     * 「一次 judge：符合度、判由与通道同源」的性质不因走缓存而松动。
+     * 时效性不涉及：`rows` 是拉库后的不变快照（见 [rowsSnapshot]）。
+     * 这里只缓存「模型分数」这一件纯函数结果——台账、队列与 panel 一律每问一次现算，
+     * spec「台账是唯一事实源」那条不变式一个字都没动。
+     */
+    private val verdicts = HashMap<Pair<String, String>, RouterVerdict>()
+
+    private fun verdictOf(title: String, description: String): RouterVerdict =
+        verdicts.getOrPut(title to description) { scoring.judge(title, description) }
+
     private fun candidates(): List<Candidate> {
         val ruled = ruledByKey()
         return rows.map { r ->
             val key = r.key
             // 一次 judge：符合度、判由与通道同源，不会出现「分数是一条的、通道是另一条的」那种卡片
-            val v = scoring.judge(r.title, r.description)
+            // （同一对 (题名,简介) 在本会话内只真打一次，见 [verdictOf]）
+            val v = verdictOf(r.title, r.description)
             Candidate(
                 row = r,
                 score = v.fit,
@@ -188,6 +210,10 @@ class ReviewSession(
     fun noteOf(c: Candidate): String = buildString {
         append("score=").append(ReviewIo.formatScore(c.score))
         append(if (c.channel == FilterChannel.SYNOPSIS) "（简介）" else "（题名）")
+        // 方向口径（B12-fix1 / I-2）：这行 note 会跟着裁决一起落进台账，日后翻账的人看到的也是这个数——
+        // 旧语义「越大越该留」与新语义「越大越该退」在两个时代的台账里长得一模一样。
+        // 标在通道标识之后，是为了保住既有那几条「score=数值（通道）」逐字自证的卡片用例。
+        append("（符合度：越低越该退）")
         append(" reason=").append(c.reason.ifBlank { "无片段命中" })
         append(" · ")
         if (!c.evidence.doubanListed && !c.evidence.synopsisListed) append("片单未命中/简介缺失")

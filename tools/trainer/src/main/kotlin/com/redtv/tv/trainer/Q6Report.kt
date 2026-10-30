@@ -5,7 +5,10 @@ import java.util.Locale
 /**
  * 读 `scoreLibrary` 那份 markdown 的**只读**解析口（spec §13.3 冒烟②）。
  *
- * 存在的理由只有一条：报告侧和闭环侧是两份独立实现，得有个地方把它们摆到一张桌子上比。
+ * 存在的理由只有一条：报告侧（这份 md 的落盘与解析）和闭环侧（行集合的现算）是两条不复用的路径，
+ * 得有个地方把它们摆到一张桌子上比。
+ * **B12 起两侧共吃同一个 [Mod1Scoring]，这里互校的是列宽 / SQL 取值路径 / md 版式 / 阈值方向，
+ * 不再是「两套模型实现给出同一分数」**——那句话在过去成立，现在不成立，别再拿它当设计意图（B12-fix1 / N-2）。
  * 这里不重算任何分数——`Mod1Scoring`（背后是与盒子同一份 `FilterRouter` + `model_int8.onnx`）才是打分的地方。
  */
 object Q6Report {
@@ -49,8 +52,9 @@ object Q6Report {
 
     /**
      * 闭环侧的现算：与报告侧（`ScoreLibrary`）**同一口径**把题名 + 简介一起交给模型，
-     * 只改一边就会在这里当场报不齐——那是这两份独立实现互校的设计意图。
-     * 空清单＝两条实现对得上；非空＝逐条点名，一条都不许吞。
+     * 只改一边就会在这里当场报不齐——两侧共吃同一个打分器，所以这里对得上的是
+     * 读库列与阈值方向（报告侧走 SQL + md 文本、闭环侧走 [LibrarySource] 的行集合），不是模型本身。
+     * 空清单＝两条路径互校通过；非空＝逐条点名，一条都不许吞。
      */
     fun align(r: View, rows: List<VideoRow>, scoring: Mod1Scoring): List<String> = problemsOf(
         r,
@@ -64,7 +68,11 @@ object Q6Report {
         )
     )
 
-    /** 与 `Retrain` 的生产计数对一次账：集合大小 == 计数，挡住重键把明细挤掉 */
+    /**
+     * 与落盘计数的两份实现互校：集合大小 == 计数，挡住重键把明细挤掉。
+     * （原来这句写的是「与 `Retrain` 的生产计数对一次账」——B12 之后 [Retrain] 按 R7 仍吃旧 n-gram
+     * 语义、两侧都不再与它交互，那句话已不成立，此处如实收缩（B12-fix1 / N-1）。）
+     */
     fun problemsOf(a: View, b: View): List<String> = ArrayList<String>().apply {
         val totalA = a.live + a.tomb
         val totalB = b.live + b.tomb

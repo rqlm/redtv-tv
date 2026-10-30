@@ -57,7 +57,10 @@ object ReviewPage {
         append(" · 线路 ").append(c.row.lineCount)
         append(" · ").append(if (c.row.fromDevice) "设备库" else "预置库")
         append(" · id ").append(esc(c.row.id)).append("</p>")
+        // 读数必须自带方向口径（B12-fix1 / I-2）：旧语义「越大越该留」与新语义「越大越该退」
+        // 在界面上是同一个数、相反的判断，只给数等于让裁决人拿旧直觉裁新分数。
         append("<p class=\"score\">模型读数 score=").append(ReviewIo.formatScore(c.score))
+        append("（符合度：越低越该退）")
         append(" reason=").append(esc(c.reason.ifBlank { "无片段命中" })).append("</p>")
         append("<p class=\"badges\">").append(badges(c.evidence)).append("</p>")
         if (sameKey.isNotEmpty()) {

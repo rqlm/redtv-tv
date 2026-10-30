@@ -11,9 +11,13 @@ import java.io.File
 import java.lang.reflect.InvocationTargetException
 
 /**
- * spec §13.3 冒烟②的常驻化：同一份库、同一条符合度复审线（0.25），两条互不复用代码的实现
+ * spec §13.3 冒烟②的常驻化：同一份库、同一条符合度复审线（0.25），两条不复用读取与渲染路径的实现
  * （报告侧 `ScoreLibrary` 的 markdown、闭环侧 `LibrarySource` + `Q6Report.align` 的行集合）
  * 必须给出同一批条目。对不上就是有一边错了。
+ *
+ * 成色要写清（B12-fix1 / N-2）：两侧现在**共吃同一个 `Mod1Scoring`**，所以这里互校的是
+ * SQL 取值路径、列宽与 md 版式、阈值方向，不再是「两套模型实现给出同一个分数」——
+ * 那句设计意图在 B12 之前成立，之后不成立，注释不许继续挂着它。
  *
  * B12 之后两侧分数的语义都是**符合度**（越大越像红色），判退是 `fit <= threshold`；
  * 夹具里的旧 n-gram 模型只当 `Mod1Scoring` 的题名兜底通道用（scorer=null，退化路径与盒子一致）。
@@ -147,7 +151,8 @@ class Q6ReportTest {
     }
 
     /**
-     * 报告侧与闭环侧是两份独立实现（`Q6Report.kt` 头注释原文），本任务两边必须**同一口径**接简介。
+     * 报告侧与闭环侧是两条不复用的读取/渲染路径（打分器自 B12 起同源，见类头注释），
+     * 本任务两边必须**同一口径**接简介。
      * 这两条用「只有 `d:` 权重的兜底通道 + 一条 ≥30 有效字的简介」把差异放大到必然：
      * 闭环侧只要有一处还只喂题名，`align` 就会报不齐。
      */
@@ -198,6 +203,11 @@ class Q6ReportTest {
         val fit = rows.associate { it.key to scoring.score(it.title, it.description) }
         assertEquals(rows.count { it.live && fit.getValue(it.key) <= 0.25 }, view.suspectIds.size)
         assertEquals(rows.count { !it.live && fit.getValue(it.key) <= 0.25 }, view.controlHit)
+        // N-3：模型必须在场。出厂 `filter_model.txt` 一个负权重都没有 ⇒ 题名兜底通道的符合度恒 ≤ 0.5，
+        // 所以「有一条活条目 > 0.5」只可能是随包 ONNX 打出来的。没有这一行，`Mod1Scoring.load`
+        // 静默退成 `scorer = null`（读不到资产那条路）时上面两条照样全绿，整轮绿就建立在没人查过模型上。
+        assertTrue("活条目里没有一条符合度 > 0.5 ⇒ 模型没在场，分数全走了题名兜底通道",
+            rows.any { it.live && fit.getValue(it.key) > 0.5 })
         // R7：Retrain 的两个字面量档位钉的是旧 n-gram 非红置信度口径（retrain_history.tsv 的生成线），
         // 与本轮切到符合度的复审/报告口径**不同源**——数值被本任务重语义化就是历史行作废。
         assertEquals(0.90, Retrain.LINE_090, 1e-9)

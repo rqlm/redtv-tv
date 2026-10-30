@@ -143,14 +143,27 @@ fun main(args: Array<String>) {
 
     val modelText = File(PATH_MODEL).readText(Charsets.UTF_8)
     val model = FilterModel.parse(modelText)
-    require(model.weights.isNotEmpty()) { "$PATH_MODEL 读回 0 片权重，打出来的分会全是 0.5，没有意义" }
-    val modelLabel = "`$PATH_MODEL` md5 ${md5(modelText.toByteArray(Charsets.UTF_8))}，" +
+    require(model.weights.isNotEmpty()) {
+        "$PATH_MODEL 读回 0 片权重 ⇒ 题名兜底通道只会回「未打分」（fit=${FilterModel.UNSCORED}），" +
+            "在「符合度 ≤ 复审线」的判据下每条活条目都会被算成不保留，这张表没有意义"
+    }
+    val legacyLabel = "`$PATH_MODEL` md5 ${md5(modelText.toByteArray(Charsets.UTF_8))}，" +
         "${model.weights.size} 片，出厂 block_threshold=${model.blockThreshold}" +
         "（${if (model.blockingEnabled) "可达＝会拦停" else "不可达＝线上恒不拦停"}）"
 
     val db = File(dbPath)
     require(db.isFile) { "库文件不存在：$dbPath" }
     val scoring = Mod1Scoring.load(File("."))
+    // 身份行按**实际在打分的对象**生成（B12-fix1 / I-1）：分数出自随包 ONNX 时，
+    // 只印旧 n-gram 的 md5 就是让读表人把兜底通道的身份当成打分模型的身份——同份 md 的口径行会当场自相矛盾。
+    val modelLabel = if (scoring.modelPresent) {
+        "`${Mod1Scoring.PATH_ONNX}` md5 ${md5(File(Mod1Scoring.PATH_ONNX).readBytes())}" +
+            " + `${Mod1Scoring.PATH_VOCAB}` md5 ${md5(File(Mod1Scoring.PATH_VOCAB).readBytes())}" +
+            "，INT8 ELECTRA＝实际打分的是随包 ONNX（与盒子同一份，简介够长的那批由它出分）；" +
+            "题名兜底通道：$legacyLabel"
+    } else {
+        "$legacyLabel；本轮模型未加载，分数全部来自题名兜底通道"
+    }
     val live = readTitles(db, "deleted = 0 AND status = 1")
     val tomb = readTitles(db, "deleted = 1")
     val scored = ScoreLibrary.scoreAll(scoring, live)

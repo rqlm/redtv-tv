@@ -61,6 +61,9 @@ class ReviewPageTest {
         assertTrue(html.contains("0.9312"))
         assertFalse("两位小数会把 0.9912 与 0.9987 印成同一个数", html.contains("score=0.93\"") || html.contains("score=0.93<"))
         assertTrue(html.contains("总裁"))
+        // I-2：这个数的方向在两代语义里恰好相反（旧：越大越该留／新：越大越该退），
+        // 只给数不给口径就是让裁决人拿旧直觉读新分数——读数必须自带方向标注。
+        assertTrue("读数要带方向标注：$html", html.contains("符合度：越低越该退"))
     }
 
     @Test

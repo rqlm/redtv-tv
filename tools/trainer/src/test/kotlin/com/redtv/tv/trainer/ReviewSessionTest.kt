@@ -2,6 +2,7 @@ package com.redtv.tv.trainer
 
 import com.redtv.tv.core.spider.FilterChannel
 import com.redtv.tv.core.spider.FilterModel
+import com.redtv.tv.core.spider.Mod1Scorer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -342,6 +343,8 @@ class ReviewSessionTest {
         assertTrue(note, note.contains("设备库"))
         assertTrue(note, note.contains("来源=极速"))
         assertTrue(note, note.contains("分类=爱情"))
+        // I-2：note 会跟着裁决一起落进台账，那行 `score=` 同样必须自带方向口径
+        assertTrue("note 里的读数要带方向标注：$note", note.contains("符合度：越低越该退"))
     }
 
     @Test
@@ -540,5 +543,65 @@ class ReviewSessionTest {
         assertFalse("上一轮已经打过墓碑，不能说成没打：$warn", warn!!.contains("没打墓碑"))
         assertFalse("也不能再说成片库里本就没有：$warn", warn.contains("本就没有"))
         assertTrue("要说清是两种可能之一：$warn", warn.contains("或上一轮已经清退过"))
+    }
+
+    // ---- B12-fix1 / S-1：一次全库前向按行内容记忆化 --------------------------------
+
+    /** 三条各不相同、且都过 `FilterFeatures.DESC_MIN_CHARS`（30 有效字）的简介，保证每行都真走模型通道 */
+    private val synopsisB = "雪山上的伤病员被指导员一路抬着走，埋进异乡的土里，谁也没能回到出发的那个村。"
+    private val synopsisC = "码头工人罢工的第三天，工头带着巡捕挨家砸门，仓库里的米袋子还是没有人动过。"
+    private val synopsisD = "少年在戏班子里练了十年，出师那天把师父送的那把刀埋进了后院的老槐树下面。"
+
+    /**
+     * S-1 的牙：改之前每一次 `candidates()` 都重打一遍全库前向（真机读数 ≈19 s/程，
+     * 一个按键要 3–5 程），这个计数就是那笔账本身。
+     *
+     * 夹具刻意让三个数互不相等——**行数 5、折叠键 3、去重后的 (题名,简介) 对 4**：
+     * - 不缓存 ⇒ 5 次；
+     * - 拿 `row.key` 当缓存键 ⇒ 3 次（一行会读到另一行简介打出来的分，那是行为改变不是提速）；
+     * - 按 judge 的真实输入对 `title to description` 记忆化 ⇒ 4 次，正是这条断言要的数。
+     * 所以它同时钉住「记忆化的键是内容、不是行键」与「同内容的两行不重复打」。
+     */
+    @Test
+    fun `全库前向按题名与简介记忆化，后续按键不再重打`() {
+        val forwards = IntArray(1)
+        // 假打分器只负责数前向：返回 0.5（模型通道、不踩判退线），入队靠的是证据缺口
+        val counting = Mod1Scoring(Mod1Scorer { _ -> forwards[0]++; 0.5 }, model)
+        val ruledKey = mergeKey("甲片", "2003")
+        val rows = listOf(
+            video("1", "甲片", year = "2001", description = longSynopsis),
+            video("2", "甲片", year = "2001", description = synopsisB, live = false),  // 同键异简介
+            video("3", "甲片", year = "2003", description = longSynopsis),             // 异键同简介
+            video("4", "乙片", year = "2010", description = synopsisC),
+            video("5", "乙片", year = "2010", description = synopsisD, live = false)   // 同键异简介
+        )
+        val h = Harness(
+            rows,
+            ledgerText = "E\t3\t甲片\t2003\t未比\tnotred\tnote\t2026-10-25T09:00\n",
+            scoringIn = counting
+        )
+        val pairs = rows.map { it.title to it.description }.distinct().size
+        val keys = rows.map { it.key }.distinct().size
+        // 夹具自己先交代：三个数必须分开，否则这条钉不出「按内容记忆化」
+        assertTrue("夹具要能区分 行数/键数/内容对数：rows=${rows.size} keys=$keys pairs=$pairs",
+            keys < pairs && pairs < rows.size)
+
+        h.session.queue()
+        assertEquals("首次全库打分要恰好打「去重后的 (题名,简介) 对」那么多遍", pairs, forwards[0])
+
+        val baseline = forwards[0]
+        val hit = h.session.search("甲片").first { it.key == ruledKey }
+        assertTrue("已裁决的那条要能拉回（`queue()` 的 pinned 路径原来在这里打了两遍全库）：$hit",
+            h.session.pullBack(hit.key) is Outcome.Advanced)
+        repeat(3) {
+            assertNotNull("卡片必须还在", h.session.current())
+            h.session.panel()
+            h.session.queue()
+            h.session.search("乙片")
+        }
+        assertEquals(
+            "后续按键（pullBack/current/panel/queue/search）一次前向都不许多打：基线 $baseline，现在 ${forwards[0]}",
+            baseline, forwards[0]
+        )
     }
 }
