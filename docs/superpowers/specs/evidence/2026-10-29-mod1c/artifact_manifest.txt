@@ -1,0 +1,9 @@
+model_int8.onnx  13165692  bacacde777fe7f0d422bd7da469750b4  ≤13631488(13 MiB) PASS
+vocab.txt        109540    3b5b76c4aef48ecf8cb3abaafe960f09  lines=21128  first_line=[PAD]
+parity.tsv       51(含表头) 9cdca166495ec7a480d7ea7763ef6a6d  bytes=116040  parity_seed=20261029
+tokenizer        do_lower_case=true  strip_accents=null(→true，随 do_lower_case)  tokenize_chinese_chars=true
+tokenizer_impl   ElectraTokenizerFast（normalizer=BertNormalizer，pre_tokenizer=BertPreTokenizer，model=WordPiece；truncation_side=right）
+base=hfl/chinese-electra-small-discriminator
+opset=17  quant=QDQ static，weight=QInt8 per-channel，activation=QUInt8，ops=[MatMul,Gemm,Gather]，calib=Percentile(val 32/268)
+eval=pos 115/116  neg 142/152  test=268  strict=257/268（95.90%；严格口径：待确认算错）
+eval_fp32=pos 115/116  neg 147/152  test=268  strict=262/268（97.76%）
