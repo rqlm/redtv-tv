@@ -1,7 +1,8 @@
 package com.redtv.tv.trainer
 
-import com.redtv.tv.core.spider.FilterInput
 import com.redtv.tv.core.spider.FilterModel
+import com.redtv.tv.core.spider.FilterRouter
+import com.redtv.tv.core.spider.Mod1Text
 import java.io.File
 import java.util.Locale
 
@@ -14,7 +15,7 @@ data class LibraryTitle(
     val description: String = ""
 )
 
-/** 打完分的一条：分数 = 非红置信度，reason = 这一分里权重最高的那片（可能是题名片段，也可能是简介片段） */
+/** 打完分的一条：分数 = 符合度（越大越像红色题材）；`reason` 一律空串——模型通道不产片段证据，旧 n-gram 的片段不再进这张表，两套口径混排会读出一张假表 */
 data class ScoredTitle(val row: LibraryTitle, val score: Double, val reason: String)
 
 /**
@@ -33,31 +34,27 @@ data class ScoreReport(
 /**
  * Q6：把随包模型整库打一遍分，出「不保留」清单交人工复审。
  *
- * 打分口径全部走 app 侧同一份 [FilterModel]（`suspectOf`），这里不重算任何统计量：
- * 手搓一遍就会得到一张和线上不一致的表，而这张表是要拿去做裁决的。
- * 简介一起交过去，走哪一路由 `FilterModel.route` 自己定（旧模型没有 `d:` 权重时逐位退回题名）。
+ * 打分口径全部走 app 侧同一份 [FilterRouter.judge]（经 [Mod1Scoring]，电脑侧装的是与盒子
+ * 同一份 `model_int8.onnx`），这里不重算任何分数：手搓一遍就会得到一张和线上不一致的表，
+ * 而这张表是要拿去做裁决的。题名与简介一起交过去，走哪一路由 `FilterRouter` 自己定；
+ * 模型读不到时退回旧题名通道，退化路径与盒子逐位一样。
  */
 object ScoreLibrary {
 
-    /** 默认复审线。放行线由用户在同一张档位表上改 --threshold 重跑，不在这儿拍板 */
-    const val DEFAULT_THRESHOLD = 0.90
+    /** 默认复审线＝不符合线（符合度 ≤0.25 判不保留）。放行线由用户在同一张档位表上改 --threshold 重跑，不在这儿拍板 */
+    const val DEFAULT_THRESHOLD = FilterRouter.REJECT_LINE
 
-    /** 档位表：分数落在闭区间 [0.5, 1.0]，所以只列 0.5 以上的档 */
-    val BANDS = listOf(0.99, 0.98, 0.95, 0.90, 0.85, 0.80, 0.75, 0.70, 0.60, 0.55, 0.50)
+    /** 档位表：符合度落在闭区间 [0.0, 1.0]，只列 0.5 以下的档更密（那是裁量区） */
+    val BANDS = listOf(0.00, 0.10, 0.25, 0.50, 0.75, 0.85, 0.90)
 
-    /** 分数降序；同分时按 id 升序，保证两次跑出来的表逐行可比 */
-    fun scoreAll(model: FilterModel, titles: List<LibraryTitle>): List<ScoredTitle> =
-        titles.map {
-            // 一次 suspectOf 拿齐分数与命中片段：score + topReason 要各自 route 一遍，
-            // 两趟路由之间模型若被换过就会印出「分数是简介的、片段是题名的」那种假表
-            val s = model.suspectOf(FilterInput(it.title, it.description))
-            ScoredTitle(it, s.score, s.reason)
-        }
-            .sortedWith(compareByDescending<ScoredTitle> { it.score }.thenBy { it.row.id })
+    /** 符合度升序（越像红色越靠前）；同分时按 id 升序，保证两次跑出来的表逐行可比 */
+    fun scoreAll(scoring: Mod1Scoring, titles: List<LibraryTitle>): List<ScoredTitle> =
+        titles.map { ScoredTitle(it, scoring.score(it.title, it.description), "") }
+            .sortedWith(compareBy<ScoredTitle> { it.score }.thenBy { it.row.id })
 
-    /** 含边界：`score == threshold` 算不保留 */
+    /** 含边界：`score == threshold` 算不保留（符合度越低越该退） */
     fun dropped(scored: List<ScoredTitle>, threshold: Double): List<ScoredTitle> =
-        scored.filter { it.score >= threshold }
+        scored.filter { it.score <= threshold }
 
     fun thresholdCounts(scored: List<ScoredTitle>, thresholds: List<Double>): List<Pair<Double, Int>> =
         thresholds.map { it to dropped(scored, it).size }
@@ -69,7 +66,7 @@ object ScoreLibrary {
             append(it.row.id).append('\t').append(cell(it.row.title)).append('\t')
                 .append(cell(it.row.year)).append('\t').append(cell(it.row.typeName)).append('\t')
                 .append(f4(it.score)).append('\t').append(cell(it.reason)).append('\t')
-                .append(if (it.score >= r.threshold) 1 else 0).append('\n')
+                .append(if (it.score <= r.threshold) 1 else 0).append('\n')
         }
     }
 
@@ -80,10 +77,10 @@ object ScoreLibrary {
             append("# Q6 全库模型打分表（交人工复审）\n\n")
             append("- 库：").append(r.libraryLabel).append('\n')
             append("- 模型：").append(r.modelLabel).append('\n')
-            append("- 复审线 score ≥ ").append(f4(r.threshold)).append("：不保留 **")
+            append("- 复审线 符合度 ≤ ").append(f4(r.threshold)).append("：不保留 **")
             .append(drop.size).append(" 部**（占活条目 ").append(pct(drop.size, r.scored.size)).append("）\n")
-            append("- 口径：分数由**简介为主、题名兜底**算出（`FilterFeatures` 的 2/3/4 字片段），与年份、分类无关；" +
-                "简介有效字数不足 30（`FilterFeatures.DESC_MIN_CHARS`）的那条自动退回题名一路\n\n")
+            append("- 口径：分数是**符合度**（越大越像红色题材），由随包 ONNX 模型对简介打；" +
+                "简介有效字数不足 30 的那条退回旧 n-gram 题名通道，该通道不参与拦停\n\n")
 
             append("## 1. 档位计数（放行线在这张表上画）\n\n| 阈值 | 不保留部数 | 占活条目 |\n|---|---|---|\n")
             thresholdCounts(r.scored, r.thresholds).forEach { (th, n) ->
@@ -91,7 +88,7 @@ object ScoreLibrary {
                     .append(pct(n, r.scored.size)).append(" |\n")
             }
 
-            append("\n## 2. 不保留明细（共 ").append(drop.size).append(" 部，分数降序）\n\n")
+            append("\n## 2. 不保留明细（共 ").append(drop.size).append(" 部，符合度升序）\n\n")
             if (drop.isEmpty()) {
                 append("本轮无条目。\n")
             } else {
@@ -142,7 +139,7 @@ fun main(args: Array<String>) {
     val outDir = File(arg(args, "--out") ?: error("缺 --out <输出目录>")).apply { mkdirs() }
     val threshold = (arg(args, "--threshold") ?: ScoreLibrary.DEFAULT_THRESHOLD.toString())
         .toDoubleOrNull() ?: error("--threshold 不是数：${arg(args, "--threshold")}")
-    require(threshold in 0.5..1.0) { "--threshold 必须落在分数可达区间 [0.5, 1.0]，当前 $threshold" }
+    require(threshold in 0.0..1.0) { "--threshold 必须落在符合度区间 [0.0, 1.0]，当前 $threshold" }
 
     val modelText = File(PATH_MODEL).readText(Charsets.UTF_8)
     val model = FilterModel.parse(modelText)
@@ -153,10 +150,11 @@ fun main(args: Array<String>) {
 
     val db = File(dbPath)
     require(db.isFile) { "库文件不存在：$dbPath" }
+    val scoring = Mod1Scoring.load(File("."))
     val live = readTitles(db, "deleted = 0 AND status = 1")
     val tomb = readTitles(db, "deleted = 1")
-    val scored = ScoreLibrary.scoreAll(model, live)
-    val control = ScoreLibrary.scoreAll(model, tomb)
+    val scored = ScoreLibrary.scoreAll(scoring, live)
+    val control = ScoreLibrary.scoreAll(scoring, tomb)
     val report = ScoreReport(
         libraryLabel = "`${db.name}` 活条目 ${live.size} 部、墓碑 ${tomb.size} 部",
         modelLabel = modelLabel,
@@ -194,7 +192,7 @@ private fun readTitles(db: File, where: String): List<LibraryTitle> {
         return java.sql.DriverManager.getConnection("jdbc:sqlite:" + copy.path.replace('\\', '/')).use { c ->
             c.createStatement().use { st ->
                 st.executeQuery(
-                    "SELECT id, title, year, type_name, IFNULL(SUBSTR(description, 1, 200), '') " +
+                    "SELECT id, title, year, type_name, IFNULL(SUBSTR(description, 1, ${Mod1Text.MAX_CHARS}), '') " +
                         "FROM tb_video WHERE $where ORDER BY id"
                 ).let { rs ->
                     val out = ArrayList<LibraryTitle>()
@@ -205,8 +203,8 @@ private fun readTitles(db: File, where: String): List<LibraryTitle> {
                                 title = rs.getString(2) ?: "",
                                 year = rs.getString(3) ?: "",
                                 typeName = rs.getString(4) ?: "",
-                                // 截 200 与 `FilterFeatures.DESC_MAX_CHARS` 同宽：模型自己也会再截一次，
-                                // 所以这一列与闭环侧（`LibrarySource` 取全量简介）打出来的分逐位相同
+                                // 截断宽度取 `Mod1Text.MAX_CHARS`，与盒子上的清洗同一档：
+                                // 工具截得比盒子短，长简介那批打出来的分就不是同一个模型的同一个输入了
                                 description = rs.getString(5) ?: ""
                             )
                         )

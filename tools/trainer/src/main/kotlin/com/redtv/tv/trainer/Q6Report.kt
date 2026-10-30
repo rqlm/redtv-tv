@@ -1,14 +1,12 @@
 package com.redtv.tv.trainer
 
-import com.redtv.tv.core.spider.FilterInput
-import com.redtv.tv.core.spider.FilterModel
 import java.util.Locale
 
 /**
  * 读 `scoreLibrary` 那份 markdown 的**只读**解析口（spec §13.3 冒烟②）。
  *
  * 存在的理由只有一条：报告侧和闭环侧是两份独立实现，得有个地方把它们摆到一张桌子上比。
- * 这里不重算任何分数——`FilterModel` 才是打分的地方。
+ * 这里不重算任何分数——`Mod1Scoring`（背后是与盒子同一份 `FilterRouter` + `model_int8.onnx`）才是打分的地方。
  */
 object Q6Report {
 
@@ -21,13 +19,13 @@ object Q6Report {
     )
 
     private val LIB_LINE = Regex("活条目 (\\d+) 部、墓碑 (\\d+) 部")
-    private val LINE_HEAD = Regex("- 复审线 score ≥ ([0-9.]+)")
+    private val LINE_HEAD = Regex("- 复审线 符合度 ≤ ([0-9.]+)")
     private val CONTROL_LINE = Regex("同一条码路径、同一复审线下命中 \\*\\*(\\d+) 部\\*\\*")
     private val DETAIL_ROW = Regex("^\\| \\d+ \\| (\\d+) \\|", RegexOption.MULTILINE)
 
     fun parse(md: String, expectThreshold: Double): View {
         val line = LINE_HEAD.find(md)?.groupValues?.get(1)
-            ?: throw IllegalArgumentException("报告里没有「复审线 score ≥」那行：版式变了，别硬取")
+            ?: throw IllegalArgumentException("报告里没有「复审线 符合度 ≤」那行：版式变了，别硬取")
         val threshold = line.toDoubleOrNull()
             ?: throw IllegalArgumentException("复审线那行读不出数：[$line]")
         require(threshold == expectThreshold) {
@@ -54,15 +52,15 @@ object Q6Report {
      * 只改一边就会在这里当场报不齐——那是这两份独立实现互校的设计意图。
      * 空清单＝两条实现对得上；非空＝逐条点名，一条都不许吞。
      */
-    fun align(r: View, rows: List<VideoRow>, m: FilterModel): List<String> = problemsOf(
+    fun align(r: View, rows: List<VideoRow>, scoring: Mod1Scoring): List<String> = problemsOf(
         r,
         View(
             threshold = r.threshold,
             live = rows.count { it.live },
             tomb = rows.count { !it.live },
-            suspectIds = rows.filter { it.live && m.score(FilterInput(it.title, it.description)) >= r.threshold }
+            suspectIds = rows.filter { it.live && scoring.score(it.title, it.description) <= r.threshold }
                 .map { it.numericId }.toSet(),
-            controlHit = rows.count { !it.live && m.score(FilterInput(it.title, it.description)) >= r.threshold }
+            controlHit = rows.count { !it.live && scoring.score(it.title, it.description) <= r.threshold }
         )
     )
 

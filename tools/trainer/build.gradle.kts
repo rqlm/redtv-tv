@@ -9,7 +9,7 @@ apply(plugin = "org.jetbrains.kotlin.jvm")
 configure<KotlinJvmProjectExtension> {
     sourceSets {
         named("main") {
-            // 只编这三个纯 Kotlin 文件：其余 app 源文件带 Android 依赖，编进 JVM 必炸。
+            // 只编这几个纯 Kotlin 文件：其余 app 源文件带 Android 依赖，编进 JVM 必炸。
             // include 列表对 srcDir 全局生效，所以训练器自己的包也要列上。
             // 将来新增任何非 com/redtv/tv/trainer 包的 main 源，都必须同步加进下面白名单：
             // 否则 main 会静默跳过该文件、未过滤的 test 源集却报未解析引用，把排查指向错文件。
@@ -18,6 +18,10 @@ configure<KotlinJvmProjectExtension> {
                 "com/redtv/tv/core/spider/VideoNormalizer.kt",
                 "com/redtv/tv/core/spider/FilterFeatures.kt",
                 "com/redtv/tv/core/spider/FilterModel.kt",
+                "com/redtv/tv/core/spider/Mod1Text.kt",
+                "com/redtv/tv/core/spider/BertTokenizer.kt",
+                "com/redtv/tv/core/spider/Mod1Model.kt",
+                "com/redtv/tv/core/spider/FilterRouter.kt",
                 "com/redtv/tv/trainer/**"
             )
         }
@@ -29,6 +33,8 @@ dependencies {
     // 若改回 implementation(...) 简写会在配置期报未解析引用，别动。
     "implementation"("com.github.houbb:opencc4j:1.8.0")
     "implementation"("org.xerial:sqlite-jdbc:3.41.2.2")
+    // 桌面版 ONNX Runtime：复核窗口在电脑上跑的是与盒子同一份 model_int8.onnx
+    "implementation"("com.microsoft.onnxruntime:onnxruntime:1.20.0")
     "testImplementation"("junit:junit:4.13.2")
 }
 
@@ -79,7 +85,7 @@ tasks.register("scoreLibrary", JavaExec::class.java) {
     jvmArgs("-Dfile.encoding=UTF-8")
     doFirst {
         val db = project.findProperty("db")
-            ?: throw GradleException("用法：-Pdb=<设备导出的 redtv-*.db> -Pout=<输出目录> [-Pthreshold=0.90]")
+            ?: throw GradleException("用法：-Pdb=<设备导出的 redtv-*.db> -Pout=<输出目录> [-Pthreshold=0.25]")
         val out = project.findProperty("out")
             ?: throw GradleException("缺 -Pout <输出目录>")
         args = mutableListOf("--db", db.toString(), "--out", out.toString()).apply {

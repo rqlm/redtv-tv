@@ -1,8 +1,6 @@
 package com.redtv.tv.trainer
 
 import com.redtv.tv.core.spider.FilterChannel
-import com.redtv.tv.core.spider.FilterInput
-import com.redtv.tv.core.spider.FilterModel
 import com.redtv.tv.core.spider.VideoNormalizer
 
 /** 六个键位（spec §8.3）：verdict=null 的那条是跳过，不写台账 */
@@ -86,12 +84,12 @@ sealed class Outcome {
  * 一轮裁决的状态机（spec §8/§9）。
  *
  * 队列每问一次现算：台账是唯一事实源，缓存队列就会在改判/并行写盘时读到过期结论，
- * 而这份数据是要拿去清退片库的。整库一千行、每条一次 sigmoid，人眼等不出来。
+ * 而这份数据是要拿去清退片库的。整库一千行、每条一次模型前向，人眼等不出来。
  *
  * `dropped`（跳过两次）与 `skipped`（跳过一次）分开，就是为了 §9.5 的「未裁」数得对。
  */
 class ReviewSession(
-    private val model: FilterModel,
+    private val scoring: Mod1Scoring,
     private val rows: List<VideoRow>,
     private val evidence: EvidenceIndex,
     private val writers: Writers,
@@ -122,15 +120,15 @@ class ReviewSession(
         val ruled = ruledByKey()
         return rows.map { r ->
             val key = r.key
-            // 一次 suspectOf：分数、片段、通道同源，不会出现「分数是简介的、片段是题名的」那种卡片
-            val s = model.suspectOf(FilterInput(r.title, r.description))
+            // 一次 judge：符合度、判由与通道同源，不会出现「分数是一条的、通道是另一条的」那种卡片
+            val v = scoring.judge(r.title, r.description)
             Candidate(
                 row = r,
-                score = s.score,
-                reason = s.reason,
+                score = v.fit,
+                reason = v.reason,
                 evidence = evidence.evidenceOf(r.title, r.year),
                 ruled = ruled[key],
-                channel = s.channel
+                channel = v.channel
             )
         }
     }

@@ -24,7 +24,7 @@ class ReviewSessionTest {
         deviceLiveIn: Set<String> = emptySet(),
         purgeError: String? = null,
         gateGreen: Boolean = true,
-        modelIn: FilterModel = model
+        scoringIn: Mod1Scoring = Mod1Scoring(null, model)
     ) {
         var ledger = ledgerText
         var table = tableText
@@ -37,7 +37,7 @@ class ReviewSessionTest {
         var purgeTableError: String? = null
 
         val session = ReviewSession(
-            model = modelIn,
+            scoring = scoringIn,
             rows = rowsIn,
             evidence = EvidenceIndex(mapOf("真红军长" to setOf("2012")), setOf("真红军长")),
             writers = Writers(
@@ -95,7 +95,7 @@ class ReviewSessionTest {
         val h = Harness(three)
         assertEquals(listOf("1", "2"), h.session.queue().map { it.row.id })
         assertEquals("1", h.session.current()?.row?.id)
-        // clean 既有片单命中、又有简介、分数还低，压根不该出现
+        // clean 既有片单命中、又有简介、符合度也没踩过判退线，压根不该出现
         assertFalse(h.session.queue().any { it.row.id == "3" })
     }
 
@@ -336,7 +336,7 @@ class ReviewSessionTest {
         val h = Harness(three)
         val c = h.session.current()!!
         val note = h.session.noteOf(c)
-        assertTrue(note, note.contains("score=0.7109"))
+        assertTrue(note, note.contains("score=0.2891"))
         assertTrue(note, note.contains("reason=总裁"))
         assertTrue(note, note.contains("片单未命中/简介缺失"))
         assertTrue(note, note.contains("设备库"))
@@ -441,39 +441,42 @@ class ReviewSessionTest {
     fun `候选把简介一起交给模型并标出证据来自简介`() {
         val h = Harness(
             listOf(video("1", "总裁的替身新娘", description = longSynopsis)),
-            modelIn = dualModel
+            scoringIn = Mod1Scoring(null, dualModel)
         )
         val c = h.session.current()!!
         assertEquals(FilterChannel.SYNOPSIS, c.channel)
         assertEquals("乡下", c.reason)
+        // 符合度口径：fit = 1 − 兜底通道的非红置信度，sigmoid(6.0)=0.9975 → 0.0025
         assertTrue("卡片那行要带通道标识：${h.session.noteOf(c)}",
-            h.session.noteOf(c).contains("score=0.9975（简介）"))
+            h.session.noteOf(c).contains("score=0.0025（简介）"))
     }
 
     @Test
     fun `短简介走题名兜底并标出题名`() {
-        val h = Harness(listOf(video("1", "总裁的替身新娘")), modelIn = dualModel)
+        val h = Harness(listOf(video("1", "总裁的替身新娘")), scoringIn = Mod1Scoring(null, dualModel))
         val c = h.session.current()!!
         assertEquals(FilterChannel.TITLE, c.channel)
+        // fit = 1 − sigmoid(5.0) = 1 − 0.9933
         assertTrue("卡片那行要带通道标识：${h.session.noteOf(c)}",
-            h.session.noteOf(c).contains("score=0.9933（题名）"))
+            h.session.noteOf(c).contains("score=0.0067（题名）"))
     }
 
     @Test
-    fun `旧模型没有简介通道时逐位兼容并标题名`() {
-        // 随包这份之前的旧模型（无前缀键 → parse 后只有 t: 权重）：喂了简介也照样走题名
-        val h = Harness(listOf(video("1", "总裁的替身新娘", description = longSynopsis)), modelIn = model)
+    fun `旧模型没有简介通道时通道与判由照走题名`() {
+        // 随包这份之前的旧模型（无前缀键 → parse 后只有 t: 权重）：喂了简介也照样走题名。
+        // 分数不再与旧口径逐位相同——B12 起卡片那行是符合度 1 − 0.7109 = 0.2891，方向翻了过去。
+        val h = Harness(listOf(video("1", "总裁的替身新娘", description = longSynopsis)), scoringIn = Mod1Scoring(null, model))
         val c = h.session.current()!!
         assertEquals(FilterChannel.TITLE, c.channel)
         assertEquals("总裁", c.reason)
-        assertTrue(h.session.noteOf(c).contains("（题名）"))
+        assertTrue(h.session.noteOf(c).contains("score=0.2891（题名）"))
     }
 
     @Test
     fun `落批的裁决行要带上这条的简介`() {
         val h = Harness(
             listOf(video("1", "总裁的替身新娘", description = longSynopsis)),
-            modelIn = dualModel,
+            scoringIn = Mod1Scoring(null, dualModel),
             assetLiveIn = setOf(mergeKey("总裁的替身新娘", "2026"))
         )
         h.session.actKey("2")

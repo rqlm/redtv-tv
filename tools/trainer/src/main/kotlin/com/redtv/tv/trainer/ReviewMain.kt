@@ -91,7 +91,7 @@ fun main(args: Array<String>) {
         .getOrDefault(false)
     val backupRoot = File(outRoot, "asset-backup")
     val session = ReviewSession(
-        model = model,
+        scoring = Mod1Scoring.load(File(".")),
         rows = rows,
         evidence = evidence,
         writers = Writers(

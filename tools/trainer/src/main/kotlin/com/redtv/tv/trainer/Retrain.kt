@@ -36,8 +36,13 @@ internal object Retrain {
     /** 回退只恢复这三件；labels / asset / 派生表是人的裁决，工具不动（spec §11.4） */
     val ARTIFACTS = listOf(PATH_MODEL, TrainingCorpus.PATH_OUT, PATH_REPORT)
 
-    const val LINE_090 = ScoreLibrary.DEFAULT_THRESHOLD
-    const val LINE_075 = ReviewQueue.LINE
+    /**
+     * 这两档数的是**旧 n-gram 通道的非红置信度命中**（`suspectsAt` 里 `>=` 比较，R7 明令不动）：
+     * 字面量钉死 `retrain_history.tsv` 的生成口径。B12 把 `ScoreLibrary.DEFAULT_THRESHOLD` 与
+     * `ReviewQueue.LINE` 重定成了符合度语义，再拿它们做别名就会悄悄改掉历史行的含义。
+     */
+    const val LINE_090 = 0.90
+    const val LINE_075 = 0.75
 
     /** spec §11.4：超时就强杀整个进程树，不给"再等等"的余地 */
     const val TIMEOUT_MIN = 10L

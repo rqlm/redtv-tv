@@ -33,7 +33,7 @@ class ReviewServerRenderTest {
         var notInAsset = false
 
         val session = ReviewSession(
-            model = model,
+            scoring = Mod1Scoring(null, model),
             rows = rowsIn,
             evidence = EvidenceIndex(mapOf("真红军长" to setOf("2012")), setOf("真红军长")),
             writers = Writers(
