@@ -70,6 +70,16 @@ data class VideoSynopsisRow(
     val description: String?
 )
 
+/** 存量补判的一行：只要打分用的三列 */
+data class Mod1BackfillRow(
+    @ColumnInfo(name = "id")
+    val id: Long,
+    @ColumnInfo(name = "title")
+    val title: String,
+    @ColumnInfo(name = "description")
+    val description: String?
+)
+
 /** 采后复查队列的一行：来源站点名与线路数是 JOIN/子查询算出来的，不在 tb_video 里 */
 data class ReviewRow(
     @ColumnInfo(name = "video_id")
@@ -89,7 +99,9 @@ data class ReviewRow(
     @ColumnInfo(name = "line_count")
     val lineCount: Int,
     @ColumnInfo(name = "episode_count")
-    val episodeCount: Int
+    val episodeCount: Int,
+    @ColumnInfo(name = "mod1_state")
+    val mod1State: Int,
 )
 
 /**
@@ -107,7 +119,9 @@ data class ReviewKeyRow(
     @ColumnInfo(name = "year")
     val year: String?,
     @ColumnInfo(name = "synopsis")
-    val synopsis: String?
+    val synopsis: String?,
+    @ColumnInfo(name = "mod1_state")
+    val mod1State: Int,
 )
 
 /** 拦停分区的一行：status=0 且未删，只给人看、不参与任何读路径 */
@@ -178,7 +192,7 @@ interface VideoDao {
        不再对 tb_play_line 十万行做 GROUP BY —— 实测一次 GROUP BY 470ms，而一次要回的卡片只有几十条 */
     @Query("""SELECT v.id, v.title, v.year, v.category, v.cover_url,
         IFNULL((SELECT MAX(l.episode_index) FROM tb_play_line l WHERE l.video_id = v.id AND l.deleted = 0), 0) AS episode_count
-        FROM tb_video v WHERE v.status = 1 AND v.deleted = 0
+        FROM tb_video v WHERE v.status = 1 AND v.deleted = 0 AND v.mod1_state = 1
         ORDER BY v.create_time DESC LIMIT :limit""")
     suspend fun getLatestBrief(limit: Int): List<VideoBriefRow>
 
@@ -194,17 +208,17 @@ interface VideoDao {
      */
     @Query("""SELECT v.id AS id,
         IFNULL((SELECT MAX(l.episode_index) FROM tb_play_line l WHERE l.video_id = v.id AND l.deleted = 0), 0) AS episodeCount
-        FROM tb_video v WHERE v.status = 1 AND v.deleted = 0
+        FROM tb_video v WHERE v.status = 1 AND v.deleted = 0 AND v.mod1_state = 1
         ORDER BY v.category ASC, v.create_time DESC, v.id DESC""")
     suspend fun getCatalogKeys(): List<CatalogKeyRow>
 
     /** 轮播位批量取卡片：省掉逐个 getById 的 N+1；返回顺序不保证，调用方按入参顺序重排 */
     @Query("""SELECT v.id, v.title, v.year, v.category, v.cover_url,
         IFNULL((SELECT MAX(l.episode_index) FROM tb_play_line l WHERE l.video_id = v.id AND l.deleted = 0), 0) AS episode_count
-        FROM tb_video v WHERE v.id IN (:ids) AND v.status = 1 AND v.deleted = 0""")
+        FROM tb_video v WHERE v.id IN (:ids) AND v.status = 1 AND v.deleted = 0 AND v.mod1_state = 1""")
     suspend fun getBriefByIds(ids: List<Long>): List<VideoBriefRow>
 
-    @Query("SELECT * FROM tb_video WHERE id = :videoId AND status = 1 AND deleted = 0 LIMIT 1")
+    @Query("SELECT * FROM tb_video WHERE id = :videoId AND status = 1 AND deleted = 0 AND mod1_state = 1 LIMIT 1")
     suspend fun getById(videoId: Long): VideoEntity?
 
     /** 下架提示条要报得出片名，墓碑行也得查得到，所以刻意不带 status/deleted 过滤 */
@@ -278,6 +292,16 @@ interface VideoDao {
     @Query("UPDATE tb_video SET description = :text WHERE id = :id AND deleted = 0 AND IFNULL(description, '') = :expect")
     suspend fun backfillSynopsis(id: Long, text: String, expect: String): Int
 
+    /** 存量补判的一批：按 id 升序、游标可中断续跑；只判"活且可见"的行，拦停行不重复判 */
+    @Query("""SELECT id, title, description FROM tb_video
+        WHERE deleted = 0 AND status = 1 AND id > :afterId
+        ORDER BY id ASC LIMIT :limit""")
+    suspend fun getMod1BackfillRows(afterId: Long, limit: Int): List<Mod1BackfillRow>
+
+    /** 补判写回：三态与可见性同一次落盘，避免"状态写了、可见性没写"的半截行 */
+    @Query("UPDATE tb_video SET mod1_state = :state, status = :status, update_time = :now WHERE id = :id")
+    suspend fun applyMod1(id: Long, state: Int, status: Int, now: Long): Int
+
     /**
      * 单集形态清扫用：活线路最大集序号**恰好**为 1 才算单集——一行是 0 集的条目通常是被探活判死了线路的
      * 正常剧集，跟着清退就永久拒采了。年份按整数比，无年份落 0 一并清退（与采集端 rejectsSingleEpisode 同口径）。
@@ -291,7 +315,7 @@ interface VideoDao {
     @Query("SELECT id, update_time FROM tb_video WHERE title = :title AND year IS :year AND deleted = 1")
     suspend fun getTombstonesByTitleYear(title: String, year: String?): List<VideoTombstoneRow>
 
-    @Query("UPDATE tb_video SET deleted = 0, status = 1, update_time = :now WHERE id = :id")
+    @Query("UPDATE tb_video SET deleted = 0, status = 1, mod1_state = 1, update_time = :now WHERE id = :id")
     suspend fun restoreFromTombstone(id: Long, now: Long): Int
 
     /**
@@ -305,13 +329,16 @@ interface VideoDao {
      * 采后复查队列：只看上次复查之后入库的活条目，**最早在前**。
      * 游标是「大于」语义：只有升序取最早一页、把游标推到本页最新一条，下一轮才正好接上
      * 没显示过的那批；反过来按 DESC 取最新一页，推完游标会把更早的条目永久压在下面（DEF-R-A）。
-     * 简介只取前 200 字（页面显示 80，多留一点给"要不要清退"的判断），别把整段拉进列表内存。
+     *
+     * 简介取前 384 字：新模型按 384 字窗口打分，投影比它窄就会算出第二个分，
+     * 于是"采集时判待确认、复查页显示另一档"（两边宽度由 `ReviewSynopsisWiringTest` 钉住）。
      */
     @Query("""SELECT v.id AS video_id, v.title, v.year, v.category,
-        SUBSTR(v.description, 1, 200) AS synopsis, v.create_time AS createTime,
+        SUBSTR(v.description, 1, 384) AS synopsis, v.create_time AS createTime,
         s.name AS source_name,
         IFNULL((SELECT COUNT(*) FROM tb_play_line l WHERE l.video_id = v.id AND l.deleted = 0), 0) AS line_count,
-        IFNULL((SELECT MAX(l.episode_index) FROM tb_play_line l WHERE l.video_id = v.id AND l.deleted = 0), 0) AS episode_count
+        IFNULL((SELECT MAX(l.episode_index) FROM tb_play_line l WHERE l.video_id = v.id AND l.deleted = 0), 0) AS episode_count,
+        v.mod1_state
         FROM tb_video v LEFT JOIN tb_source_site s ON s.id = v.source_site_id
         WHERE v.deleted = 0 AND v.status = 1 AND v.create_time > :sinceMs
         ORDER BY v.create_time ASC LIMIT :limit""")
@@ -322,12 +349,12 @@ interface VideoDao {
      * 计数现在要逐条算模型分与豆瓣证据，不能再靠一条 COUNT 了事；但它也不必把 category 和
      * 两条线路子查询拉进内存——设置页每次进来都会跑它。
      *
-     * 简介这一列**必须与 [getReviewRows] 截同一个宽度**（`SUBSTR(..., 1, 200)`）：模型按简介打分，
+     * 简介这一列**必须与 [getReviewRows] 截同一个宽度**（`SUBSTR(..., 1, 384)`）：模型按简介打分，
      * 两边一宽一窄，同一个条目就能算出两个通道、两个分，于是「设置页写 3 部、进去是空的」
      * （见 `LocalRepository.countReviewPending` 的那段注释）。由 `ReviewSynopsisWiringTest` 钉住。
      */
     @Query("""SELECT v.id AS video_id, v.title, v.year,
-        SUBSTR(v.description, 1, 200) AS synopsis FROM tb_video v
+        SUBSTR(v.description, 1, 384) AS synopsis, v.mod1_state FROM tb_video v
         WHERE v.deleted = 0 AND v.status = 1 AND v.create_time > :sinceMs
         ORDER BY v.create_time ASC LIMIT :limit""")
     suspend fun getReviewKeys(sinceMs: Long, limit: Int): List<ReviewKeyRow>
@@ -349,7 +376,7 @@ interface VideoDao {
     suspend fun countBlockedRows(): Int
 
     /** 一键复活：只改状态。线路本来就没动，所以放行后立刻能播（T8 Step 1 实测过） */
-    @Query("UPDATE tb_video SET status = 1, update_time = :now WHERE id = :id AND deleted = 0 AND status = 0")
+    @Query("UPDATE tb_video SET status = 1, mod1_state = 1, update_time = :now WHERE id = :id AND deleted = 0 AND status = 0")
     suspend fun releaseBlocked(id: Long, now: Long = System.currentTimeMillis()): Int
 }
 

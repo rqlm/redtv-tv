@@ -17,7 +17,7 @@ import com.redtv.tv.core.data.LibraryReadiness
         TargetVideoEntity::class,
         SourceCursorEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -67,7 +67,7 @@ abstract class AppDatabase : RoomDatabase() {
                         .createFromAsset(DB_NAME)
                         // 刻意不开 fallbackToDestructiveMigration：设备端那一份片库是唯一副本，
                         // 真机无法回填。版本将来要升，就必须写 Migration；开了破坏性回退等于把"升级"变成"清库"。
-                        .addMigrations(AppMigrations.V1_TO_V2)
+                        .addMigrations(AppMigrations.V1_TO_V2, AppMigrations.V2_TO_V3)
                         .build()
                 }
             )

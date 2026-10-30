@@ -29,4 +29,22 @@ object AppMigrations {
             db.execSQL("ALTER TABLE `tb_source_site` ADD COLUMN `role` INTEGER NOT NULL DEFAULT 0")
         }
     }
+
+    /**
+     * v2→v3：给 tb_video 加 MOD-1C 三态列。
+     *
+     * DEFAULT 必须写：不带默认值时老行是 NULL，而实体里 mod1_state 是非空 Int，读出来当场崩；
+     * 默认 1 还保证"升级瞬间全部可见"，补判 Worker 之后才逐条改。
+     *
+     * SQL 单独抽成常量：`Migration2To3SqlTest` 用 sqlite-jdbc 在预置库的副本上跑它，
+     * 这样不碰设备也能证明"老行读出来是 1"。
+     */
+    const val ADD_MOD1_STATE_SQL =
+        "ALTER TABLE `tb_video` ADD COLUMN `mod1_state` INTEGER NOT NULL DEFAULT 1"
+
+    val V2_TO_V3 = object : Migration(2, 3) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(ADD_MOD1_STATE_SQL)
+        }
+    }
 }

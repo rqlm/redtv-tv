@@ -62,7 +62,11 @@ data class VideoEntity(
 
     /** 逻辑删除：0正常 1删除 */
     @ColumnInfo(name = "deleted")
-    val deleted: Int = 0
+    val deleted: Int = 0,
+
+    /** MOD-1C 三态：1 符合 / 2 待确认（已入库但不进目录）/ 0 不符合（与 status=0 同批进拦停分区） */
+    @ColumnInfo(name = "mod1_state", defaultValue = "1")
+    val mod1State: Int = 1
 )
 
 /**

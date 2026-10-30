@@ -5,6 +5,7 @@ import com.redtv.tv.core.spider.FilterFeatures
 import com.redtv.tv.core.spider.FilterInput
 import com.redtv.tv.core.spider.FilterModel
 import com.redtv.tv.core.spider.FilterSuspect
+import com.redtv.tv.core.spider.Mod1Text
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -151,16 +152,17 @@ class ReviewSynopsisWiringTest {
     }
 
     /**
-     * 截断宽度与 `FilterFeatures.DESC_MAX_CHARS` 必须是同一把尺：SQL 少截一个字，
-     * 推理侧 `rawDesc.take(DESC_MAX_CHARS)` 就把那一个字当噪声丢掉——同一个条目两边算出的
-     * 有效字数不同，就能路由到不同通道（角标那句「简介不足」随即变成谎话）。
+     * 投影必须覆盖**最宽的消费者**：新模型按 `Mod1Text.MAX_CHARS`（384 字）的窗口打分，
+     * 旧通道在自己的 `synopsisFeatures` 里再截 200 字。投影比最宽的那个窄，新模型回路就会
+     * 算出第二个分——同一个条目两边算出的有效字数不同，就能路由到不同通道
+     * （角标那句「简介不足」随即变成谎话）。
      */
     @Test
     fun `简介窗口宽度与推理侧的简介上限同源`() {
         val width = synopsisWidths(queryOf("getReviewKeys")).first().toInt()
         assertEquals(
-            "Daos 的 SUBSTR 宽度与 FilterFeatures.DESC_MAX_CHARS 不一致（两处必须一起改，改一处就分通道）",
-            FilterFeatures.DESC_MAX_CHARS, width
+            "Daos 的 SUBSTR 宽度与 Mod1Text.MAX_CHARS 不一致（两处必须一起改，改一处就分通道）",
+            Mod1Text.MAX_CHARS, width
         )
     }
 
