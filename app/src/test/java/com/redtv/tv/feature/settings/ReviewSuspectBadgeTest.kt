@@ -39,8 +39,10 @@ class ReviewSuspectBadgeTest {
     }
 
     @Test
-    fun `分数取整并钳在 0 到 100 之间`() {
-        // 夹具按旧通道的换算写：fit = 1 - 非红置信度，所以非红 99.999% 是 fit 0.00001
+    fun `旧通道百分比由符合度取整还原`() {
+        // 夹具按旧通道的换算写：fit = 1 - 非红置信度，所以非红 99.999% 是 fit 0.00001。
+        // 旧通道 fit ≤ 0.5（见 FilterModel.kt:31「闭区间 [0.5, 1.0]」⇒ fit=1-score ≤ 0.5），
+        // 这两条钉的是四舍五入与还原公式，碰不到 coerceIn 的端点——钳位的牙由下面那条越界用例单独钉。
         assertEquals(
             "疑似非红 100% · 题名里的「和离」",
             suspectBadge(ReviewItemDto(redFit = 1.0 - 0.99999, notRedReason = "和离", notRedReasonSource = "title"))
@@ -88,5 +90,18 @@ class ReviewSuspectBadgeTest {
     @Test
     fun `没算就不挂角标`() {
         assertNull(suspectBadge(ReviewItemDto(redFit = FilterModel.UNSCORED, notRedReasonSource = "")))
+    }
+
+    @Test
+    fun `越界分数被钳回上限 100 而不是原样上屏`() {
+        // 这是越界分数的兜底，正常路径到不了这里：FilterRouter 已把 NaN/∞/越界改判成 UNSCORED
+        //（见 FilterRouter.kt:46），符合度不可能 >1.0。所以这条撞的是 suspectBadge 里
+        // .coerceIn(0, 100) 那道兜底本身——删掉它，1.4 就会原样算成 140% 漏上屏。
+        val item = ReviewItemDto(
+            redFit = 1.4,
+            notRedReasonSource = FilterRouter.MODEL_SOURCE,
+            mod1State = FilterRouter.STATE_FIT
+        )
+        assertEquals("模型判符合 · 符合度 100%", suspectBadge(item))
     }
 }
