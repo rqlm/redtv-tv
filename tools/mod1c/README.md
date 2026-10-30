@@ -225,9 +225,9 @@ grep -E '"(do_lower_case|strip_accents|tokenize_chinese_chars)"' docs/superpower
 ### `C:/tmp/mod1c` 的删除前提
 
 `C:/tmp/mod1c/` 是临时工作目录：除了 `label_review.tsv` 的人工填写列、`test_pred.tsv` 与 `eval_report.md`，其余产物都可重算。
-整个删掉后按上面四步重跑只可重建 `corpus.tsv`、`split.json`、checkpoint 与 `train_report.md`
-（`label_review.tsv` 的**清单行**会由 `--review-list` 重新生成）。
-`fp32_alignment.txt` / `quant_report.md` 需要 `test_pred.tsv` 存在才能重算（从不重跑 fp32 推理）；
+整个删掉后按上面第 1、2a、3a 步重跑可重建 `corpus.tsv`、`split.json`、checkpoint、`train_report.md`
+与 `fp32_alignment.txt`（`label_review.tsv` 的**清单行**会由 `--review-list` 重新生成；**不要跑 2b**）。
+3b 的 `quant_report.md` 需要 `test_pred.tsv` 存在才能重算（从不重跑 fp32 推理），故也没法从零重建；
 `eval_report.md` 与 `test_pred.tsv` 一旦丢失不能重建。
 
 但 `label_review.tsv` 的 `verdict` / `reason` 是**人工逐条裁决**，脚本无法重建；重跑只会得到空白列。
