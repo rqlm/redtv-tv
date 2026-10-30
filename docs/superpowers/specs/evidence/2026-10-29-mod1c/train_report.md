@@ -3,25 +3,27 @@
 ## 概况
 
 - 底座：`hfl/chinese-electra-small-discriminator`
-- 训练 / 验证样本：2324 / 290（test 集未读取，归 Task A5）
+- 训练 / 验证样本：2145 / 268（test 集未读取，归 Task A5）
 - 超参：num_train_epochs=5, learning_rate=3e-5, train_batch=16, eval_batch=32, warmup_ratio=0.1, weight_decay=0.01, max_grad_norm=1.0, max_length=384, seed=20261029
 - 设备：CPU（torch 2.2.2+cpu，线程 6）
-- 总耗时：1531.1 s（25.5 min）
-- 实际完成轮次：3（早停 patience=1，第 3 轮触发）
-- 最佳 epoch：2
-- 最佳 checkpoint 路径：`C:/tmp/mod1c/ckpt/checkpoint-292`
+- 总耗时：2554.5 s（42.6 min）
+- 实际完成轮次：5（早停 patience=1，未触发）
+- 最佳 epoch：5
+- 最佳 checkpoint 路径：`C:/tmp/mod1c/ckpt/checkpoint-675`
 - 最佳模型落盘：`C:/tmp/mod1c/ckpt/best`
-- 最佳 val loss：0.207929
+- 最佳 val loss：0.084616
 
 ## 每轮读数
 
 | epoch | train_loss | eval_loss | eval_accuracy | 耗时(s) |
 |---|---|---|---|---|
-| 1 | 0.5451 | 0.3528 | 0.8759 | 469.8 |
-| 2 | 0.2421 | 0.2079 | 0.9379 | 491.5 |
-| 3 | 0.1782 | 0.2252 | 0.9345 | 569.5 |
+| 1 | 0.5346 | 0.2470 | 0.9478 | 509.7 |
+| 2 | 0.1615 | 0.1204 | 0.9701 | 512.1 |
+| 3 | 0.1000 | 0.0934 | 0.9739 | 509.5 |
+| 4 | 0.0673 | 0.0889 | 0.9739 | 508.7 |
+| 5 | 0.0520 | 0.0846 | 0.9813 | 514.0 |
 
-每轮耗时合计 1530.8 s（含该轮验证）；总耗时 1531.1 s 含模型加载与落盘。
+每轮耗时合计 2554.0 s（含该轮验证）；总耗时 2554.5 s 含模型加载与落盘。
 
 ## 分词器配置
 

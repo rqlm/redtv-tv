@@ -33,8 +33,6 @@ SPLIT = OUT / "split.json"
 PRED = OUT / "test_pred.tsv"
 REPORT = OUT / "eval_report.md"
 
-# 分母断言：测试集固定 290 条（spec §4.3 的 295 已过期，以 split.json 实测为准）。
-EXPECTED_TEST_SIZE = 290
 # D10 负样本门槛：≥80% 落 ≤REJECT_LINE。
 NEG_MIN_RATIO = 0.80
 BATCH_SIZE = 32
@@ -78,23 +76,34 @@ def load_corpus() -> dict[int, tuple[str, int]]:
 
 
 def check_test_set(split: dict, rows: dict[int, tuple[str, int]]) -> list[int]:
-    """分母断言 + 独立性断言。任何一项不满足就停手（exit 2），不写报告。"""
-    test = split.get("test")
-    if not isinstance(test, list):
-        raise ValueError("split.json 缺少 test 列表")
-    if len(test) != EXPECTED_TEST_SIZE:
-        raise ValueError(
-            f"分母不符：split.json test={len(test)}，期望 {EXPECTED_TEST_SIZE}")
-    ids = [int(i) for i in test]
-    if len(set(ids)) != len(ids):
-        raise ValueError(f"test 内有重复 id：{len(ids) - len(set(ids))} 个")
-    missing = [i for i in ids if i not in rows]
+    """分区完整性断言。任何一项不满足就停手（exit 2），不写报告。
+
+    分母以 split.json 为准、不写死条数：2026-10-30 换 seed 重切后分母已变，
+    旧的字面量 290 属计数钉。替代断言是三分区互不重叠且**恰好覆盖** corpus 全部 id，
+    它同时能抓住截断、漏行、错切三种事故。
+    """
+    parts: dict[str, list[int]] = {}
+    for name in ("train", "val", "test"):
+        v = split.get(name)
+        if not isinstance(v, list) or not v:
+            raise ValueError(f"split.json 的 {name} 缺失或为空")
+        ids = [int(i) for i in v]
+        if len(set(ids)) != len(ids):
+            raise ValueError(f"{name} 内有重复 id：{len(ids) - len(set(ids))} 个")
+        parts[name] = ids
+    test = parts["test"]
+    missing = [i for i in test if i not in rows]
     if missing:
         raise ValueError(f"test 有 {len(missing)} 个 id 不在 corpus.tsv：{missing[:5]}")
-    leak = set(ids) & (set(map(int, split["train"])) | set(map(int, split["val"])))
+    leak = set(test) & (set(parts["train"]) | set(parts["val"]))
     if leak:
         raise ValueError(f"test 与 train/val 重叠 {len(leak)} 个 id（数据泄漏），停止评测")
-    return ids
+    covered = parts["train"] + parts["val"] + test
+    if len(covered) != len(rows) or set(covered) != set(rows):
+        raise ValueError(
+            f"三分区未恰好覆盖 corpus：分区合计 {len(covered)} / corpus {len(rows)}，"
+            f"差集 {len(set(rows) ^ set(covered))} 个 id")
+    return test
 
 
 def predict(texts: list[str]) -> list[float]:
@@ -160,6 +169,7 @@ def main() -> int:
         rows = load_corpus()
         split = json.loads(SPLIT.read_text(encoding="utf-8"))
         test_ids = check_test_set(split, rows)
+        split_seed = split.get("split_seed", split.get("seed"))
         weight = find_weight()
         weight_md5 = md5_file(weight)
     except (OSError, ValueError) as e:
@@ -189,6 +199,7 @@ def main() -> int:
         "# MOD-1C 测试集评测",
         "",
         f"- 测试集：{len(labels)} 条（正 {r['pos_n']} / 负 {r['neg_n']}）",
+        f"- 切分 seed：`{split_seed}`（换 seed 后旧测试集作废，本集此前未被评过）",
         f"- 零误杀：{r['pos_pass']}/{r['pos_n']} 落 ≥{FIT_LINE} —— {verdict(r['pos_ok'])}",
         f"- 负样本：{r['neg_pass']}/{r['neg_n']} 落 ≤{REJECT_LINE}"
         f"（{r['neg_ratio']:.1%}）—— {verdict(r['neg_ok'])}",

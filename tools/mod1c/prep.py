@@ -13,6 +13,8 @@ KEYWORDS = ["纪录片", "电影", "抗美援朝", "解放战争"]
 RED_WORDS = ["抗日", "抗战", "日军", "八路军", "新四军", "游击"]
 SPOT_SEED = 20261029
 SPOT_SIZE = 20
+# 首轮切分的测试集已用于 2026-10-30 的一次性评测，标签修订后必须换 seed 取一个没看过的测试集。
+SPLIT_SEED = 20261030
 
 
 def read_column(path: Path) -> list[str]:
@@ -146,7 +148,7 @@ def assemble(out_dir: Path) -> None:
 
     texts, labels = build_corpus_rows(kept)
     ids = list(range(len(texts)))
-    split = split_ids(dict(zip(ids, labels)), seed=20261029)
+    split = split_ids(dict(zip(ids, labels)), seed=SPLIT_SEED)
 
     with (out_dir / "corpus.tsv").open("w", encoding="utf-8", newline="\n") as f:
         f.write("id\tlabel\ttext\n")
@@ -154,7 +156,7 @@ def assemble(out_dir: Path) -> None:
             # 文本里的制表/换行会串列，写盘前统一压成单空格（A8 夹具从这里取 raw，两侧同源）
             f.write(f"{i}\t{lab}\t{corpus_cell(t)}\n")
 
-    meta = dict(split, seed=20261029, dropped_short=dpos + dneg,
+    meta = dict(split, seed=SPLIT_SEED, split_seed=SPLIT_SEED, dropped_short=dpos + dneg,
                 dropped_short_pos=dpos, dropped_short_neg=dneg,
                 dropped_dup=ddup, dropped_by_review=len(drop_rows), kept_cautious=kept_cautious,
                 pos=sum(1 for _, l in kept if l == 1), neg=sum(1 for _, l in kept if l == 0))
