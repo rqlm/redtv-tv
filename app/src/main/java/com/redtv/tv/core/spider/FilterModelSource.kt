@@ -2,6 +2,7 @@ package com.redtv.tv.core.spider
 
 import android.content.Context
 import android.util.Log
+import com.redtv.tv.BuildConfig
 
 /**
  * 随包模型的唯一读取口：读一次常驻内存，读不到/读坏就当没装（[FilterModel.EMPTY]），
@@ -15,12 +16,56 @@ object FilterModelSource {
 
     private const val TAG = "FilterModelSource"
 
+    const val MOD1_MODEL = "mod1/model_int8.onnx"
+    const val MOD1_VOCAB = "mod1/vocab.txt"
+
     @Volatile
     private var cached: FilterModel? = null
+
+    @Volatile
+    private var mod1Cached: Mod1Scorer? = null
+
+    @Volatile
+    private var mod1Tried = false
 
     /** 复查页进页调一次、采集入库口逐条目调；首次触发读 asset，之后是一次易失读 */
     fun model(context: Context): FilterModel =
         cached ?: synchronized(this) { cached ?: load(context).also { cached = it } }
+
+    /**
+     * 新通道的取用口：**只尝试一次**。
+     *
+     * 读不到、读坏、或构建开关关掉，都返回 null，调用方逐条回落旧 n-gram——
+     * 这是"阶段二不生效"的唯一表现，不是全拦。
+     */
+    fun mod1(context: Context): Mod1Scorer? {
+        if (!BuildConfig.MOD1_ENABLED) return null
+        if (mod1Tried) return mod1Cached
+        synchronized(this) {
+            if (!mod1Tried) {
+                mod1Cached = runCatching {
+                    val vocab = context.assets.open(MOD1_VOCAB).bufferedReader().use { it.readText() }
+                    val bytes = context.assets.open(MOD1_MODEL).use { it.readBytes() }
+                    buildMod1(vocab, bytes, { Log.w(TAG, it) })
+                }.onFailure {
+                    Log.e(TAG, "MOD-1C 资产缺失或读坏，本进程退回旧 n-gram 题名通道", it)
+                }.getOrNull()
+                mod1Tried = true
+            }
+        }
+        return mod1Cached
+    }
+
+    /** 纯函数版本（JVM 可测）：词表必须含四个特殊符号，模型字节必须非空 */
+    internal fun buildMod1(vocabText: String, modelBytes: ByteArray, log: (String) -> Unit): Mod1Scorer? {
+        if (modelBytes.isEmpty()) return null
+        val vocab = vocabText.lineSequence().map { it.trimEnd('\r', '\n') }
+            .filter { it.isNotEmpty() }.toList()
+        if (vocab.size < 5) return null
+        val required = listOf("[PAD]", "[UNK]", "[CLS]", "[SEP]")
+        if (!required.all { it in vocab }) return null
+        return Mod1Model(vocab, modelBytes, Mod1Text.MAX_CHARS, log)
+    }
 
     internal fun load(context: Context): FilterModel =
         runCatching {
