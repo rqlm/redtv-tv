@@ -4,7 +4,9 @@ package com.redtv.tv.core.spider
  * 一次入库判定：三态（写库）、status（可见性）、符合度（页面）、以及旧通道的解释性证据。
  *
  * `source` 取值：`mod1`＝新模型；`synopsis`/`title_fallback`/`title`＝旧 n-gram 的三种来路；
- * 空串＝没算（一个特征都没命中或模型没装）。
+ * 空串＝模型没装/读坏（旧通道 UNSCORED），或模型给了不可信的分数（NaN/∞/越界）。
+ * 注意「权重非空但一个特征都没命中」不算空串：旧通道照样给出 `score = 0.5`，
+ * `source` 按来路写 `synopsis`/`title_fallback`/`title`。
  */
 data class Verdict(
     val state: Int,
@@ -18,7 +20,8 @@ data class Verdict(
 /**
  * 路由与三态的唯一实现（spec §3.1/§3.2）。
  *
- * 规则只有一句：**简介有效字数 ≥30 且新模型就位**才走 ONNX，否则一律退回旧 n-gram 题名通道。
+ * 规则只有一句：**简介有效字数 ≥30 且新模型就位**才走 ONNX，否则退回旧 n-gram 通道
+ * （简介优先、题名兜底；旧通道在模型带 `d:` 权重且简介 ≥30 字时会给出 `channel = SYNOPSIS`）。
  * 旧通道永不拦停——`FilterModel.blockThreshold` 恒 1.01，这是"零误杀"那半边保险丝。
  */
 object FilterRouter {

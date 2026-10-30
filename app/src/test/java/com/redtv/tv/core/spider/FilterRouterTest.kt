@@ -89,4 +89,36 @@ class FilterRouterTest {
         assertEquals(FilterModel.UNSCORED, v.fit, 0.0)
         assertEquals(1, v.status)
     }
+
+    @Test fun `旧通道走简介时 source 是 synopsis`() {
+        val m = FilterModel(mapOf("d:谍战" to 2.0), blockThreshold = 1.01)
+        val v = FilterRouter.judge("总裁的替身", "谍战".repeat(20), Mod1Scorer { null }, m)
+        assertEquals(FilterChannel.SYNOPSIS, v.channel)
+        assertEquals("synopsis", v.source)
+        assertEquals(1.0 - 1.0 / (1.0 + Math.exp(-2.0)), v.fit, 1e-9)
+    }
+
+    @Test fun `旧通道有 d 权重但简介不足时 source 是 title_fallback`() {
+        val m = FilterModel(mapOf("d:谍战" to 2.0), blockThreshold = 1.01)
+        val v = FilterRouter.judge("总裁的替身", "谍战".repeat(5), Mod1Scorer { null }, m)
+        assertEquals(FilterChannel.TITLE, v.channel)
+        assertEquals("title_fallback", v.source)
+        assertEquals(0.5, v.fit, 1e-9)
+    }
+
+    @Test fun `简介恰好 30 个有效字时调用模型`() {
+        var calls = 0
+        val m = FilterModel(mapOf("d:谍战" to 2.0), blockThreshold = 1.01)
+        val v = FilterRouter.judge("总裁的替身", "谍战".repeat(15), Mod1Scorer { calls++; 0.9 }, m)
+        assertEquals(1, calls)
+        assertEquals(FilterRouter.MODEL_SOURCE, v.source)
+    }
+
+    @Test fun `简介 29 个有效字时不调用模型`() {
+        var calls = 0
+        val m = FilterModel(mapOf("d:谍战" to 2.0), blockThreshold = 1.01)
+        val v = FilterRouter.judge("总裁的替身", "谍战".repeat(14) + "谍", Mod1Scorer { calls++; 0.9 }, m)
+        assertEquals(0, calls)
+        assertTrue(v.source != FilterRouter.MODEL_SOURCE)
+    }
 }
