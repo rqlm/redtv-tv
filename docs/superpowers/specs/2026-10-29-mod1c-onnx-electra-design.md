@@ -270,3 +270,22 @@ Session 懒加载一次（预计 100–300 ms），单条推理 10–30 ms。采
 - 不训练 UER / rbt3 底座（D8）。
 - 不改第一层规则闸门的实现（D9）。
 - 不改播放器、首页布局与焦点行为。
+
+## 9. 实施偏差（Plan A 回写，2026-10-30）
+
+只记「实际产出与 §4–§7 不一致」的地方，供 Plan B 按实际口径接入；上面各节保持设计时原文不动。
+
+| 位置 | 设计原文 | 实际产出 | 依据 |
+|---|---|---|---|
+| §4.3 / §7.1 切分与分母 | 2359 / 295 / 295 | 2145 / 268 / 268（corpus 2681 行，seed `20261030`，仍 8:1:1） | 标签修订后换 seed 重切（R-A18、R-A19）；`C:/tmp/mod1c/split.json` |
+| §4.5 分词器实现 | Kotlin `BertTokenizer` | Python 侧为 `ElectraTokenizerFast`（BertNormalizer / BertPreTokenizer / WordPiece，截断侧 right） | `parity.tsv` 的 `input_ids` 由它产出，B 侧必须按 fast 行为对齐 |
+| §5.2 量化方式 | `quantize_dynamic`，必须含 `Gather` | **QDQ 静态**：weight QInt8 per-channel + activation QUInt8，Percentile，val 抽 32 条校准 | 动态量化与 QDQ 都过不了原门槛（A7 / A7b）；R-A23、R-A24 |
+| §5.3 门槛 | 体积 ≤13 MB；逐条 max\|Δ\| ≤0.02；三态 0 变化 | 体积 PASS（13,165,692 B）；后两条降级为诊断读数（0.938168 / 5 条） | R-A23 改判据为**测试集严格正确率 ≥95%**，实测 257/268 = 95.90% |
+| §7.1 零误杀 | 正样本 100% ≥0.85 | 未达标：115/116（fp32 与 INT8 相同） | R-A23 以 95% 总正确率替代该条，风险由用户裁定承担 |
+| §5.5 产物 | `quant_report.md` | `quant_report_qdq.md`（另附 `quant_sweep.md`、`quant_selective.md`） | 三份都在 `docs/superpowers/specs/evidence/2026-10-29-mod1c/` |
+
+分词器实际开关（B 侧 WordPiece 必须逐条复现，判据是 `parity.tsv`）：`do_lower_case=true`、`strip_accents=null`（随 do_lower_case ⇒ 去重音）、`tokenize_chinese_chars=true`。实测 `CAFÉ`→`cafe`；`中文abc，de`→`中 文 abc ， de`。
+
+`parity.tsv` 的覆盖缺口：50 条三态分布为 23 符合 / **0 待确认** / 27 不符合——夹具里没有待确认带样本，B 侧待确认判定要自备用例。
+
+路线 1（选择性量化）已实测**在 13 MiB 预算下不可行**：离群最狠的单个算子退回 fp32 需 +778,811 B，而可退预算只有 465,796 B（`quant_selective.md`）。路线 2（QAT）经用户批准但未启动：R-A23 判据已被现产物满足，QAT 的收益是回到 fp32 水平（97.76%）而非过线。
