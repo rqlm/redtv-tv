@@ -56,4 +56,31 @@ class Mod1TokenizerParityTest {
             assertEquals(102, ids.last())
         }
     }
+
+    /**
+     * 50 条夹具最长只到 383，够不到 `maxLen - 2` 那条截断分支，这里补一条顶到上限的。
+     * 500 个「中」清成 384 字 → WordPiece 得 384 片 → 正文截到 382 → 加 [CLS]/[SEP] 恰为 384。
+     * 断言精确长度与位置：把 `maxLen - 2` 改成别的值会立刻变红。
+     */
+    @Test fun `超出上限的正文截到 384 且首尾是 CLS SEP`() {
+        val ids = tokenizer.encode(Mod1Text.clean("中".repeat(500)).text)
+        assertEquals(384, ids.size)
+        assertEquals(101, ids[0])
+        assertEquals(102, ids[383])
+        // 「中」在词表里，截断只发生在 WordPiece 之后，正文不该混进 [UNK]
+        assertEquals(0, ids.count { it == 100 })
+    }
+
+    /**
+     * 50 条夹具里没有超长整词。HF 口径：单个词超 100 个码点 → 整词退成一个 [UNK]。
+     * `[UNK]` 的真实 id 以 `vocab.txt` 为准：第 101 行（0 基 id 100），不是常见的 1002。
+     * 结果必须恰为 [CLS] [UNK] [SEP] 三个 id；把 100 码点门限去掉/放宽都会变红。
+     */
+    @Test fun `超过 100 码点的整词退成单个 UNK`() {
+        val ids = tokenizer.encode(Mod1Text.clean("a".repeat(120)).text)
+        assertEquals(3, ids.size)
+        assertEquals(101, ids[0])
+        assertEquals(100, ids[1])
+        assertEquals(102, ids[2])
+    }
 }
