@@ -14,7 +14,8 @@ fun interface Mod1Scorer {
 }
 
 /**
- * ONNX 推理本体：懒建会话、进程内单例由 [FilterModelSource] 持有。
+ * ONNX 推理本体：会话在**构造时**创建（不是懒建），进程内单例由 [FilterModelSource] 持有（B6），
+ * 因此每进程只建一次；构造失败由调用方捕获，并整体回落旧 n-gram。
  *
  * 纯 Kotlin（只有 `ai.onnxruntime` 这一个外部包）：`:tools:trainer` 编这同一份，
  * 电脑上复核与盒子上拦截走的是同一段前向与同一个 softmax。
@@ -30,7 +31,9 @@ class Mod1Model(
 ) : Mod1Scorer, AutoCloseable {
 
     private val env: OrtEnvironment = OrtEnvironment.getEnvironment()
-    private val session: OrtSession = env.createSession(modelBytes, OrtSession.SessionOptions())
+    private val session: OrtSession = OrtSession.SessionOptions().use { opts ->
+        env.createSession(modelBytes, opts)
+    }
     private val tokenizer = BertTokenizer(vocab, maxLen = maxLen)
 
     @Volatile
