@@ -201,22 +201,49 @@ class CollectorService(
         const val BLOCK_QUOTA_PER_ROUND = 200
 
         /**
-         * 入库状态判定：只有 FilterDecision.BLOCK 才写 status=0，其余一律 1（今天的行为）。
-         * 第三个出口 [GateOutcome.overQuota] 是"配额用满后照收"的计数源——这一格是纯函数，
-         * 所以整条拦停链路里唯一能被单测钉住的可观测点就在这里。
+         * 入库判定（spec §6.2）：三态落库、拦停配额照旧。
+         *
+         * - 符合 / 待确认 → status=1 照收（待确认只是不进目录，仍是已入库条目，判重照常）；
+         * - 不符合 → status=0 进拦停分区，本段计数 +1；
+         * - 配额用满 → 照收，但**必须报 overQuota**：这是"模型坏了不会把片库长片能力清零"的保险丝，
+         *   痕迹靠这条计数 + 日志，不许静默。
          */
         internal fun decideStatus(
-            input: FilterInput,
-            model: FilterModel,
+            title: String,
+            synopsis: String,
+            mod1: Mod1Scorer?,
+            legacy: FilterModel,
             blockedSoFar: Int,
             quota: Int = BLOCK_QUOTA_PER_ROUND
-        ): GateOutcome = when (model.decide(input, blockedSoFar, quota)) {
-            FilterDecision.BLOCK -> GateOutcome(status = 0, blockedSoFar = blockedSoFar + 1)
-            FilterDecision.OVER_QUOTA_COLLECT -> {
-                android.util.Log.w("CollectorService", "《${input.title}》命中非红但拦停配额已用满（$quota），照收")
-                GateOutcome(status = 1, blockedSoFar = blockedSoFar, overQuota = true)
+        ): GateOutcome {
+            val verdict = FilterRouter.judge(title, synopsis, mod1, legacy)
+            return when {
+                verdict.status != 0 -> GateOutcome(
+                    status = 1,
+                    mod1State = verdict.state,
+                    fit = verdict.fit,
+                    blockedSoFar = blockedSoFar
+                )
+                blockedSoFar >= quota -> {
+                    android.util.Log.w(
+                        "CollectorService",
+                        "《$title》判不符合但拦停配额已用满（$quota），照收"
+                    )
+                    GateOutcome(
+                        status = 1,
+                        mod1State = FilterRouter.STATE_FIT,
+                        fit = verdict.fit,
+                        blockedSoFar = blockedSoFar,
+                        overQuota = true
+                    )
+                }
+                else -> GateOutcome(
+                    status = 0,
+                    mod1State = FilterRouter.STATE_REJECT,
+                    fit = verdict.fit,
+                    blockedSoFar = blockedSoFar + 1
+                )
             }
-            FilterDecision.COLLECT -> GateOutcome(status = 1, blockedSoFar = blockedSoFar)
         }
 
         /**
@@ -413,12 +440,15 @@ class CollectorService(
                         android.util.Log.i("CollectorService", "《${item.name}》(${item.year.ifBlank { "-" }}) 没有任何可用播放地址，不入库")
                         rejected++
                     } else {
-                        // 模型说了算：出厂阈值不可达 ⇒ 这一句今天恒等于 status = 1
+                        // 新模型说了算：三态随 status 一起落库（旧 n-gram 通道永不拦停）。
                         // 简介必须一起给：这一版模型的判据以简介为主（`item.desc` 可为 null，
-                        // FilterInput.synopsis 是非空 String，所以 orEmpty 兜一下——空简介自动退回题名通道）
+                        // 所以 orEmpty 兜一下——空简介自动退回题名通道）
                         val gate = decideStatus(
-                            FilterInput(item.name, item.desc.orEmpty()),
-                            FilterModelSource.model(context), blockedSoFar
+                            item.name,
+                            item.desc.orEmpty(),
+                            FilterModelSource.mod1(context),
+                            FilterModelSource.model(context),
+                            blockedSoFar
                         )
                         val status = gate.status
                         blockedSoFar = gate.blockedSoFar
@@ -436,7 +466,8 @@ class CollectorService(
                                 sourceSiteId = site.id,
                                 typeName = item.categoryName,
                                 redTheme = 1,
-                                status = status
+                                status = status,
+                                mod1State = gate.mod1State,
                             )
                         )
 
@@ -444,7 +475,7 @@ class CollectorService(
                             if (status == 0) {
                                 android.util.Log.i(
                                     "CollectorService",
-                                    "《${item.name}》(${item.year.ifBlank { "-" }}) 模型判非红，拦停待审（本段第 $blockedSoFar 条）"
+                                    "《${item.name}》(${item.year.ifBlank { "-" }}) 模型判不符合（符合度 ${"%.3f".format(gate.fit)}），拦停待审（本段第 $blockedSoFar 条）"
                                 )
                             } else {
                                 newVideos++
@@ -700,14 +731,14 @@ data class CollectResult(
     val newLines: Int = 0,
     val rejected: Int = 0,
     /**
-     * 模型拦停待审条数（出厂阈值下恒为 0）。**口径只有"这一段"**：分段续跑每段新建一个 CollectorService、
+     * 模型拦停待审条数（旧 n-gram 通道恒为 0；新模型就位后可能 >0）。**口径只有"这一段"**：分段续跑每段新建一个 CollectorService、
      * 计数跟着实例走，跨段不结转——不像同栏 scanned/newVideos 那样是 done.sumOf 出来的轮次总账。
      * 要看拦停的真实总数查库（countBlockedRows），这个数只供日志与 WorkData 参考。
      * 顺带一句：拦停行的线路照常写入，所以 newLines 是"写入的线路数"，不是"可播的线路数"。
      */
     val blocked: Int = 0,
     /**
-     * 本段"命中非红但拦停配额已用满、于是照收入库"的条数（出厂阈值下恒为 0）。
+     * 本段"命中不符合但拦停配额已用满、于是照收入库"的条数（旧 n-gram 通道恒为 0；新模型就位后可能 >0）。
      * 与 [blocked] 同为每段口径、跨段不结转。这一格是阶段二唯一的坏模型痕迹：
      * 配额之后的命中条目进了片库不留行级标记，只有这个数能说"闸确实在兜东西"。
      */
@@ -724,11 +755,15 @@ data class CollectResult(
 )
 
 /**
- * 入库状态判定的结果：写库的 status、推进后的拦停计数、以及"配额用满后照收"这一格标记。
- * 三样一起返回是因为配额同时影响两者——命中了但不拦，又不能把这算成一次正常照收。
+ * 入库状态判定的结果：写库的 status、三态、符合度、推进后的拦停计数、以及"配额用满后照收"这一格标记。
+ * 几样一起返回是因为配额同时影响状态与计数——命中了但不拦，又不能把这算成一次正常照收。
  */
 data class GateOutcome(
     val status: Int,
+    /** 1 符合 / 2 待确认 / 0 不符合；随 status 一起写进 tb_video.mod1_state */
+    val mod1State: Int = FilterRouter.STATE_FIT,
+    /** 符合度；[FilterModel.UNSCORED]＝没算（旧通道空模型） */
+    val fit: Double = FilterModel.UNSCORED,
     val blockedSoFar: Int,
     val overQuota: Boolean = false
 )
