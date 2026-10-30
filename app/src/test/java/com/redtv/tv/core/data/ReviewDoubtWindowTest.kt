@@ -1,25 +1,23 @@
 package com.redtv.tv.core.data
 
-import com.redtv.tv.core.spider.FilterModel
+import com.redtv.tv.core.spider.FilterRouter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 采后复查页「只列模型存疑项」的两个纯函数：判据（[ReviewItemDto.doubtful]）与扫描窗口（[ReviewWindow.pick]）。
+ * 采后复查页「只列值得人看的那几条」的两个纯函数：判据（[ReviewItemDto.doubtful]）与扫描窗口（[ReviewWindow.pick]）。
  *
- * 判据的出处是 PC 端 `tools/trainer` 的 `ReviewQueue.admitted`（spec §7.2）：
- * **模型分到线，或者证据有缺口**，任一成立就算存疑。两边各写一份枚举是因为 trainer 与 app 不共享代码，
- * [ReviewItemDto.DOUBT_LINE] 的注释指回 `ReviewQueue.LINE`，改一处必须两处一起动
- * （trainer 侧 `ReviewQueueTest` 钉住它自己那份）。
+ * MOD-1C 起判据落在库内三态 `mod1_state` 上：**2＝待确认**进队列，1＝符合还要看证据有没有缺口。
+ * 分数本身不再是判据（旧 n-gram 的 0.75 存疑线已随三态落库退场）。
  */
 class ReviewDoubtWindowTest {
 
     private fun row(
         id: Long,
         at: Long,
-        score: Double = 0.5,
+        state: Int = FilterRouter.STATE_FIT,
         douban: Boolean = true,
         synopsis: Boolean = true,
         title: String = "剧$id"
@@ -29,27 +27,48 @@ class ReviewDoubtWindowTest {
         collectedAt = at,
         doubanListed = douban,
         synopsisListed = synopsis,
-        notRedScore = score
+        mod1State = state
     )
 
     // ---- 判据 ----
 
     @Test
-    fun `模型分到线才算存疑：0_7499 不算，0_75 算`() {
-        assertFalse("0.7499 差一点点就够线，够线前的都不该列", row(1, 1, score = 0.7499).doubtful)
-        assertTrue("0.75 就是线本身：>= 而不是 >", row(2, 1, score = 0.75).doubtful)
-        assertEquals(0.75, ReviewItemDto.DOUBT_LINE, 1e-9)
+    fun `待确认进队列`() {
+        val item = ReviewItemDto(
+            title = "某剧",
+            doubanListed = true,
+            synopsisListed = true,
+            mod1State = FilterRouter.STATE_DOUBT
+        )
+        assertTrue("证据齐全也不影响：库内判待确认就该进队列", item.doubtful)
     }
 
     @Test
-    fun `证据缺口单独就是存疑：模型说不像红也照列`() {
+    fun `符合且有豆瓣证据的不进队列`() {
+        val item = ReviewItemDto(
+            title = "某剧",
+            doubanListed = true,
+            synopsisListed = true,
+            mod1State = FilterRouter.STATE_FIT
+        )
+        assertFalse(item.doubtful)
+    }
+
+    @Test
+    fun `符合但证据缺口仍进队列`() {
+        val item = ReviewItemDto(title = "某剧", mod1State = FilterRouter.STATE_FIT)
+        assertTrue(item.doubtful)
+    }
+
+    @Test
+    fun `证据缺口单独就是存疑：库里判符合也照列`() {
         assertTrue(
-            "豆瓣两份证据都缺，模型再怎么说像红也还是没人核过",
-            row(1, 1, score = 0.5, douban = false, synopsis = false).doubtful
+            "豆瓣两份证据都缺，库里判符合也还是没人核过",
+            row(1, 1, douban = false, synopsis = false).doubtful
         )
         assertTrue(
             "题名长得不像剧名（FILTER-F4a），证据齐全也照样标红",
-            row(2, 1, score = 0.5, title = "携女和离我转身嫁给大将军").doubtful
+            row(2, 1, title = "携女和离我转身嫁给大将军").doubtful
         )
     }
 
@@ -57,19 +76,19 @@ class ReviewDoubtWindowTest {
     fun `只有一份豆瓣证据也算齐全，不因此进复查页`() {
         assertFalse(
             "片单与简介总表是两份独立证据：缺一份不等于「两份都查不到」，PC 端 gap 同样是两份全缺才成立",
-            row(1, 1, score = 0.5, douban = true, synopsis = false).doubtful
+            row(1, 1, douban = true, synopsis = false).doubtful
         )
         assertFalse(
             "反过来也一样：总表有、片单没有，仍是证据齐全",
-            row(2, 1, score = 0.5, douban = false, synopsis = true).doubtful
+            row(2, 1, douban = false, synopsis = true).doubtful
         )
     }
 
     @Test
-    fun `模型没打分但证据齐全不算存疑`() {
+    fun `库里判符合且证据齐，redFit 没算也不进队列`() {
         assertFalse(
-            "UNSCORED 是「没算」不是「算了一半」：证据齐全时它就是今天那种普通新增",
-            row(1, 1, score = FilterModel.UNSCORED).doubtful
+            "UNSCORED 是「没算」不是「算了一半」：三态判符合、证据齐全时它就是今天那种普通新增",
+            row(1, 1).doubtful
         )
     }
 
@@ -77,11 +96,11 @@ class ReviewDoubtWindowTest {
 
     @Test
     fun `窗口里只给存疑的那些，其余只是被看过`() {
-        val rows = listOf(row(1, 100), row(2, 200, score = 0.9), row(3, 300))
+        val rows = listOf(row(1, 100), row(2, 200, state = FilterRouter.STATE_DOUBT), row(3, 300))
 
         val picked = ReviewWindow.pick(rows, pageLimit = 100, modelMissing = false)
 
-        assertEquals("只有第 2 条够线", listOf(2L), picked.items.map { it.videoId })
+        assertEquals("只有第 2 条待确认", listOf(2L), picked.items.map { it.videoId })
         assertEquals("非存疑的两条也要算「看过」，游标推到窗口最后一行", 300L, picked.scannedUntilMs)
         assertFalse("三个行装得进一窗，谈不上截断", picked.truncated)
     }
@@ -136,7 +155,7 @@ class ReviewDoubtWindowTest {
      */
     @Test
     fun `存疑多过一页时只列一页，游标停在最后一条给人看的存疑行上`() {
-        val rows = (1L..150L).map { row(it, it * 10L, score = 0.9) }
+        val rows = (1L..150L).map { row(it, it * 10L, state = FilterRouter.STATE_DOUBT) }
 
         val picked = ReviewWindow.pick(rows, pageLimit = 100, modelMissing = false)
 

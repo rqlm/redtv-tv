@@ -214,8 +214,8 @@ internal fun evidenceText(item: ReviewItemDto): String {
  * **只改这一行字的措辞**，卡片布局、焦点顺序、条目结构一概不动（项目硬约束：功能不变 + UI 不变）。
  */
 internal fun suspectBadge(item: ReviewItemDto): String? {
-    if (item.notRedScore < 0.0 || item.notRedReason.isEmpty()) return null
-    val pct = (item.notRedScore * 100).roundToInt().coerceIn(0, 100)
+    if (item.redFit < 0.0 || item.notRedReason.isEmpty()) return null
+    val pct = (item.redFit * 100).roundToInt().coerceIn(0, 100)
     val where = when (item.notRedReasonSource) {
         "synopsis" -> "简介里的"
         "title_fallback" -> "题名（简介不足）里的"

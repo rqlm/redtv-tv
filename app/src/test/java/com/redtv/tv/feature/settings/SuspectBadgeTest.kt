@@ -22,7 +22,7 @@ class SuspectBadgeTest {
             videoId = 1, title = "面具", year = "2002", synopsis = "", category = "",
             sourceName = "", lineCount = 1, episodeCount = 20, collectedAt = 0,
             doubanListed = false, synopsisListed = false,
-            notRedScore = score, notRedReason = reason, notRedReasonSource = source
+            redFit = score, notRedReason = reason, notRedReasonSource = source
         )
 
     @Test

@@ -11,11 +11,8 @@ import com.redtv.tv.core.data.local.ReviewRow
 import com.redtv.tv.core.data.local.SourceSiteEntity
 import com.redtv.tv.core.data.local.VideoBriefRow
 import com.redtv.tv.core.spider.DoubanDoulist
-import com.redtv.tv.core.spider.FilterChannel
-import com.redtv.tv.core.spider.FilterInput
-import com.redtv.tv.core.spider.FilterModel
 import com.redtv.tv.core.spider.FilterModelSource
-import com.redtv.tv.core.spider.FilterSuspect
+import com.redtv.tv.core.spider.FilterRouter
 import com.redtv.tv.core.spider.SynopsisGate
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -260,48 +257,44 @@ class LocalRepository(
     /**
      * 设置页那一行报的「待查几部」：与复查页**同一判据、同一扇窗**。
      *
-     * 判据是 [isDoubtful]（模型分到线或证据有缺口），窗口是 [ReviewWindow.SCAN_LIMIT] 条——
-     * 数字必须和点进去看到的那一页对得上，否则页面上写着 3 部、进去却是空的。
-     * 打分也一样必须同源：这一版模型**以简介为主**，所以扫描窗里连简介一起取（`getReviewKeys`
-     * 的投影宽度与 `getReviewRows` 逐字相同，由 `ReviewSynopsisWiringTest` 钉住）——
-     * 一边按简介打分、一边只按题名打分，同一个条目就能算出两个分，那一行数字立刻对不上页面。
-     * 仍然不拉的是 category 与两条线路子查询。
-     *
-     * 模型没装好时退回今天那句口径：游标之后有几条活条目就报几部（页面这时也不筛）。
+     * MOD-1C 起判据落在库里的 `mod1_state` 上（2＝待确认），不再逐条跑模型——
+     * 1000 行 × 一次 ONNX 推理会让设置页卡二十秒，而这一行数字只需要一个 COUNT 语义的读数。
+     * 新模型没就位时退回今天那句口径：游标之后有几条活条目就报几部（页面这时也不筛）。
      */
     suspend fun countReviewPending(): Result<Int> = ioResult("countReviewPending") {
         val since = reviewSinceMs()
-        val model = FilterModelSource.model(context)
-        if (model.weights.isEmpty()) return@ioResult db.videoDao().countReviewRows(since)
+        if (FilterModelSource.mod1(context) == null) return@ioResult db.videoDao().countReviewRows(since)
         db.videoDao().getReviewKeys(since, ReviewWindow.SCAN_LIMIT).count { key ->
-            isDoubtful(
-                score = model.score(FilterInput(key.title, key.synopsis.orEmpty())),
-                needsAttention = needsAttentionOf(
-                    key.title,
-                    doubanListed = DoubanDoulist.listed(context, key.title, key.year),
-                    synopsisListed = SynopsisGate.listed(context, key.title)
-                )
+            key.mod1State == FilterRouter.STATE_DOUBT || needsAttentionOf(
+                key.title,
+                doubanListed = DoubanDoulist.listed(context, key.title, key.year),
+                synopsisListed = SynopsisGate.listed(context, key.title)
             )
         }
     }
 
     /**
-     * 一页复查队列（最早在前）：只列模型拿不准的新增，其余行只是被"看过"。
+     * 一页复查队列（最早在前）。
      *
-     * 装了这一版模型（权重非空）就扫一窗 [ReviewWindow.SCAN_LIMIT] 列，由 [ReviewWindow.pick]
-     * 挑出存疑项、并给出游标该停在哪一行；模型没装好时退回今天的行为——一页装多少看多少，不筛。
-     * 两种路径都多取一条，只为判断"后面还有没有"，那一条不列给人看、也不进游标。
+     * 三件事的次序不能换：
+     * 1. 先按库内 `mod1_state` 与证据缺口筛窗（纯 SQL 读数，不跑模型）；
+     * 2. 再用 [ReviewWindow.pick] 定这一页与游标；
+     * 3. **最后**只对这一页的行跑一次路由（推理 10–30ms/条，整窗跑就是二十秒）。
      */
     suspend fun getReviewQueue(limit: Int = REVIEW_PAGE_LIMIT): Result<ReviewQueueDto> =
         ioResult("getReviewQueue") {
             val since = reviewSinceMs()
-            val model = FilterModelSource.model(context)
-            val modelMissing = model.weights.isEmpty()
+            val mod1 = FilterModelSource.mod1(context)
+            val modelMissing = mod1 == null
             val queryLimit = ReviewWindow.queryLimit(modelMissing, limit)
-            val rows = db.videoDao().getReviewRows(since, queryLimit).map { it.toReviewDto(model) }
+            val rows = db.videoDao().getReviewRows(since, queryLimit).map { it.toReviewDto() }
             val picked = ReviewWindow.pick(rows, pageLimit = limit, modelMissing = modelMissing)
+            val legacy = FilterModelSource.model(context)
+            val items = if (modelMissing) picked.items else picked.items.map { dto ->
+                dto.withVerdict(FilterRouter.judge(dto.title, dto.synopsis, mod1, legacy))
+            }
             ReviewQueueDto(
-                items = picked.items,
+                items = items,
                 sinceMs = since,
                 truncated = picked.truncated,
                 scannedUntilMs = picked.scannedUntilMs,
@@ -374,25 +367,20 @@ class LocalRepository(
         changed > 0
     }
 
-    private suspend fun ReviewRow.toReviewDto(model: FilterModel): ReviewItemDto {
-        val s = model.suspectOf(FilterInput(title, synopsis.orEmpty()))
-        return ReviewItemDto(
-            videoId = id,
-            title = title,
-            year = year.orEmpty(),
-            synopsis = synopsis.orEmpty(),
-            category = category.orEmpty(),
-            sourceName = sourceName.orEmpty(),
-            lineCount = lineCount,
-            episodeCount = episodeCount,
-            collectedAt = createTime,
-            doubanListed = DoubanDoulist.listed(context, title, year),
-            synopsisListed = SynopsisGate.listed(context, title),
-            notRedScore = s.score,
-            notRedReason = s.reason,
-            notRedReasonSource = reasonSource(s, model)
-        )
-    }
+    private fun ReviewRow.toReviewDto(): ReviewItemDto = ReviewItemDto(
+        videoId = id,
+        title = title,
+        year = year.orEmpty(),
+        synopsis = synopsis.orEmpty(),
+        category = category.orEmpty(),
+        sourceName = sourceName.orEmpty(),
+        lineCount = lineCount,
+        episodeCount = episodeCount,
+        collectedAt = createTime,
+        doubanListed = DoubanDoulist.listed(context, title, year),
+        synopsisListed = SynopsisGate.listed(context, title),
+        mod1State = mod1State
+    )
 
     // ---- 播放请求（直连上游，无 token）----
     suspend fun requestPlay(videoId: Long, episodeIndex: Int, lineKey: String?): Result<PlayUrlInfo> =
@@ -558,22 +546,3 @@ private fun com.redtv.tv.core.data.local.VideoBriefRow.toDto(): VideoBriefDto = 
     coverUrl = this.coverUrl,
     episodeCount = this.episodeCount
 )
-
-/**
- * 角标那句「证据是从哪儿来的」的唯一出处（[ReviewItemDto.notRedReasonSource]）。
- *
- * 四级而不是两级，因为 `title_fallback` 与 `title` 的**分数一模一样**、人的处置却正好相反：
- * - `synopsis`：简介通道命中——判据是剧情简介，题名看着再红也不相干；
- * - `title_fallback`：盒子装了会看简介的模型，但**这一条**的简介不足
- *   [com.redtv.tv.core.spider.FilterFeatures.DESC_MIN_CHARS] 字，才退回题名——该去补简介，别急着清退；
- * - `title`：装的是旧模型（权重段里没有一片 `d:`），压根没有简介通道——那是换包/重训的事，不是这一条片子的事；
- * - 空串：没算（模型没装或读坏，[FilterModel.UNSCORED]），页面不挂角标。
- *
- * 压成一级的话，第二种会被读成第三种，而这一行字是复查页上唯一说清"该动哪一边"的地方。
- */
-internal fun reasonSource(s: FilterSuspect, model: FilterModel): String = when {
-    s.score < 0.0 -> ""
-    s.channel == FilterChannel.SYNOPSIS -> "synopsis"
-    model.hasDescChannel -> "title_fallback"
-    else -> "title"
-}

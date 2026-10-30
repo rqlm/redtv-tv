@@ -1,6 +1,8 @@
 package com.redtv.tv.core.data
 
 import com.redtv.tv.core.spider.FilterModel
+import com.redtv.tv.core.spider.FilterRouter
+import com.redtv.tv.core.spider.Verdict
 import com.redtv.tv.core.spider.VideoNormalizer
 
 /**
@@ -113,7 +115,7 @@ data class WatchResumeDto(
  * 两条豆瓣证据分开摆，不合成"有证据/无证据"一句话：**在片单 ≠ 保留理由**，
  * 最终判据是简介，所以人得自己看这两条各自成不成立。
  *
- * `notRedScore` 是本地模型给的分，**不是第三份豆瓣证据**，别和上面两条混着读。
+ * `redFit` 是本地模型给的符合度，**不是第三份豆瓣证据**，别和上面两条混着读。
  */
 data class ReviewItemDto(
     val videoId: Long = 0,
@@ -127,18 +129,17 @@ data class ReviewItemDto(
     val collectedAt: Long = 0,
     val doubanListed: Boolean = false,
     val synopsisListed: Boolean = false,
-    /** 模型给出的「非红置信度」，0~1；FilterModel.UNSCORED＝模型没装或读坏了 */
-    val notRedScore: Double = FilterModel.UNSCORED,
-    /** 最像非红的那一片（去掉了通道前缀），空串＝一个特征都没命中 */
+    /** 符合度 0~1；[FilterModel.UNSCORED]＝没算（模型没装或这一条没命中任何通道） */
+    val redFit: Double = FilterModel.UNSCORED,
+    /** 最像非红的那一片（去掉了通道前缀），空串＝新通道或不曾命中 */
     val notRedReason: String = "",
     /**
-     * 那一片是从哪儿来的：`synopsis`＝简介通道 / `title_fallback`＝装了会看简介的模型，
-     * 但**这一条**的简介不够长，退回题名 / `title`＝装的旧模型，压根没有简介通道 / 空＝没算。
-     *
-     * 页面那句角标全靠它，而且不能省成两级：`title_fallback` 与 `title` 的分数一模一样，
-     * 人的处置却正好相反（前者是去补简介，后者是该换包/重训）。见 `reasonSource`。
+     * 那一片是从哪儿来的：`mod1`＝新模型（无片段证据，页面不编）/
+     * `synopsis`＝旧模型简介通道 / `title_fallback`＝旧模型但本条简介不足 / `title`＝旧模型无简介通道 / 空＝没算。
      */
-    val notRedReasonSource: String = ""
+    val notRedReasonSource: String = "",
+    /** 库内三态：1 符合 / 2 待确认 / 0 不符合（本页只列 1 与 2） */
+    val mod1State: Int = FilterRouter.STATE_FIT
 ) {
     /** 页面上要标红的三种情形：豆瓣两份证据都查不到这个名字，或者题名长得反常 */
     val needsAttention: Boolean get() = needsAttentionOf(title, doubanListed, synopsisListed)
@@ -146,28 +147,13 @@ data class ReviewItemDto(
     /** 题名长得不像剧名（归一后 ≥12 字）：第三条独立线索，只标红不拒收。由题名自己算出，不留给调用方忘了传 */
     val titleTooLong: Boolean get() = VideoNormalizer.isLongTitle(title)
 
-    /** 模型拿不准、值得人看一眼的：与 PC 端 `ReviewQueue.admitted` 同一判据（spec §7.2） */
-    val doubtful: Boolean get() = isDoubtful(notRedScore, needsAttention)
-
-    companion object {
-        /**
-         * 存疑线：模型给的「非红置信度」到它就列进复查页。
-         *
-         * 与 `:tools:trainer` 的 `ReviewQueue.LINE` 是**同一个数**（spec §7.2 的 0.75）。
-         * 两个模块不共享代码，所以两边各写一份：改这里必须连同 trainer 那份一起改，
-         * 各自的单测（`ReviewDoubtWindowTest` / `ReviewQueueTest`）钉住自己这一侧。
-         */
-        const val DOUBT_LINE = 0.75
-    }
+    /** 库内判「待确认」，或证据有缺口：与 SQL 的 `mod1_state = 2` 同口径 */
+    val doubtful: Boolean get() = mod1State == FilterRouter.STATE_DOUBT || needsAttention
 }
 
 /** 证据缺口：豆瓣两份证据都查不到这个名字，或题名长得不像剧名。实例与计数两条路共用这一份口径 */
 internal fun needsAttentionOf(title: String, doubanListed: Boolean, synopsisListed: Boolean): Boolean =
     VideoNormalizer.isLongTitle(title) || (!doubanListed && !synopsisListed)
-
-/** 「模型拿不准」的唯一判据：到线 **或** 证据有缺口，任一成立 */
-internal fun isDoubtful(score: Double, needsAttention: Boolean): Boolean =
-    needsAttention || score >= ReviewItemDto.DOUBT_LINE
 
 /**
  * 复查队列一页。
@@ -210,4 +196,12 @@ data class BlockedItemDto(
 data class BlockedPageDto(
     val items: List<BlockedItemDto> = emptyList(),
     val total: Int = 0
+)
+
+/** 把一次 [Verdict] 贴进展示字段：分数、理由、来路、三态同源，不会出现"分数是新的、理由是旧的" */
+internal fun ReviewItemDto.withVerdict(v: Verdict): ReviewItemDto = copy(
+    redFit = v.fit,
+    notRedReason = v.reason,
+    notRedReasonSource = v.source,
+    mod1State = v.state
 )

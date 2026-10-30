@@ -34,7 +34,7 @@ internal object ReviewWindow {
     /**
      * @param rows 升序的一窗原始行，最多 [SCAN_LIMIT]+1 条
      * @param pageLimit 这一页最多列几条
-     * @param modelMissing 模型没装好：不筛，退回「列出全部新增」（今天的行为）
+     * @param modelMissing 新模型未就位：不筛，退回「列出全部新增」（今天的行为）
      */
     fun pick(rows: List<ReviewItemDto>, pageLimit: Int, modelMissing: Boolean): Picked {
         val window = rows.take(SCAN_LIMIT)

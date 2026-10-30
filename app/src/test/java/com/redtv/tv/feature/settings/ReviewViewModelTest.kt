@@ -171,9 +171,9 @@ class ReviewViewModelTest {
     fun `截断时游标推到扫描边界，不是展示项的最大时间`() = runTest(testDispatcher) {
         val t = 1_700_000_000_000L
         val boundary = t + 900
-        val scoreTop = listed.copy(videoId = 1, collectedAt = t + 200, notRedScore = 0.9)
-        val oldestMid = listed.copy(videoId = 2, collectedAt = t + 100, notRedScore = 0.5)
-        val newestBottom = listed.copy(videoId = 3, collectedAt = t + 300, notRedScore = 0.1)
+        val scoreTop = listed.copy(videoId = 1, collectedAt = t + 200, redFit = 0.9)
+        val oldestMid = listed.copy(videoId = 2, collectedAt = t + 100, redFit = 0.5)
+        val newestBottom = listed.copy(videoId = 3, collectedAt = t + 300, redFit = 0.1)
         stubQueue(scoreTop, oldestMid, newestBottom, truncated = true, scannedUntil = boundary)
         coEvery { repo.markReviewDone(any()) } returns Result.success(Unit)
 
@@ -394,7 +394,7 @@ class ReviewViewModelTest {
     /** 阶段一的排序主键是模型分数：豆瓣证据齐全但被模型判定高非红的那条，要顶到标红条目前面 */
     @Test
     fun `模型分数高的排在最前`() = runTest(testDispatcher) {
-        val suspectByModel = listed.copy(notRedScore = 0.91, notRedReason = "总裁")
+        val suspectByModel = listed.copy(redFit = 0.91, notRedReason = "总裁")
         stubQueue(suspect, suspectByModel)
 
         val vm = ReviewViewModel(repo)

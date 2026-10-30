@@ -4,7 +4,7 @@ import com.redtv.tv.core.spider.FilterChannel
 import com.redtv.tv.core.spider.FilterFeatures
 import com.redtv.tv.core.spider.FilterInput
 import com.redtv.tv.core.spider.FilterModel
-import com.redtv.tv.core.spider.FilterSuspect
+import com.redtv.tv.core.spider.FilterRouter
 import com.redtv.tv.core.spider.Mod1Text
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -26,7 +26,8 @@ import java.sql.DriverManager
  * 这条链上有两处**必须同时动**的地方，漏一处的后果都是"页面上写着 3 部、进去却是空的"：
  * - `getReviewKeys`（设置页计数的扫描窗）与 `getReviewRows`（队列那一页）必须是**同一段谓词、同一个简介宽度**；
  *   计数现在也要按简介打分，简介一截短，同一个条目在两条路上就能算出两个通道。
- * - 两处打分点都必须带简介，`ReviewItemDto` 必须带上证据来源，页面那句角标才知道该写「简介里的」还是「题名里的」。
+ * - MOD-1C 起计数改读库内三态、不再逐条跑模型；队列**只对页内展示行**跑一次推理，
+ *   且判定与理由必须同源（`FilterRouter.judge` 一次给出），页面那句角标才知道该写「简介里的」还是「题名里的」。
  */
 class ReviewSynopsisWiringTest {
 
@@ -166,31 +167,51 @@ class ReviewSynopsisWiringTest {
         )
     }
 
-    // ===================== Repository：两处打分点都带简介，DTO 带上证据来源 =====================
+    // ===================== Repository：计数读三态，队列只对页内行跑推理 =====================
+
+    /**
+     * 取一个函数的源码片段：从 `suspend fun <name>(` 切到下一个空行+块注释或下一个 `suspend fun `。
+     * 不整文件 contains——别处出现同名串（注释、别的函数）会让守卫假绿。
+     */
+    private fun repoFn(name: String): String {
+        val source = repoSource("LocalRepository.kt")
+        val start = source.indexOf("suspend fun $name(")
+        check(start >= 0) { "LocalRepository.kt 里找不到 $name，守卫失效" }
+        val body = source.substring(start)
+        val end = listOf("\n\n    /**", "\n    suspend fun ")
+            .map { body.indexOf(it) }
+            .filter { it > 0 }
+            .minOrNull()
+            ?: error("$name 之后找不到下一个函数，守卫失效")
+        return body.substring(0, end)
+    }
 
     @Test
-    fun `复查的两处打分点都必须把简介喂进模型`() {
-        val source = repoSource("LocalRepository.kt")
+    fun `复查队列只对页内行跑推理`() {
         assertTrue(
-            "countReviewPending 又只喂题名了：设置页那行「待查几部」和点进去的那一页会算出两个数",
-            source.contains("model.score(FilterInput(key.title, key.synopsis.orEmpty()))")
+            "getReviewQueue 必须只对 picked.items 跑推理：整窗 rows.map 会让设置页/复查页卡二十秒",
+            repoSource("LocalRepository.kt").contains("picked.items.map")
         )
-        assertFalse(
-            "countReviewPending 里还留着只喂题名的打分点",
-            source.contains("model.score(FilterInput(key.title))")
-        )
+        val fn = repoFn("getReviewQueue")
         assertTrue(
-            "toReviewDto 必须带简介打分：角标那句「简介里的『X』」全靠这一处的通道判定",
-            source.contains("model.suspectOf(FilterInput(title, synopsis.orEmpty()))")
-        )
-        assertFalse(
-            "toReviewDto 里还留着只喂题名的打分点",
-            source.contains("suspectOf(FilterInput(title))")
+            "getReviewQueue 必须对页内每条调 FilterRouter.judge(title, synopsis, mod1, legacy)，判定与理由同源",
+            fn.contains("FilterRouter.judge(dto.title, dto.synopsis, mod1, legacy)")
         )
         assertTrue(
-            "ReviewItemDto 必须带上证据来源，否则页面只能一律写「题名里的」",
-            source.contains("notRedReasonSource = reasonSource(s, model)")
+            "推理结果必须经 withVerdict 贴回 DTO（分数、理由、来路、三态同源）",
+            fn.contains("dto.withVerdict(")
         )
+    }
+
+    @Test
+    fun `计数按库内三态且不再逐条跑模型`() {
+        val fn = repoFn("countReviewPending")
+        assertTrue(
+            "countReviewPending 必须按 key.mod1State == FilterRouter.STATE_DOUBT 计",
+            fn.contains("key.mod1State == FilterRouter.STATE_DOUBT")
+        )
+        assertFalse("countReviewPending 里不许再逐条打分（model.score）", fn.contains("model.score("))
+        assertFalse("countReviewPending 里不许再逐条判证据（suspectOf）", fn.contains("suspectOf("))
     }
 
     // ===================== 证据来源的四级判据（页面那句角标的唯一出处） =====================
@@ -208,21 +229,21 @@ class ReviewSynopsisWiringTest {
     fun `命中简介通道的证据来源就是 synopsis`() {
         val s = dualModel.suspectOf(FilterInput("总裁的替身新娘", LONG_SPY_SYNOPSIS))
         assertEquals("走 d 通道时模型必须把通道报成 SYNOPSIS", FilterChannel.SYNOPSIS, s.channel)
-        assertEquals("synopsis", reasonSource(s, dualModel))
+        assertEquals("synopsis", FilterRouter.judge("总裁的替身新娘", LONG_SPY_SYNOPSIS, null, dualModel).source)
     }
 
     @Test
     fun `装了双通道模型但这一条退回题名时要写成 title_fallback`() {
         val s = dualModel.suspectOf(FilterInput("总裁的替身新娘", "简介不够长"))
         assertEquals("简介不足 30 字要退回题名通道", FilterChannel.TITLE, s.channel)
-        assertEquals("title_fallback", reasonSource(s, dualModel))
+        assertEquals("title_fallback", FilterRouter.judge("总裁的替身新娘", "简介不够长", null, dualModel).source)
     }
 
     @Test
     fun `旧模型压根没有简介通道时写成 title`() {
         val s = legacyModel.suspectOf(FilterInput("总裁的替身新娘", LONG_SPY_SYNOPSIS))
         assertEquals("旧模型只能走题名通道", FilterChannel.TITLE, s.channel)
-        assertEquals("title", reasonSource(s, legacyModel))
+        assertEquals("title", FilterRouter.judge("总裁的替身新娘", LONG_SPY_SYNOPSIS, null, legacyModel).source)
     }
 
     /**
@@ -233,11 +254,11 @@ class ReviewSynopsisWiringTest {
      */
     @Test
     fun `兜底与旧模型分得开而没算时留空`() {
-        val fallback = dualModel.suspectOf(FilterInput("总裁的替身新娘", "短"))
-        val legacy = legacyModel.suspectOf(FilterInput("总裁的替身新娘", ""))
-        assertNotEquals("兜底与旧模型合成一级的话，角标就没法告诉人是哪一种", reasonSource(fallback, dualModel), reasonSource(legacy, legacyModel))
-        assertEquals("", reasonSource(FilterSuspect(FilterModel.UNSCORED, "", FilterChannel.TITLE), dualModel))
-        assertEquals("", reasonSource(FilterSuspect(FilterModel.UNSCORED, "", FilterChannel.TITLE), legacyModel))
+        val fallback = FilterRouter.judge("总裁的替身新娘", "短", null, dualModel).source
+        val legacy = FilterRouter.judge("总裁的替身新娘", "", null, legacyModel).source
+        assertNotEquals("兜底与旧模型合成一级的话，角标就没法告诉人是哪一种", fallback, legacy)
+        assertEquals("", FilterRouter.judge("面具", "", null, FilterModel.EMPTY).source)
+        assertEquals("", FilterRouter.judge("面具", LONG_SPY_SYNOPSIS, null, FilterModel.EMPTY).source)
     }
 }
 
