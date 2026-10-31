@@ -5,7 +5,7 @@
 ## v0.4.78-offline / versionCode 82（2026-10-31 打版；用户 10-31 装机请示选「放行装机（推荐）」、复查页页头裁定「改成简介为主」）
 
 **本版 = tag `v0.4.77-offline` 之后到交付包提交 `5c96eaf` 的 74 个提交**（73 个工作提交 + 1 个打版提交；按类型 31 feat / 22 docs / 10 fix / 9 test / 1 chore / 1 build）。
-此后只有文档提交（`e564862` 审查修正与本条发布说明），不改包体内容。领先条数现跑 `git rev-list --count v0.4.77-offline..HEAD`，本节不写死数值。主题两条：**MOD-1B 判断依据从题名扩到简介（双通道）**、**MOD-1C 把本地过滤模型换成 INT8 ONNX 并在机上跑三态判定**。
+此后只有文档提交（设备轮报告修正、本条发布说明、归档与 tag 口径），不改包体内容。领先条数现跑 `git rev-list --count v0.4.77-offline..HEAD`，本节不写死数值。主题两条：**MOD-1B 判断依据从题名扩到简介（双通道）**、**MOD-1C 把本地过滤模型换成 INT8 ONNX 并在机上跑三态判定**。
 
 - **MOD-1B 双通道（简介为主、题名兜底）**：`FilterFeatures` 增加 `t:`/`d:` 前缀通道，简介清洗补 HTML 实体兜底与尾随空白；教材按双通道装配（8 部剔除、层②退出）；`Learner` 双通道训练、`TrainMain` 元信息与 G0 门同步；app 侧简介打分、角标带证据来源、采集闸门接上。`assets/filter_model.txt` 随之重训：**46,099 → 113,242 B**，md5 `9210264c87e8d7bf17f832d6f6e58cfa` → **`04011e4c6935c19df95878bff15ad296`**。
 - **MOD-1C 上机（INT8 ONNX）**：新增离线训练/量化管线（`tools/mod1c/`，产物入 `assets/mod1/`）与 Android 接入（B1–B13）。
