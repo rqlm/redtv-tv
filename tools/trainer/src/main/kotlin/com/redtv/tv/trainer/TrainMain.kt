@@ -429,7 +429,7 @@ internal fun buildReport(
     val negDn = corpus.negatives.count { it.synopsis.isNotBlank() }
     append("\n### 9.1 简介通道（d）参与条数与残留口径\n\n")
     append("- 参与 d 通道训练的条数 = 正 $posDn + 负 $negDn = ${posDn + negDn}。\n")
-    append("- 简介的切段规则本身就是字母表白名单（`FilterFeatures.synopsisFeatures` 第 8 步按 `isEffective` 切段），")
+    append("- 简介的切段规则本身就是字母表白名单（`FilterFeatures.synopsisFeatures` 按 `isEffective` 切段），")
     append("字母表外的字符在切段那一步已被丢弃；逐字符残留要另立口径、留给下一轮，本节不重复列字符种类。\n")
     // R21-④：非空但有效字数为 0 的简介会静默产出空 d 特征集，核一次条数（纯函数，不吞）
     val zeroCharRows = rows.filter { it.synopsis.isNotBlank() }

@@ -366,8 +366,8 @@ class FilterModelShippedTest {
      * 而上面那几条逐档相等的门反而会红在错误的地方。
      *
      * 「允许不逐字相等」的那半条不必放宽：app 侧喂的是**整段**简介（与 `corpus.liveRows` 同一份），
-     * SQL 那侧的 `SUBSTR(description, 1, 200)` 与 `rawDesc.take(200)` 只在增补平面字符（emoji 这类
-     * 占两个 UTF-16 code unit 的字）上才会差一位，而那由 `ReviewSynopsisWiringTest` 的宽度同源门看着；
+     * 两侧都以同一个常量 `Mod1Text.MAX_CHARS` 截断（SQL 侧经插值取该常量，推理侧 `take(maxChars)`），
+     * 只在增补平面字符（emoji 这类占两个 UTF-16 code unit 的字）上才会差一位，而那由 `ReviewSynopsisWiringTest` 的宽度同源门看着；
      * 今天实测逐行相等，所以这里钉死相等。
      */
     @Test
@@ -479,7 +479,7 @@ class FilterModelShippedTest {
      *   推理侧永远命中不了），而且长度落在 2..4；
      * - `d:` = 简介按字母表切段后的片段，**保留原大小写**（`normTitle` 会把字母压小写，所以不能拿它量 d）。
      *   这里的尺是「推理侧现算一遍产不产得出这一片」：把片段塞进一段够长的填充简介，
-     *   让 `synopsisFeatures` 走完整的八步（截断、去 HTML、剥片名、按字母表切段），
+     *   让 `synopsisFeatures` 走完全套处理（截断、去 HTML、剥片名、按字母表切段），
      *   产不出来说明模型里那片是训练侧另一套口径长出来的（带标点、带实体名、或者前缀写错）。
      *
      * 计划正文给 d 分支写的是 `-> false`（直接放过）。那等于两个通道里较宽的那个**没有尺**：
