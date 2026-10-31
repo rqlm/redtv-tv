@@ -27,10 +27,11 @@ class DetailViewModel(
     private val _uiState: MutableStateFlow<DetailUiState> = MutableStateFlow(DetailUiState(isLoading = true))
     val uiState: StateFlow<DetailUiState> = _uiState.asStateFlow()
 
-    private var lineTouchedByUser = false
-
     /** 上次真播过的那条线路在列表里的位次；null = 这部还没播过 */
     private var rememberedLineIndex: Int? = null
+
+    /** 用户在本页点过哪一集（需求⑤）；null = 这一页还没点过 */
+    private var lastClickedEpisode: Int? = null
 
     init {
         loadDetail()
@@ -41,7 +42,7 @@ class DetailViewModel(
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             repository.getDetail(videoId)
                 .onSuccess { detail ->
-                    // copy 保留用户已选线路，重试不清零；首次加载默认选上次播放过的线路
+                    // copy 保留当前已选线路，重试不清零；首次加载默认选上次播放过的线路
                     val remembered = detail.resumeLineKey?.let { key ->
                         detail.lines.indexOfFirst { it.lineKey == key }.takeIf { it >= 0 }
                     }
@@ -51,7 +52,7 @@ class DetailViewModel(
                             isLoading = false,
                             detail = detail,
                             errorMessage = null,
-                            selectedLineIndex = if (!lineTouchedByUser && remembered != null) remembered else st.selectedLineIndex
+                            selectedLineIndex = remembered ?: st.selectedLineIndex
                         )
                     }
                     speedTestIfNeeded(detail)
@@ -75,6 +76,10 @@ class DetailViewModel(
      * 从播放器返回时补读续播点：只贴三个 resume 字段，不置 isLoading、不重拉线路。
      * 整页重载会让"开始播放"闪回、把用户已选线路和焦点一起冲掉，而这里要的只是一行进度。
      * 失败静默：进度读不到时保留上一次显示即可，不该把详情页变成错误页。
+     *
+     * 库里那条与用户刚点的那一集不是同一集时，**以用户的点为准**（需求⑤）：播放器看不满
+     * 30 秒就不落库，回来的标记若跟着库走就会跳回上一集，等于把用户刚选的那一格弄丢了。
+     * 此时秒数取空——库里那个秒数是上一集的，挪不到这一集上。
      */
     fun refreshProgress() {
         if (_uiState.value.detail == null) return
@@ -82,10 +87,12 @@ class DetailViewModel(
             repository.getResumePoint(videoId).onSuccess { resume ->
                 _uiState.update { st ->
                     val d = st.detail ?: return@update st
+                    val picked = lastClickedEpisode
+                    val keepUserPick = picked != null && resume?.episodeIndex != picked
                     st.copy(
                         detail = d.copy(
-                            resumeEpisodeIndex = resume?.episodeIndex,
-                            resumePositionSec = resume?.positionSec,
+                            resumeEpisodeIndex = if (keepUserPick) picked else resume?.episodeIndex,
+                            resumePositionSec = if (keepUserPick) null else resume?.positionSec,
                             resumeLineKey = resume?.lineKey
                         )
                     )
@@ -97,14 +104,14 @@ class DetailViewModel(
     /**
      * 进详情页时实测这部剧的候选线路，最快的一条写高 weight 并占住默认选中（用户口径）。
      *
-     * 两条不许碰的线：**用户手选过的那条永久优先**（[lineTouchedByUser]），以及**上次真播过的那条
-     * 永久优先**（[rememberedLineIndex]，来自 tb_watch_progress.line_key）——这两种情况下测速只改
-     * 库里的 weight（下次进来顺序就对了），不许把当前这一页的选中项抢走。
+     * 一条不许碰的线：**上次真播过的那条永久优先**（[rememberedLineIndex]，来自
+     * tb_watch_progress.line_key）——这种情况下测速只改库里的 weight（下次进来顺序就对了），
+     * 不许把当前这一页的选中项抢走。
      *
      * 全程后台、失败静默：测速是锦上添花，绝不能把详情页变成错误页。线路只有一条时没得比，直接跳过。
      */
     private fun speedTestIfNeeded(detail: VideoDetailDto) {
-        if (lineTouchedByUser || detail.lines.size < 2) return
+        if (detail.lines.size < 2) return
         viewModelScope.launch {
             // 节流判据要读 prefs（磁盘活），放进协程里再判，别卡在详情页渲染那一帧上
             if (!repository.shouldSpeedTest(videoId)) return@launch
@@ -117,15 +124,25 @@ class DetailViewModel(
             Log.d(LineSpeed.TAG, "《${detail.title}》测速完成：" +
                 ranked.joinToString { "${it.lineKey}=${it.bytesPerSec / 1024}KB/s" })
             val winner = ranked.firstOrNull { it.bytes > 0 } ?: return@launch
-            if (lineTouchedByUser || rememberedLineIndex != null) return@launch
+            if (rememberedLineIndex != null) return@launch
             val index = _uiState.value.detail?.lines?.indexOfFirst { it.lineKey == winner.lineKey } ?: -1
             if (index >= 0) _uiState.update { it.copy(selectedLineIndex = index) }
         }
     }
 
-    fun onLineSelected(index: Int) {
-        lineTouchedByUser = true
-        _uiState.update { it.copy(selectedLineIndex = index) }
+    /**
+     * 用户在选集区点了哪一集（需求⑤）：标记当场跟到那一格，不等播放器落库、也不等返回时的进度补读。
+     *
+     * 秒数只在"点回原来那一集"时保留——那一格上的秒数是那一集看过的位置；换集就是从片头开始，
+     * 把上一集的秒数挪过来等于让用户第 4 集一上来就跳到半小时。
+     */
+    fun onEpisodeClicked(episodeIndex: Int) {
+        lastClickedEpisode = episodeIndex
+        _uiState.update { st ->
+            val d = st.detail ?: return@update st
+            val keepSec = if (d.resumeEpisodeIndex == episodeIndex) d.resumePositionSec else null
+            st.copy(detail = d.copy(resumeEpisodeIndex = episodeIndex, resumePositionSec = keepSec))
+        }
     }
 
     companion object {

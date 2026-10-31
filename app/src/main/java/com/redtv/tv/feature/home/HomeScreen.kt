@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.horizontalScroll
@@ -81,6 +82,7 @@ import com.redtv.tv.ui.components.ErrorHint
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import com.redtv.tv.ui.components.SectionRow
 import com.redtv.tv.ui.components.VideoCard
 
@@ -432,6 +434,26 @@ fun HomeScreen(
         }
     }
 
+    /**
+     * 焦点落到哪一行就把那一行滚到屏幕竖直中间（用户 2026-10-31 需求③）。
+     *
+     * 判据全在 [HomeRowCenter] 里离线钉住，这里只做三件运行期的事：现读当期目录算出目标格、
+     * 从 layoutInfo 现取那一格的偏移与高度、按差值滚动。
+     * 目标格不在视口里时什么都不做：焦点事件只会在已组合的卡上触发，真不在视口里说明这一帧
+     * 布局还没跟上（静默刷新把目录换掉了），此时硬滚一次等于跟用户抢视口。
+     * 页头（轮播/标题/设置）由 itemKeyFor 返回 null 豁免——需求③原文就把「首页滚动海报墙」排除在外。
+     */
+    suspend fun centerFocusedRow(focusKey: String) {
+        val itemKey = HomeRowCenter.itemKeyFor(focusKey, viewModel.uiState.value.catalogIds)
+            ?: return
+        val info = homeListState.layoutInfo
+        val item = info.visibleItemsInfo.firstOrNull { it.key == itemKey } ?: return
+        val delta = HomeRowCenter.scrollDelta(item.offset, item.size, info.viewportSize.height) ?: return
+        // 一格以内的抖动不值得动页面：同一行内左右走位每次都命中这里
+        if (abs(delta) <= 1) return
+        homeListState.scrollBy(delta.toFloat())
+    }
+
     // 每张可聚焦卡挂此 modifier：记录焦点位置；组合时若命中"上次焦点键"则挂恢复请求。
     // 必须 remember：每次重组新建 lambda 会让下游卡片的入参永不相等，整棵首页树（含网格上百张卡）
     // 随任意一次 state 变化全量重组；lambda 内部是调用时现读 VM，语义不变
@@ -442,6 +464,7 @@ fun HomeScreen(
                     if (it.hasFocus) {
                         viewModel.lastFocusedKey = key
                         focusEventTick.intValue += 1
+                        homeScope.launch { centerFocusedRow(key) }
                         // 焦点真的活过来了（老人自己按遥控器也能走到卡片上）：兜底描边和【确定】接管即刻交棒，
                         // 免得两套机制并存出两圈框，也让正常路径的界面回到原样
                         if (viewModel.coldStartHighlight) {
@@ -624,7 +647,7 @@ fun HomeScreen(
                     }
 
                     if (state.continueWatch.isNotEmpty()) {
-                        item(key = "continueWatch") {
+                        item(key = HomeRowCenter.ITEM_CONTINUE_WATCH) {
                             ContinueWatchRow(
                                 items = state.continueWatch,
                                 onResume = onResumeWatch,
@@ -644,7 +667,7 @@ fun HomeScreen(
                         }
                     }
 
-                    item(key = "latest") {
+                    item(key = HomeRowCenter.ITEM_LATEST) {
                         SectionRow(
                             title = "最新入库",
                             videos = state.latest,
@@ -671,7 +694,7 @@ fun HomeScreen(
                         }
                         items(
                             count = rowCount,
-                            key = { rowIndex -> "gridrow-$rowIndex" },
+                            key = { rowIndex -> HomeRowCenter.ITEM_GRID_ROW_PREFIX + rowIndex },
                             contentType = { "gridRow" }
                         ) { rowIndex ->
                             // 每行最后一张卡挂一个按行号存起来的 requester：只有这一行被组合时它才挂载，

@@ -3,7 +3,6 @@ package com.redtv.tv.feature.detail
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,7 +16,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -171,39 +169,33 @@ fun DetailScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             if (line != null && line.episodes.isNotEmpty()) {
-                                BigButton(
-                                    modifier = playFocusModifier,
-                                    text = if (resumeEp != null) "继续播放 第${resumeEp}集" else "开始播放",
-                                    onClick = {
-                                        if (resumeEp != null) {
-                                            onPlay(resumeEp, resumeSec, line.lineKey)
-                                        } else {
-                                            onPlay(line.episodes.first().episodeIndex, 0, line.lineKey)
+                                // 用户 2026-10-31 需求④：线路不再逐条列出来手动切，只在大按钮同一行
+                                // 靠最右报一个条数。自动选优与播放失败自动换线都在选线层，这里只交代有几条
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    BigButton(
+                                        modifier = playFocusModifier,
+                                        text = if (resumeEp != null) "继续播放 第${resumeEp}集" else "开始播放",
+                                        onClick = {
+                                            if (resumeEp != null) {
+                                                onPlay(resumeEp, resumeSec, line.lineKey)
+                                            } else {
+                                                onPlay(line.episodes.first().episodeIndex, 0, line.lineKey)
+                                            }
                                         }
+                                    )
+                                    // 计数靠最右：它是"这部还有几条源"的说明，不是第二个操作
+                                    DetailLineCount.label(detail.lines.size)?.let {
+                                        Text(
+                                            text = it,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            color = MaterialTheme.colorScheme.secondary
+                                        )
                                     }
-                                )
-                            }
-                        }
-                    }
-
-                    if (detail.lines.size > 1) {
-                        Text(
-                            text = "播放线路（自动选择最流畅的）",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.padding(top = 28.dp, bottom = 8.dp)
-                        )
-                        // LazyRow 横向焦点搜索在 TV 遥控器下失效，改手动 Row+滚动
-                        Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            detail.lines.forEachIndexed { index, l ->
-                                LineChip(
-                                    text = l.lineName,
-                                    selected = index == state.selectedLineIndex,
-                                    onClick = { viewModel.onLineSelected(index) }
-                                )
+                                }
                             }
                         }
                     }
@@ -225,6 +217,9 @@ fun DetailScreen(
                             episodes = line.episodes,
                             currentEpisode = detail.resumeEpisodeIndex,
                             onClick = {
+                                // 先落标记再进播放器：「看到此集」跟着用户的点选即时走，
+                                // 不等播放器写进度、也不等返回时 ON_RESUME 补读（需求⑤）
+                                viewModel.onEpisodeClicked(it.episodeIndex)
                                 onPlay(
                                     it.episodeIndex,
                                     if (it.episodeIndex == resumeEp) resumeSec else 0,
@@ -236,33 +231,6 @@ fun DetailScreen(
                 }
             }
         }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun LineChip(text: String, selected: Boolean, onClick: () -> Unit) {
-    var focused by remember { mutableStateOf(false) }
-    Surface(
-        modifier = Modifier
-            .onFocusChanged { focused = it.hasFocus }
-            .scale(if (focused) 1.06f else 1.0f),
-        shape = RoundedCornerShape(20.dp),
-        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-        // 焦点用金色描边+放大，与"选中"的红色填充各自独立，两者同时成立时也看得清
-        border = when {
-            focused -> BorderStroke(3.dp, MaterialTheme.colorScheme.secondary)
-            selected -> BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
-            else -> BorderStroke(2.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f))
-        },
-        onClick = onClick
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp)
-        )
     }
 }
 
@@ -317,7 +285,7 @@ private fun EpisodeButton(ep: EpisodeDto, isCurrent: Boolean, onClick: () -> Uni
             )
             if (isCurrent) {
                 Text(
-                    text = "看至此集",
+                    text = "看到此集",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.secondary,
                     maxLines = 1

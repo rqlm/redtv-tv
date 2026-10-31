@@ -1,8 +1,10 @@
 package com.redtv.tv.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.MarqueeAnimationMode
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -44,22 +47,26 @@ import com.redtv.tv.core.data.VideoBriefDto
 import com.redtv.tv.core.util.ErrorClassifier
 import com.redtv.tv.ui.theme.RedDeep
 
-/** 海报卡聚焦视觉的颜色决策（ARGB）：抽出来是为了让"白框 + 白底黑字"能在 JVM 里离线钉住 */
+/** 海报卡聚焦视觉的决策（用户 2026-10-31 二次裁定）：焦点环回主题金、标题不再铺白底，
+ *  超长标题改成"平时藏起多余的那截、聚焦时轮播"。抽成纯函数是为了让这几条能在 JVM 里离线钉住。 */
 internal object VideoCardStyle {
-    private const val WHITE = 0xFFFFFFFFL
-    private const val BLACK = 0xFF000000L
     private const val TRANSPARENT = 0x00000000L
 
-    /** 聚焦描边色；null 表示未聚焦，调用方必须整条不画（`border(0.dp)` 是发丝线不是无边框） */
-    fun borderArgb(highlighted: Boolean): Long? = if (highlighted) WHITE else null
+    /** 聚焦描边色；null 表示未聚焦，调用方必须整条不画（`border(0.dp)` 是发丝线不是无边框）。
+     *  色值由调用方从 colorScheme.secondary 传进来——样式对象里不写死白，也不另起一套金 */
+    fun focusBorderArgb(highlighted: Boolean, goldArgb: Long): Long? = if (highlighted) goldArgb else null
 
-    fun titleBackgroundArgb(highlighted: Boolean): Long = if (highlighted) WHITE else TRANSPARENT
+    /** 标题底色：白色标题条已被否掉（2026-10-31 需求①）。不收 highlighted 参数——两态恒透明，
+     *  谁想加底色就得先改这个唯一出处 */
+    fun titleBackgroundArgb(): Long = TRANSPARENT
 
-    fun titleTextArgb(highlighted: Boolean, normalTextArgb: Long): Long = if (highlighted) BLACK else normalTextArgb
+    /** 标题轮播开关：只有聚焦时滚（未聚焦把超出海报框的那截藏起来） */
+    fun titleScrolls(highlighted: Boolean): Boolean = highlighted
 }
 
-/** 海报卡片：遥控器聚焦时放大 + 白色整卡描边，标题变白底黑字条（用户 2026-10-31 选定）。
+/** 海报卡片：遥控器聚焦时放大 + 主题金描边包住海报，超长标题此时才轮播。
  *  [forceFocused] 让卡片在焦点树没落上来时也按聚焦态画（首页冷启动抢焦失败的兜底，见 HomeScreen） */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun VideoCard(
     video: VideoBriefDto,
@@ -70,19 +77,14 @@ fun VideoCard(
 ) {
     var focused by remember { mutableStateOf(false) }
     val highlighted = focused || forceFocused
-    val borderArgb = VideoCardStyle.borderArgb(highlighted)
-    val onSurfaceArgb = MaterialTheme.colorScheme.onSurface.toArgb()
+    val borderArgb = VideoCardStyle.focusBorderArgb(highlighted, MaterialTheme.colorScheme.secondary.toArgb().toLong())
+    val titleScrolls = VideoCardStyle.titleScrolls(highlighted)
     Column(
         modifier = modifier
             .onFocusChanged { focused = it.hasFocus }
             .scale(if (highlighted) 1.06f else 1.0f)
             .clip(RoundedCornerShape(10.dp))
             .background(MaterialTheme.colorScheme.surface)
-            // 聚焦框包住海报和标题整卡；未聚焦时整条不挂，绝不能写 border(0.dp)（那是恒 1px 发丝线）
-            .then(
-                if (borderArgb != null) Modifier.border(3.dp, Color(borderArgb), RoundedCornerShape(10.dp))
-                else Modifier
-            )
             .clickable(onClick = onClick)
             .padding(6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -101,6 +103,15 @@ fun VideoCard(
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize()
             )
+            if (highlighted && borderArgb != null) {
+                // 焦点环回到全 App 那套主题金，只包海报；整卡白框是 10-31 被否掉的方案
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    shape = RoundedCornerShape(8.dp),
+                    color = Color.Transparent,
+                    border = BorderStroke(3.dp, Color(borderArgb))
+                ) {}
+            }
             if (badge != null) {
                 CornerChip(text = badge, alignment = Alignment.TopStart, background = Color(0xCC000000))
             }
@@ -112,27 +123,34 @@ fun VideoCard(
                 )
             }
         }
-        Text(
-            text = video.title,
-            style = MaterialTheme.typography.titleMedium,
-            color = Color(VideoCardStyle.titleTextArgb(highlighted, onSurfaceArgb.toLong())),
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
+        // 标题固定一行：超出海报框的那截，未聚焦时藏掉、聚焦时轮播（用户 2026-10-31 需求②）。
+        // 一行的高度是硬要求——卡片不能因为标题长短在两种状态之间跳版，网格行高跟着抖
+        Box(
             modifier = Modifier
                 .padding(top = 8.dp)
+                .fillMaxWidth()
+                .background(Color(VideoCardStyle.titleBackgroundArgb()))
+                .clipToBounds()
+                // 只在聚焦态挂：basicMarquee 按无限宽测量子节点再循环平移，
+                // 静止态不挂这条，标题就是一行普通文字
                 .then(
-                    // 聚焦时标题从"卡下方的普通文字"变成贴底的白底黑字条（参考 App 的观感）
-                    if (highlighted) Modifier
-                        .fillMaxWidth()
-                        .background(
-                            Color(VideoCardStyle.titleBackgroundArgb(true)),
-                            RoundedCornerShape(6.dp)
-                        )
-                        .padding(horizontal = 8.dp, vertical = 6.dp)
-                    else Modifier
-                )
-        )
+                    if (titleScrolls) Modifier.basicMarquee(
+                        iterations = Int.MAX_VALUE,
+                        animationMode = MarqueeAnimationMode.Immediately
+                    ) else Modifier
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = video.title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                // 轮播时不能用 Ellipsis：宽度已被 basicMarquee 放开，省略号会把正要滚出来的那截截掉
+                overflow = if (titleScrolls) TextOverflow.Clip else TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
+            )
+        }
     }
 }
 

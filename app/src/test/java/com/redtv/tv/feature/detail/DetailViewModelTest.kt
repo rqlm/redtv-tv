@@ -85,13 +85,36 @@ class DetailViewModelTest {
     }
 
     @Test
-    fun `用户手选线路后重试不清零`() = runTest(testDispatcher) {
-        coEvery { repo.getDetail(7) } returns Result.success(detail.copy(resumeLineKey = "1#线路A"))
+    fun `重试加载保留当前已选线路`() = runTest(testDispatcher) {
+        coEvery { repo.getDetail(7) } returns Result.success(detail.copy(resumeLineKey = "3#线路C"))
         val vm = DetailViewModel(repo, 7)
         advanceUntilIdle()
-        assertEquals(0, vm.uiState.value.selectedLineIndex)
+        assertEquals(2, vm.uiState.value.selectedLineIndex)
 
-        vm.onLineSelected(2)
+        vm.loadDetail()
+        advanceUntilIdle()
+
+        // 重试不清零：copy 里保留当前选中，否则一失败重选就回到第一条
+        assertEquals(2, vm.uiState.value.selectedLineIndex)
+    }
+
+    @Test
+    fun `测速赢家占住选中位时重试也不清零`() = runTest(testDispatcher) {
+        // 这部没播过（resumeLineKey 为空），选中位是测速赢家占的——重试同样不许把它抹回首条
+        stubSpeedTest(
+            listOf(
+                SpeedSample("1#线路A", 100_000, 1000),
+                SpeedSample("2#线路B", 0, 50),
+                SpeedSample("3#线路C", 200_000, 1000)
+            )
+        )
+        // 第二轮不再测速：否则赢家会重新占位，把"清零"这个变异伪装成绿
+        coEvery { repo.shouldSpeedTest(any(), any()) } returns true andThen false
+
+        val vm = DetailViewModel(repo, 7, tester)
+        advanceUntilIdle()
+        assertEquals(2, vm.uiState.value.selectedLineIndex)
+
         vm.loadDetail()
         advanceUntilIdle()
 
@@ -116,12 +139,12 @@ class DetailViewModelTest {
 
     @Test
     fun `返回详情页时补读续播点且不动已选线路`() = runTest(testDispatcher) {
+        coEvery { repo.getDetail(7) } returns Result.success(detail.copy(resumeLineKey = "2#线路B"))
         coEvery { repo.getResumePoint(7) } returns Result.success(WatchResumeDto(3, 1200, "2#线路B"))
         val vm = DetailViewModel(repo, 7)
         advanceUntilIdle()
         assertNull(vm.uiState.value.detail?.resumeEpisodeIndex)
 
-        vm.onLineSelected(1)
         vm.refreshProgress()
         advanceUntilIdle()
 
@@ -129,7 +152,7 @@ class DetailViewModelTest {
         assertEquals(3, d.resumeEpisodeIndex)
         assertEquals(1200, d.resumePositionSec)
         assertEquals("2#线路B", d.resumeLineKey)
-        // 只贴进度：线路仍是用户手选的那条，剧集一条不少，也不该闪一次 loading
+        // 只贴进度：线路仍是上次播过的那条，剧集一条不少，也不该闪一次 loading
         assertEquals(1, vm.uiState.value.selectedLineIndex)
         assertEquals(lines, d.lines)
         assertTrue(vm.uiState.value.isLoading.not())
@@ -149,6 +172,85 @@ class DetailViewModelTest {
         advanceUntilIdle()
         assertEquals(2, vm.uiState.value.detail?.resumeEpisodeIndex)
         assertNull(vm.uiState.value.errorMessage)
+    }
+
+    /** 需求⑤（2026-10-31）：选集区的标记跟着用户的点选即时走，不等播放器写进度 */
+    @Test
+    fun `点某一集后看到此集立刻跟到那一格`() = runTest(testDispatcher) {
+        val vm = DetailViewModel(repo, 7)
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.detail?.resumeEpisodeIndex)
+
+        vm.onEpisodeClicked(5)
+
+        val d = vm.uiState.value.detail!!
+        assertEquals(5, d.resumeEpisodeIndex)
+        // 没看过就是没看过：不能凭空报一个秒数，大按钮要从片头播
+        assertNull(d.resumePositionSec)
+        // 标记只动剧集：线路一条不少、页面不闪 loading
+        assertEquals(lines, d.lines)
+        assertTrue(vm.uiState.value.isLoading.not())
+    }
+
+    @Test
+    fun `点回原来那一集保留已存秒数`() = runTest(testDispatcher) {
+        coEvery { repo.getResumePoint(7) } returns Result.success(WatchResumeDto(2, 300, null))
+        val vm = DetailViewModel(repo, 7)
+        advanceUntilIdle()
+        vm.refreshProgress()
+        advanceUntilIdle()
+        assertEquals(300, vm.uiState.value.detail?.resumePositionSec)
+
+        vm.onEpisodeClicked(2)
+
+        assertEquals(2, vm.uiState.value.detail?.resumeEpisodeIndex)
+        // 接着看同一集：已存进度还在，按下去不该从片头重来
+        assertEquals(300, vm.uiState.value.detail?.resumePositionSec)
+    }
+
+    @Test
+    fun `换到别的集时上一集的秒数不挪用`() = runTest(testDispatcher) {
+        coEvery { repo.getResumePoint(7) } returns Result.success(WatchResumeDto(2, 300, null))
+        val vm = DetailViewModel(repo, 7)
+        advanceUntilIdle()
+        vm.refreshProgress()
+        advanceUntilIdle()
+
+        vm.onEpisodeClicked(4)
+
+        // 300 秒是第2集的，挂到第4集上就是跳到半小时开演
+        assertEquals(4, vm.uiState.value.detail?.resumeEpisodeIndex)
+        assertNull(vm.uiState.value.detail?.resumePositionSec)
+    }
+
+    @Test
+    fun `播放器返回时库里旧进度不顶掉用户刚点的那一集`() = runTest(testDispatcher) {
+        // 看不到 30 秒播放器不落库：库里还是上一集，回到详情页标记却跳回去了
+        coEvery { repo.getResumePoint(7) } returns Result.success(WatchResumeDto(2, 300, "1#线路A"))
+        val vm = DetailViewModel(repo, 7)
+        advanceUntilIdle()
+        vm.onEpisodeClicked(6)
+        vm.refreshProgress()
+        advanceUntilIdle()
+
+        val d = vm.uiState.value.detail!!
+        assertEquals(6, d.resumeEpisodeIndex)
+        assertNull(d.resumePositionSec)
+    }
+
+    @Test
+    fun `播放器真写了这一集的进度时以库为准`() = runTest(testDispatcher) {
+        val vm = DetailViewModel(repo, 7)
+        advanceUntilIdle()
+        vm.onEpisodeClicked(6)
+
+        coEvery { repo.getResumePoint(7) } returns Result.success(WatchResumeDto(6, 900, "1#线路A"))
+        vm.refreshProgress()
+        advanceUntilIdle()
+
+        // 用户点的和库里记的是同一集：秒数是真看过的，必须盖过点击时那份空进度
+        assertEquals(6, vm.uiState.value.detail?.resumeEpisodeIndex)
+        assertEquals(900, vm.uiState.value.detail?.resumePositionSec)
     }
 
     @Test
@@ -243,27 +345,6 @@ class DetailViewModelTest {
         // 测速赢家是线路C，但用户上次播的是线路B——那一页不许被抢走，权重照样写进库
         coVerify(exactly = 1) { repo.applySpeedResult(7, any(), any()) }
         assertEquals(1, vm.uiState.value.selectedLineIndex)
-    }
-
-    @Test
-    fun `测速期间用户手选：结果回来也不抢`() = runTest(testDispatcher) {
-        val samples = listOf(
-            SpeedSample("1#线路A", 100_000, 1000),
-            SpeedSample("2#线路B", 150_000, 1000),
-            SpeedSample("3#线路C", 500_000, 1000)
-        )
-        stubSpeedTest(samples)
-        lateinit var vm: DetailViewModel
-        coEvery { tester.measure(any()) } coAnswers {
-            vm.onLineSelected(0)
-            samples
-        }
-
-        vm = DetailViewModel(repo, 7, tester)
-        advanceUntilIdle()
-
-        coVerify(exactly = 1) { repo.applySpeedResult(7, any(), any()) }
-        assertEquals(0, vm.uiState.value.selectedLineIndex)
     }
 
     @Test
