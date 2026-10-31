@@ -17,7 +17,7 @@
 - **复查页**：只列模型拿不准的新采条目，游标推到扫描边界；角标 `模型判待确认 · 符合度 N%`；拦截分区文案 `共 N 条，这里显示 M 条。`；页头按用户裁定改为「只列模型拿不准的新采条目：**简介像非红（简介不足时看题名）**，或者豆瓣证据有缺口。」
 - **trainer 同步**：`scoreLibrary` 复核口切到 ONNX 符合度语义（与 app 共用同一份 `model_int8.onnx`，阈值直接引用 `FilterRouter.FIT_LINE/REJECT_LINE`，trainer 侧无第二份常量）；全库前向 ≈19 s/程（切换前每键 57–95 s），verdict 按 `(题名, 简介)` 记忆化。`Retrain.kt` 的 `0.90/0.75` 仍数旧 n-gram 通道的非红置信度命中，属已裁定的不同来源缺口，本版未动。
 - **片库内容**：`assets/redtv.db` **未变**（15,364,096 B / `a889748e64c84d3d59fc287ebdfcd5e0`，872 活 / 473 墓碑 / 总 1345 / schema v1）。**全新安装会走 v1→v2→v3 两跳迁移，这条路径本版未验收**（见缺口）。
-- **交付件**：`C:/tmp/mod1c/dist/redtv-0.4.78-offline-arm64.apk` — **31,463,748 B** / md5 **`f5a1ded3a4595eb2a1243ab7ebccc0b2`**（≤ 36,700,160 B 上限，余量 5,236,412 B）。**尚未归档到 `release/`、未打 tag、未 push——交付时机由用户定。**
+- **交付件**：`release/redtv-tv-v0.4.78-offline.apk` — **31,463,748 B** / md5 **`f5a1ded3a4595eb2a1243ab7ebccc0b2`**（≤ 36,700,160 B 上限，余量 5,236,412 B），从 `C:/tmp/mod1c/dist/redtv-0.4.78-offline-arm64.apk` 原样归档、归档后复算 md5 一致；ABI 只有 `arm64-v8a` + `armeabi-v7a`。同目录的 `redtv-0.4.78-offline-emu.apk`（38,924,794 B / `9370edd8…`，多带 `x86_64`）只作雷电验证包，**不进交付、不归档**。
 - **体积差如实归因**（对 v0.4.77 交付包 8,200,351 B 净 **+23,263,397 B**，条目 470 → 476）：`lib/` 新增 4 个 ONNX 原生库压缩后 **+12,716,653 B**（`libonnxruntime.so` 6,283,488 + 5,827,049，JNI 310,575 + 295,541；交付只含 arm64-v8a / armeabi-v7a）；`assets/mod1/model_int8.onnx` **+10,427,482 B**（压缩后）、`vocab.txt` **+54,707 B**；`classes.dex` 2,217,440 → 2,271,368（**+53,928**）；`assets/filter_model.txt` 6,528 → 15,772（**+9,244**，未压缩 46,099 → 113,242）；`baseline.prof` **−15**；余下 1,398 B 为签名摘要与新增条目目录开销。`assets/redtv.db` 长度/内容均未动。
 - **签名**：`apksigner verify --print-certs` → `CN=redtv, OU=redtv, O=redtv, C=CN`，SHA-256 `a9ee7c6ddb4a0ecd508eca8ee69f7708d4d860124b6236e7719e8f0ab5e7c6c7`（与 v0.4.76 / v0.4.77 同一正式密钥，可覆盖安装）。包内版本 `versionCode='82' versionName='0.4.78-offline'`、`minSdk 21` / `targetSdk 34` / `compileSdk 34`。
 - **门禁（08:41 页头文案改动之后重跑，08:41:54–08:44:31）**：`:app:testDebugUnitTest` **109 套件 / 965 tests / 0 skipped / 0 failures / 0 errors**；`:tools:trainer:test` **27 套件 / 349 tests / 0/0/0**（合计 136 套件 1314 tests）。`:app:lintRelease` **0 error / 16 warning**（只记 warning，不做基线、不为清零去动）。
@@ -31,7 +31,7 @@
 - **未覆盖 / 已知缺口（照实列，详见 `docs/superpowers/specs/evidence/2026-10-29-mod1c/device-round.md`）**：
   ①「实采非红被拦」本轮 A/B 族均 0 行，未覆盖；②本轮唯一新增是**谍战剧**《真探·一九四九》(id 1779)，**抗战剧形态未采到**；③第 5/6 项「首页搜得到 / 搜索 0 条」两个半项——App 无用户可见搜索入口，未覆盖；④**V1→V2 迁移与「随包 v1 库全新安装」路径未验收**（本机只走 V2→V3）；⑤迁移完成日志代码内本就没有；⑥补判日志分子是 run 本地计数，整轮分布以 SQL 为准。
   另：MOD-1B 遗留的「模型判『不要』的及时删除」按用户裁定只登记、等模型完善后再做；B11 五项设备面、`R-B10-fix-3` 文档锚点、`Retrain` 不同来源缺口、x86_64 分支保留均维持登记不动。
-- **tag / push**：本版**未打 tag、未 push**（分支无 upstream）。
+- **tag / push**：本版打**轻量标签** `v0.4.78-offline`，落在本条归档/发布说明所在提交上（其 `app/src` 与打版提交 `5c96eaf` 逐字节相同，`git diff --name-only 5c96eaf..v0.4.78-offline -- app/src` 为空）。**不 push**：远端 `origin/master` 停在 `18b1410`（= 早期 `24c65c5` + 外来 20 条播放器稳定性提交），与本地线分叉；按 2026-10-15 裁定「本地 master 唯一工作线、远端不覆盖不合并」处理，未做 force push、未合并。
 
 ## v0.4.77-offline / versionCode 81（2026-10-28 打版；用户原话「打板」）
 
