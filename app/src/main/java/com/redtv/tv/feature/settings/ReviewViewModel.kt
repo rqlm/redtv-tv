@@ -25,14 +25,20 @@ data class ReviewUiState(
     val sinceMs: Long = 0,
     /** 这一轮扫到的最后一行入库时间（不是展示项的最大值）：「本次复查已完成」就推它 */
     val scannedUntilMs: Long = 0,
-    /** 本地模型没装好或权重为空：这一页没筛，退回「列出全部新增」，页头要说明 */
+    /** 本地模型没装好或权重为空：不为页内行重算（保留库内三态），页头要说明这一句 */
     val modelMissing: Boolean = false,
     /** 拦停分区（阶段二的账本）：出厂阈值不可达，恒空 */
     val blocked: List<BlockedItemDto> = emptyList(),
     /** 拦停总数，可能大于本页条数——页脚那句「共 N 条」用它 */
     val blockedTotal: Int = 0,
     val confirmMarkDone: Boolean = false,
-    val notice: String? = null
+    val notice: String? = null,
+    /**
+     * 库内容版本号：队列读到新数据、清退成功、游标推成功时 +1。
+     * 设置页监听它去重读左列「待查 N 部」——面板和那行数字不在同一个 ViewModel 里，
+     * 没有这个信号，退完一条后左列还挂着旧数，人只会以为没退掉。
+     */
+    val dataVersion: Int = 0
 )
 
 /**
@@ -45,14 +51,21 @@ class ReviewViewModel(private val repository: LocalRepository) : ViewModel() {
     val uiState: StateFlow<ReviewUiState> = _uiState.asStateFlow()
 
     private var confirmJob: Job? = null
+    private var loadJob: Job? = null
 
     init {
         load()
     }
 
+    /**
+     * 面板一被选中就会叫一次：构造时 init 已经叫过一次，两次会排在同一个调度回合里。
+     * 不取消上一轮，进这一组就等于白查一遍库（`ReviewViewModelTest` 钉住"只查一次"）。
+     */
     fun load() {
-        viewModelScope.launch {
-            val queue = repository.getReviewQueue().getOrNull() ?: ReviewQueueDto()
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            val queueResult = repository.getReviewQueue()
+            val queue = queueResult.getOrNull() ?: ReviewQueueDto()
             val page = repository.getBlockedPage().getOrNull() ?: BlockedPageDto()
             // 符合度升序＝最像非红的在前（旧通道 fit = 1 - 非红置信度，所以顺序与改造前逐条相同）。
             // UNSCORED(-1) 不参与排序：拿 MAX_VALUE 顶到末位，否则升序会把"模型没给答案"演成"最像非红"。
@@ -65,7 +78,9 @@ class ReviewViewModel(private val repository: LocalRepository) : ViewModel() {
                 it.copy(
                     isLoading = false, items = items, truncated = queue.truncated, sinceMs = queue.sinceMs,
                     scannedUntilMs = queue.scannedUntilMs, modelMissing = queue.modelMissing,
-                    blocked = page.items, blockedTotal = page.total
+                    blocked = page.items, blockedTotal = page.total,
+                    // 读到新数据才翻版本：读失败时库里没变，不该把左列那个数也拉去重读一遍
+                    dataVersion = if (queueResult.isSuccess) it.dataVersion + 1 else it.dataVersion
                 )
             }
         }
@@ -85,7 +100,8 @@ class ReviewViewModel(private val repository: LocalRepository) : ViewModel() {
                         "「${item.title}」清退失败，片库没动，可以再按一次"
                     } else {
                         "「${item.title}」已清退：${linesDropped} 条线路一起下架，采集端不会再采回它"
-                    }
+                    },
+                    dataVersion = if (linesDropped == null) state.dataVersion else state.dataVersion + 1
                 )
             }
         }
@@ -157,7 +173,9 @@ class ReviewViewModel(private val repository: LocalRepository) : ViewModel() {
                         !ok -> "游标没写上，下次进来还是这一批"
                         state.truncated -> "本次复查已记录，下次进来接着看较新的待查片子"
                         else -> "本次复查已记录，下次进来只看这一轮之后新采的片子"
-                    }
+                    },
+                    // 游标一动，左列那个 N 就该跟着重算：本轮看过的条目不再算待查
+                    dataVersion = if (ok) it.dataVersion + 1 else it.dataVersion
                 )
             }
         }

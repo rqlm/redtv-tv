@@ -106,6 +106,42 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun `复查面板改完库只重读待查数`() = runTest(testDispatcher) {
+        stubLoad()
+        coEvery { repo.countReviewPending() } returnsMany listOf(
+            Result.success(364),
+            Result.success(363)
+        )
+
+        val vm = SettingsViewModel(repo, backup)
+        advanceUntilIdle()
+        assertEquals(364, vm.uiState.value.reviewPending)
+
+        vm.refreshReviewPending()
+        advanceUntilIdle()
+
+        assertEquals(363, vm.uiState.value.reviewPending)
+        // 只该重读那一个数：整页重载会把左侧列表和存储读数一起晃一遍
+        coVerify(exactly = 1) { repo.getSourceSites() }
+        coVerify(exactly = 2) { repo.countReviewPending() }
+    }
+
+    @Test
+    fun `待查数刷新失败时保留原值`() = runTest(testDispatcher) {
+        stubLoad()
+        coEvery { repo.countReviewPending() } returns Result.success(364)
+
+        val vm = SettingsViewModel(repo, backup)
+        advanceUntilIdle()
+
+        coEvery { repo.countReviewPending() } returns Result.failure(Exception("db locked"))
+        vm.refreshReviewPending()
+        advanceUntilIdle()
+
+        assertEquals("读失败不该把屏幕上的数抹成 0", 364, vm.uiState.value.reviewPending)
+    }
+
+    @Test
     fun `添加成功清空表单并把新地址列进列表`() = runTest(testDispatcher) {
         stubLoad()
         val added = sites + SourceSiteDto(id = 2, name = "新源", apiUrl = "https://n.com/api")

@@ -253,7 +253,7 @@ class ReviewViewModelTest {
         coVerify(exactly = 1) { repo.markReviewDone(1_700_000_000_500L) }
     }
 
-    /** 模型没装好时仓库不筛（退回今天那一页），页面得知道，好在页头把这件事说清楚 */
+    /** 模型没装好时队列照样只列待确认行；`modelMissing` 只影响页头那句解释文字 */
     @Test
     fun `模型不可用时页面要知道`() = runTest(testDispatcher) {
         stubQueue(suspect, scannedUntil = suspect.collectedAt, modelMissing = true)
@@ -262,6 +262,68 @@ class ReviewViewModelTest {
         advanceUntilIdle()
 
         assertTrue(vm.uiState.value.modelMissing)
+    }
+
+    /**
+     * 面板就在设置页右栏里，进这一组时 Composition 会再叫一次 load()；
+     * 构造时 init 已经叫过一次。两次都在同一个调度回合里排着，不加取消就会白查一遍库。
+     */
+    @Test
+    fun `进面板时重复 load 只查一次库`() = runTest(testDispatcher) {
+        stubQueue(suspect)
+
+        val vm = ReviewViewModel(repo)
+        vm.load()
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { repo.getReviewQueue() }
+    }
+
+    /**
+     * 左列「待查 N 部」由设置页自己持有，复查面板改完库必须让它重读一次。
+     * 版本号就是那条通知：内容没变就不该翻，变了（清退/推游标/重载）才翻。
+     */
+    @Test
+    fun `队列读成功后数据版本往前走`() = runTest(testDispatcher) {
+        stubQueue(suspect)
+
+        val vm = ReviewViewModel(repo)
+        advanceUntilIdle()
+
+        assertTrue("读成功后必须通知设置页重读待查数", vm.uiState.value.dataVersion > 0)
+    }
+
+    @Test
+    fun `清退成功后数据版本往前走，失败不动`() = runTest(testDispatcher) {
+        stubQueue(suspect, listed)
+        coEvery { repo.purgeReviewed(11) } returns Result.success(6)
+
+        val vm = ReviewViewModel(repo)
+        advanceUntilIdle()
+        val before = vm.uiState.value.dataVersion
+        vm.purge(suspect)
+        advanceUntilIdle()
+        assertEquals(before + 1, vm.uiState.value.dataVersion)
+
+        coEvery { repo.purgeReviewed(12) } returns Result.failure(Exception("db locked"))
+        vm.purge(listed)
+        advanceUntilIdle()
+        assertEquals("失败没改库，左列计数不该被叫去重读", before + 1, vm.uiState.value.dataVersion)
+    }
+
+    @Test
+    fun `本次复查记上后数据版本往前走`() = runTest(testDispatcher) {
+        stubQueue(suspect, scannedUntil = suspect.collectedAt)
+        coEvery { repo.markReviewDone(any()) } returns Result.success(Unit)
+
+        val vm = ReviewViewModel(repo)
+        advanceUntilIdle()
+        val before = vm.uiState.value.dataVersion
+        vm.requestMarkDone()
+        vm.requestMarkDone()
+        advanceUntilIdle()
+
+        assertEquals(before + 1, vm.uiState.value.dataVersion)
     }
 
     /** 截断时下一轮进来列的是升序队列的后一批（比本页更新），反馈不能再承诺"只看新采的" */

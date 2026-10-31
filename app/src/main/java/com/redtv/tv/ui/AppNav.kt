@@ -14,7 +14,6 @@ import com.redtv.tv.feature.player.PlayerBackPlan
 import com.redtv.tv.feature.player.PlayerBackTarget
 import com.redtv.tv.feature.player.PlayerScreen
 import com.redtv.tv.feature.settings.AddSourceScreen
-import com.redtv.tv.feature.settings.ReviewScreen
 import com.redtv.tv.feature.settings.SettingsScreen
 import com.redtv.tv.feature.settings.SettingsViewModel
 
@@ -39,13 +38,8 @@ fun AppNav() {
                 // 页头上那颗可见的「‹ 返回」：遥控器 BACK 一直能用，但老人看不见出口
                 onBack = { navController.popBackStack() },
                 onVideoClick = { id -> navController.navigate("detail/$id") },
-                onAddSource = { navController.navigate("settings/add-source") },
-                onOpenReview = { navController.navigate("settings/review") }
+                onAddSource = { navController.navigate("settings/add-source") }
             )
-        }
-        composable("settings/review") {
-            // 复查页自己一个 ViewModel：队列是快照，退回设置页只需要刷新"待查几部"那一个数
-            ReviewScreen(onBack = { navController.popBackStack() })
         }
         composable("settings/add-source") { entry ->
             // 共用设置页那一份 ViewModel：填写页存进的状态（名称/地址/反馈）退回时还在，

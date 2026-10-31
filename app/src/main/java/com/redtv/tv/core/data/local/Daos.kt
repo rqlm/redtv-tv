@@ -104,26 +104,6 @@ data class ReviewRow(
     val mod1State: Int,
 )
 
-/**
- * 设置页计数的一行：只带判据要的那四列。
- * 计数要逐条算模型分与豆瓣证据，但不必带线路数与 category——那是复查卡片才用的重字段。
- *
- * `synopsis` 是**查询投影**，不是 schema：库里本来就有 `tb_video.description` 这一列，
- * 这里只是按 [getReviewRows] 同一个宽度截进来看，不加列、不 bump 版本、不写迁移。
- */
-data class ReviewKeyRow(
-    @ColumnInfo(name = "video_id")
-    val id: Long,
-    @ColumnInfo(name = "title")
-    val title: String,
-    @ColumnInfo(name = "year")
-    val year: String?,
-    @ColumnInfo(name = "synopsis")
-    val synopsis: String?,
-    @ColumnInfo(name = "mod1_state")
-    val mod1State: Int,
-)
-
 /** 拦停分区的一行：status=0 且未删，只给人看、不参与任何读路径 */
 data class BlockedRow(
     @ColumnInfo(name = "video_id")
@@ -326,7 +306,11 @@ interface VideoDao {
     suspend fun normalizeTombstoneStatus(): Int
 
     /**
-     * 采后复查队列：只看上次复查之后入库的活条目，**最早在前**。
+     * 采后复查队列：只看上次复查之后入库、且**模型判待确认**的活条目，**最早在前**。
+     *
+     * 状态判据落在 `mod1_state = 2` 上，不再带「豆瓣证据缺口 / 长题名」那套入队条件：
+     * 那些是给人看的红线标记，标红不等于该检查。判符合的活条目已由模型放行，不进这一页。
+     *
      * 游标是「大于」语义：只有升序取最早一页、把游标推到本页最新一条，下一轮才正好接上
      * 没显示过的那批；反过来按 DESC 取最新一页，推完游标会把更早的条目永久压在下面（DEF-R-A）。
      *
@@ -340,28 +324,16 @@ interface VideoDao {
         IFNULL((SELECT MAX(l.episode_index) FROM tb_play_line l WHERE l.video_id = v.id AND l.deleted = 0), 0) AS episode_count,
         v.mod1_state
         FROM tb_video v LEFT JOIN tb_source_site s ON s.id = v.source_site_id
-        WHERE v.deleted = 0 AND v.status = 1 AND v.create_time > :sinceMs
+        WHERE v.deleted = 0 AND v.status = 1 AND v.mod1_state = 2 AND v.create_time > :sinceMs
         ORDER BY v.create_time ASC LIMIT :limit""")
     suspend fun getReviewRows(sinceMs: Long, limit: Int): List<ReviewRow>
 
     /**
-     * 设置页计数的扫描窗：与 [getReviewRows] **同一段谓词、同一个方向**，只少了几列重字段。
-     * 计数现在要逐条算模型分与豆瓣证据，不能再靠一条 COUNT 了事；但它也不必把 category 和
-     * 两条线路子查询拉进内存——设置页每次进来都会跑它。
-     *
-     * 简介这一列**必须与 [getReviewRows] 截同一个宽度**（`SUBSTR(..., 1, 384)`）：模型按简介打分，
-     * 两边一宽一窄，同一个条目就能算出两个通道、两个分，于是「设置页写 3 部、进去是空的」
-     * （见 `LocalRepository.countReviewPending` 的那段注释）。由 `ReviewSynopsisWiringTest` 钉住。
+     * 「待查几部」：与 [getReviewRows] **同一段谓词**，于是左列数字和点进去的队列永远对得上。
+     * 判据已经在库里（采集时写好的三态），这里只需一个 COUNT，不再重跑模型或查豆瓣证据。
      */
-    @Query("""SELECT v.id AS video_id, v.title, v.year,
-        SUBSTR(v.description, 1, 384) AS synopsis, v.mod1_state FROM tb_video v
-        WHERE v.deleted = 0 AND v.status = 1 AND v.create_time > :sinceMs
-        ORDER BY v.create_time ASC LIMIT :limit""")
-    suspend fun getReviewKeys(sinceMs: Long, limit: Int): List<ReviewKeyRow>
-
-    /** 模型没装好时的退路：不筛的「待查几部」就是游标之后的活条目总数 */
-    @Query("SELECT COUNT(*) FROM tb_video WHERE deleted = 0 AND status = 1 AND create_time > :sinceMs")
-    suspend fun countReviewRows(sinceMs: Long): Int
+    @Query("SELECT COUNT(*) FROM tb_video WHERE deleted = 0 AND status = 1 AND mod1_state = 2 AND create_time > :sinceMs")
+    suspend fun countReviewDoubtRows(sinceMs: Long): Int
 
     /** 拦停分区的一页（拦停＝status=0 且未删；deleted=1 是墓碑，两族不混） */
     @Query("""SELECT v.id AS video_id, v.title, v.year, v.create_time AS createTime,

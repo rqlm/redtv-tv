@@ -18,8 +18,10 @@ class DaosMod1GuardTest {
     private val catalog = setOf("getLatestBrief", "getCatalogKeys", "getBriefByIds", "getById")
 
     /**
-     * 判重/普查/复查路径：刻意**不**过滤 mod1_state——待确认行仍是已入库条目，
+     * 判重/普查路径：刻意**不**过滤 mod1_state——待确认行仍是已入库条目，
      * 拦在判重之外就会被重复采集。`getMod1BackfillRows` 要读的正是还没判的那批，更不能过滤。
+     * 复查路径（`getReviewRows` / `countReviewDoubtRows`）反过来**只认** `mod1_state = 2`：
+     * 这一页已经从「全部新增」收窄成「只查模型待确认的」，判符合的活条目不该出现。
      *
      * 名单必须与 `Daos.kt` 里真实的 `tb_video` + `status = 1` 查询一一对应：
      * 多一个，第二条测试会 `getValue` 抛异常；少一个，第一条测试立刻报"未被归类"。
@@ -32,8 +34,7 @@ class DaosMod1GuardTest {
         "getActiveSingleEpisodeIds",
         "normalizeTombstoneStatus",
         "getReviewRows",
-        "getReviewKeys",
-        "countReviewRows",
+        "countReviewDoubtRows",
         "getMod1BackfillRows",
         "restoreFromTombstone",
         "releaseBlocked"

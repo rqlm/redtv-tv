@@ -255,42 +255,34 @@ class LocalRepository(
     }.getOrDefault(0L)
 
     /**
-     * 设置页那一行报的「待查几部」：与复查页**同一判据、同一扇窗**。
+     * 设置页那一行报的「待查几部」：与复查列队**同一段谓词**。
      *
-     * MOD-1C 起判据落在库里的 `mod1_state` 上（2＝待确认），不再逐条跑模型——
-     * 1000 行 × 一次 ONNX 推理会让设置页卡二十秒，而这一行数字只需要一个 COUNT 语义的读数。
-     * 新模型没就位时退回今天那句口径：游标之后有几条活条目就报几部（页面这时也不筛）。
+     * 判据在采集入库时就写进 `mod1_state` 了，这里只需一条 COUNT：不再逐条跑模型（1000 行 ONNX
+     * 推理会让设置页卡二十秒），也不再查豆瓣证据——那些证据只用来给人标红，不进入选条件。
      */
     suspend fun countReviewPending(): Result<Int> = ioResult("countReviewPending") {
-        val since = reviewSinceMs()
-        if (FilterModelSource.mod1(context) == null) return@ioResult db.videoDao().countReviewRows(since)
-        db.videoDao().getReviewKeys(since, ReviewWindow.SCAN_LIMIT).count { key ->
-            key.mod1State == FilterRouter.STATE_DOUBT || needsAttentionOf(
-                key.title,
-                doubanListed = DoubanDoulist.listed(context, key.title, key.year),
-                synopsisListed = SynopsisGate.listed(context, key.title)
-            )
-        }
+        db.videoDao().countReviewDoubtRows(reviewSinceMs())
     }
 
     /**
      * 一页复查队列（最早在前）。
      *
-     * 三件事的次序不能换：
-     * 1. 先按库内 `mod1_state` 与证据缺口筛窗（纯 SQL 读数，不跑模型）；
-     * 2. 再用 [ReviewWindow.pick] 定这一页与游标；
-     * 3. **最后**只对这一页的行跑一次路由（推理 10–30ms/条，整窗跑就是二十秒）。
+     * 入选判据已经在 SQL 里（只取 `mod1_state = 2`），所以这里只剩两件事：
+     * 1. 用 [ReviewWindow.pick] 定这一页与游标；
+     * 2. **只对页内展示行**跑一次路由（推理 10–30ms/条，整页之外的行不该为展示付费）。
+     *
+     * 模型没就位时原样保留库内三态：拿旧通道重算会把待确认（2）覆盖成符合（1），
+     * 队列就会凭空少一条——`modelMissing` 这时只影响页头那句解释文字。
      */
     suspend fun getReviewQueue(limit: Int = REVIEW_PAGE_LIMIT): Result<ReviewQueueDto> =
         ioResult("getReviewQueue") {
             val since = reviewSinceMs()
             val mod1 = FilterModelSource.mod1(context)
             val modelMissing = mod1 == null
-            val queryLimit = ReviewWindow.queryLimit(modelMissing, limit)
-            val rows = db.videoDao().getReviewRows(since, queryLimit).map { it.toReviewDto() }
-            val picked = ReviewWindow.pick(rows, pageLimit = limit, modelMissing = modelMissing)
+            val rows = db.videoDao().getReviewRows(since, ReviewWindow.queryLimit(limit)).map { it.toReviewDto() }
+            val picked = ReviewWindow.pick(rows, pageLimit = limit)
             val legacy = FilterModelSource.model(context)
-            val items = if (modelMissing) picked.items else picked.items.map { dto ->
+            val items = if (mod1 == null) picked.items else picked.items.map { dto ->
                 dto.withVerdict(FilterRouter.judge(dto.title, dto.synopsis, mod1, legacy))
             }
             ReviewQueueDto(

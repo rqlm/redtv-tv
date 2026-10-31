@@ -146,9 +146,6 @@ data class ReviewItemDto(
 
     /** 题名长得不像剧名（归一后 ≥12 字）：第三条独立线索，只标红不拒收。由题名自己算出，不留给调用方忘了传 */
     val titleTooLong: Boolean get() = VideoNormalizer.isLongTitle(title)
-
-    /** 库内判「待确认」，或证据有缺口：与 SQL 的 `mod1_state = 2` 同口径 */
-    val doubtful: Boolean get() = mod1State == FilterRouter.STATE_DOUBT || needsAttention
 }
 
 /** 证据缺口：豆瓣两份证据都查不到这个名字，或题名长得不像剧名。实例与计数两条路共用这一份口径 */
@@ -162,7 +159,8 @@ internal fun needsAttentionOf(title: String, doubanListed: Boolean, synopsisList
  * （不是展示项的最大值——展示项已被筛过、也按分数重排过），「本次复查已完成」就推它。
  * 一行都没扫到时是 0，页面据此判断「本轮没有可记的」，不写游标。
  *
- * `modelMissing`＝本地模型没装好或权重为空：这一页没筛，退回「列出全部新增」。
+ * `modelMissing`＝本地模型没装好或权重为空：此时保留库内三态、不为页内行重算，
+ * 只影响页头那句解释文字（入选判据在 SQL 上，队列内容不变）。
  */
 data class ReviewQueueDto(
     val items: List<ReviewItemDto> = emptyList(),

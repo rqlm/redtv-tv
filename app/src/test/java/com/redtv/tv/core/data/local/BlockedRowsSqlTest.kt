@@ -45,7 +45,13 @@ class BlockedRowsSqlTest {
         get() = conn ?: run {
             val copy = File.createTempFile("redtv-blocked", ".db").apply { deleteOnExit() }
             File(assets, "redtv.db").copyTo(copy, overwrite = true)
-            DriverManager.getConnection("jdbc:sqlite:" + copy.path.replace('\\', '/')).also { conn = it }
+            DriverManager.getConnection("jdbc:sqlite:" + copy.path.replace('\\', '/')).also {
+                // 预置库是 MOD-1C 之前的 v1 库：JVM 侧没有 Room 的迁移链，补上同名的一列才插得进探针
+                it.createStatement().use { st ->
+                    st.execute("ALTER TABLE tb_video ADD COLUMN mod1_state INTEGER NOT NULL DEFAULT 1")
+                }
+                conn = it
+            }
         }
 
     @After
@@ -55,17 +61,24 @@ class BlockedRowsSqlTest {
     }
 
     /** 探针行一律 ASCII 题名，绝不与库内 1345 行撞 dedup_key */
-    private fun insertProbe(tag: String, status: Int, deleted: Int, createTime: Long, year: String? = null): Long {
+    private fun insertProbe(
+        tag: String,
+        status: Int,
+        deleted: Int,
+        createTime: Long,
+        year: String? = null,
+        state: Int = 1
+    ): Long {
         val title = "zz-probe-$tag"
         db.prepareStatement(
-            "INSERT INTO tb_video (title, year, dedup_key, red_theme, status, create_time, update_time, deleted) " +
-                "VALUES (?,?,?,?,?,?,?,?)"
+            "INSERT INTO tb_video (title, year, dedup_key, red_theme, status, create_time, update_time, deleted, mod1_state) " +
+                "VALUES (?,?,?,?,?,?,?,?,?)"
         ).use { ps ->
             ps.setString(1, title)
             if (year == null) ps.setNull(2, java.sql.Types.VARCHAR) else ps.setString(2, year)
             ps.setString(3, "$title|"); ps.setInt(4, 1)
             ps.setInt(5, status); ps.setLong(6, createTime); ps.setLong(7, createTime)
-            ps.setInt(8, deleted); ps.executeUpdate()
+            ps.setInt(8, deleted); ps.setInt(9, state); ps.executeUpdate()
         }
         db.prepareStatement("SELECT last_insert_rowid()").use { ps ->
             ps.executeQuery().let { r -> r.next(); return r.getLong(1) }
@@ -101,9 +114,10 @@ class BlockedRowsSqlTest {
      *  这样"谁最大""谁在游标之后"测的都是探针之间的先后，不会被存量行盖掉 */
     private val probeBase = 4_102_444_800_000L
 
-    /** 复查队列的谓词（与 Daos.getReviewRows 同一段） */
+    /** 复查队列的谓词（与 Daos.getReviewRows 同一段）：活条目里只取模型判待确认的行 */
     private fun reviewQueueIds(sinceMs: Long): List<Long> = db.prepareStatement(
-        "SELECT v.id FROM tb_video v WHERE v.deleted = 0 AND v.status = 1 AND v.create_time > ?"
+        "SELECT v.id FROM tb_video v WHERE v.deleted = 0 AND v.status = 1 AND v.mod1_state = 2 " +
+            "AND v.create_time > ?"
     ).use { ps ->
         ps.setLong(1, sinceMs)
         ps.executeQuery().let { r -> buildList { while (r.next()) add(r.getLong(1)) } }
@@ -114,7 +128,7 @@ class BlockedRowsSqlTest {
      * 不能按「采后复查队列」这类散文锚点切——文件里别处也有同一个词，会切进别的查询。
      */
     private val reviewQuery: String by lazy {
-        val anchor = "WHERE v.deleted = 0 AND v.status = 1 AND v.create_time > :sinceMs"
+        val anchor = "WHERE v.deleted = 0 AND v.status = 1 AND v.mod1_state = 2 AND v.create_time > :sinceMs"
         val start = daoSource.indexOf(anchor)
         check(start >= 0) { "找不到复查队列谓词，守卫失效" }
         daoSource.substring(start).substringBefore("\"\"\"")
@@ -129,8 +143,8 @@ class BlockedRowsSqlTest {
     /** 复查队列的生产形状：按 [order] 取一页（默认就是 Daos.kt 里的方向） */
     private fun reviewPageIds(sinceMs: Long, limit: Int, order: String = reviewOrder): List<Long> =
         db.prepareStatement(
-            "SELECT v.id FROM tb_video v WHERE v.deleted = 0 AND v.status = 1 AND v.create_time > ? " +
-                "ORDER BY v.create_time $order LIMIT ?"
+            "SELECT v.id FROM tb_video v WHERE v.deleted = 0 AND v.status = 1 AND v.mod1_state = 2 " +
+                "AND v.create_time > ? ORDER BY v.create_time $order LIMIT ?"
         ).use { ps ->
             ps.setLong(1, sinceMs); ps.setInt(2, limit)
             ps.executeQuery().let { r -> buildList { while (r.next()) add(r.getLong(1)) } }
@@ -148,22 +162,34 @@ class BlockedRowsSqlTest {
     }
 
     @Test
-    fun `拦停行不进复查队列也不计数也不推游标`() {
-        val blocked = insertProbe("q1", status = 0, deleted = 0, createTime = probeBase + 1_000)
-        val alive = insertProbe("q2", status = 1, deleted = 0, createTime = probeBase)
+    fun `只有模型判待确认的行进复查队列，拦停行与判符合的都不进`() {
+        val blocked = insertProbe("q1", status = 0, deleted = 0, createTime = probeBase + 3_000, state = 1)
+        val fit = insertProbe("q2", status = 1, deleted = 0, createTime = probeBase + 2_000, state = 1)
+        val doubt = insertProbe("q3", status = 1, deleted = 0, createTime = probeBase, state = 2)
         val since = probeBase - 1
 
-        assertEquals("复查队列里应当只剩那条活探针", listOf(alive), reviewQueueIds(since))
+        assertEquals("复查队列里应当只剩那条待确认探针", listOf(doubt), reviewQueueIds(since))
         assertFalse("拦停行漏进了复查队列", blocked in reviewQueueIds(since))
+        assertFalse("模型判符合的活条目漏进了复查队列", fit in reviewQueueIds(since))
         assertEquals(
-            "待查计数与队列必须同口径（拦停行不算待查）",
-            1, count("SELECT COUNT(*) FROM tb_video WHERE deleted = 0 AND status = 1 AND create_time > $since")
+            "待查计数与队列必须同口径（拦停行、判符合的都不算待查）",
+            1, count("SELECT COUNT(*) FROM tb_video WHERE deleted = 0 AND status = 1 AND mod1_state = 2 AND create_time > $since")
         )
-        // 两条一起读才见得出牙齿：拦停行时间更晚，去掉 status 护栏就会被它把游标推走
-        assertEquals("带护栏的游标只认活条目", probeBase, maxTime("SELECT IFNULL(MAX(create_time),0) FROM tb_video WHERE deleted = 0 AND status = 1"))
+        // 三条一起读才见得出牙齿：判符合那条时间最晚，只摘掉 mod1_state 护栏就会被它把游标推走
         assertEquals(
-            "对照：不带 status 护栏时游标被拦停行推到更晚，说明本 Task 加的那个条件真的有用",
-            probeBase + 1_000, maxTime("SELECT IFNULL(MAX(create_time),0) FROM tb_video WHERE deleted = 0")
+            "带三态护栏的游标只认待确认行",
+            probeBase,
+            maxTime("SELECT IFNULL(MAX(create_time),0) FROM tb_video WHERE deleted = 0 AND status = 1 AND mod1_state = 2")
+        )
+        assertEquals(
+            "对照：只摘掉 mod1_state 护栏，游标被判符合的活条目推到更晚，说明三态条件真的有用",
+            probeBase + 2_000,
+            maxTime("SELECT IFNULL(MAX(create_time),0) FROM tb_video WHERE deleted = 0 AND status = 1")
+        )
+        assertEquals(
+            "对照：连 status 护栏一起摘掉时游标被拦停行推得更晚，说明 status 那道也有用",
+            probeBase + 3_000,
+            maxTime("SELECT IFNULL(MAX(create_time),0) FROM tb_video WHERE deleted = 0")
         )
     }
 
@@ -176,11 +202,11 @@ class BlockedRowsSqlTest {
     @Test
     fun `复查队列升序分页：游标推进后不漏不重`() {
         val since = probeBase - 1
-        val p1 = insertProbe("pg1", status = 1, deleted = 0, createTime = probeBase + 1_000)
-        val p2 = insertProbe("pg2", status = 1, deleted = 0, createTime = probeBase + 2_000)
-        val p3 = insertProbe("pg3", status = 1, deleted = 0, createTime = probeBase + 3_000)
-        val p4 = insertProbe("pg4", status = 1, deleted = 0, createTime = probeBase + 4_000)
-        val p5 = insertProbe("pg5", status = 1, deleted = 0, createTime = probeBase + 5_000)
+        val p1 = insertProbe("pg1", status = 1, deleted = 0, createTime = probeBase + 1_000, state = 2)
+        val p2 = insertProbe("pg2", status = 1, deleted = 0, createTime = probeBase + 2_000, state = 2)
+        val p3 = insertProbe("pg3", status = 1, deleted = 0, createTime = probeBase + 3_000, state = 2)
+        val p4 = insertProbe("pg4", status = 1, deleted = 0, createTime = probeBase + 4_000, state = 2)
+        val p5 = insertProbe("pg5", status = 1, deleted = 0, createTime = probeBase + 5_000, state = 2)
 
         val first = reviewPageIds(since, 2)
         assertEquals("第一页必须取最早两条", listOf(p1, p2), first)
@@ -215,24 +241,28 @@ class BlockedRowsSqlTest {
 
     @Test
     fun `放行只改状态，线路一直都在`() {
-        val blocked = insertProbe("r1", status = 0, deleted = 0, createTime = probeBase)
+        val blocked = insertProbe("r1", status = 0, deleted = 0, createTime = probeBase, state = 0)
         insertLine(blocked, 1); insertLine(blocked, 2)
         assertEquals(2, count("SELECT COUNT(*) FROM tb_play_line WHERE video_id = $blocked AND deleted = 0"))
         assertFalse("放行前它不在复查队列里", blocked in reviewQueueIds(probeBase - 1))
 
         val changed = db.prepareStatement(
-            "UPDATE tb_video SET status = 1, update_time = 7 WHERE id = ? AND deleted = 0 AND status = 0"
+            "UPDATE tb_video SET status = 1, mod1_state = 1, update_time = 7 WHERE id = ? AND deleted = 0 AND status = 0"
         ).use { ps -> ps.setLong(1, blocked); ps.executeUpdate() }
         assertEquals(1, changed)
         assertEquals(
             "放行 UPDATE 必须幂等：第二次改 0 行，不然重复点会把 update_time 反复刷新",
             0,
             db.prepareStatement(
-                "UPDATE tb_video SET status = 1, update_time = 8 WHERE id = $blocked AND deleted = 0 AND status = 0"
+                "UPDATE tb_video SET status = 1, mod1_state = 1, update_time = 8 WHERE id = $blocked AND deleted = 0 AND status = 0"
             ).use { it.executeUpdate() }
         )
 
-        assertTrue("放行后它回到复查队列", blocked in reviewQueueIds(probeBase - 1))
+        assertEquals(
+            "放行必须把三态写成符合：写成别的话目录那条 mod1_state = 1 会让它虽然放行却永远不露面",
+            1, count("SELECT mod1_state FROM tb_video WHERE id = $blocked")
+        )
+        assertFalse("放行＝用户裁定保留（符合），不该再回到待确认队列", blocked in reviewQueueIds(probeBase - 1))
         assertEquals("放行后线路一条都没少", 2, count("SELECT COUNT(*) FROM tb_play_line WHERE video_id = $blocked AND deleted = 0"))
     }
 
@@ -336,7 +366,10 @@ class BlockedRowsSqlTest {
      */
     @Test
     fun `Daos 源码里的谓词与本测试一致`() {
-        assertTrue("getReviewRows 缺 status=1", daoSource.contains("WHERE v.deleted = 0 AND v.status = 1 AND v.create_time > :sinceMs"))
+        assertTrue(
+            "getReviewRows 缺 mod1_state=2（判符合的活条目不该进复查队列）",
+            daoSource.contains("WHERE v.deleted = 0 AND v.status = 1 AND v.mod1_state = 2 AND v.create_time > :sinceMs")
+        )
         assertTrue(
             "getReviewRows 必须按入库时间升序取最早一页（DEF-R-A：游标只能往前推）",
             reviewQuery.contains("ORDER BY v.create_time ASC LIMIT :limit")
@@ -345,7 +378,14 @@ class BlockedRowsSqlTest {
             "DESC 会把没显示过的更早条目压在游标下面（设备轮 418→99 已证伪）",
             reviewQuery.contains("ORDER BY v.create_time DESC")
         )
-        assertTrue("countReviewRows 缺 status=1", daoSource.contains("SELECT COUNT(*) FROM tb_video WHERE deleted = 0 AND status = 1 AND create_time > :sinceMs"))
+        assertTrue(
+            "countReviewDoubtRows 与队列不同谓词（同一段三态条件）",
+            daoSource.contains("SELECT COUNT(*) FROM tb_video WHERE deleted = 0 AND status = 1 AND mod1_state = 2 AND create_time > :sinceMs")
+        )
+        assertFalse(
+            "旧的 countReviewRows 还在：计数会退回只看新增、与队列不同口径",
+            daoSource.contains("suspend fun countReviewRows")
+        )
         assertTrue("getActiveForDedup 缺 status=1", daoSource.contains("SELECT id, title, year, description FROM tb_video WHERE deleted = 0 AND status = 1"))
         assertTrue("getAllDedupKeys 不许加 status 过滤", daoSource.contains("SELECT dedup_key FROM tb_video WHERE deleted = 0\""))
         assertTrue("拦停分区谓词漂移", daoSource.contains("WHERE v.deleted = 0 AND v.status = 0"))

@@ -1,12 +1,8 @@
 package com.redtv.tv.feature.settings
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -20,7 +16,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.redtv.tv.core.data.BlockedItemDto
 import com.redtv.tv.core.data.ReviewItemDto
 import com.redtv.tv.core.spider.FilterRouter
-import com.redtv.tv.ui.components.ScreenHeader
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -28,17 +23,29 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * 采后复查页：只列接口自己采回来、且本地模型拿不准的新增条目，逐条给证据、逐条一键退。
+ * 设置页右栏的「采集复查」面板：只列接口自己采回来、且本地模型判成**待确认**的条目，
+ * 逐条给证据、逐条一键退；下半部是模型拦停分区（已隐藏、可放行）。
  *
+ * 面板不再单独占一页：进这一组就是复查现场，按【左】回左列，BACK 退回首页。
  * 版式沿用设置那一脉的分组卡片（用户口径"设置页 要按照一个UI风格设置"），
  * 一条片子一块面板：片名行 → 证据与简介 → 「清退这一部」。
+ *
+ * @param onDataChanged 面板改过库（清退 / 推游标 / 重载）时回调，设置页据此重读左列「待查 N 部」
  */
 @Composable
-fun ReviewScreen(
-    onBack: () -> Unit,
-    viewModel: ReviewViewModel = viewModel(factory = ReviewViewModel.Factory)
+internal fun ReviewPanel(
+    viewModel: ReviewViewModel = viewModel(factory = ReviewViewModel.Factory),
+    onDataChanged: () -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsState()
+
+    // 构造时 init 已经读过一次；每次被选进这一组再读一次（VM 里会取消上一轮，不会白查两遍），
+    // 否则退出再进来看到的还是进设置页那一刻的队列
+    LaunchedEffect(Unit) { viewModel.load() }
+
+    LaunchedEffect(state.dataVersion) {
+        if (state.dataVersion > 0) onDataChanged()
+    }
 
     LaunchedEffect(state.notice) {
         if (state.notice != null) {
@@ -47,19 +54,8 @@ fun ReviewScreen(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .verticalScroll(rememberScrollState())
-            .padding(bottom = 48.dp)
-    ) {
-        ScreenHeader(
-            title = "采后复查",
-            onBack = onBack,
-            modifier = Modifier.padding(bottom = 8.dp)
-        )
-
+    Column {
+        SettingHeader("采集复查")
         // 同设置页：composable lambda 里提前 return 会让 Compose 组结构对不上，loading 换内容时直接崩
         if (state.isLoading) {
             CircularProgressIndicator(
@@ -69,25 +65,26 @@ fun ReviewScreen(
         } else {
             SettingHint(
                 if (state.modelMissing) {
-                    "本地过滤模型没装好，这一页暂时列全部新增，没法只挑模型拿不准的。" +
+                    "本地过滤模型没装好：这一页按库里已经判好的三态列待确认条目，不会退回列全部新增。" +
                         "红线口径：只收抗战、谍战、革命历史这类红色电视剧，拿不准的就退掉。"
                 } else {
-                    "只列模型拿不准的新采条目：简介像非红（简介不足时看题名），或者豆瓣证据有缺口。" +
+                    "只列模型判成「待确认」的新采条目：模型判符合的已经进了片库，不会出现在这里。" +
                         "红线口径：只收抗战、谍战、革命历史这类红色电视剧，拿不准的就退掉。"
                 }
             )
             if (state.items.isEmpty()) {
-                SettingHint(
-                    if (state.modelMissing) "自上次复查以来没有新增条目。" else "没有模型存疑的新条目。"
-                )
+                // 空态也得有焦点落点：这一组没有可点行时遥控器按【右】进不来，
+                // 人只会以为这一组是坏的（与「关于」里那段说明同一手法）
+                SettingGroup(focusable = true) {
+                    SettingHint("自上次复查以来没有模型判「待确认」的新条目。")
+                }
             } else {
                 state.items.forEach { item ->
                     ReviewCard(item = item, onPurge = { viewModel.purge(item) })
                 }
                 if (state.truncated) {
-                    val over = if (state.modelMissing) "新增" else "存疑"
                     SettingHint(
-                        "${over}超过 ${state.items.size} 部，这里先列最早这些；先把该退的退完，" +
+                        "待确认超过 ${state.items.size} 部，这里先列最早这些；先把该退的退完，" +
                             "点「本次复查已完成」后再进来接着看较新的。"
                     )
                 }

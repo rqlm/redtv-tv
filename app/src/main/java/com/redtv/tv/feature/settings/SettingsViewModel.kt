@@ -157,6 +157,19 @@ class SettingsViewModel(
         _uiState.update { it.copy(notice = null) }
     }
 
+    /**
+     * 右栏的采集复查面板改过库（清退 / 推游标）之后只重读「待查几部」这一个数。
+     *
+     * 不走 [loadAll]：接口列表、已看完、存储三块跟这次改动无关，全量重读等于让屏幕闪一下；
+     * 读失败时保留屏幕上的原值——把数抹成 0 会让人以为已经退完了。
+     */
+    fun refreshReviewPending() {
+        viewModelScope.launch {
+            val pending = repository.countReviewPending().getOrNull() ?: return@launch
+            _uiState.update { it.copy(reviewPending = pending) }
+        }
+    }
+
     // ---- 片库备份 ----
 
     /**

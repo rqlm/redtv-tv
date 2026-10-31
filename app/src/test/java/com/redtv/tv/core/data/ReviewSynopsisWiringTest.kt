@@ -23,11 +23,14 @@ import java.sql.DriverManager
  * Room 的 `@Query` 带命名参数，JVM 侧执行不了，这里跑同一语义的手写版，
  * 再配一句「Daos.kt 源码里必须原样出现这段投影」的守卫：两份一旦漂移，守卫先红。
  *
- * 这条链上有两处**必须同时动**的地方，漏一处的后果都是"页面上写着 3 部、进去却是空的"：
- * - `getReviewKeys`（设置页计数的扫描窗）与 `getReviewRows`（队列那一页）必须是**同一段谓词、同一个简介宽度**；
- *   计数现在也要按简介打分，简介一截短，同一个条目在两条路上就能算出两个通道。
- * - MOD-1C 起计数改读库内三态、不再逐条跑模型；队列**只对页内展示行**跑一次推理，
- *   且判定与理由必须同源（`FilterRouter.judge` 一次给出），页面那句角标才知道该写「简介里的」还是「题名里的」。
+ * 复查队列与设置页「待查 N 部」现在共用**同一段**谓词：游标之后的活条目里只取 `mod1_state = 2`
+ * （模型判待确认）。两条路各写一份谓词就会「页面上写着 3 部、进去却是空的」——所以这里钉的是
+ * 「同一段」，不是两个各自正确的数。简介投影宽度必须等于 `Mod1Text.MAX_CHARS`：
+ * 采集时按整段简介判、队列按 384 字重算，宽度一变同一个条目就能算出第二个通道。
+ *
+ * MOD-1C 起计数直接读库内三态，不再逐条跑模型；队列**只对页内展示行**跑一次推理，
+ * 且判定与理由必须同源（`FilterRouter.judge` 一次给出），页面那句角标才知道该写「简介里的」还是「题名里的」。
+ * 模型没就位时不重算：原样保留库里的三态，避免把待确认行覆盖成旧通道那个恒为「符合」的状态。
  */
 class ReviewSynopsisWiringTest {
 
@@ -62,51 +65,59 @@ class ReviewSynopsisWiringTest {
             .firstOrNull { it.isDirectory } ?: error("找不到 assets 目录，测试须从 app 模块根跑")
     }
 
-    /** 只读预置片库**副本**：直开 assets 里的库会长出 -wal/-shm 被打进 APK（已踩五次） */
+    /**
+     * 只读预置片库**副本**：直开 assets 里的库会长出 -wal/-shm 被打进 APK（已踩五次）。
+     *
+     * 预置库是 MOD-1C 之前的 v1 库，JVM 侧没有 Room 的迁移链，所以先补上生产库同名的
+     * `mod1_state` 列（默认 1），才跑得动「只查待确认」那段谓词。补列不等于放宽断言：
+     * 状态条件本身由 `队列与计数是同一段待确认谓词` 的源码守卫钉住。
+     */
     private fun <T> withLibrary(block: (java.sql.Connection) -> T): T {
         val copy = File.createTempFile("redtv-wiring", ".db").apply { deleteOnExit() }
         File(assets, "redtv.db").copyTo(copy, overwrite = true)
-        return DriverManager.getConnection("jdbc:sqlite:" + copy.path.replace('\\', '/')).use(block)
+        return DriverManager.getConnection("jdbc:sqlite:" + copy.path.replace('\\', '/')).use { c ->
+            c.createStatement().use { st ->
+                st.execute("ALTER TABLE tb_video ADD COLUMN mod1_state INTEGER NOT NULL DEFAULT 1")
+            }
+            block(c)
+        }
     }
 
-    // ===================== DAO：计数窗口也带简介，且与队列窗口同宽 =====================
+    // ===================== DAO：队列与计数共用一段「待确认」谓词 =====================
 
     @Test
-    fun `计数窗口必须投影简介一列`() {
-        val keys = synopsisWidths(queryOf("getReviewKeys"))
+    fun `队列投影必须带简介一列`() {
+        val widths = synopsisWidths(queryOf("getReviewRows"))
         assertEquals(
-            "getReviewKeys 必须把简介取进投影（SUBSTR(v.description, 1, N) AS synopsis），实际读到 $keys",
-            1, keys.size
+            "getReviewRows 必须把简介取进投影（SUBSTR(v.description, 1, N) AS synopsis），实际读到 $widths",
+            1, widths.size
         )
-        assertTrue("Daos.kt 里没有 data class ReviewKeyRow(，守卫失效", daoSource.contains("data class ReviewKeyRow("))
-        val keyRow = daoSource.substringAfter("data class ReviewKeyRow(").substringBefore("\n)")
+        assertTrue("Daos.kt 里没有 data class ReviewRow(，守卫失效", daoSource.contains("data class ReviewRow("))
+        val row = daoSource.substringAfter("data class ReviewRow(").substringBefore("\n)")
         assertTrue(
-            "ReviewKeyRow 必须有 synopsis 这一列（@ColumnInfo(name = \"synopsis\") val synopsis: String?），读到：$keyRow",
-            keyRow.contains("""@ColumnInfo(name = "synopsis")""") && keyRow.contains("val synopsis: String?")
+            "ReviewRow 必须有 synopsis 这一列（@ColumnInfo(name = \"synopsis\") val synopsis: String?），读到：$row",
+            row.contains("""@ColumnInfo(name = "synopsis")""") && row.contains("val synopsis: String?")
         )
     }
 
     @Test
-    fun `计数窗口与队列窗口的简介宽度必须逐字相同`() {
-        val rows = synopsisWidths(queryOf("getReviewRows"))
-        val keys = synopsisWidths(queryOf("getReviewKeys"))
-        assertEquals(
-            "两条投影的简介宽度不一样：同一个条目在设置页与复查页能算出两个通道的分（页面上写着 3 部、进去是空的）",
-            rows, keys
-        )
-    }
-
-    /** 谓词漂移守卫：计数窗口与队列窗口除投影列数外必须是同一段 WHERE/ORDER/LIMIT */
-    @Test
-    fun `计数窗口与队列窗口是同一段谓词`() {
-        val predicate = "WHERE v.deleted = 0 AND v.status = 1 AND v.create_time > :sinceMs"
+    fun `队列与计数是同一段待确认谓词`() {
+        val predicate = "WHERE v.deleted = 0 AND v.status = 1 AND v.mod1_state = 2 AND v.create_time > :sinceMs"
         val order = "ORDER BY v.create_time ASC LIMIT :limit"
-        assertTrue("getReviewRows 的谓词漂了", queryOf("getReviewRows").contains(predicate) && queryOf("getReviewRows").contains(order))
-        assertTrue("getReviewKeys 的谓词漂了（计数与队列必须同扇窗）", queryOf("getReviewKeys").contains(predicate) && queryOf("getReviewKeys").contains(order))
+        val queue = queryOf("getReviewRows")
+        assertTrue("getReviewRows 的谓词漂了（必须只取模型判待确认的行）", queue.contains(predicate))
+        assertTrue("getReviewRows 必须按入库时间升序取最早一页（DEF-R-A：游标只能往前推）", queue.contains(order))
+        assertTrue(
+            "countReviewDoubtRows 必须与队列同一段谓词（少一个状态条件，设置页的 N 部就和列表对不上）",
+            queryOf("countReviewDoubtRows").contains(
+                "SELECT COUNT(*) FROM tb_video WHERE deleted = 0 AND status = 1 AND mod1_state = 2 " +
+                    "AND create_time > :sinceMs"
+            )
+        )
     }
 
     /**
-     * 真跑一遍 `getReviewKeys` 的投影形状：简介列确实取得到、而且**按源查询里那个宽度截断**。
+     * 真跑一遍 `getReviewRows` 的投影形状：状态过滤确实只回待确认行、简介**按源查询里那个宽度截断**。
      * 宽度是从 Daos.kt 现读的，不是这里抄的第二份数——写死一个数就会在有人改窗口时两头一起骗人。
      *
      * 顺带把两种截断口径摆在一起看：SQL 的 `SUBSTR(description, 1, N)` 与推理侧
@@ -114,34 +125,39 @@ class ReviewSynopsisWiringTest {
      * （计划 Step 8 的边界核对就在这句上）。
      */
     @Test
-    fun `计数窗口的简介投影取得到也截得对`() {
-        val width = synopsisWidths(queryOf("getReviewKeys")).first().toInt()
-        val projection = "SELECT v.id AS video_id, v.title, v.year, SUBSTR(v.description, 1, $width) AS synopsis, " +
-            "v.description AS raw FROM tb_video v WHERE v.deleted = 0 AND v.status = 1 ORDER BY v.create_time ASC"
-        val rows = withLibrary { c ->
-            c.prepareStatement(projection).use { ps ->
+    fun `队列投影只取待确认行，简介也截得对`() {
+        val width = synopsisWidths(queryOf("getReviewRows")).first().toInt()
+        val projection = "SELECT SUBSTR(v.description, 1, $width) AS synopsis, v.description AS raw " +
+            "FROM tb_video v WHERE v.deleted = 0 AND v.status = 1 AND v.mod1_state = 2 " +
+            "ORDER BY v.create_time ASC"
+        val (rows, marked) = withLibrary { c ->
+            // 挑简介最长的 20 条标成待确认：出厂片库的三态一栏全是默认的 1
+            c.createStatement().use { st ->
+                st.execute(
+                    "UPDATE tb_video SET mod1_state = 2 WHERE id IN (" +
+                        "SELECT id FROM tb_video WHERE deleted = 0 AND status = 1 " +
+                        "ORDER BY LENGTH(description) DESC LIMIT 20)"
+                )
+            }
+            val marked = c.prepareStatement(
+                "SELECT COUNT(*) FROM tb_video WHERE deleted = 0 AND status = 1 AND mod1_state = 2"
+            ).use { ps -> ps.executeQuery().let { r -> r.next(); r.getInt(1) } }
+            val rows = c.prepareStatement(projection).use { ps ->
                 ps.executeQuery().let { r ->
                     buildList {
                         while (r.next()) add(
-                            KeyRow(
-                                title = r.getString(2) ?: "",
-                                year = r.getString(3),
-                                synopsis = r.getString(4),
-                                raw = r.getString(5) ?: ""
-                            )
+                            ProjectedRow(synopsis = r.getString(1), raw = r.getString(2) ?: "")
                         )
                     }
                 }
             }
+            rows to marked
         }
-        val total = withLibrary { c ->
-            c.prepareStatement("SELECT COUNT(*) FROM tb_video WHERE deleted = 0 AND status = 1")
-                .use { ps -> ps.executeQuery().let { r -> r.next(); r.getInt(1) } }
-        }
-        assertEquals("投影的条数与同一段谓词的条数必须一致（多取一列不许少一行）", total, rows.size)
+        assertTrue("一条待确认行都标不出来，这句守卫空转", marked > 0)
+        assertEquals("投影的条数与同一段谓词的条数必须一致（多取一列不许少一行）", marked, rows.size)
 
         val overlong = rows.count { it.raw.length > width }
-        assertTrue("预置片库里一条超长简介都没有，这句截断守卫空转", overlong > 0)
+        assertTrue("挑出来的都是最长简介，却没有一条超过 $width 字，这句截断守卫空转", overlong > 0)
         assertEquals("超长简介在投影里必须正好被截成 $width 字", overlong, rows.count { it.synopsis?.length == width })
         assertTrue("投影里不许出现超过 $width 字的简介", rows.none { (it.synopsis?.length ?: 0) > width })
 
@@ -160,7 +176,7 @@ class ReviewSynopsisWiringTest {
      */
     @Test
     fun `简介窗口宽度与推理侧的简介上限同源`() {
-        val width = synopsisWidths(queryOf("getReviewKeys")).first().toInt()
+        val width = synopsisWidths(queryOf("getReviewRows")).first().toInt()
         assertEquals(
             "Daos 的 SUBSTR 宽度与 Mod1Text.MAX_CHARS 不一致（两处必须一起改，改一处就分通道）",
             Mod1Text.MAX_CHARS, width
@@ -189,7 +205,7 @@ class ReviewSynopsisWiringTest {
     @Test
     fun `复查队列只对页内行跑推理`() {
         assertTrue(
-            "getReviewQueue 必须只对 picked.items 跑推理：整窗 rows.map 会让设置页/复查页卡二十秒",
+            "getReviewQueue 必须只对 picked.items 跑推理：整页 rows.map 会让没列出来的行一起算",
             repoSource("LocalRepository.kt").contains("picked.items.map")
         )
         val fn = repoFn("getReviewQueue")
@@ -201,17 +217,26 @@ class ReviewSynopsisWiringTest {
             "推理结果必须经 withVerdict 贴回 DTO（分数、理由、来路、三态同源）",
             fn.contains("dto.withVerdict(")
         )
+        assertTrue(
+            "模型没就位时必须原样用库内三态，不能拿旧通道把待确认（2）覆盖成符合（1）",
+            fn.contains("if (mod1 == null) picked.items")
+        )
     }
 
     @Test
     fun `计数按库内三态且不再逐条跑模型`() {
         val fn = repoFn("countReviewPending")
         assertTrue(
-            "countReviewPending 必须按 key.mod1State == FilterRouter.STATE_DOUBT 计",
-            fn.contains("key.mod1State == FilterRouter.STATE_DOUBT")
+            "countReviewPending 必须直接读 countReviewDoubtRows（与队列同谓词）",
+            fn.contains("db.videoDao().countReviewDoubtRows(reviewSinceMs())")
         )
+        assertFalse("countReviewPending 里不许再逐条判证据（needsAttentionOf）", fn.contains("needsAttentionOf("))
         assertFalse("countReviewPending 里不许再逐条打分（model.score）", fn.contains("model.score("))
-        assertFalse("countReviewPending 里不许再逐条判证据（suspectOf）", fn.contains("suspectOf("))
+        assertFalse("countReviewPending 里不许拉一窗行进来逐条数（getReviewKeys）", fn.contains("getReviewKeys("))
+        assertFalse(
+            "countReviewPending 不再看模型装没装：队列的入选判据在 SQL 上，两边必须同口径",
+            fn.contains("FilterModelSource.mod1(")
+        )
     }
 
     // ===================== 证据来源的四级判据（页面那句角标的唯一出处） =====================
@@ -262,10 +287,8 @@ class ReviewSynopsisWiringTest {
     }
 }
 
-/** 投影出来的一行（形状与 ReviewKeyRow 一致，另带整段原文用于比两种截断口径） */
-private data class KeyRow(
-    val title: String,
-    val year: String?,
+/** 投影出来的一行（形状与 ReviewRow 的简介两列一致，raw 用于比两种截断口径） */
+private data class ProjectedRow(
     val synopsis: String?,
     val raw: String
 )

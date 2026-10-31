@@ -100,7 +100,6 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onVideoClick: (Long) -> Unit,
     onAddSource: () -> Unit,
-    onOpenReview: () -> Unit,
     viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory)
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -256,9 +255,10 @@ fun SettingsScreen(
                             onVideoClick = onVideoClick
                         )
 
+                        // 复查就地展开：左列那行「待查 N 部」只是摘要，点进来就是完整队列，
+                        // 不再跳二级页（用户口径「采集复查不要二级页」）
                         SettingTab.REVIEW -> ReviewPanel(
-                            pending = state.reviewPending,
-                            onOpenReview = onOpenReview
+                            onDataChanged = viewModel::refreshReviewPending
                         )
 
                         SettingTab.STORAGE -> StoragePanel(
@@ -432,21 +432,6 @@ private fun FinishedPanel(finished: List<ProgressItemDto>, onVideoClick: (Long) 
         )
         SettingHint("这些剧已经看完了。想再看一遍，从这里进去就行。")
     }
-}
-
-@Composable
-private fun ReviewPanel(pending: Int, onOpenReview: () -> Unit) {
-    SettingHeader("采集复查")
-    SettingGroup {
-        SettingRow(
-            title = "采后复查",
-            value = if (pending > 0) "待查 $pending 部" else "无待查",
-            valueIsAccent = pending > 0,
-            showChevron = true,
-            onClick = onOpenReview
-        )
-    }
-    SettingHint("接口自己采回来的新片子进这里，逐条看过再决定留不留；退掉的片子不会再被采回来。")
 }
 
 @Composable
