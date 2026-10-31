@@ -2,6 +2,37 @@
 
 > **取证路径口径（2026-10-19 校正）**：本文早期条目的现场产物实际落在**工作区根**（本仓库上一级 `ae672c2c/`）的 `.test/`，原先写成仓库相对路径所以点不开，现已统一加一层为 `../.test/`。仓库内另有同名 `.test/`，装的是 2026-10-18 之后各轮取证（`qa-ld-r3/r4/r5`、`qa-q1-q5`、`qa-q3-q5`、`qa-endw1`、`qa-nav1`），那部分从仓库根直接可解析，不加 `../`。
 
+## v0.4.78-offline / versionCode 82（2026-10-31 打版；用户 10-31 装机请示选「放行装机（推荐）」、复查页页头裁定「改成简介为主」）
+
+**本版 = tag `v0.4.77-offline` 之后到交付包提交 `5c96eaf` 的 74 个提交**（73 个工作提交 + 1 个打版提交；按类型 31 feat / 22 docs / 10 fix / 9 test / 1 chore / 1 build）。
+此后只有文档提交（`e564862` 审查修正与本条发布说明），不改包体内容。领先条数现跑 `git rev-list --count v0.4.77-offline..HEAD`，本节不写死数值。主题两条：**MOD-1B 判断依据从题名扩到简介（双通道）**、**MOD-1C 把本地过滤模型换成 INT8 ONNX 并在机上跑三态判定**。
+
+- **MOD-1B 双通道（简介为主、题名兜底）**：`FilterFeatures` 增加 `t:`/`d:` 前缀通道，简介清洗补 HTML 实体兜底与尾随空白；教材按双通道装配（8 部剔除、层②退出）；`Learner` 双通道训练、`TrainMain` 元信息与 G0 门同步；app 侧简介打分、角标带证据来源、采集闸门接上。`assets/filter_model.txt` 随之重训：**46,099 → 113,242 B**，md5 `9210264c87e8d7bf17f832d6f6e58cfa` → **`04011e4c6935c19df95878bff15ad296`**。
+- **MOD-1C 上机（INT8 ONNX）**：新增离线训练/量化管线（`tools/mod1c/`，产物入 `assets/mod1/`）与 Android 接入（B1–B13）。
+  - 资产：`assets/mod1/model_int8.onnx` **13,165,692 B** / `bacacde777fe7f0d422bd7da469750b4`、`assets/mod1/vocab.txt` **109,540 B** / `3b5b76c4aef48ecf8cb3abaafe960f09`（包内两件与源逐字节相同）。
+  - 依赖：`com.microsoft.onnxruntime:onnxruntime-android:1.20.0`；`BuildConfig.MOD1_ENABLED` 由 `-Pmod1.onnx` 决定、默认 `true`。**`-Pmod1.onnx=false` 只翻开关，不剥离 `assets/mod1/*` 与 `libonnxruntime*.so`**。
+  - 三态（`FilterRouter`）：符合度 `>= 0.85` 留（`status=1 / mod1_state=1`）；`<= 0.25` 拒（`status=0 / mod1_state=0`，不进目录）；其余待确认（`status=1 / mod1_state=2`）。阈值是 `0.85 / 0.25` 两个常量，**日志里的「阈值 1.01」是旧 n-gram 通道的 `blockThreshold`，不可达 ⇒ 旧通道永不拦停**。
+  - 库表升到 **v3**：`tb_video` 新列 `mod1_state INTEGER NOT NULL DEFAULT 1`；`AppMigrations` 注册 `V1_TO_V2` + `V2_TO_V3`。**迁移没有完成日志**（`AppMigrations.kt` 内 `Log.` 调用数 = 0），成功只能由「库能打开 + 库内状态」证明。
+- **采集与补判**：`CollectorService` 按三态写库，日志分两族——`:478`「模型判不符合…拦停待审」与 `:230`「…拦停配额已用满…照收」，后者是正常行为，不能读成闸门失效；存量补判 Worker 按 id 游标、20 条一批、过同一写闸。**补判把「判不符合」写成 `status=0`，这些条目会从目录消失、其续播进度也被一并抹掉**（用户 10-31 裁定接受）。
+- **复查页**：只列模型拿不准的新采条目，游标推到扫描边界；角标 `模型判待确认 · 符合度 N%`；拦截分区文案 `共 N 条，这里显示 M 条。`；页头按用户裁定改为「只列模型拿不准的新采条目：**简介像非红（简介不足时看题名）**，或者豆瓣证据有缺口。」
+- **trainer 同步**：`scoreLibrary` 复核口切到 ONNX 符合度语义（与 app 共用同一份 `model_int8.onnx`，阈值直接引用 `FilterRouter.FIT_LINE/REJECT_LINE`，trainer 侧无第二份常量）；全库前向 ≈19 s/程（切换前每键 57–95 s），verdict 按 `(题名, 简介)` 记忆化。`Retrain.kt` 的 `0.90/0.75` 仍数旧 n-gram 通道的非红置信度命中，属已裁定的不同来源缺口，本版未动。
+- **片库内容**：`assets/redtv.db` **未变**（15,364,096 B / `a889748e64c84d3d59fc287ebdfcd5e0`，872 活 / 473 墓碑 / 总 1345 / schema v1）。**全新安装会走 v1→v2→v3 两跳迁移，这条路径本版未验收**（见缺口）。
+- **交付件**：`C:/tmp/mod1c/dist/redtv-0.4.78-offline-arm64.apk` — **31,463,748 B** / md5 **`f5a1ded3a4595eb2a1243ab7ebccc0b2`**（≤ 36,700,160 B 上限，余量 5,236,412 B）。**尚未归档到 `release/`、未打 tag、未 push——交付时机由用户定。**
+- **体积差如实归因**（对 v0.4.77 交付包 8,200,351 B 净 **+23,263,397 B**，条目 470 → 476）：`lib/` 新增 4 个 ONNX 原生库压缩后 **+12,716,653 B**（`libonnxruntime.so` 6,283,488 + 5,827,049，JNI 310,575 + 295,541；交付只含 arm64-v8a / armeabi-v7a）；`assets/mod1/model_int8.onnx` **+10,427,482 B**（压缩后）、`vocab.txt` **+54,707 B**；`classes.dex` 2,217,440 → 2,271,368（**+53,928**）；`assets/filter_model.txt` 6,528 → 15,772（**+9,244**，未压缩 46,099 → 113,242）；`baseline.prof` **−15**；余下 1,398 B 为签名摘要与新增条目目录开销。`assets/redtv.db` 长度/内容均未动。
+- **签名**：`apksigner verify --print-certs` → `CN=redtv, OU=redtv, O=redtv, C=CN`，SHA-256 `a9ee7c6ddb4a0ecd508eca8ee69f7708d4d860124b6236e7719e8f0ab5e7c6c7`（与 v0.4.76 / v0.4.77 同一正式密钥，可覆盖安装）。包内版本 `versionCode='82' versionName='0.4.78-offline'`、`minSdk 21` / `targetSdk 34` / `compileSdk 34`。
+- **门禁（08:41 页头文案改动之后重跑，08:41:54–08:44:31）**：`:app:testDebugUnitTest` **109 套件 / 965 tests / 0 skipped / 0 failures / 0 errors**；`:tools:trainer:test` **27 套件 / 349 tests / 0/0/0**（合计 136 套件 1314 tests）。`:app:lintRelease` **0 error / 16 warning**（只记 warning，不做基线、不为清零去动）。
+- **雷电设备轮 r-B13b-ld-1（2026-10-31 08:43–09:16，25060RK16C / Android 9 / `emulator-5554`，覆盖安装 v0.4.77→v0.4.78，数据保留）**：
+  - 版本×机型×轮次×落地数 = **v0.4.78-offline × 雷电 25060RK16C × r-B13b-ld-1 × 5 落地 / 2 部分落地 / 1 未覆盖**。
+  - 补判整轮：1255 行（1228 符合 / 3 待确认 / 24 不符合），日志 `08:48:21.210 I Mod1Backfill: 筛查完成 1255/1255（符合 1228 · 待确认 3 · 不符合 24）`。
+  - 库侧三段：装前 v2 / `7fe84cbb…` / 活 1255（无该列）→ 迁移后 v3 / `4caf5941…` / 活 1231 / `integrity_check=ok` → 采集后活 1232；三态 `24 / 1228 / 3` → `24 / 1229 / 3`。
+  - 首页目录 UI 1226 → 1227（旁证）；复查页 `待查 364 部`、拦截分区 `共 24 条，这里显示 24 条`；《义海》(id 1641) 角标 `模型判待确认 · 符合度 36%`。
+  - 采集汇总：`09:00:49.527 全量采集完成[ALL_OK]: 总计扫描1533, 新增1, 重复81, 线路694, 拒绝1451`。四份 logcat 共 962,728 B（末份 3,227 行），`FATAL EXCEPTION` = 0、`E AndroidRuntime` = 0。
+  - **回退件**：升级前备份 80,556,032 B / `cbd61dfe21e27ff65ce868038134806f`（v2，**只能配旧包**：新包 `LibraryBackupGate` 会判 SCHEMA_MISMATCH）；旧包 `old-v0.4.77-base.apk` 8,200,351 B / `64daece44deb61c08b625bf972d06626`。**本轮未回退，设备保持 v0.4.78。**
+- **未覆盖 / 已知缺口（照实列，详见 `docs/superpowers/specs/evidence/2026-10-29-mod1c/device-round.md`）**：
+  ①「实采非红被拦」本轮 A/B 族均 0 行，未覆盖；②本轮唯一新增是**谍战剧**《真探·一九四九》(id 1779)，**抗战剧形态未采到**；③第 5/6 项「首页搜得到 / 搜索 0 条」两个半项——App 无用户可见搜索入口，未覆盖；④**V1→V2 迁移与「随包 v1 库全新安装」路径未验收**（本机只走 V2→V3）；⑤迁移完成日志代码内本就没有；⑥补判日志分子是 run 本地计数，整轮分布以 SQL 为准。
+  另：MOD-1B 遗留的「模型判『不要』的及时删除」按用户裁定只登记、等模型完善后再做；B11 五项设备面、`R-B10-fix-3` 文档锚点、`Retrain` 不同来源缺口、x86_64 分支保留均维持登记不动。
+- **tag / push**：本版**未打 tag、未 push**（分支无 upstream）。
+
 ## v0.4.77-offline / versionCode 81（2026-10-28 打版；用户原话「打板」）
 
 **本版 = tag `v0.4.76-offline` 之后的 20 个工作提交（7 个 CERT 证书普查 + 1 个闭环 spec + 12 个 MOD-1 裁决闭环），另加 1 个打版提交**
