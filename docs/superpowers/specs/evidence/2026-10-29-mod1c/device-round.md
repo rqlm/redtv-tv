@@ -13,12 +13,12 @@
 | 2 | 补判前后可见数 | **落地** | 前 1255 → 后 1231（−24，正是被判不符合的 24 条）；`mod1_state=1` 1228；首页 1226 |
 | 3 | 复查页两族计数 | **落地** | 设置页「待查 364 部」；复查页拦截分区「共 24 条，这里显示 24 条。」 |
 | 4 | 实采一条非红 → 被拦 | **未覆盖** | 本轮采集 A 族（`拦停待审`）0 行、B 族（`拦停配额已用满`）0 行；本轮没有新采到会被模型判不符合的条目 |
-| 5 | 实采一条抗战剧 → 正常入库 | **落地** | 本轮新增 1 部《真探·一九四九》（id 1779，百度资源），`status=1 AND deleted=0 AND mod1_state=1`，首页轮播与目录可见（1227 部） |
+| 5 | 实采一条抗战剧 → 正常入库 | **部分落地** | 本轮新增 1 部《真探·一九四九》（id 1779，百度资源），但库内 `category=谍战`（`type_name=大陆剧`、`red_theme=1`），**不是抗战剧**，该形态本轮未覆盖；它 `status=1 AND deleted=0 AND mod1_state=1`、不在 A/B 两族，首页轮播与目录可见（1227 部）；「首页搜得到」半项同 §5.4 未覆盖（App 无搜索 UI） |
 | 6 | 待确认不出现在首页与搜索结果 | **部分落地** | 角标、库内状态、读路径谓词三项落地；「首页搜索」半项**未覆盖**（App 无用户可见搜索入口，见 §5.4） |
 | 7 | FATAL 0 | **落地** | 3,227 行全量 logcat：`FATAL EXCEPTION` 0、`E AndroidRuntime` 0 |
 | 8 | 迁移判据 | **落地** | `user_version=3`、`integrity_check=ok`、`mod1_state` 存在且默认 1、identity_hash 由 `7fe84cbb…` 变为 `4caf5941…`；**本次只执行 V2→V3 一跳** |
 
-旁证（第 9 项）：`FilterModelSource` 两条「过滤模型就位」、零「MOD-1C 资产缺失或读坏」（见 §4.3）。
+旁证（第 9 项）：`FilterModelSource` 两个进程各一条「过滤模型就位」（四份抓取各见 1 次）、零「MOD-1C 资产缺失或读坏」（见 §4.3）。
 
 ## 2. 交付件与雷电包（分两行）
 
@@ -31,7 +31,8 @@
 - 设备 `pm path com.redtv.tv` → `adb pull` 得到的 `installed-v0.4.78-base.apk` = 38,924,794 B / md5 `9370edd84a45ae4e5dc4aa5a0811ccc6`，**与 emu 包逐字节相同**。
 - 回退用旧包 `old-v0.4.77-base.apk` = 8,200,351 B / md5 `64daece44deb61c08b625bf972d06626`（从设备 `base.apk` 拉回）。
 - **md5 与 B13a 台账不同，是重建所致（如实披露）**：B13a 记录的是 31,463,732 B / `20ae5202…`（emu 38,924,769 B / `6a91566d…`）；用户批准把复查页页头改成「简介为主」后（`ReviewScreen.kt:75`，08:41），重跑了门禁并重建两包：app 109 套件 / 965 tests / 0 failures / 0 errors、trainer 27 套件 / 349 tests / 0/0、`lintRelease` 0 errors / 16 warnings（08:44），重建后的字节/md5 即上表。
-- 回退开关包 `scratch/redtv-0.4.78-offline-nomod1-emu.apk` = 38,918,273 B / md5 `f7e4587e6480c82907c6bd1b3207d292`，**不在 `dist/`**。
+- 回退开关包 `scratch/redtv-0.4.78-offline-nomod1-emu.apk` = 38,918,273 B / md5 `f7e4587e6480c82907c6bd1b3207d292`，**不在 `dist/`**；B13a 记录的是 38,918,250 B / `ae587895…`，同样因这次页头文案重建而变化（差 23 B）。
+- **提交面披露（与简报 §4.2 的偏离）**：提交 `5c96eaf` 实际含 **3 个文件**。除简报所列 `app/build.gradle.kts` 与本报告外，还含 `app/src/main/java/com/redtv/tv/feature/settings/ReviewScreen.kt` 的页头文案一行（`题名像非红` → `简介像非红（简介不足时看题名）`）。该改动是用户在本任务前置四件中放行的第 4 件，非本轮擅改；但它必须与重建后的包同批入库，故提交面比简报的「两件」多一件。
 - 披露：`-Pmod1.onnx=false` 只把 `BuildConfig.MOD1_ENABLED` 置 false（`FilterModelSource.mod1()` 直接返回 null），**不会剥离** `assets/mod1/*` 与 `libonnxruntime*.so`；两包体积只差 6,521 B 即是旁证。
 
 ## 3. 包内 `lib/` 与模型资产清单
@@ -61,7 +62,7 @@
 
 **口径**：分子 `1255/1255` 与三态是**本 run 进程内计数**；整轮分布以 §5 的导出库 SQL 为准，两者本轮恰好一致。
 
-### 4.2 采集判定（A 族）
+### 4.2 采集判定（A/B 族均 0 行，无原文可摘）
 
 本轮四份 logcat（`logcat-after-install.txt` 68,880 B、`logcat-poll1.txt` 70,801 B、`logcat-collect1.txt` 395,683 B、`logcat-final-20261031-0912.txt` 427,364 B）逐行统计：
 
@@ -77,7 +78,7 @@ grep -h "拦停配额已用满"  *.txt | wc -l   → 0   # B 族 CollectorServic
 10-31 09:00:49.527  2969  2989 I CollectorService: 全量采集完成[ALL_OK]: 总计扫描1533, 新增1, 重复81, 线路694, 拒绝1451
 ```
 
-⇒ 第 4 项评为**未覆盖**：本轮唯一新增条目是抗战剧（第 5 项），没有新采到被模型判不符合的条目；A/B 两族都不是「闸门失效」，而是本轮样本里没有这一族。**没有用存量 24 条拦停冒充实采。**
+⇒ 第 4 项评为**未覆盖**：本轮唯一新增条目是谍战剧《真探·一九四九》（第 5 项），没有新采到被模型判不符合的条目；A/B 两族都不是「闸门失效」，而是本轮样本里没有这一族。**没有用存量 24 条拦停冒充实采。** 简报 §4.1 第 4 件要求的 A 族原文在本轮是空集，故无原文可摘（不是漏贴）。
 
 ### 4.3 模型就位
 
@@ -130,7 +131,7 @@ SQLITE=/c/Users/Administrator/AppData/Local/Android/Sdk/platform-tools/sqlite3.e
 
 - `getCatalogKeys()` = `status=1 AND deleted=0 AND mod1_state=1`（`Daos.kt:209-213`）。
 - 采集后 1229 条符合目录谓词；再按 `WatchProgressRules.isFinished`（末集 + ≥85% 时长）剔掉 2 部已看完：`女子军魂`（32/32 集，2719/2719 秒）、`赤途医心`（15/15 集，584/584 秒）。
-- 1229 − 2 = **1227**，与首页「全部影视 (1227部)」一致（`ui-w1.xml`、`ui-w2.xml`）。采集前为 1228 − 2 = **1226**（`ui-cur.xml`、`u-home-catalog4.xml`，08:53–08:54）。
+- 1229 − 2 = **1227**，与首页「全部影视 (1227部)」一致（`ui-w1.xml` 09:04、`ui-w2.xml` 09:04）。采集前为 1228 − 2 = **1226**（`u-home-catalog4.xml` 08:54、`ui-cur.xml` 08:56）。
 
 ### 5.3 复查页两族
 
@@ -151,16 +152,18 @@ SQLITE=/c/Users/Administrator/AppData/Local/Android/Sdk/platform-tools/sqlite3.e
   - 临时态 `pre/redtv-prefs-mark.xml` 1,215 B / md5 `9418b45e79a9ccb8da918fd515f3724a`（含 `<long name="review_mark" value="1792460092094" />`）；
   - 还原后设备 `redtv.xml` md5 `c2d22f94dff79bfb15e712d68dea5d91`，`grep -c review_mark` = 0（09:19 复验）；设置页回到「待查 364 部」（`ui-s48.xml`）。
 
-### 5.5 第 5 项样本（真探·一九四九）
+### 5.5 第 5 项样本（真探·一九四九，**谍战**）
 
 ```sql
-SELECT id,title,year,status,deleted,mod1_state,source_site_id,create_time
+SELECT id,title,year,category,type_name,red_theme,status,deleted,mod1_state,source_site_id,create_time
   FROM tb_video WHERE id=1779;
-→ 1779|真探·一九四九|2026|1|0|1|1|1793408233301
+→ 1779|真探·一九四九|2026|谍战|大陆剧|1|1|0|1|1|1793408233301
 ```
 
+- **剧种如实**：`category=谍战`、`type_name=大陆剧`；`red_theme=1` 只说明它属红色题材，**不是抗战剧**。简报 §3.5 要求的「实采一条抗战剧」本轮没有样本（升级前库 `MAX(id)=1778`，本轮唯一新增就是 id 1779），故该形态**未覆盖**；本条只能作「同属红线口径的谍战剧正常入库」的正向旁证。
 - `source_site_id=1` 与「百度资源 完成: 扫描80, 新增1…」对齐；`create_time` 落在本轮采集窗口内。
-- 首页轮播 `ui-r3.xml` 有 `真探·一九四九`，目录计数 1227 已含该条。
+- 首页轮播 `ui-r3.xml` 有 `真探·一九四九`，目录计数 1227 已含该条；该条不在 A/B 两族日志中。
+- **「首页搜得到」半项未覆盖**：同 §5.4，仓库内无用户可见搜索 UI（`grep "搜索" app/src/main` 无 UI 命中），无法执行搜索验证；以轮播/目录命中 + `mod1_state=1` 作替代旁证。
 
 ## 6. 迁移
 
@@ -182,11 +185,15 @@ SELECT id,title,year,status,deleted,mod1_state,source_site_id,create_time
 
 `ReviewQueue.LINE`（`ReviewQueue.kt:9`）与 `ScoreLibrary.DEFAULT_THRESHOLD`（`ScoreLibrary.kt:45`）都是 `FilterRouter.REJECT_LINE` 的直接引用，trainer 编译同一份源码，因此「档线两份常量互钉」在编译期即不可能；`Retrain.kt:44-45` 的 `0.90`/`0.75` 是新旧模型 delta 门槛，来源与语义都不同，不参与这个「互钉」问题。
 
+> 括注（按代码实测补正）：`Retrain.kt` 的 `LINE_090`/`LINE_075` 在代码注释里的口径是「**旧 n-gram 通道的非红置信度命中**」（`suspectsAt` 的 `>=` 比较，字面量钉死 `retrain_history.tsv` 的生成口径），不是「新旧模型 delta 门槛」。上句按简报 §4.1 第 8 条逐字保留，此括注仅避免误读。
+
 ## 附：本轮未覆盖与已知缺口（照实列出）
 
 1. 第 4 项「实采非红被拦」：本轮 A 族 0 行，未覆盖。
-2. 第 6 项「首页搜索」半项：App 无用户可见搜索入口，未覆盖。
-3. V1→V2 迁移与「随包 v1 库全新安装」路径：本设备轮未覆盖（设备只走 V2→V3）。
-4. 迁移完成日志：代码内本就没有，只能靠库状态证明。
-5. 补判日志分子是 run 本地计数，整轮分布以 §5 SQL 为准。
-6. 交付件 md5 `f5a1ded3…` 是页头文案改动后的重建值，与 B13a 台账的 `20ae5202…` 不同（原因见 §2）。
+2. 第 5 项「实采一条抗战剧」形态：本轮唯一新增是谍战剧《真探·一九四九》（`category=谍战`），抗战剧形态未覆盖；该条本身入库正常，只能作谍战口径的正向旁证。
+3. 第 5 项「首页搜得到」半项与第 6 项「首页搜索」半项：App 无用户可见搜索入口，均未覆盖。
+4. V1→V2 迁移与「随包 v1 库全新安装」路径：本设备轮未覆盖（设备只走 V2→V3）。
+5. 迁移完成日志：代码内本就没有，只能靠库状态证明。
+6. 补判日志分子是 run 本地计数，整轮分布以 §5 SQL 为准。
+7. 交付件 `f5a1ded3…`、emu 包 `9370edd8…`、scratch 降级包 `f7e4587e…` 都是页头文案改动后的重建值，与 B13a 台账的 `20ae5202…` / `6a91566d…` / `ae587895…` 不同（原因见 §2）。
+8. 提交 `5c96eaf` 为 3 文件（含用户放行的 `ReviewScreen.kt` 页头文案一行），与简报 §4.2 的「两件」不符，已在 §2 披露。
