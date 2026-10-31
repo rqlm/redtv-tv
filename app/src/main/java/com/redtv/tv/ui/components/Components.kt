@@ -2,6 +2,7 @@ package com.redtv.tv.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -32,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -42,7 +44,21 @@ import com.redtv.tv.core.data.VideoBriefDto
 import com.redtv.tv.core.util.ErrorClassifier
 import com.redtv.tv.ui.theme.RedDeep
 
-/** 海报卡片：遥控器聚焦时放大+金色描边，适老高对比。
+/** 海报卡聚焦视觉的颜色决策（ARGB）：抽出来是为了让"白框 + 白底黑字"能在 JVM 里离线钉住 */
+internal object VideoCardStyle {
+    private const val WHITE = 0xFFFFFFFFL
+    private const val BLACK = 0xFF000000L
+    private const val TRANSPARENT = 0x00000000L
+
+    /** 聚焦描边色；null 表示未聚焦，调用方必须整条不画（`border(0.dp)` 是发丝线不是无边框） */
+    fun borderArgb(highlighted: Boolean): Long? = if (highlighted) WHITE else null
+
+    fun titleBackgroundArgb(highlighted: Boolean): Long = if (highlighted) WHITE else TRANSPARENT
+
+    fun titleTextArgb(highlighted: Boolean, normalTextArgb: Long): Long = if (highlighted) BLACK else normalTextArgb
+}
+
+/** 海报卡片：遥控器聚焦时放大 + 白色整卡描边，标题变白底黑字条（用户 2026-10-31 选定）。
  *  [forceFocused] 让卡片在焦点树没落上来时也按聚焦态画（首页冷启动抢焦失败的兜底，见 HomeScreen） */
 @Composable
 fun VideoCard(
@@ -54,12 +70,19 @@ fun VideoCard(
 ) {
     var focused by remember { mutableStateOf(false) }
     val highlighted = focused || forceFocused
+    val borderArgb = VideoCardStyle.borderArgb(highlighted)
+    val onSurfaceArgb = MaterialTheme.colorScheme.onSurface.toArgb()
     Column(
         modifier = modifier
             .onFocusChanged { focused = it.hasFocus }
             .scale(if (highlighted) 1.06f else 1.0f)
             .clip(RoundedCornerShape(10.dp))
             .background(MaterialTheme.colorScheme.surface)
+            // 聚焦框包住海报和标题整卡；未聚焦时整条不挂，绝不能写 border(0.dp)（那是恒 1px 发丝线）
+            .then(
+                if (borderArgb != null) Modifier.border(3.dp, Color(borderArgb), RoundedCornerShape(10.dp))
+                else Modifier
+            )
             .clickable(onClick = onClick)
             .padding(6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -78,14 +101,6 @@ fun VideoCard(
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize()
             )
-            if (highlighted) {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    shape = RoundedCornerShape(8.dp),
-                    color = Color.Transparent,
-                    border = BorderStroke(3.dp, MaterialTheme.colorScheme.secondary)
-                ) {}
-            }
             if (badge != null) {
                 CornerChip(text = badge, alignment = Alignment.TopStart, background = Color(0xCC000000))
             }
@@ -100,11 +115,23 @@ fun VideoCard(
         Text(
             text = video.title,
             style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = Color(VideoCardStyle.titleTextArgb(highlighted, onSurfaceArgb.toLong())),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 8.dp)
+            modifier = Modifier
+                .padding(top = 8.dp)
+                .then(
+                    // 聚焦时标题从"卡下方的普通文字"变成贴底的白底黑字条（参考 App 的观感）
+                    if (highlighted) Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Color(VideoCardStyle.titleBackgroundArgb(true)),
+                            RoundedCornerShape(6.dp)
+                        )
+                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                    else Modifier
+                )
         )
     }
 }
