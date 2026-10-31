@@ -22,8 +22,8 @@ internal data class HomeHeaderFlags(
  */
 internal object HomeGrid {
 
-    /** 栅格列数：与改造前的手动 4 列布局逐像素一致 */
-    const val COLUMNS = 4
+    /** 栅格列数（5 列）：行分片、全局下标、焦点行定位都只认这一个常量 */
+    const val COLUMNS = 5
 
     /** 只有带这个前缀的焦点键才落在网格行上；其余（resume-/latest-/banner/settings）都在页头 */
     const val GRID_PREFIX = "grid-"

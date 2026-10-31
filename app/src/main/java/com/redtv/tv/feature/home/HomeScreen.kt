@@ -1043,9 +1043,9 @@ private fun ContinueWatchRow(
     }
 }
 
-/** 网格的一行：最多 4 张卡，卡片等宽、末列接边到回顶按钮，不满 4 格用等高空 Box 占位保持等宽。
+/** 网格的一行：最多 5 张卡，卡片等宽、末列接边到回顶按钮，不满 5 格用等高空 Box 占位保持等宽。
  *  改造前这些行由 AllVideosGrid 在一个 Column 里逐行组合，现在每行是一个 LazyColumn item——
- *  行内的几何（weight(1f) + spacedBy(16) + 200dp 占位）与改造前逐像素一致 */
+ *  行内仍是 weight(1f) 等宽 + spacedBy(16) 的排布，卡片宽度随 [HomeGrid.COLUMNS] 变化 */
 @Composable
 private fun VideoGridRow(
     videos: List<VideoBriefDto>,
@@ -1069,7 +1069,7 @@ private fun VideoGridRow(
                         .weight(1f)
                         // 第一列单独接一条：最新入库栏按【下】要落进网格，落点就是首行首张
                         .then(if (colIndex == 0) firstCardEdgeModifier else Modifier)
-                        // 挂在本行**实际存在的最后一张**卡上，不是写死第 4 列：末行不满四张时，
+                        // 挂在本行**实际存在的最后一张**卡上，不是写死第 5 列：末行不满五张时，
                         // 最右边那张才是"按右进回顶、按左回网格"的那一格（回顶按钮就在它右边）
                         .then(if (colIndex == videos.size - 1) lastColumnEdgeModifier else Modifier)
                         .then(focusMod(HomeGrid.GRID_PREFIX + video.id))

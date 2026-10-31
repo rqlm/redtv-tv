@@ -91,8 +91,9 @@ class HomeGridTest {
         assertEquals(0, HomeGrid.gridRowCount(0))
         assertEquals(1, HomeGrid.gridRowCount(1))
         assertEquals(1, HomeGrid.gridRowCount(4))
-        assertEquals(2, HomeGrid.gridRowCount(5))
-        assertEquals(219, HomeGrid.gridRowCount(876))
+        assertEquals(1, HomeGrid.gridRowCount(5))
+        assertEquals(2, HomeGrid.gridRowCount(6))
+        assertEquals(176, HomeGrid.gridRowCount(876))
     }
 
     @Test
@@ -102,21 +103,21 @@ class HomeGridTest {
     }
 
     @Test
-    fun `按行切片每行四张`() {
-        val all = ids(9)
-        assertEquals(listOf(1000L, 1001L, 1002L, 1003L), HomeGrid.rowSlice(all, 0))
-        assertEquals(listOf(1004L, 1005L, 1006L, 1007L), HomeGrid.rowSlice(all, 1))
+    fun `按行切片每行五张`() {
+        val all = ids(12)
+        assertEquals(listOf(1000L, 1001L, 1002L, 1003L, 1004L), HomeGrid.rowSlice(all, 0))
+        assertEquals(listOf(1005L, 1006L, 1007L, 1008L, 1009L), HomeGrid.rowSlice(all, 1))
     }
 
     @Test
-    fun `末行不满四张就几张`() {
-        val all = ids(9)
-        assertEquals(listOf(1008L), HomeGrid.rowSlice(all, 2))
+    fun `末行不满五张就几张`() {
+        val all = ids(12)
+        assertEquals(listOf(1010L, 1011L), HomeGrid.rowSlice(all, 2))
     }
 
     @Test
     fun `行起点越界返回空`() {
-        assertTrue(HomeGrid.rowSlice(ids(9), 3).isEmpty())
+        assertTrue(HomeGrid.rowSlice(ids(12), 3).isEmpty())
     }
 
     @Test
@@ -124,12 +125,12 @@ class HomeGridTest {
         val all = ids(9)
         // 第 0 张在第一行
         assertEquals(6, HomeGrid.focusKeyToRowItem("grid-1000", all, headerCount = 6))
-        // 第 3 张仍在第一行
-        assertEquals(6, HomeGrid.focusKeyToRowItem("grid-1003", all, headerCount = 6))
-        // 第 4 张起进第二行
-        assertEquals(7, HomeGrid.focusKeyToRowItem("grid-1004", all, headerCount = 6))
-        // 第 8 张在第三行
-        assertEquals(8, HomeGrid.focusKeyToRowItem("grid-1008", all, headerCount = 6))
+        // 第 4 张仍在第一行
+        assertEquals(6, HomeGrid.focusKeyToRowItem("grid-1004", all, headerCount = 6))
+        // 第 5 张起进第二行
+        assertEquals(7, HomeGrid.focusKeyToRowItem("grid-1005", all, headerCount = 6))
+        // 第 8 张仍在第二行
+        assertEquals(7, HomeGrid.focusKeyToRowItem("grid-1008", all, headerCount = 6))
     }
 
     @Test
@@ -158,8 +159,8 @@ class HomeGridTest {
 
     @Test
     fun `重复id取第一个命中`() {
-        val dup = listOf(5L, 9L, 7L, 8L, 5L)
-        // id=5 第一次出现在下标 0 → 第一行；若误取最后一个命中（下标 4）会滚到第二行
+        val dup = listOf(5L, 9L, 7L, 8L, 6L, 5L)
+        // id=5 第一次出现在下标 0 → 第一行；若误取最后一个命中（下标 5）会滚到第二行
         assertEquals(6, HomeGrid.focusKeyToRowItem("grid-5", dup, headerCount = 6))
     }
 
@@ -175,7 +176,7 @@ class HomeGridTest {
     }
 
     @Test
-    fun `列数可覆盖默认四列`() {
+    fun `列数可覆盖默认五列`() {
         // 显式传非默认 columns，证明三处函数真按传入列数算，而不是把 COLUMNS 写死在函数体里
         assertEquals(3, HomeGrid.gridRowCount(7, columns = 3))
         val five = ids(5, idBase = 1L)
@@ -190,9 +191,9 @@ class HomeGridTest {
         val all = ids(9)
         // 与 focusKeyToRowItem 的唯一区别：这里返回「第几行」，页头多厚都不参与
         assertEquals(0, HomeGrid.focusKeyToRowIndex("grid-1000", all))
-        assertEquals(0, HomeGrid.focusKeyToRowIndex("grid-1003", all))
-        assertEquals(1, HomeGrid.focusKeyToRowIndex("grid-1004", all))
-        assertEquals(2, HomeGrid.focusKeyToRowIndex("grid-1008", all))
+        assertEquals(0, HomeGrid.focusKeyToRowIndex("grid-1004", all))
+        assertEquals(1, HomeGrid.focusKeyToRowIndex("grid-1005", all))
+        assertEquals(1, HomeGrid.focusKeyToRowIndex("grid-1008", all))
     }
 
     @Test
@@ -213,8 +214,8 @@ class HomeGridTest {
 
     @Test
     fun `行下标重复id取第一个命中`() {
-        val dup = listOf(5L, 9L, 7L, 8L, 5L)
-        // 取第一个命中 → 第 0 行；若误取最后一个命中（下标 4）会算成第 1 行
+        val dup = listOf(5L, 9L, 7L, 8L, 6L, 5L)
+        // 取第一个命中 → 第 0 行；若误取最后一个命中（下标 5）会算成第 1 行
         assertEquals(0, HomeGrid.focusKeyToRowIndex("grid-5", dup))
     }
 
@@ -258,11 +259,15 @@ class HomeGridTest {
             row.forEachIndexed { column, id ->
                 val global = HomeGrid.cardIndex(rowIndex, column)
                 assertEquals("第 $rowIndex 行第 $column 列", id, all[global])
-                // 全局下标连续铺满，末行不足四张也不留空洞
+                // 全局下标连续铺满，末行不足五张也不留空洞
                 assertEquals(rowIndex * HomeGrid.COLUMNS + column, global)
             }
         }
-        assertEquals(all.size - 1, HomeGrid.cardIndex(HomeGrid.gridRowCount(all.size) - 1, 0))
+        // 末行起点 = 行号 × 列数；最后一张的全局下标由它在本行的列位算出（37 除 5 余 2，末行两张）
+        val lastRowIndex = HomeGrid.gridRowCount(all.size) - 1
+        val lastRowSlice = HomeGrid.rowSlice(all, lastRowIndex)
+        assertEquals(lastRowIndex * HomeGrid.COLUMNS, HomeGrid.cardIndex(lastRowIndex, 0))
+        assertEquals(all.size - 1, HomeGrid.cardIndex(lastRowIndex, lastRowSlice.lastIndex))
     }
 
     @Test
@@ -282,19 +287,19 @@ class HomeGridTest {
     fun `六千条目录最后一行仍能定位`() {
         // 改造前首页只取前 1500 条；分页化后目录是全量，深处的行必须算得出来
         val all = ids(6000, idBase = 1L)
-        assertEquals(1500, HomeGrid.gridRowCount(all.size))
+        assertEquals(1200, HomeGrid.gridRowCount(all.size))
         val lastRow = HomeGrid.gridRowCount(all.size) - 1
-        // 最后一张（位次 5999）落在第 1499 行 → item = 页头 + 1499
+        // 最后一张（位次 5999）落在第 1199 行 → item = 页头 + 1199
         assertEquals(lastRow, HomeGrid.focusKeyToRowIndex("grid-6000", all))
         assertEquals(6 + lastRow, HomeGrid.focusKeyToRowItem("grid-6000", all, headerCount = 6))
         assertEquals(5999, HomeGrid.cardIndex(lastRow, HomeGrid.COLUMNS - 1))
         assertTrue(HomeGrid.rowSlice(all, lastRow).contains(6000L))
-        // 6000 正好整除四列；再多一条就成了「尾行只剩一张」，深处的末行也不能算错
+        // 6000 正好整除五列；再多一条就成了「尾行只剩一张」，深处的末行也不能算错
         val odd = ids(6001, idBase = 1L)
-        assertEquals(1501, HomeGrid.gridRowCount(odd.size))
-        assertEquals(listOf(6001L), HomeGrid.rowSlice(odd, 1500))
-        assertEquals(6 + 1500, HomeGrid.focusKeyToRowItem("grid-6001", odd, headerCount = 6))
-        assertEquals(6000, HomeGrid.cardIndex(1500, 0))
+        assertEquals(1201, HomeGrid.gridRowCount(odd.size))
+        assertEquals(listOf(6001L), HomeGrid.rowSlice(odd, 1200))
+        assertEquals(6 + 1200, HomeGrid.focusKeyToRowItem("grid-6001", odd, headerCount = 6))
+        assertEquals(6000, HomeGrid.cardIndex(1200, 0))
     }
 
     @Test
