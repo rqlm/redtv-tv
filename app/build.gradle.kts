@@ -54,8 +54,8 @@ android {
         applicationId = "com.redtv.tv"
         minSdk = 21
         targetSdk = 34
-        versionCode = 81
-        versionName = "0.4.77-offline"
+        versionCode = 82
+        versionName = "0.4.78-offline"
         // 交付只带两套 ABI；雷电验证包用 -Pmod1.abix86=true 额外加 x86_64，不进交付件
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
