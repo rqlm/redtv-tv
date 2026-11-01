@@ -74,7 +74,8 @@ internal fun ReviewPanel(
             )
             if (state.items.isEmpty()) {
                 // 空态也得有焦点落点：这一组没有可点行时遥控器按【右】进不来，
-                // 人只会以为这一组是坏的（与「关于」里那段说明同一手法）
+                // 人只会以为这一组是坏的。（「关于」那一屏 2026-11-01 已裁定纯看不给焦点，
+                // 不再是同一手法）
                 SettingGroup(focusable = true) {
                     SettingHint("自上次复查以来没有模型判「待确认」的新条目。")
                 }

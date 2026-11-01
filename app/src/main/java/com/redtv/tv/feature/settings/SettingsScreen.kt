@@ -30,6 +30,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -145,6 +146,29 @@ fun SettingsScreen(
     // 老人只会以为"我按了一下键，页面自己跑了"。
     val railFocusers = remember { SettingTab.entries.associateWith { FocusRequester() } }
 
+    // 需求#6（2026-11-01「设置页默认的焦点不是返回按钮」）：进页第一帧焦点别再停在页头那颗
+    // 「返回」上——老人按【确定】的本意是"看看这一组里有什么"，结果原地退出设置页。
+    // 左列那一格要等读库结束才进组合，组合前 requestFocus 会抛；冷启动时首页的抢焦协程还会再抢
+    // 几次。所以照加接口页/详情页的老办法退避重试，但拿到焦点或预算用尽就永久收手：
+    // 抢焦协程赖着不走的话，用户往右栏走会被一路拽回来。
+    var railHasFocus by remember { mutableStateOf(false) }
+    LaunchedEffect(state.isLoading) {
+        if (state.isLoading) return@LaunchedEffect
+        var attempt = 0
+        while (!SettingsRailFocus.shouldStop(railHasFocus, attempt)) {
+            delay(SettingsRailFocus.backoffMs(attempt))
+            runCatching { railFocusers.getValue(selected).requestFocus() }
+            attempt++
+        }
+    }
+
+    // 需求#7（2026-11-01「已看完栏焦点影视的左边有影视，但按左会直接到已看完栏」）：
+    // 每张卡挂自己的抢焦位、自己报自己的焦点，右栏的【左】才有"左边那一张"可以要。
+    // 位不从各卡自报的焦点现算、不缓存焦点对象，是因为清退/刷新后名单会变，旧 id 的 true 会作废。
+    val finishedIds = state.finished.map { it.videoId }
+    val finishedFocusers = remember(finishedIds) { finishedIds.associateWith { FocusRequester() } }
+    val finishedFocused = remember { mutableStateMapOf<Long, Boolean>() }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -177,14 +201,14 @@ fun SettingsScreen(
                         title = "影视接口",
                         summary = "${state.sources.size} 个",
                         selected = selected == SettingTab.SOURCE,
-                        onFocus = { selected = SettingTab.SOURCE },
+                        onFocus = { selected = SettingTab.SOURCE; railHasFocus = true },
                         focusRequester = railFocusers.getValue(SettingTab.SOURCE)
                     )
                     SettingRailItem(
                         title = "已看完",
                         summary = if (state.finished.isEmpty()) null else "${state.finished.size} 部",
                         selected = selected == SettingTab.FINISHED,
-                        onFocus = { selected = SettingTab.FINISHED },
+                        onFocus = { selected = SettingTab.FINISHED; railHasFocus = true },
                         focusRequester = railFocusers.getValue(SettingTab.FINISHED)
                     )
                     SettingRailItem(
@@ -192,14 +216,14 @@ fun SettingsScreen(
                         summary = if (state.reviewPending > 0) "待查 ${state.reviewPending} 部" else "无待查",
                         summaryIsAccent = state.reviewPending > 0,
                         selected = selected == SettingTab.REVIEW,
-                        onFocus = { selected = SettingTab.REVIEW },
+                        onFocus = { selected = SettingTab.REVIEW; railHasFocus = true },
                         focusRequester = railFocusers.getValue(SettingTab.REVIEW)
                     )
                     SettingRailItem(
                         title = "存储空间",
                         summary = "图片缓存 ${ByteFormat.human(state.storage.imageCacheBytes)}",
                         selected = selected == SettingTab.STORAGE,
-                        onFocus = { selected = SettingTab.STORAGE },
+                        onFocus = { selected = SettingTab.STORAGE; railHasFocus = true },
                         focusRequester = railFocusers.getValue(SettingTab.STORAGE)
                     )
                     SettingRailItem(
@@ -211,14 +235,14 @@ fun SettingsScreen(
                         },
                         summaryIsAccent = state.backup.recoveryNotice != null || state.backup.staged,
                         selected = selected == SettingTab.BACKUP,
-                        onFocus = { selected = SettingTab.BACKUP },
+                        onFocus = { selected = SettingTab.BACKUP; railHasFocus = true },
                         focusRequester = railFocusers.getValue(SettingTab.BACKUP)
                     )
                     SettingRailItem(
                         title = "关于",
                         summary = readVersionName(),
                         selected = selected == SettingTab.ABOUT,
-                        onFocus = { selected = SettingTab.ABOUT },
+                        onFocus = { selected = SettingTab.ABOUT; railHasFocus = true },
                         focusRequester = railFocusers.getValue(SettingTab.ABOUT)
                     )
                 }
@@ -230,9 +254,19 @@ fun SettingsScreen(
                         .weight(1f)
                         .fillMaxHeight()
                         // 【左】交还给左列当前选中的那一格，不让几何搜索挑到隔壁组
+                        // 【左】先问"左边那一张卡"：已看完栏里海报明明一张挨一张（需求#7），
+                        // 一律交回左列是 BUG-1 那轮的修法，顺带把栏内往回走的路也堵了。
+                        // 算不出左邻（最左那张 / 焦点不在这栏 / 位次作废）才交回左列当前那一格。
                         .onPreviewKeyEvent { event ->
                             if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionLeft) {
-                                runCatching { railFocusers.getValue(selected).requestFocus() }
+                                val target = FinishedRowLeftNav.leftTarget(
+                                    FinishedRowLeftNav.focusedIndex(finishedIds, finishedFocused),
+                                    finishedIds.size
+                                )
+                                val card = target?.let { finishedFocusers[finishedIds[it]] }
+                                if (card == null || !runCatching { card.requestFocus() }.isSuccess) {
+                                    runCatching { railFocusers.getValue(selected).requestFocus() }
+                                }
                                 true
                             } else {
                                 false
@@ -252,7 +286,9 @@ fun SettingsScreen(
 
                         SettingTab.FINISHED -> FinishedPanel(
                             finished = state.finished,
-                            onVideoClick = onVideoClick
+                            onVideoClick = onVideoClick,
+                            cardFocusers = finishedFocusers,
+                            cardFocused = finishedFocused
                         )
 
                         // 复查就地展开：左列那行「待查 N 部」只是摘要，点进来就是完整队列，
@@ -410,11 +446,25 @@ private fun SourceSitesPanel(
 }
 
 @Composable
-private fun FinishedPanel(finished: List<ProgressItemDto>, onVideoClick: (Long) -> Unit) {
+private fun FinishedPanel(
+    finished: List<ProgressItemDto>,
+    onVideoClick: (Long) -> Unit,
+    cardFocusers: Map<Long, FocusRequester>,
+    cardFocused: MutableMap<Long, Boolean>
+) {
     SettingHeader("已看完")
     if (finished.isEmpty()) {
         SettingHint("看到最后一集、且这一集看过 85% 的剧会出现在这里，首页那一栏就不再显示它们。")
     } else {
+        // 每张卡挂自己的抢焦位、只报自己的焦点：右栏的【左】靠这两样把"左边那一张"要到手。
+        // 只报自己（不做"上一张失焦就清空"）是故意的：卡片之间焦点交接时两次的先后顺序不可依赖
+        val cardModifier = remember(cardFocusers, cardFocused) {
+            { video: VideoBriefDto ->
+                Modifier
+                    .focusRequester(cardFocusers.getValue(video.id))
+                    .onFocusChanged { cardFocused[video.id] = it.hasFocus }
+            }
+        }
         // 复用首页的卡片行：看完的剧从首页挪到这里，长得一样老人才认得出是同一部。
         // 面板不套 SectionRow——它内层自带 24dp 内缩进，套进面板就成了 24+24 的双重缩进。
         SectionRow(
@@ -428,6 +478,7 @@ private fun FinishedPanel(finished: List<ProgressItemDto>, onVideoClick: (Long) 
                 )
             },
             onVideoClick = { onVideoClick(it.id) },
+            cardModifier = cardModifier,
             modifier = Modifier.padding(top = 6.dp)
         )
         SettingHint("这些剧已经看完了。想再看一遍，从这里进去就行。")
@@ -613,9 +664,10 @@ private fun AboutPanel() {
         SettingDivider()
         SettingRow(title = "版本", value = readVersionName())
     }
-    // 遥控器用户只能靠焦点滚动：这块没有可点行，不给它焦点落点的话，
-    // 右栏滚到说明文字那一段就再也动不了。
-    SettingGroup(focusable = true) {
+    // 需求#8（2026-11-01）：「关于栏内展示的内容 是纯看的，焦点不让进去」。
+    // 这块原来挂着整块焦点落点，理由是"没有可点行就滚不动"——用户裁定撤掉：
+    // 纯看的一屏不该抢焦点。这一屏就三块内容、不需要滚，真长了再由设备轮判。
+    SettingGroup {
         Column(
             modifier = Modifier.padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
