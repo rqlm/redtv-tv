@@ -32,8 +32,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,9 +65,12 @@ fun DetailScreen(
     val state by viewModel.uiState.collectAsState()
     // 进入详情页焦点自动落主操作按钮（TV端惯例，老人拿到遥控器即可直接按确定）
     val playFocus = remember { FocusRequester() }
+    // 需求 二.2：从「开始播放」按【下】进选集时焦点跟随选择——落点钉在有观看记录的那一格
+    val epDownFocus = remember { FocusRequester() }
     var playHasFocus by remember { mutableStateOf(false) }
     val playFocusModifier = Modifier
         .focusRequester(playFocus)
+        .focusProperties { down = epDownFocus }
         .onFocusChanged { playHasFocus = it.hasFocus }
     // 详情页 VM 跨导航存活，从播放器退回来时它仍持有进页那刻的进度，
     // 大按钮会一直写着"开始播放"，按下去把刚看的几十秒冲掉
@@ -218,6 +223,7 @@ fun DetailScreen(
                         EpisodeGrid(
                             episodes = line.episodes,
                             currentEpisode = detail.resumeEpisodeIndex,
+                            downFocus = epDownFocus,
                             onClick = {
                                 // 先落标记再进播放器：「看到此集」跟着用户的点选即时走，
                                 // 不等播放器写进度、也不等返回时 ON_RESUME 补读（需求⑤）
@@ -235,17 +241,25 @@ fun DetailScreen(
     }
 }
 
-/** 选集 6 列网格（对齐主流TV端），正在看的集打金色标记 */
+/** 选集 6 列网格（对齐主流TV端），正在看的集打黄字「看到此集」；[downFocus] 挂在当前集那一格上，
+ *  让「开始播放」的【下】落点跟随选择（需求 二.2），下标由 [DetailEpisodeFocus.downTargetIndex] 现算 */
 @Composable
-private fun EpisodeGrid(episodes: List<EpisodeDto>, currentEpisode: Int?, onClick: (EpisodeDto) -> Unit) {
+private fun EpisodeGrid(
+    episodes: List<EpisodeDto>,
+    currentEpisode: Int?,
+    downFocus: FocusRequester,
+    onClick: (EpisodeDto) -> Unit
+) {
+    val target = DetailEpisodeFocus.downTargetIndex(episodes, currentEpisode)
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        episodes.chunked(6).forEach { rowEps ->
+        episodes.chunked(6).forEachIndexed { row, rowEps ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                rowEps.forEach { ep ->
+                rowEps.forEachIndexed { col, ep ->
                     Box(modifier = Modifier.weight(1f)) {
                         EpisodeButton(
                             ep = ep,
                             isCurrent = ep.episodeIndex == currentEpisode,
+                            modifier = if (row * 6 + col == target) Modifier.focusRequester(downFocus) else Modifier,
                             onClick = { onClick(ep) }
                         )
                     }
@@ -258,10 +272,10 @@ private fun EpisodeGrid(episodes: List<EpisodeDto>, currentEpisode: Int?, onClic
 }
 
 @Composable
-private fun EpisodeButton(ep: EpisodeDto, isCurrent: Boolean, onClick: () -> Unit) {
+private fun EpisodeButton(ep: EpisodeDto, isCurrent: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     Surface(
-        modifier = Modifier
+        modifier = modifier
             .onFocusChanged { focused = it.hasFocus }
             .scale(if (focused) 1.06f else 1.0f)
             .clickable(onClick = onClick),
@@ -288,7 +302,8 @@ private fun EpisodeButton(ep: EpisodeDto, isCurrent: Boolean, onClick: () -> Uni
                 Text(
                     text = "看到此集",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.secondary,
+                    // 需求 二.2：观看记录标记用黄字，金/次色在深色底上偏橙，不够醒目
+                    color = Color(DetailEpisodeFocus.watchedMarkArgb()),
                     maxLines = 1
                 )
             }

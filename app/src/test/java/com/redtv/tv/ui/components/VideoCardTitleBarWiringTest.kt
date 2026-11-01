@@ -33,15 +33,15 @@ class VideoCardTitleBarWiringTest {
 
     @Test
     fun `标题底色取自样式对象`() {
-        assertTrue("标题格没挂 VideoCardStyle.titleBackgroundArgb()：白底条没接回来",
-            titleBlock().contains("titleBackgroundArgb()"))
+        assertTrue("标题格没挂 VideoCardStyle.titleBackgroundArgb(highlighted)：动态白底没接上",
+            titleBlock().contains("titleBackgroundArgb(highlighted)"))
     }
 
     @Test
     fun `标题字色取自样式对象而不是主题 onSurface`() {
         val block = titleBlock()
-        assertTrue("标题字色没走 VideoCardStyle.titleTextArgb()：白底下会用近白的 onSurface，标题看不见",
-            block.contains("titleTextArgb()"))
+        assertTrue("标题字色没走 VideoCardStyle.titleTextArgb(highlighted, …)：聚焦白底下要用黑字",
+            block.contains("titleTextArgb(highlighted"))
         assertTrue("标题字色仍从 colorScheme.onSurface 取：白底白字",
             Regex("""color\s*=\s*MaterialTheme\.colorScheme\.onSurface""").containsMatchIn(block).not())
     }

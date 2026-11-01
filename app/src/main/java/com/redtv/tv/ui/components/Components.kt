@@ -47,28 +47,30 @@ import com.redtv.tv.core.data.VideoBriefDto
 import com.redtv.tv.core.util.ErrorClassifier
 import com.redtv.tv.ui.theme.RedDeep
 
-/** 海报卡聚焦视觉的决策（用户 2026-10-31 裁定 + 2026-11-01 部分撤销）：焦点环留主题金、
- *  白色标题条两态都在、超长标题只在聚焦时轮播。抽成纯函数是为了让这几条能在 JVM 里离线钉住。 */
+/** 海报卡聚焦视觉的决策（用户 2026-11-01 最新原话，覆盖同日早先「标题两态都要白底条」的裁定）：
+ *  焦点环留主题金、白色整卡描边不要；名称背景未聚焦透明、聚焦瞬间变白；超长标题只在聚焦时轮播。
+ *  抽成纯函数是为了让这几条能在 JVM 里离线钉住。 */
 internal object VideoCardStyle {
     private const val WHITE = 0xFFFFFFFFL
     private const val BLACK = 0xFF000000L
+    private const val TRANSPARENT = 0x00000000L
 
     /** 聚焦描边色；null 表示未聚焦，调用方必须整条不画（`border(0.dp)` 是发丝线不是无边框）。
      *  色值由调用方从 colorScheme.secondary 传进来——样式对象里不写死白，也不另起一套金 */
     fun focusBorderArgb(highlighted: Boolean, goldArgb: Long): Long? = if (highlighted) goldArgb else null
 
-    /** 标题底色：白色标题条是常态装饰，两态同一个值（不收 highlighted 参数就是这个意思）。
-     *  10-31 需求①曾把它连底色一起撤掉，11-01 用户只保留「撤掉白色整卡描边」那一半 */
-    fun titleBackgroundArgb(): Long = WHITE
+    /** 名称背景动态化：未聚焦透明、聚焦瞬间变白——白条只在聚焦态出现，明确指示当前选中项 */
+    fun titleBackgroundArgb(highlighted: Boolean): Long = if (highlighted) WHITE else TRANSPARENT
 
-    /** 标题字色：白底下必须显式给黑——深色主题的 onSurface 接近白，配白底就是白底白字 */
-    fun titleTextArgb(): Long = BLACK
+    /** 字色跟着底走：白底必须黑字（深色主题的 onSurface 接近白，配白底就是白底白字）；
+     *  透明底下黑字糊成一团，未聚焦走调用方传入的 onSurface */
+    fun titleTextArgb(highlighted: Boolean, onSurfaceArgb: Long): Long = if (highlighted) BLACK else onSurfaceArgb
 
     /** 标题轮播开关：只有聚焦时滚（未聚焦把超出海报框的那截藏起来） */
     fun titleScrolls(highlighted: Boolean): Boolean = highlighted
 }
 
-/** 海报卡片：遥控器聚焦时放大 + 主题金描边包住海报，标题常驻白底黑字条、超长时聚焦才轮播。
+/** 海报卡片：遥控器聚焦时放大 + 主题金描边包住海报，名称条未聚焦透明、聚焦变白底黑字，超长时聚焦才轮播。
  *  [forceFocused] 让卡片在焦点树没落上来时也按聚焦态画（首页冷启动抢焦失败的兜底，见 HomeScreen） */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -133,7 +135,7 @@ fun VideoCard(
             modifier = Modifier
                 .padding(top = 8.dp)
                 .fillMaxWidth()
-                .background(Color(VideoCardStyle.titleBackgroundArgb()), RoundedCornerShape(6.dp))
+                .background(Color(VideoCardStyle.titleBackgroundArgb(highlighted)), RoundedCornerShape(6.dp))
                 .padding(horizontal = 8.dp, vertical = 6.dp)
                 .clipToBounds()
                 // 只在聚焦态挂：basicMarquee 按无限宽测量子节点再循环平移，
@@ -149,7 +151,7 @@ fun VideoCard(
             Text(
                 text = video.title,
                 style = MaterialTheme.typography.titleMedium,
-                color = Color(VideoCardStyle.titleTextArgb()),
+                color = Color(VideoCardStyle.titleTextArgb(highlighted, MaterialTheme.colorScheme.onSurface.toArgb().toLong())),
                 maxLines = 1,
                 // 轮播时不能用 Ellipsis：宽度已被 basicMarquee 放开，省略号会把正要滚出来的那截截掉
                 overflow = if (titleScrolls) TextOverflow.Clip else TextOverflow.Ellipsis,
