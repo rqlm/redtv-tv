@@ -38,8 +38,8 @@
 
 ### 门禁（2026-11-01 实跑读数，不作基线钉）
 
-- 全量在 V1–V6 内容都已就位的工作树上跑，跑完再按需求逐条拆分提交（09:53–09:56）；提交后 `git status --porcelain --untracked-files=no` 为空 ⇒ **这轮断言覆盖的就是 HEAD 态**（本节回写之后又多了一条只改 `RELEASES.md` 的文档提交，不碰 `app/src`，不动上面这组覆盖）。
-- `:app:testDebugUnitTest`：**120 份 XML 同一批**（mtime 全为 2026-11-01 09:51:52）→ **tests=1020 / failures=0 / errors=0 / skipped=0**；与源码里 `@Test` 计数（`app/src/test` 共 1020 处 / 122 个 .kt）互校一致。
+- 全量在 V1–V6 内容都已就位的工作树上跑，跑完再按需求逐条拆分提交（09:53–09:56）；提交后 `git status --porcelain --untracked-files=no` 为空 ⇒ **这轮断言覆盖的就是 HEAD 态**（此后本节的回写只改 `RELEASES.md` 一份，不碰 `app/src`，不动上面这组覆盖）。
+- `:app:testDebugUnitTest`：**120 份 XML 同一批**（mtime 全为 2026-11-01 09:51:52）→ **tests=1020 / failures=0 / errors=0 / skipped=0**；与源码里 `@Test` 计数互校一致（复跑：`grep -rho "@Test" app/src/test --include=*.kt | wc -l` = 1020，`find app/src/test -name '*.kt' | wc -l` = 122）。
 - `:app:lintRelease`（`app/build/reports/lint-results-release.xml`，09:53:13）：**0 error / 16 warning**。只记 warning 数，不做基线、不为清零去动。
 - `:tools:trainer:test` **本轮未重跑**（结果仍是 2026-10-31 14:44 那批 27 套件）：本批改动面全在 `app/src`，没有一条提交触及 `tools/trainer`，所以没重跑。
 
