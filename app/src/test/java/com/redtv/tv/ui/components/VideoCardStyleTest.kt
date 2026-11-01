@@ -8,12 +8,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 海报卡聚焦视觉口径（用户 2026-10-31 二次裁定）：
- * ①白色整卡描边与标题白底黑字条全部撤掉，焦点环回到全 App 那套主题金；
- * ②标题超长的那半截，未聚焦时藏起来、聚焦时轮播着放出来。
+ * 海报卡聚焦视觉口径（用户 2026-10-31 裁定 + 2026-11-01 部分撤销）：
+ * ①白色**整卡描边**仍然不要，焦点环留在全 App 那套主题金上；
+ * ②白色**标题条**两态都保留（11-01 撤销 10-31 需求①里"连底色一起撤"的那一半），白底下用黑字；
+ * ③标题超长的那半截，未聚焦时藏起来、聚焦时轮播着放出来。
  *
- * 这两件事都发生在 Compose 绘制期，JVM 里没有可断言的下游，只能把"颜色/开关决策"抽成纯函数钉住；
- * 描边粗细、跑马灯速度这类观感靠设备截图判读。
+ * 这几件事都发生在 Compose 绘制期，JVM 里没有可断言的下游，只能把"颜色/开关决策"抽成纯函数钉住；
+ * 描边粗细、跑马灯速度、条的圆角与内边距这类观感靠设备截图判读。
  */
 class VideoCardStyleTest {
 
@@ -34,10 +35,16 @@ class VideoCardStyleTest {
     }
 
     @Test
-    fun `标题任何一态都没有底色`() {
-        // 唯一出处、不收状态参数：白色标题条是 10-31 被用户否掉的方案，不许再以任何一态回来
-        assertEquals("白色标题条已被用户否掉，聚焦态也不许留底色", 0x00000000L, VideoCardStyle.titleBackgroundArgb())
-        assertNotEquals(white, VideoCardStyle.titleBackgroundArgb())
+    fun `标题两态都挂白底`() {
+        // 不收状态参数＝两态同一个值：白色标题条是常态装饰，不随聚焦出现或消失
+        assertEquals(white, VideoCardStyle.titleBackgroundArgb())
+    }
+
+    @Test
+    fun `白底下标题字用黑`() {
+        // 白底配 onSurface（深色主题下接近白）就是白底白字，那条必须显式给黑
+        assertEquals(0xFF000000L, VideoCardStyle.titleTextArgb())
+        assertNotEquals(white, VideoCardStyle.titleTextArgb())
     }
 
     @Test
