@@ -6,6 +6,8 @@
 
 **本版内容 = 下面那一整节「用户 10-31 八条需求的四屏交互批」+ 同区间 10-31 早先四条**；打版本身只多改 `app/build.gradle.kts` 两行（`versionCode = 82 → 83`、`versionName = "0.4.78-offline" → "0.4.79-offline"`）。改动面口径仍钉代码面：`git diff --shortstat v0.4.78-offline..HEAD -- app/src` = 43 文件 / +1869 / −643，去掉 `-- app/src` 只多出本文档与 `app/build.gradle.kts`；提交条数现跑 `git rev-list --count v0.4.78-offline..HEAD`，本节不写死。
 
+**tag**：轻量 tag `v0.4.79-offline` 落在本节的文档提交 `c255821`（bump 提交 `38d8b9f` 的下一条），与 v0.4.77 / v0.4.78 同规则——tag 打在文档回写那条而不是 bump 那条；`git cat-file -t v0.4.79-offline` 回 `commit`（轻量，非附注）。**未 push**（10-15 裁定不再同步 GitHub，远端不覆盖不合并）；`git rev-list --count v0.4.78-offline..v0.4.79-offline` 现跑取区间条数。登记这一行本身在 tag 之后落笔，所以它不在 `c255821` 内，而是一条后续 docs 提交——tag 不追改。
+
 **门禁（2026-11-01 15:00–15:05 实跑读数，不作基线钉）**
 
 - `:app:testDebugUnitTest`：**120 份 XML 同一批**（mtime 全为 15:00:41）→ **tests=1020 / failures=0 / errors=0 / skipped=0**；互校复跑 `grep -rho "@Test" app/src/test --include=*.kt | wc -l` = 1020、`find app/src/test -name '*.kt' | wc -l` = 122。
