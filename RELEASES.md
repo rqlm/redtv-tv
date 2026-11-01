@@ -2,6 +2,69 @@
 
 > **取证路径口径（2026-10-19 校正）**：本文早期条目的现场产物实际落在**工作区根**（本仓库上一级 `ae672c2c/`）的 `.test/`，原先写成仓库相对路径所以点不开，现已统一加一层为 `../.test/`。仓库内另有同名 `.test/`，装的是 2026-10-18 之后各轮取证（`qa-ld-r3/r4/r5`、`qa-q1-q5`、`qa-q3-q5`、`qa-endw1`、`qa-nav1`），那部分从仓库根直接可解析，不加 `../`。
 
+## tag v0.4.78-offline 之后：用户 10-31 八条需求的四屏交互批（2026-10-31~11-01；8 条提交，**未打版、未 push、未装机**）
+
+**范围**：`git diff --shortstat v0.4.78-offline..HEAD` = **43 文件 / +1869 / −643**，逐文件全在 `app/src/`（`git diff --name-only` 里一个 `assets/`、`tools/trainer`、`*.gradle*` 都没有）。
+⇒ **交付包口径不变**：仍是 v0.4.78-offline / versionCode 82 / `release/redtv-tv-v0.4.78-offline.apk`（md5 `f5a1ded3a4595eb2a1243ab7ebccc0b2`），这 8 条**一条都不在包内**；雷电在装的还是 v0.4.78。条数口径现跑 `git rev-list --count v0.4.78-offline..HEAD`，本节不写死。
+
+**用户 2026-10-31 原话八条**（逐字）：①「首页点击海报进详情页后返回 要保持首页焦点不变 可以回到原来的位置」②「首页 保留白色标题条」③「详情页 要等自动选择最流畅的线路后 点击播放按钮或对应的集数 才进播放器播放」④「首页展示的影视剧 潜龙挂错简介了 影视内容不是我要的」⑤「当所有的线路都无法播放时 退出播放器 回到详情页」⑥「设置页默认的焦点不是返回按钮」⑦「设置页-已看完栏的交互有问题 焦点影视的左边有影视 但是按左会直接到已看完栏 正常焦点应该是到左边的影视框上」⑧「关于栏内展示的内容 是纯看的焦点不然也不让进去」。
+**批准语**：「批准开工，按顺序处理 2/3/5/6/7/8」。
+**四处含糊口径的裁定（11-01 问答，逐条）**：#2 = 「两态都要白底条」；#3 门控 = 「可点，点了等测完再进」（按钮不禁用）；#3 优先级 = 「最流畅覆盖记忆线路」；#4 = 「只换正确简介保留」（不清退《潜龙》）。
+
+### 撤销的两条既有裁定（本批唯一的向后不兼容行为变更）
+
+- **撤销 7404318 里「标题底色两态恒透明」那一半**（提交 `90cf315`）。用户 #2 原话「保留白色标题条」，裁定「两态都要白底条」⇒ `VideoCardStyle.titleBackgroundArgb() = WHITE`（不再随聚焦态变透明）、`titleTextArgb() = BLACK`。**白色整卡描边仍然撤掉**：`focusBorderArgb(highlighted, goldArgb)` 只在聚焦时返回主题金、未聚焦返回 `null`；`titleScrolls(highlighted)` 仍只在聚焦时轮播。也就是说 7404318 一次撤了两件（描边 + 底色），本批只把底色那件追认回来，描边那件维持撤销。
+- **撤销 SPEED-1 / L1 钉死的「上次真播过的那条永久优先」**（提交 `7cf3001`）。用户 #3 裁定「最流畅覆盖记忆线路」⇒ 测速结束后 `repository.applySpeedResult(videoId, LineSpeed.weights(ranked), …)` 写回权重，并把选中位覆盖成赢家：`val winner = ranked.firstOrNull { it.bytes > 0 } ?: return@launch` → 按赢家 `lineKey` 改 `selectedLineIndex`。L1 的「记忆」仍在（`remembered ?: st.selectedLineIndex` 还是首轮起点），只是不再压过实测结果。
+
+### 逐条落点（一律用符号名，不写行号）
+
+| 需求 | 提交 | 落点 |
+|---|---|---|
+| #2 标题白底条 | `90cf315` | `feature/…` 无改动，全在 `ui/components/Components.kt` 的 `VideoCardStyle` + 新增接线守卫 `ui/components/VideoCardTitleBarWiringTest.kt` |
+| #3 测速门控 | `7cf3001` | `feature/detail/DetailViewModel.kt`：`speedTestGate: CompletableDeferred<Unit>?` + `playQueued` + `requestPlay(episodeIndex, onReady)`；`DetailContract.kt`：`waitingForSpeedTest`；`DetailScreen.kt`：大按钮行右格 `lineHint` 等待期报「正在测速选路…」 |
+| #5 全线路判死退回 | `6301809` | `PlayerContract.kt` 新增 `noPlayableLine: Boolean`；`PlayerScreen.kt` `LaunchedEffect(state.noPlayableLine) { delay(ALL_LINES_DEAD_REDIRECT_MS); onBack() }`，`ALL_LINES_DEAD_REDIRECT_MS = 3_000L` |
+| #6 设置页初始焦点 | `49a099c` | 新增 `feature/settings/SettingsRailFocus.kt`：`MAX_ATTEMPTS = 12`、`backoffMs(attempt) = 80L * (attempt + 1)`、`shouldStop(hasFocus, attempt) = hasFocus || attempt >= MAX_ATTEMPTS` |
+| #7 已看完栏按【左】 | `49a099c` | 新增 `feature/settings/FinishedRowLeftNav.kt`：`leftTarget(index, size) = if (index in 1 until size) index - 1 else null`、`focusedIndex(ids, focused) = ids.indexOfFirst { focused[it] == true }` |
+| #8 关于栏纯看 | `49a099c` | `SettingsScreen.kt` 的 `AboutPanel()` 内两处改成裸 `SettingGroup { … }`（用 `SettingsWidgets.kt` 里 `focusable: Boolean = false` 的默认值）；`ReviewScreen.kt` 仍显式 `SettingGroup(focusable = true)`，未受影响 |
+
+**#3 的门控语义**（按「可点，点了等测完再进」实现，按钮全程不禁用）：测速未完时点【开始播放】或点某一集都不进播放器，`playQueued` 只排一次（等待期间重复点击不再排队），放行时用的是**门结束那一刻**的状态而不是点击时的快照（集数、秒数、线路都现取）；测速整体预算 `SPEED_TEST_TOTAL_MS = 15_000L`，`withTimeoutOrNull` 到点也要放行（`finally` 里 `speedTestGate = null; waitingForSpeedTest = false`）；只有一条线路时压根不测速，`waitingForSpeedTest` 恒 false。**进播放器的两处入口都走 `requestPlay`**（页头大按钮和选集格），漏一处就等于绕过闸门。
+
+**#5 的判据为什么不用 `errorMessage`**：断网（等网络恢复还要留在这一页按【重试】）和「本集暂无其他线路可播」（线路是活的，该留在本页换集）也带错误文案，照那句退会把还能看的场面踢成「这部打不开」。所以只认 `noPlayableLine` 那一格，它只在「所有线路逐条判死」那一处置位、`play()` 重新发牌时关回去（三秒内按【确定】算截胡，等待协程随键值变化被取消）。错误页文案随之改为「**所有线路都无法播放，正在退回详情页另选线路**」（原句「所有线路都无法播放，请稍后重试或按返回键更换线路」）；另一分支「本集暂无其他线路可播，请按返回键返回选集」未改。**历史取证档案里逐字引用的是旧文案，那些是当时屏幕的实录，不回改。**
+
+### 未落地两条（照实登记）
+
+- **#1 返回首页保焦点**：本轮**没有新的代码改动**。已经在包内的是 BUG-2-T5 的「先滚后聚焦」；`feature/home/HomeRowCenter.kt` + `HomeScreen.centerFocusedRow`（聚焦行垂直居中）由 7404318 引入，**7404318 在 tag 之后**（`git grep -c HomeRowCenter v0.4.78-offline` 无命中），所以行居中这条**未装机、未经设备轮**。用户报的「回不到原来的位置」需要定向设备复现轮才能判是哪一个现象。
+- **#4《潜龙》简介**：按裁定**数据一条没动**（不清退 id=743）。本轮取证：包内 `app/src/main/assets/redtv.db` 里 id=743《潜龙》2024 中国大陆/抗战，`status=1 deleted=0 source_site_id=2`，其 `description` 与 `app/src/main/assets/douban_synopsis.tsv` 第 902 行那份（1942 年武义县那条）**逐字相同**（sqlite `length(description)=150`、tsv 该行第二字段按字计数也是 150，正文都截到「…仅有掩饰身份为杨家楼老板的光武」为止；`sqlite3.exe` 在 Windows 上输出带 CRLF，归一后逐字比过）。⇒ **预置库这边本来就是那份「正确简介」，没有可换的东西**。另一条同名行是 id=1300《潜龙》2018，早已是墓碑（`status=0 deleted=1`）。所以「挂错简介」只可能发生在**设备现库**（覆盖升级不重拷 asset，采集回填可改简介），本轮没有读设备库 ⇒ **判为未覆盖**，要装机或拉库才能定；「影视内容不是我要的」那半句同理，需要用户指出屏幕上那一格是哪一行。
+
+### 门禁（2026-11-01 实跑读数，不作基线钉）
+
+- 全量在 V1–V6 内容都已就位的工作树上跑，跑完再按需求逐条拆分提交（09:53–09:56）；提交后 `git status --porcelain --untracked-files=no` 为空 ⇒ **这轮断言覆盖的就是 HEAD 态**。
+- `:app:testDebugUnitTest`：**120 份 XML 同一批**（mtime 全为 2026-11-01 09:51:52）→ **tests=1020 / failures=0 / errors=0 / skipped=0**；与源码里 `@Test` 计数（`app/src/test` 共 1020 处 / 122 个 .kt）互校一致。
+- `:app:lintRelease`（`app/build/reports/lint-results-release.xml`，09:53:13）：**0 error / 16 warning**。只记 warning 数，不做基线、不为清零去动。
+- `:tools:trainer:test` **本轮未重跑**（结果仍是 2026-10-31 14:44 那批 27 套件）：本批改动面全在 `app/src`，没有一条提交触及 `tools/trainer`，所以没重跑。
+
+### 变异取证（V1–V6 六组共 31 处，每处都先看红；每组还原后的 md5 都对上该组起手时的基线）
+
+变异一律先 `rm -rf app/build/test-results/testDebugUnitTest`，一律 `--rerun-tasks`（源码文本守卫不带这个会被 FROM-CACHE 假绿）。下面每条 = 做法 → 该组聚焦跑的 `tests / failures` + 点名的红用例（用例名取自 XML 原文，不是转述）：
+
+- **V1（#2 标题白底条）**：`ui/components` 两套聚焦跑 **7 tests / 2 files**，基线 7/0。五处各杀一条用例：P1 `titleBackgroundArgb()` 由 `WHITE` 改回 `0x00000000L`（恒透明）→ **7/1**「标题两态都挂白底」；P2 `titleTextArgb()` 由 `BLACK` 改 `WHITE` → **7/1**「白底下标题字用黑」；P3 标题字色接线改回 `MaterialTheme.colorScheme.onSurface` → **7/1**「标题字色取自样式对象而不是主题 onSurface」；P4 删掉底色那行接线 → **7/1**「标题底色取自样式对象」；P5 `titleScrolls(highlighted)` 改成恒 `true` → **7/1**「只有聚焦时标题才轮播」。还原后 `Components.kt` md5 `260e391292d44abe7f91f118c3f3be1b`，复跑 7/0/0。
+- **V2（#3 测速门控）**：`DetailViewModelTest` 单跑 **28 tests / 1 file**；`DetailPlayGateWiringTest` 单跑 **3 tests / 1 file**；还原态整组 `feature.detail.Detail*` 跑 **34 tests / 3 files**。Q1 把 `val gate = speedTestGate` 换成 `val gate: CompletableDeferred<Unit>? = null`（`requestPlay` 压根看不见门）→ **28/5**，五条全红：测速没跑完时点播放不进播放器 / 测速结束后放行且用的是最快那条 / 测速卡住到超时也要放行 / 等待期间重复点击只放行一次 / 等待期间点的集数测完后照那一集进。Q2 删掉开门那句（`gate.complete(Unit)`，门永远不放）→ **28/4**，红的正是后四条——「测速没跑完时点播放不进播放器」仍绿，因为门确实拦得住，这条只能由 Q1 杀。Q3 删 `if (playQueued) return` → **28/1**「等待期间重复点击只放行一次」。Q4 `playTarget()` 里 `d.lines.getOrNull(st.selectedLineIndex)` 换成 `d.lines.firstOrNull()`（不看选中位，恒取第一条）→ **28/2**「等待期间点的集数测完后照那一集进」「测速结束后放行且用的是最快那条」。Q5 `DetailScreen` 页头大按钮那处 `viewModel.requestPlay { target ->` 换成 `viewModel.playTarget()?.let { target ->`（绕过闸门），跑接线守卫 `DetailPlayGateWiringTest` → **3/1**「两处进播放器都走 requestPlay」。还原后 `DetailViewModel.kt` md5 `bc173ab5d3358facd29c42f6cdcb1ba6`、`DetailScreen.kt` md5 `e12bda5901d58d7705edfdd1e0685e01`，`Detail*` 复跑 **34/0/0**。
+- **V3（#5 全线路判死退回）**：`PlayerViewModelTest` + `PlayerNoLineBackWiringTest` 聚焦跑 **37 tests / 2 files**，基线 37/0。R1 `abandonWith(null, fallback, noPlayableLine = allDead)` 丢掉第三个实参（改成永不置位）→ **37/2**「所有线路逐条判死后置自动退回标志」「重试清零后再次判死会重新置位」；R2 把 `noPlayableLine = allDead` 改成恒 `true` → **37/1**「本集暂无其他线路时不置自动退回」；R3 删掉 `play()` 里把这一格关回去的那行（不复位）→ **37/1**「重试清零后再次判死会重新置位」；R4 删掉 `PlayerScreen` 里那段 `LaunchedEffect(state.noPlayableLine)` → **37/2**「自动退回只挂在这一格上」「等待之后走的是页头传入的返回」。还原后 `PlayerViewModel.kt` md5 `59af65458f068c4a9667024b0221ffb3`、`PlayerScreen.kt` md5 `75aae7b4a8a152906bf581958c64c1cb`，复跑 **37/0/0**。
+- **V4（#6 设置页抢焦）**：`SettingsRailFocusTest` + `SettingsInitialFocusGuardTest` 聚焦跑 **6 tests / 2 files**，基线 6/0。六处分四次红跑（前两次各同时挂两处）：M-P1（`shouldStop` 去掉 `hasFocus ||`，只按次数收手）+ M-W1（抢焦那行写死成 `railFocusers.getValue(SettingTab.ABOUT)`，不管当前选的是哪一组）→ **6/2**「进页首帧抢的是左列当前分组那一格」「焦点已经落到左列就立刻收手」；M-P2（`backoffMs` 由 `80L * (attempt + 1)` 改成恒 `80L`）+ M-W2a（`shouldStop(railHasFocus, attempt)` 换成 `shouldStop(false, attempt)`）→ **6/2**「抢焦协程的收手判据读的是左列聚焦观测」「退避按次数加长」；M-W2b（拆掉左列聚焦上报）→ **6/1**「抢焦协程的收手判据读的是左列聚焦观测」；M-W3（整段抢焦协程拆掉）→ **6/2**「进页首帧抢的是左列当前分组那一格」「抢焦协程的收手判据读的是左列聚焦观测」。还原后该阶段 `SettingsScreen.kt` md5 `7cca7bc70ee31746898a2f8e0c8a8acd`、`SettingsRailFocus.kt` md5 `bef189e685226a412a9f999f06b14b60`，复跑 **6/0/0**。
+- **V5（#7 已看完栏按【左】）**：`FinishedRowLeftNavTest` + 接线守卫聚焦跑 **9 tests / 2 files**（守卫未接线前先观测到 **9/3** 的红，属 RED 证据不算变异）。八处分八次红跑，每次都只红一条（M-B 除外）：M-A 拆 `leftTarget` 的上界（`if (index in 1 until size)` 改成 `if (index >= 1)`）→ **9/1**「焦点位次不在这一栏里就不接管」；M-B 把下界含进 0（`index in 1 until size` 改成 `index in 0 until size`）→ **9/2**「只有一张卡时没有左邻」「最左那张不接管留给左列出口」；M-C `focusedIndex` 不看布尔值只看在不在地图里（`ids.indexOfFirst { focused[it] == true }` 改成 `ids.indexOfFirst { focused.containsKey(it) }`）→ **9/1**「从各卡自报的焦点算出焦点位次」；M-D `focusedIndex` 按 map 的键序而不是 ids 的顺序（改成 `focused.keys.indexOfFirst { … }`）→ **9/1**「焦点地图里作废的条目不算焦点」；M-E 接线里的接管目标恒不指向卡（改 `val target = FinishedRowLeftNav.leftTarget(…)` 那一处）→ **9/1**「右栏左键先按位次找左邻那张卡」；M-F 拆掉「算不出左邻时交回左列当前那一格」的兜底（`val card = target?.let { finishedFocusers[finishedIds[it]] }` 之后的那一支）→ **9/1**「没有左邻时仍交回左列当前那一格」；M-G 拆卡片自报焦点（删掉卡上的 `.onFocusChanged { cardFocused[video.id] = it.hasFocus }` 那行接线）→ **9/1**「栏内每张卡自报焦点并挂上抢焦位」；M-H 拆卡片上的抢焦位（删掉 `.focusRequester(cardFocusers.getValue(video.id))` 那行接线）→ **9/1**，红的还是「栏内每张卡自报焦点并挂上抢焦位」——那是一条接线守卫，M-G/M-H 各打在它的一半上，所以两次同名红。还原后该阶段 `SettingsScreen.kt` md5 `7d974372d79180e78bb407f273692c1d`、`FinishedRowLeftNav.kt` md5 `abc638e6169b69d66300391b9977115d`，复跑 **9/0/0**。
+- **V6（#8 关于栏纯看）**：关于栏守卫单跑 **3 tests / 1 file**（实现前先观测到 **3/1** 的红，属 RED 证据）。N1 把说明块恢复成 `SettingGroup(focusable = true)` → **3/1**「说明块不再整块抢焦点」；N2 在关于栏里加回一个可点行 → **3/1**「关于栏里没有任何可点落点」；N3 删掉遥控器提示文案 → **3/1**「撤焦点落点不影响说明文字上屏」（这条守的是「撤焦点不许把内容一起撤掉」，红即证明判据没被内容断言蒙过去）。还原后 `SettingsScreen.kt` md5 `e5efd5d4d6580788e3b4666a7d63fc14`，复跑 **3/0/0**。
+
+### 同区间内 10-31 早先四条（RELEASES.md 此前无记录，一并补记）
+
+- `fbe2f57`（14:38）：**采集复查只查模型待确认，并在设置页内联呈现，删掉二级页**。`ReviewWindow` 从「扫描窗口」降级为「分页窗口」——谁该进队列已由 SQL 判完（`mod1_state = 2`），这一层不再二次筛（当年在应用层筛正是 DEF-R-A 游标 bug 的成因），`SCAN_LIMIT = 1000` 与 `queryLimit(modelMissing, pageLimit)` 一并删掉，改 `queryLimit(pageLimit) = pageLimit + 1`。16 文件 +427/−449，`ReviewDoubtWindowTest.kt` 整文件退役。
+- `dedf94e`（16:52）：首页网格 `HomeGrid.COLUMNS` **4 → 5**（`app/src/main/java/com/redtv/tv/feature/home/HomeGrid.kt:26`），连带 `HomeScreen.kt` 与 `HomeGridTest.kt` 改口径。
+- `a26a8b4`（17:34）：海报卡聚焦态改为**白色整卡描边 + 标题白底黑字条**，`VideoCardStyle` 首次成形。这一条的描边部分被下一条撤掉，底色部分被本批 `90cf315` 追认回来。
+- `7404318`（20:43）：五项体验——去白色整卡描边、标题跑马灯（只聚焦时滚）、首页聚焦行垂直居中（`HomeRowCenter` + `centerFocusedRow`）、详情页线路计数上移到大按钮行（新增 `DetailLineCount.label(lineCount)`，`lineCount <= 0` 返回 null 就不渲染那句「0 条播放线路」死胡同）、选集标记即时跟随焦点。**其中「标题底色两态恒透明」已被 `90cf315` 撤销。**
+
+### 缺口登记（本批未做，维持挂账）
+
+① **#2/#3/#5/#6/#7/#8 六条全是设备面行为，一条都没在设备上取过证**——装机需用户单独放行，计划合并成一轮雷电取证（含 #1 的返回首页定向复现）。② U1–U4（工单 #718/#719/#720/#721）代码已提交但设备轮未收口。③ 关于栏「纯看」后如果内容变长需要滚动，这一屏现在只有三块、不滚，真长了再由设备轮判。④ 本批未打版、未 bump `versionCode`，`git status` 里另有 301 件未跟踪（`docs/superpowers/specs/evidence/2026-10-18-*` 各轮截图 294 张 + 1 份 db 快照 + cert-probe 两份 docs + `tools/mod1c/__pycache__`），本轮未收编。
+
 ## v0.4.78-offline / versionCode 82（2026-10-31 打版；用户 10-31 装机请示选「放行装机（推荐）」、复查页页头裁定「改成简介为主」）
 
 **本版 = tag `v0.4.77-offline` 之后到交付包提交 `5c96eaf` 的 74 个提交**（73 个工作提交 + 1 个打版提交；按类型 31 feat / 22 docs / 10 fix / 9 test / 1 chore / 1 build）。
