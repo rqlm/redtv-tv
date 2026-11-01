@@ -91,6 +91,9 @@ private const val GONE_REDIRECT_MS = 1_500L
 /** 全剧播完的提示停留时长：够读完"本剧已看完"，再自己退回上一页；期间老人按键就归他接管 */
 private const val FINISH_REDIRECT_MS = 3_000L
 
+/** 所有线路判死的提示停留时长：够读完那句「正在退回详情页」再走；期间按【确定】仍可原地重试全部线路 */
+private const val ALL_LINES_DEAD_REDIRECT_MS = 3_000L
+
 /** 播放中途连续缓冲达到该秒数视为线路撑不住，按失败处理触发自动换线 */
 private const val STALL_SWITCH_SEC = 10
 
@@ -521,6 +524,17 @@ fun PlayerScreen(
         if (state.videoGone) {
             delay(GONE_REDIRECT_MS)
             onGone()
+        }
+    }
+
+    // 需求#5（2026-11-01）：所有线路逐条判死，这一页再待着也没有能按的东西——读完那句提示就退回详情页，
+    // 换集、换源、重选都在那里做。判据只能用这一格，不能用 errorMessage：断网（等网络恢复还要用这一页）
+    // 和「本集暂无其他线路」（线路是活的）也带错误文案，照它退等于把还能看的场面踢成"这一部打不开"。
+    // 这三秒里按【确定】算截胡：play() 重新发牌会把这一格关回去，等待协程随键值变化被取消。
+    LaunchedEffect(state.noPlayableLine) {
+        if (state.noPlayableLine) {
+            delay(ALL_LINES_DEAD_REDIRECT_MS)
+            onBack()
         }
     }
 

@@ -55,7 +55,7 @@ class PlayerViewModelTest {
     private val detailFailMsg = "影片信息读取失败，请稍后重试或返回重新选片"
 
     /** 换线用尽那句（T8 之前的错位落点）：详情读取失败绝不能落到它上面 */
-    private val allLinesDeadMsg = "所有线路都无法播放，请稍后重试或按返回键更换线路"
+    private val allLinesDeadMsg = "所有线路都无法播放，正在退回详情页另选线路"
 
     /** 候选线路还活着、只是都没有这一集——与"全部判死"是两件事，文案要分开 */
     private val noOtherLineMsg = "本集暂无其他线路可播，请按返回键返回选集"
@@ -134,7 +134,7 @@ class PlayerViewModelTest {
         val s = vm.uiState.value
         assertNull(s.streamUrl)
         // 必须是换线用尽那句（带"按返回键更换线路"的指引），不能被发牌失败的泛化文案覆盖掉
-        assertEquals("所有线路都无法播放，请稍后重试或按返回键更换线路", s.errorMessage)
+        assertEquals(allLinesDeadMsg, s.errorMessage)
         assertTrue(s.videoGone.not())
         assertTrue(!s.isLoading)
         coVerify(exactly = 2) { repo.requestPlay(any(), any(), any()) }
@@ -650,5 +650,108 @@ class PlayerViewModelTest {
         advanceUntilIdle()
 
         coVerify(timeout = 3_000) { repo.reportLineFail(100, "2#线路B", false) }
+    }
+
+    /**
+     * 需求#5（2026-11-01）：所有线路都无法播放时退出播放器、回到详情页。
+     * 走的是"两条线都真起播过、逐条判死"这条路（用户实际遇到的那款），不是发牌即败。
+     */
+    @Test
+    fun `所有线路逐条判死后置自动退回标志`() = runTest(testDispatcher) {
+        coEvery { repo.requestPlay(100, 1, "2#线路B") } returns Result.success(playInfo("https://b/1.m3u8", "2#线路B"))
+        coEvery { repo.requestPlay(100, 1, "1#线路A") } returns Result.success(playInfo("https://a/1.m3u8", "1#线路A"))
+        coEvery { repo.reportLineFail(any(), any()) } returns Result.success(Unit)
+
+        val vm = newVm()
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.noPlayableLine)
+
+        vm.onPlaybackFailed(600)   // 线路B 挂，还剩线路A：这一页有的救，不许退
+        advanceUntilIdle()
+        assertFalse("还有候选线路时不能提前把人踢出播放器", vm.uiState.value.noPlayableLine)
+
+        vm.onPlaybackFailed(900)   // 线路A 也挂：候选为空
+        advanceUntilIdle()
+
+        assertTrue(vm.uiState.value.noPlayableLine)
+    }
+
+    /**
+     * 自动退回的判据必须是"候选为空"这一终态，不能挂在 errorMessage 上——
+     * 「本集暂无其他线路」也落错误页，但线路是活的，退回详情页等于把还能看的片子判死。
+     */
+    @Test
+    fun `本集暂无其他线路时不置自动退回`() = runTest(testDispatcher) {
+        val epsA = listOf(EpisodeDto(1, "第1集"), EpisodeDto(2, "第2集"), EpisodeDto(3, "第3集"))
+        val epsB = listOf(EpisodeDto(1, "第1集"), EpisodeDto(2, "第2集"))
+        coEvery { repo.getDetail(100) } returns Result.success(
+            VideoDetailDto(
+                id = 100, title = "亮剑",
+                lines = listOf(
+                    LineDto("1#线路A", "线路A", 10, epsA),
+                    LineDto("2#线路B", "线路B", 5, epsB)
+                ),
+                resumeLineKey = "1#线路A"
+            )
+        )
+        coEvery { repo.requestPlay(100, 3, "1#线路A") } returns Result.success(playInfo("https://a/3.m3u8", "1#线路A"))
+        coEvery { repo.reportLineFail(any(), any()) } returns Result.success(Unit)
+
+        val vm = newVm(episodeIndex = 3)
+        advanceUntilIdle()
+        vm.onPlaybackFailed(resumeSec = 30)   // 线路A 挂，线路B 没有第3集：候选非空
+        advanceUntilIdle()
+
+        assertEquals(noOtherLineMsg, vm.uiState.value.errorMessage)
+        assertFalse(vm.uiState.value.noPlayableLine)
+    }
+
+    /** 断网短路只报断网文案、一条线都没判死：这一页等网络恢复按【重试】还要用，不许退 */
+    @Test
+    fun `断网播放失败不置自动退回`() = runTest(testDispatcher) {
+        coEvery { repo.requestPlay(100, 1, "2#线路B") } returns Result.success(playInfo("https://b/1.m3u8", "2#线路B"))
+
+        val vm = newVm()
+        advanceUntilIdle()
+        every { NetworkMonitor.currentOnline() } returns false
+        vm.onPlaybackFailed(resumeSec = 10)
+        advanceUntilIdle()
+
+        assertEquals(ErrorClassifier.OFFLINE_MSG, vm.uiState.value.errorMessage)
+        assertFalse(vm.uiState.value.noPlayableLine)
+    }
+
+    /** 读详情失败落的是另一句文案（线路列表压根没拿到），同样不是"所有线路都无法播放" */
+    @Test
+    fun `详情读取失败不置自动退回`() = runTest(testDispatcher) {
+        coEvery { repo.getDetail(100) } returns Result.failure(Exception("db down"))
+        coEvery { repo.requestPlay(any(), any(), any()) } returns Result.failure(Exception("这条根本不该被调用"))
+        coEvery { repo.reportLineFail(any(), any()) } returns Result.success(Unit)
+
+        val vm = newVm()
+        advanceUntilIdle()
+
+        assertEquals(detailFailMsg, vm.uiState.value.errorMessage)
+        assertFalse(vm.uiState.value.noPlayableLine)
+    }
+
+    /**
+     * 重试必须先关门：这一格是 UI 那次 `LaunchedEffect(state.noPlayableLine)` 的键，
+     * 留在 true 的话第二次判死键值没变，等待协程不会重排——用户按了重试、又全败，页面就赖着不走了。
+     */
+    @Test
+    fun `重试清零后再次判死会重新置位`() = runTest(testDispatcher) {
+        coEvery { repo.requestPlay(any(), any(), any()) } returns Result.failure(Exception("dead"))
+        coEvery { repo.reportLineFail(any(), any()) } returns Result.success(Unit)
+
+        val vm = newVm()
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.noPlayableLine)
+
+        vm.play(1)
+        assertFalse("重新起播就得把退回的门关回去", vm.uiState.value.noPlayableLine)
+
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.noPlayableLine)
     }
 }

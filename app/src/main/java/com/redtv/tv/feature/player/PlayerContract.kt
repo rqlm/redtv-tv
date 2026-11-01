@@ -20,6 +20,14 @@ data class PlayerUiState(
     val videoGone: Boolean = false,
     val goneTitle: String? = null,
     /**
+     * 所有线路逐条判死：这一页没有可救的东西了，UI 读完一句提示就退回详情页（需求#5，2026-11-01）。
+     *
+     * 单独一格而不是看 [errorMessage]：那句同时罩着断网（等网络恢复按【重试】还要用）、
+     * 「本集暂无其他线路」（线路是活的，该留在本页换集）和读详情失败（线路列表压根没拿到），
+     * 照它退会把还能看的场面踢成"这一部打不开"。
+     */
+    val noPlayableLine: Boolean = false,
+    /**
      * 「决定试这条线」的时刻（elapsedRealtime）。起播总预算从这里起算——
      * 放在状态里而不是播放页里取，是因为地址到手之前还有一段读库/取地址的时间，
      * 那段也是这条线路花的。

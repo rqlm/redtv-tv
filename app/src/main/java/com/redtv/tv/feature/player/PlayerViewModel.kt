@@ -101,11 +101,13 @@ class PlayerViewModel(
      * 错误态落地的**唯一函数**：置 isLoading=false、摘流（最后一条判死了必须摘——留着旧流，弱网下它可能缓过来继续播，
      * 错误页就压在正常画面上；摘了流，UI 的 streamUrl==null 守卫也能挡住后续重复判死）、按同一套分类出 errorMessage。
      * 两处调用只差要分类的异常与兜底文案：读详情失败传该次异常（断网仍优先于异常类型），线路全部判死传 null、留那句换线指引。
+     * [noPlayableLine] 只有线路全部判死那一处传 true：UI 靠它决定「读完提示就退回详情页」（需求#5），
+     * 读详情失败时线路列表压根没拿到，谈不上"都试过了"，置了就是误退。
      * 注意 [onPlaybackFailed] 的断网分支**不经过这里**——它只置 isLoading 与 OFFLINE_MSG，不摘流；
      * 画面上不会叠错误页，靠 `PlayerScreen.kt` 里 `state.errorMessage != null` 那一侧的 `player.stop()` 守卫（今日 :385）。
      * 改这两处任一时都要一起核对，别把"只此一份"当成全类口径。
      */
-    private fun abandonWith(error: Throwable?, fallback: String) {
+    private fun abandonWith(error: Throwable?, fallback: String, noPlayableLine: Boolean = false) {
         val message = ErrorClassifier.classify(error, NetworkMonitor.currentOnline(), fallback)
         // 终态错误页原先在 logcat 里一个字都不留，事后拿到用户截图无法定帧；这里是它唯一的出口
         Log.w(TAG, "落终态错误页: $message")
@@ -113,7 +115,8 @@ class PlayerViewModel(
             it.copy(
                 isLoading = false,
                 streamUrl = null,
-                errorMessage = message
+                errorMessage = message,
+                noPlayableLine = noPlayableLine
             )
         }
     }
@@ -215,7 +218,10 @@ class PlayerViewModel(
         _uiState.update {
             it.copy(
                 episodeIndex = episodeIndex, resumeSec = resumeSec, isLoading = true,
-                errorMessage = null, streamUrl = null, routeStartAtMs = routeStartAtMs
+                errorMessage = null, streamUrl = null, routeStartAtMs = routeStartAtMs,
+                // 重新发牌就把退回的门关回去：这一格是 UI 那次等待协程的键，
+                // 留在 true 的话第二次判死键值没变，页面会赖在错误页上不走
+                noPlayableLine = false
             )
         }
         viewModelScope.launch {
@@ -256,8 +262,9 @@ class PlayerViewModel(
         if (next == null) {
             // 候选为空才是"所有线路都试完了"；候选还在、只是它们都没有这一集时，
             // 报"所有线路都无法播放"会把方向指错（用户只会反复重试同一个死点）
-            val fallback = if (candidates.isEmpty()) {
-                "所有线路都无法播放，请稍后重试或按返回键更换线路"
+            val allDead = candidates.isEmpty()
+            val fallback = if (allDead) {
+                "所有线路都无法播放，正在退回详情页另选线路"
             } else {
                 "本集暂无其他线路可播，请按返回键返回选集"
             }
@@ -265,7 +272,7 @@ class PlayerViewModel(
                 TAG,
                 "换线终止: 集=$episodeIndex 候选线路=${candidates.size} 已判死=${failedLines.size} 文案=$fallback"
             )
-            abandonWith(null, fallback)
+            abandonWith(null, fallback, noPlayableLine = allDead)
             return false
         }
         val lineNo = s.lines.indexOf(next) + 1
