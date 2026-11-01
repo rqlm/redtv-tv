@@ -2,10 +2,34 @@
 
 > **取证路径口径（2026-10-19 校正）**：本文早期条目的现场产物实际落在**工作区根**（本仓库上一级 `ae672c2c/`）的 `.test/`，原先写成仓库相对路径所以点不开，现已统一加一层为 `../.test/`。仓库内另有同名 `.test/`，装的是 2026-10-18 之后各轮取证（`qa-ld-r3/r4/r5`、`qa-q1-q5`、`qa-q3-q5`、`qa-endw1`、`qa-nav1`），那部分从仓库根直接可解析，不加 `../`。
 
-## tag v0.4.78-offline 之后：用户 10-31 八条需求的四屏交互批（2026-10-31~11-01；**未打版、未 push、未装机**）
+## v0.4.79-offline / versionCode 83（2026-11-01 打版；用户设备轮请示三答 = 「放行：装 HEAD 包取证」+「放行拉设备库」+「现在就打版 v0.4.79」）
+
+**本版内容 = 下面那一整节「用户 10-31 八条需求的四屏交互批」+ 同区间 10-31 早先四条**；打版本身只多改 `app/build.gradle.kts` 两行（`versionCode = 82 → 83`、`versionName = "0.4.78-offline" → "0.4.79-offline"`）。改动面口径仍钉代码面：`git diff --shortstat v0.4.78-offline..HEAD -- app/src` = 43 文件 / +1869 / −643，去掉 `-- app/src` 只多出本文档与 `app/build.gradle.kts`；提交条数现跑 `git rev-list --count v0.4.78-offline..HEAD`，本节不写死。
+
+**门禁（2026-11-01 15:00–15:05 实跑读数，不作基线钉）**
+
+- `:app:testDebugUnitTest`：**120 份 XML 同一批**（mtime 全为 15:00:41）→ **tests=1020 / failures=0 / errors=0 / skipped=0**；互校复跑 `grep -rho "@Test" app/src/test --include=*.kt | wc -l` = 1020、`find app/src/test -name '*.kt' | wc -l` = 122。
+- `:app:lintRelease`（`app/build/reports/lint-results-release.xml`，15:00:41）：**0 error / 16 warning**。只记 warning 数，不做基线、不为清零去动。
+- `:tools:trainer:test` **本轮实跑**（27 份 XML 同批 mtime 15:05:06）→ **tests=349 / failures=0 / errors=0 / skipped=0**。跑法必须带 `--rerun-tasks`：本会话第一次尝试时 `:tools:trainer:test` 报 `FROM-CACHE`，缓存读数不算实跑，已重跑取新值。
+
+**包与包内不变量**
+
+- `release/redtv-tv-v0.4.79-offline.apk`：**31,467,845 B**、md5 `796b060fae3b9c55b30b3603aec3a31c`，与 `app/build/outputs/apk/release/app-release.apk` 逐字节相同（归档后没有再被别的构建覆盖）；体积余量 **5,232,315 B**（上限 36,700,160 B）。
+- `aapt dump badging` 回 `versionCode='83' versionName='0.4.79-offline'`；包内 `lib/` 只有 `arm64-v8a` 与 `armeabi-v7a` 两档，`x86_64` 未进包（`-Pmod1.abix86` 未开）。
+- `jar xf` 取出 `assets/redtv.db` 后 `select count(*), sum(deleted=0 and status=1), sum(deleted=1), sum(deleted=1 and status<>0) from tb_video` = **1345 / 872 / 473 / 0**（坏墓碑 0），且这份 asset 库与 v0.4.78 交付包内的 `assets/redtv.db` **md5 相同**（`a889748e64c84d3d59fc287ebdfcd5e0`）⇒ 本批**一条内容都没动**，符合 #4「只换正确简介保留、不清退《潜龙》」的裁定；MOD-1 闭环四步因此不受本批触发（只对内容改动生效）。
+
+**设备在装态复认（2026-11-01 实测，取代下一节里那句「本轮未复认」）**
+
+- 雷电 `emulator-5554` = `25060RK16C` / Android 9 / `ro.product.cpu.abi=x86_64`；`dumpsys package com.redtv.tv` 回 `versionCode=82 versionName=0.4.78-offline primaryCpuAbi=arm64-v8a`；`pm path` = `/data/app/com.redtv.tv-lPapJON2RQgLEGrVIZEF0g==/base.apk`，`adb pull` 回来 md5 `de40cd7f70c11ef1be9733a627ffa3ea` / 31,463,510 B。
+- ⇒ 设备上现装的**既不是** v0.4.78 交付包（`f5a1ded3…` / 31,463,748 B），**也不是** 10-31 内联复查轮那份验证包（`b72f8216…`，那是带 x86_64 的 38,924,766 B 件），而是 10-31 17:25 那份**不含 V1–V6 的作废中间构建**（与 `/c/tmp/focusstyle-1031/new-release.apk` 同 md5 同字节数）。下一节的「交付包口径不变」写的是当时的事实，本节把它改为**已打版**。
+- 附带一条装机判据：设备是 x86_64 却装着 `primaryCpuAbi=arm64-v8a` 的包并跑得动 ⇒ 雷电带 ARM 转换，**v0.4.79 正式包可直接装机取证**，不需要为设备轮另出 x86_64 验证包。
+
+**本打版段的待办**：设备轮尚未跑——#2/#3/#5/#6/#7/#8 六条行为、U1–U4（工单 #718/#719/#720/#721）、#1 返回首页定向复现、#4 设备现库判定全在这一轮里。#4 那条受「release 包不可 `run-as`」限制，唯一通道是用 app 内「片库备份 → 导出」落一份到外部存储再 `adb pull`；本轮起手 `find /sdcard -name '*.db'` 现扫**零命中**（尚无导出件），且 `/sdcard/Android/data/com.redtv.tv/files/redtv/` 为空目录。
+
+## tag v0.4.78-offline 之后：用户 10-31 八条需求的四屏交互批（2026-10-31~11-01；**已由上方 v0.4.79-offline 打版收编**、未 push、设备取证见上段待办）
 
 **范围**（口径钉在代码面，不含本文档自己的回写，免得文档钉自己的行数）：`git diff --shortstat v0.4.78-offline..HEAD -- app/src` = **43 文件 / +1869 / −643**；同一区间去掉 `-- app/src` 只多出 `RELEASES.md` 一份，`git diff --name-only` 里一个 `assets/`、`tools/trainer`、`*.gradle*` 都没有。
-⇒ **交付包口径不变**：仍是 v0.4.78-offline / versionCode 82 / `release/redtv-tv-v0.4.78-offline.apk`（md5 `f5a1ded3a4595eb2a1243ab7ebccc0b2`），本节登记的改动**一条都不在包内**。设备在装态本轮**未复认**（判在装只认 `pm path` + adb pull 的 md5；10-31 内联复查轮曾把雷电换成验证包 `b72f8216c4e0948768c55f5743867e80`，此后没再重测），装机需用户单独放行。提交条数现跑 `git rev-list --count v0.4.78-offline..HEAD`，本节不写死。
+⇒ **写这一节时的交付包口径**：仍是 v0.4.78-offline / versionCode 82 / `release/redtv-tv-v0.4.78-offline.apk`（md5 `f5a1ded3a4595eb2a1243ab7ebccc0b2`），本节登记的改动当时**一条都不在包内**。**该口径已被上一段推翻**——11-01 用户选「现在就打版 v0.4.79」，本节全部内容现随 `v0.4.79-offline` / versionCode 83 出包。设备在装态当时**未复认**，现已在上一段复认并更正为「装的是 10-31 17:25 那份作废中间构建」；装机已放行。提交条数现跑 `git rev-list --count v0.4.78-offline..HEAD`，本节不写死。
 
 **用户 2026-10-31 原话八条**（逐字）：①「首页点击海报进详情页后返回 要保持首页焦点不变 可以回到原来的位置」②「首页 保留白色标题条」③「详情页 要等自动选择最流畅的线路后 点击播放按钮或对应的集数 才进播放器播放」④「首页展示的影视剧 潜龙挂错简介了 影视内容不是我要的」⑤「当所有的线路都无法播放时 退出播放器 回到详情页」⑥「设置页默认的焦点不是返回按钮」⑦「设置页-已看完栏的交互有问题 焦点影视的左边有影视 但是按左会直接到已看完栏 正常焦点应该是到左边的影视框上」⑧「关于栏内展示的内容 是纯看的焦点不然也不让进去」。
 **批准语**：「批准开工，按顺序处理 2/3/5/6/7/8」。
@@ -41,7 +65,7 @@
 - 全量在 V1–V6 内容都已就位的工作树上跑，跑完再按需求逐条拆分提交（09:53–09:56）；提交后 `git status --porcelain --untracked-files=no` 为空 ⇒ **这轮断言覆盖的就是 HEAD 态**（此后本节的回写只改 `RELEASES.md` 一份，不碰 `app/src`，不动上面这组覆盖）。
 - `:app:testDebugUnitTest`：**120 份 XML 同一批**（mtime 全为 2026-11-01 09:51:52）→ **tests=1020 / failures=0 / errors=0 / skipped=0**；与源码里 `@Test` 计数互校一致（复跑：`grep -rho "@Test" app/src/test --include=*.kt | wc -l` = 1020，`find app/src/test -name '*.kt' | wc -l` = 122）。
 - `:app:lintRelease`（`app/build/reports/lint-results-release.xml`，09:53:13）：**0 error / 16 warning**。只记 warning 数，不做基线、不为清零去动。
-- `:tools:trainer:test` **本轮未重跑**（结果仍是 2026-10-31 14:44 那批 27 套件）：本批改动面全在 `app/src`，没有一条提交触及 `tools/trainer`，所以没重跑。
+- `:tools:trainer:test` **本节的 V1–V6 那批未重跑**（当时结果仍是 2026-10-31 14:44 那批 27 套件）：本批改动面全在 `app/src`，没有一条提交触及 `tools/trainer`。⇒ 该口径随打版作废：v0.4.79 出包时已在 15:05:06 实跑，读数见上一段（27 套件 / 349 tests / 0/0/0）。
 
 ### 变异取证（V1–V6 六组共 31 处，每处都先看红；每组还原后的 md5 都对上该组起手时的基线）
 
@@ -63,7 +87,7 @@
 
 ### 缺口登记（本批未做，维持挂账）
 
-① **#2/#3/#5/#6/#7/#8 六条全是设备面行为，一条都没在设备上取过证**——装机需用户单独放行，计划合并成一轮雷电取证（含 #1 的返回首页定向复现）。② U1–U4（工单 #718/#719/#720/#721）代码已提交但设备轮未收口。③ 关于栏「纯看」后如果内容变长需要滚动，这一屏现在只有三块、不滚，真长了再由设备轮判。④ 本批未打版、未 bump `versionCode`，`git status` 里另有 301 件未跟踪（`docs/superpowers/specs/evidence/2026-10-18-*` 各轮截图 294 张 + 1 份 db 快照 + cert-probe 两份 docs + `tools/mod1c/__pycache__`），本轮未收编。
+① **#2/#3/#5/#6/#7/#8 六条全是设备面行为，一条都没在设备上取过证**——装机已于 11-01 放行，计划合并成一轮雷电取证（含 #1 的返回首页定向复现），取证判据与轮次记录见 v0.4.79 段。② U1–U4（工单 #718/#719/#720/#721）代码已提交但设备轮未收口。③ 关于栏「纯看」后如果内容变长需要滚动，这一屏现在只有三块、不滚，真长了再由设备轮判。④ 301 件未跟踪（`docs/superpowers/specs/evidence/2026-10-18-*` 各轮截图 294 张 + 1 份 db 快照 + cert-probe 两份 docs + `tools/mod1c/__pycache__`）仍未收编。⇒ 原「本批未打版、未 bump `versionCode`」一条随 v0.4.79 打版作废。
 
 ## v0.4.78-offline / versionCode 82（2026-10-31 打版；用户 10-31 装机请示选「放行装机（推荐）」、复查页页头裁定「改成简介为主」）
 
