@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -163,7 +164,8 @@ fun SettingsScreen(
     }
 
     // 需求#7（2026-11-01「已看完栏焦点影视的左边有影视，但按左会直接到已看完栏」）：
-    // 每张卡挂自己的抢焦位、自己报自己的焦点，右栏的【左】才有"左边那一张"可以要。
+    // 每张卡挂自己的抢焦位、自己报自己的焦点：抢焦位给相邻那张卡声明【左】的落点用，
+    // 自报的焦点只用来判断处理器该不该接管。
     // 位不从各卡自报的焦点现算、不缓存焦点对象，是因为清退/刷新后名单会变，旧 id 的 true 会作废。
     val finishedIds = state.finished.map { it.videoId }
     val finishedFocusers = remember(finishedIds) { finishedIds.associateWith { FocusRequester() } }
@@ -253,20 +255,19 @@ fun SettingsScreen(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        // 【左】交还给左列当前选中的那一格，不让几何搜索挑到隔壁组
-                        // 【左】先问"左边那一张卡"：已看完栏里海报明明一张挨一张（需求#7），
-                        // 一律交回左列是 BUG-1 那轮的修法，顺带把栏内往回走的路也堵了。
-                        // 算不出左邻（最左那张 / 焦点不在这栏 / 位次作废）才交回左列当前那一格。
+                        // 【左】只在"焦点根本不在这栏卡上"时才接管交回左列当前那一格（BUG-1 的出口：
+                        // 几何搜索会挑竖着对齐的邻居，焦点在按钮/提示行上时按左会跳到隔壁组）。
+                        // 焦点在已看完栏的卡上时必须放行——往左走归每张卡自己声明的 focusProperties 管。
+                        // 11-01 r4 量的就是抢焦这条路：`card.requestFocus()` 在按键派发里既不抛异常
+                        // 也不移动焦点，处理器把键吞掉之后当场原地不动。
                         .onPreviewKeyEvent { event ->
-                            if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionLeft) {
-                                val target = FinishedRowLeftNav.leftTarget(
+                            if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionLeft &&
+                                FinishedRowLeftNav.shouldInterceptLeft(
                                     FinishedRowLeftNav.focusedIndex(finishedIds, finishedFocused),
                                     finishedIds.size
                                 )
-                                val card = target?.let { finishedFocusers[finishedIds[it]] }
-                                if (card == null || !runCatching { card.requestFocus() }.isSuccess) {
-                                    runCatching { railFocusers.getValue(selected).requestFocus() }
-                                }
+                            ) {
+                                runCatching { railFocusers.getValue(selected).requestFocus() }
                                 true
                             } else {
                                 false
@@ -288,7 +289,8 @@ fun SettingsScreen(
                             finished = state.finished,
                             onVideoClick = onVideoClick,
                             cardFocusers = finishedFocusers,
-                            cardFocused = finishedFocused
+                            cardFocused = finishedFocused,
+                            railRequester = railFocusers.getValue(selected)
                         )
 
                         // 复查就地展开：左列那行「待查 N 部」只是摘要，点进来就是完整队列，
@@ -450,18 +452,28 @@ private fun FinishedPanel(
     finished: List<ProgressItemDto>,
     onVideoClick: (Long) -> Unit,
     cardFocusers: Map<Long, FocusRequester>,
-    cardFocused: MutableMap<Long, Boolean>
+    cardFocused: MutableMap<Long, Boolean>,
+    railRequester: FocusRequester
 ) {
     SettingHeader("已看完")
     if (finished.isEmpty()) {
         SettingHint("看到最后一集、且这一集看过 85% 的剧会出现在这里，首页那一栏就不再显示它们。")
     } else {
-        // 每张卡挂自己的抢焦位、只报自己的焦点：右栏的【左】靠这两样把"左边那一张"要到手。
+        // 每张卡把自己的抢焦位交给左边那一张当【左】的落点：声明式的边比按键派发里抢焦靠谱
+        // （r4 量到 `requestFocus()` 在那儿静默无操作），最左那张声明给左列这一格。
+        val ids = finished.map { it.videoId }
+        val indexById = remember(ids) { ids.withIndex().associate { (index, id) -> id to index } }
         // 只报自己（不做"上一张失焦就清空"）是故意的：卡片之间焦点交接时两次的先后顺序不可依赖
-        val cardModifier = remember(cardFocusers, cardFocused) {
+        val cardModifier = remember(cardFocusers, cardFocused, indexById, railRequester) {
             { video: VideoBriefDto ->
+                val index = indexById.getValue(video.id)
+                val leftTarget = when (FinishedRowLeftNav.cardLeft(index)) {
+                    FinishedCardLeft.Rail -> railRequester
+                    FinishedCardLeft.PreviousCard -> cardFocusers.getValue(ids[index - 1])
+                }
                 Modifier
                     .focusRequester(cardFocusers.getValue(video.id))
+                    .focusProperties { left = leftTarget }
                     .onFocusChanged { cardFocused[video.id] = it.hasFocus }
             }
         }

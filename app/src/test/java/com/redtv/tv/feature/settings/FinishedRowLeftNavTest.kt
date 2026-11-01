@@ -1,41 +1,50 @@
 package com.redtv.tv.feature.settings
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 设置页右栏【左】该落到哪一格（需求#7，2026-11-01）。
+ * 设置页右栏【左】的落点判据（需求#7，2026-11-01）。
  *
  * 用户原话：「设置页-已看完栏的交互有问题 焦点影视的左边有影视 但是按左会直接到已看完栏
  * 正常焦点应该是到左边的影视框上」。
- * 抽成纯函数是因为"卡片实际跳到哪一张"只有雷电设备轮量得到，而"这一键该不该接管、
- * 接管给谁"是能在 JVM 里判对错的。
+ *
+ * 2026-11-01 设备轮 r4 判 FAIL 后改的口径：栏内往左走不再由右栏那颗预览处理器抢焦
+ * （`requestFocus()` 在按键派发里静默无操作，见 FinishedRowLeftNav 的 KDoc），
+ * 改成每张卡自己声明【左】那条边。这里只钉两件能在 JVM 里判对错的事：
+ * 每张卡该把【左】声明给谁、处理器在什么情况下才接管。
+ * "焦点确实跳到左邻那一张"由雷电设备轮 uiautomator 的 focused 节点量。
  */
 class FinishedRowLeftNavTest {
 
     @Test
-    fun `非最左那张按左落左边那一格`() {
-        assertEquals(2, FinishedRowLeftNav.leftTarget(index = 3, size = 8))
-        assertEquals(0, FinishedRowLeftNav.leftTarget(index = 1, size = 8))
+    fun `最左那张把左声明给左列那一格`() {
+        assertEquals(FinishedCardLeft.Rail, FinishedRowLeftNav.cardLeft(index = 0))
     }
 
     @Test
-    fun `最左那张不接管留给左列出口`() {
-        assertNull(FinishedRowLeftNav.leftTarget(index = 0, size = 8))
+    fun `非最左那张把左声明给左邻那张卡`() {
+        assertEquals(FinishedCardLeft.PreviousCard, FinishedRowLeftNav.cardLeft(index = 1))
+        assertEquals(FinishedCardLeft.PreviousCard, FinishedRowLeftNav.cardLeft(index = 7))
     }
 
     @Test
-    fun `只有一张卡时没有左邻`() {
-        assertNull(FinishedRowLeftNav.leftTarget(index = 0, size = 1))
+    fun `焦点在本行卡上时处理器不接管`() {
+        // 接管了就会去抢焦、把键吞掉，而抢焦在按键派发里不生效 —— 这正是 r4 量到的原地不动
+        assertFalse(FinishedRowLeftNav.shouldInterceptLeft(index = 0, size = 2))
+        assertFalse(FinishedRowLeftNav.shouldInterceptLeft(index = 1, size = 2))
+        assertFalse(FinishedRowLeftNav.shouldInterceptLeft(index = 4, size = 8))
     }
 
     @Test
-    fun `焦点位次不在这一栏里就不接管`() {
-        // -1 = 焦点根本不在卡上（停在同组的按钮/行上）；>= size = 列表刚变短，报上来的位次已经作废
-        assertNull(FinishedRowLeftNav.leftTarget(index = -1, size = 8))
-        assertNull(FinishedRowLeftNav.leftTarget(index = 8, size = 8))
-        assertNull(FinishedRowLeftNav.leftTarget(index = 0, size = 0))
+    fun `焦点不在本行卡上时处理器仍接管交回左列`() {
+        // -1 = 焦点停在同组的提示行/按钮上；>= size = 名单刚变短，报上来的位次作废
+        assertTrue(FinishedRowLeftNav.shouldInterceptLeft(index = -1, size = 8))
+        assertTrue(FinishedRowLeftNav.shouldInterceptLeft(index = 8, size = 8))
+        // 其他分组（影视接口/存储空间…）根本没有卡，一律接管 —— BUG-1 的出口不能丢
+        assertTrue(FinishedRowLeftNav.shouldInterceptLeft(index = 0, size = 0))
     }
 
     @Test
