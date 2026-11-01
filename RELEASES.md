@@ -2,10 +2,10 @@
 
 > **取证路径口径（2026-10-19 校正）**：本文早期条目的现场产物实际落在**工作区根**（本仓库上一级 `ae672c2c/`）的 `.test/`，原先写成仓库相对路径所以点不开，现已统一加一层为 `../.test/`。仓库内另有同名 `.test/`，装的是 2026-10-18 之后各轮取证（`qa-ld-r3/r4/r5`、`qa-q1-q5`、`qa-q3-q5`、`qa-endw1`、`qa-nav1`），那部分从仓库根直接可解析，不加 `../`。
 
-## tag v0.4.78-offline 之后：用户 10-31 八条需求的四屏交互批（2026-10-31~11-01；8 条提交，**未打版、未 push、未装机**）
+## tag v0.4.78-offline 之后：用户 10-31 八条需求的四屏交互批（2026-10-31~11-01；**未打版、未 push、未装机**）
 
-**范围**：`git diff --shortstat v0.4.78-offline..HEAD` = **43 文件 / +1869 / −643**，逐文件全在 `app/src/`（`git diff --name-only` 里一个 `assets/`、`tools/trainer`、`*.gradle*` 都没有）。
-⇒ **交付包口径不变**：仍是 v0.4.78-offline / versionCode 82 / `release/redtv-tv-v0.4.78-offline.apk`（md5 `f5a1ded3a4595eb2a1243ab7ebccc0b2`），这 8 条**一条都不在包内**；雷电在装的还是 v0.4.78。条数口径现跑 `git rev-list --count v0.4.78-offline..HEAD`，本节不写死。
+**范围**（口径钉在代码面，不含本文档自己的回写，免得文档钉自己的行数）：`git diff --shortstat v0.4.78-offline..HEAD -- app/src` = **43 文件 / +1869 / −643**；同一区间去掉 `-- app/src` 只多出 `RELEASES.md` 一份，`git diff --name-only` 里一个 `assets/`、`tools/trainer`、`*.gradle*` 都没有。
+⇒ **交付包口径不变**：仍是 v0.4.78-offline / versionCode 82 / `release/redtv-tv-v0.4.78-offline.apk`（md5 `f5a1ded3a4595eb2a1243ab7ebccc0b2`），本节登记的改动**一条都不在包内**；雷电在装的还是 v0.4.78。提交条数现跑 `git rev-list --count v0.4.78-offline..HEAD`，本节不写死。
 
 **用户 2026-10-31 原话八条**（逐字）：①「首页点击海报进详情页后返回 要保持首页焦点不变 可以回到原来的位置」②「首页 保留白色标题条」③「详情页 要等自动选择最流畅的线路后 点击播放按钮或对应的集数 才进播放器播放」④「首页展示的影视剧 潜龙挂错简介了 影视内容不是我要的」⑤「当所有的线路都无法播放时 退出播放器 回到详情页」⑥「设置页默认的焦点不是返回按钮」⑦「设置页-已看完栏的交互有问题 焦点影视的左边有影视 但是按左会直接到已看完栏 正常焦点应该是到左边的影视框上」⑧「关于栏内展示的内容 是纯看的焦点不然也不让进去」。
 **批准语**：「批准开工，按顺序处理 2/3/5/6/7/8」。
@@ -38,7 +38,7 @@
 
 ### 门禁（2026-11-01 实跑读数，不作基线钉）
 
-- 全量在 V1–V6 内容都已就位的工作树上跑，跑完再按需求逐条拆分提交（09:53–09:56）；提交后 `git status --porcelain --untracked-files=no` 为空 ⇒ **这轮断言覆盖的就是 HEAD 态**。
+- 全量在 V1–V6 内容都已就位的工作树上跑，跑完再按需求逐条拆分提交（09:53–09:56）；提交后 `git status --porcelain --untracked-files=no` 为空 ⇒ **这轮断言覆盖的就是 HEAD 态**（本节回写之后又多了一条只改 `RELEASES.md` 的文档提交，不碰 `app/src`，不动上面这组覆盖）。
 - `:app:testDebugUnitTest`：**120 份 XML 同一批**（mtime 全为 2026-11-01 09:51:52）→ **tests=1020 / failures=0 / errors=0 / skipped=0**；与源码里 `@Test` 计数（`app/src/test` 共 1020 处 / 122 个 .kt）互校一致。
 - `:app:lintRelease`（`app/build/reports/lint-results-release.xml`，09:53:13）：**0 error / 16 warning**。只记 warning 数，不做基线、不为清零去动。
 - `:tools:trainer:test` **本轮未重跑**（结果仍是 2026-10-31 14:44 那批 27 套件）：本批改动面全在 `app/src`，没有一条提交触及 `tools/trainer`，所以没重跑。
