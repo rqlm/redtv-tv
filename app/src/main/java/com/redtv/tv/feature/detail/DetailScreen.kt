@@ -114,12 +114,11 @@ fun DetailScreen(
             state.detail != null -> {
                 val detail = state.detail!!
                 val line = detail.lines.getOrNull(state.selectedLineIndex)
-                // 进度按 (设备, 影片) 只存一条，续播点得同时供大按钮和选集格子用：
-                // 只给大按钮用的话，点被标成"看至此集"的那一格会从头播，标记反而骗了用户
+                // 续播那一集只用来写按钮文案和格子标记；按下之后进第几集、从第几秒、
+                // 走哪条线全在 ViewModel 放行那一刻现取（需求#3），这里不留快照
                 val resumeEp = detail.resumeEpisodeIndex?.takeIf { target ->
                     line?.episodes?.any { it.episodeIndex == target } == true
                 }
-                val resumeSec = detail.resumePositionSec ?: 0
 
                 Column(
                     modifier = Modifier
@@ -179,16 +178,19 @@ fun DetailScreen(
                                     BigButton(
                                         modifier = playFocusModifier,
                                         text = if (resumeEp != null) "继续播放 第${resumeEp}集" else "开始播放",
+                                        // 需求#3：测速没跑完时按钮照点，点了排在门后面，测完才进播放器。
+                                        // 集数/秒数/线路都在放行那一刻由 ViewModel 现取，不拿这里的快照
                                         onClick = {
-                                            if (resumeEp != null) {
-                                                onPlay(resumeEp, resumeSec, line.lineKey)
-                                            } else {
-                                                onPlay(line.episodes.first().episodeIndex, 0, line.lineKey)
+                                            viewModel.requestPlay { target ->
+                                                onPlay(target.episodeIndex, target.resumeSec, target.lineKey)
                                             }
                                         }
                                     )
-                                    // 计数靠最右：它是"这部还有几条源"的说明，不是第二个操作
-                                    DetailLineCount.label(detail.lines.size)?.let {
+                                    // 计数靠最右：它是"这部还有几条源"的说明，不是第二个操作。
+                                    // 测速还在跑时这一格改报等待态，用户才知道按下去为什么要等一下
+                                    val lineHint = if (state.waitingForSpeedTest) "正在测速选路…"
+                                    else DetailLineCount.label(detail.lines.size)
+                                    lineHint?.let {
                                         Text(
                                             text = it,
                                             style = MaterialTheme.typography.bodyLarge,
@@ -220,11 +222,10 @@ fun DetailScreen(
                                 // 先落标记再进播放器：「看到此集」跟着用户的点选即时走，
                                 // 不等播放器写进度、也不等返回时 ON_RESUME 补读（需求⑤）
                                 viewModel.onEpisodeClicked(it.episodeIndex)
-                                onPlay(
-                                    it.episodeIndex,
-                                    if (it.episodeIndex == resumeEp) resumeSec else 0,
-                                    line.lineKey
-                                )
+                                // 测速未完时同样先排着（需求#3）：点的是哪一集记着，放行时按那一集进
+                                viewModel.requestPlay(it.episodeIndex) { target ->
+                                    onPlay(target.episodeIndex, target.resumeSec, target.lineKey)
+                                }
                             }
                         )
                     }

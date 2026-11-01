@@ -14,9 +14,11 @@ import com.redtv.tv.core.player.SpeedSample
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -43,6 +45,9 @@ class DetailViewModelTest {
         LineDto("3#线路C", "线路C", 0, eps)
     )
     private val detail = VideoDetailDto(id = 7, title = "潜伏", lines = lines)
+
+    /** 八集版：凡是要验「点第 N 集」的用例，那一集必须真在线路里存在，否则校验分支先把它否了 */
+    private val longLines = lines.map { it.copy(episodes = (1..8).map { e -> EpisodeDto(e, "第${e}集") }) }
 
     /** 测速器逐个用例自带，默认不进测速分支 */
     private val tester = mockk<LineSpeedTester>()
@@ -329,7 +334,7 @@ class DetailViewModelTest {
     }
 
     @Test
-    fun `上次播过的那条永久优先：测速只改权重不抢选中`() = runTest(testDispatcher) {
+    fun `测速赢家覆盖上次播过的那条`() = runTest(testDispatcher) {
         coEvery { repo.getDetail(7) } returns Result.success(detail.copy(resumeLineKey = "2#线路B"))
         stubSpeedTest(
             listOf(
@@ -342,9 +347,172 @@ class DetailViewModelTest {
         val vm = DetailViewModel(repo, 7, tester)
         advanceUntilIdle()
 
-        // 测速赢家是线路C，但用户上次播的是线路B——那一页不许被抢走，权重照样写进库
+        // 用户 2026-11-01 需求#3 撤销 10-11 的「速度赢家不抢页」：进页测完就该停在最流畅那条，
+        // 记忆线路只决定测速完成前那一瞬的默认位，不再锁住这一页
         coVerify(exactly = 1) { repo.applySpeedResult(7, any(), any()) }
-        assertEquals(1, vm.uiState.value.selectedLineIndex)
+        assertEquals(2, vm.uiState.value.selectedLineIndex)
+    }
+
+    /** 打开测速分支，但把测速本身挂住：用来验「本轮还没测完」这一态 */
+    private fun stubHangingSpeedTest(resumeWith: CompletableDeferred<List<SpeedSample>>) {
+        coEvery { repo.shouldSpeedTest(any(), any()) } returns true
+        coEvery { repo.getLineCandidates(7) } returns Result.success(
+            lines.map { LineCandidateDto(it.lineKey, "http://x/${it.lineKey}") }
+        )
+        coEvery { tester.measure(any()) } coAnswers { resumeWith.await() }
+        coEvery { repo.applySpeedResult(any(), any(), any()) } returns Result.success(Unit)
+    }
+
+    /** 需求#3（2026-11-01）：进页测速没跑完就点播放，不许用没测过的线路起播 */
+    @Test
+    fun `测速没跑完时点播放不进播放器`() = runTest(testDispatcher) {
+        val gate = CompletableDeferred<List<SpeedSample>>()
+        stubHangingSpeedTest(gate)
+
+        val vm = DetailViewModel(repo, 7, tester)
+        runCurrent()
+        assertTrue("测速进行中却没点亮等待态：这一页没有告诉用户还要等", vm.uiState.value.waitingForSpeedTest)
+
+        var fired = false
+        vm.requestPlay { fired = true }
+        runCurrent()
+
+        assertTrue("测速未完就把用户送进播放器了", fired.not())
+        assertTrue(vm.uiState.value.waitingForSpeedTest)
+    }
+
+    @Test
+    fun `测速结束后放行且用的是最快那条`() = runTest(testDispatcher) {
+        val gate = CompletableDeferred<List<SpeedSample>>()
+        stubHangingSpeedTest(gate)
+
+        val vm = DetailViewModel(repo, 7, tester)
+        runCurrent()
+
+        var target: PlayTarget? = null
+        vm.requestPlay { target = it }
+        runCurrent()
+        assertNull(target)
+
+        gate.complete(
+            listOf(
+                SpeedSample("1#线路A", 100_000, 1000),
+                SpeedSample("2#线路B", 150_000, 1000),
+                SpeedSample("3#线路C", 500_000, 1000)
+            )
+        )
+        advanceUntilIdle()
+
+        // 排队的那一下点的是大按钮：集数取当前线路首集，线路必须是刚测出来最快的那条
+        assertEquals("3#线路C", target?.lineKey)
+        assertEquals(1, target?.episodeIndex)
+        assertEquals(0, target?.resumeSec)
+        assertTrue(vm.uiState.value.waitingForSpeedTest.not())
+    }
+
+    @Test
+    fun `没进测速分支时点播放立刻进`() = runTest(testDispatcher) {
+        val vm = DetailViewModel(repo, 7, tester)
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.waitingForSpeedTest.not())
+
+        var target: PlayTarget? = null
+        vm.requestPlay { target = it }
+
+        // 12 小时内测过：不该让用户白等一个永远不会来的回调
+        assertEquals("1#线路A", target?.lineKey)
+    }
+
+    @Test
+    fun `等待期间重复点击只放行一次`() = runTest(testDispatcher) {
+        val gate = CompletableDeferred<List<SpeedSample>>()
+        stubHangingSpeedTest(gate)
+
+        val vm = DetailViewModel(repo, 7, tester)
+        runCurrent()
+
+        var fired = 0
+        vm.requestPlay { fired++ }
+        vm.requestPlay { fired++ }
+        vm.requestPlay { fired++ }
+        runCurrent()
+        assertEquals(0, fired)
+
+        gate.complete(listOf(
+            SpeedSample("1#线路A", 100_000, 1000),
+            SpeedSample("2#线路B", 150_000, 1000),
+            SpeedSample("3#线路C", 200_000, 1000)
+        ))
+        advanceUntilIdle()
+
+        // 手抖连按三下不该在测完后连开三次播放器
+        assertEquals(1, fired)
+    }
+
+    @Test
+    fun `测速卡住到超时也要放行`() = runTest(testDispatcher) {
+        val gate = CompletableDeferred<List<SpeedSample>>()
+        stubHangingSpeedTest(gate)
+
+        val vm = DetailViewModel(repo, 7, tester)
+        runCurrent()
+
+        var fired = false
+        vm.requestPlay { fired = true }
+        runCurrent()
+        assertTrue(fired.not())
+
+        // 整轮封顶到点后这轮直接放弃：门不许永远关着，否则按钮成了死的
+        advanceUntilIdle()
+
+        assertTrue("测速超时后排队的点击被永久吞掉", fired)
+        assertTrue(vm.uiState.value.waitingForSpeedTest.not())
+    }
+
+    @Test
+    fun `等待期间点的集数测完后照那一集进`() = runTest(testDispatcher) {
+        coEvery { repo.getDetail(7) } returns Result.success(detail.copy(lines = longLines))
+        val gate = CompletableDeferred<List<SpeedSample>>()
+        stubHangingSpeedTest(gate)
+
+        val vm = DetailViewModel(repo, 7, tester)
+        runCurrent()
+
+        var target: PlayTarget? = null
+        vm.onEpisodeClicked(4)
+        vm.requestPlay(4) { target = it }
+        runCurrent()
+        assertNull(target)
+
+        gate.complete(listOf(
+            SpeedSample("1#线路A", 100_000, 1000),
+            SpeedSample("2#线路B", 150_000, 1000),
+            SpeedSample("3#线路C", 200_000, 1000)
+        ))
+        advanceUntilIdle()
+
+        // 集数是用户点的那一集，线路是测完后最快的那一条——两者都取放行的那一刻的现值
+        assertEquals(4, target?.episodeIndex)
+        assertEquals("3#线路C", target?.lineKey)
+        // 第4集没看过：秒数必须是 0，从片头放
+        assertEquals(0, target?.resumeSec)
+    }
+
+    @Test
+    fun `续播集播放时带上已存秒数`() = runTest(testDispatcher) {
+        coEvery { repo.getDetail(7) } returns Result.success(detail.copy(lines = longLines))
+        coEvery { repo.getResumePoint(7) } returns Result.success(WatchResumeDto(2, 300, null))
+        val vm = DetailViewModel(repo, 7, tester)
+        advanceUntilIdle()
+        vm.refreshProgress()
+        advanceUntilIdle()
+
+        var target: PlayTarget? = null
+        vm.requestPlay { target = it }
+
+        // 大按钮走的就是续播那一集：集数和秒数都得是库里那条
+        assertEquals(2, target?.episodeIndex)
+        assertEquals(300, target?.resumeSec)
     }
 
     @Test

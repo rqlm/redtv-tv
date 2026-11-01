@@ -11,6 +11,7 @@ import com.redtv.tv.core.data.VideoDetailDto
 import com.redtv.tv.core.data.VideoGoneException
 import com.redtv.tv.core.player.LineSpeed
 import com.redtv.tv.core.player.LineSpeedTester
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,11 +28,14 @@ class DetailViewModel(
     private val _uiState: MutableStateFlow<DetailUiState> = MutableStateFlow(DetailUiState(isLoading = true))
     val uiState: StateFlow<DetailUiState> = _uiState.asStateFlow()
 
-    /** 上次真播过的那条线路在列表里的位次；null = 这部还没播过 */
-    private var rememberedLineIndex: Int? = null
-
     /** 用户在本页点过哪一集（需求⑤）；null = 这一页还没点过 */
     private var lastClickedEpisode: Int? = null
+
+    /** 本轮测速的门：非 null = 还在测，点播放先排队；测完（含放弃、超时）即置回 null */
+    private var speedTestGate: CompletableDeferred<Unit>? = null
+
+    /** 已经有一次点击排在门后面了：手抖连按不许在测完后连开三次播放器 */
+    private var playQueued = false
 
     init {
         loadDetail()
@@ -46,7 +50,6 @@ class DetailViewModel(
                     val remembered = detail.resumeLineKey?.let { key ->
                         detail.lines.indexOfFirst { it.lineKey == key }.takeIf { it >= 0 }
                     }
-                    rememberedLineIndex = remembered
                     _uiState.update { st ->
                         st.copy(
                             isLoading = false,
@@ -104,30 +107,77 @@ class DetailViewModel(
     /**
      * 进详情页时实测这部剧的候选线路，最快的一条写高 weight 并占住默认选中（用户口径）。
      *
-     * 一条不许碰的线：**上次真播过的那条永久优先**（[rememberedLineIndex]，来自
-     * tb_watch_progress.line_key）——这种情况下测速只改库里的 weight（下次进来顺序就对了），
-     * 不许把当前这一页的选中项抢走。
+     * 测速未完时这一页开着「门」：按钮照点，点了排在门后面，测完才进播放器（需求#3）。
+     * 用户 2026-11-01 撤销了 10-11 那条「上次真播过的那条永久优先」——记忆线路只决定
+     * 测速完成前那一瞬的默认位，赢家出来后照样把它顶掉。
      *
      * 全程后台、失败静默：测速是锦上添花，绝不能把详情页变成错误页。线路只有一条时没得比，直接跳过。
      */
     private fun speedTestIfNeeded(detail: VideoDetailDto) {
         if (detail.lines.size < 2) return
+        // 门在起协程之前建：用户可能在这轮测速跑到任何一处之前就把按钮按下去
+        val gate = CompletableDeferred<Unit>()
+        speedTestGate = gate
+        _uiState.update { it.copy(waitingForSpeedTest = true) }
         viewModelScope.launch {
-            // 节流判据要读 prefs（磁盘活），放进协程里再判，别卡在详情页渲染那一帧上
-            if (!repository.shouldSpeedTest(videoId)) return@launch
-            val candidates = repository.getLineCandidates(videoId).getOrNull().orEmpty()
-            if (candidates.size < 2) return@launch
-            val samples = withTimeoutOrNull(SPEED_TEST_TOTAL_MS) { speedTester.measure(candidates) }
-                ?: return@launch
-            val ranked = LineSpeed.rank(samples)
-            repository.applySpeedResult(videoId, LineSpeed.weights(ranked), System.currentTimeMillis())
-            Log.d(LineSpeed.TAG, "《${detail.title}》测速完成：" +
-                ranked.joinToString { "${it.lineKey}=${it.bytesPerSec / 1024}KB/s" })
-            val winner = ranked.firstOrNull { it.bytes > 0 } ?: return@launch
-            if (rememberedLineIndex != null) return@launch
-            val index = _uiState.value.detail?.lines?.indexOfFirst { it.lineKey == winner.lineKey } ?: -1
-            if (index >= 0) _uiState.update { it.copy(selectedLineIndex = index) }
+            try {
+                // 节流判据要读 prefs（磁盘活），放进协程里再判，别卡在详情页渲染那一帧上
+                if (!repository.shouldSpeedTest(videoId)) return@launch
+                val candidates = repository.getLineCandidates(videoId).getOrNull().orEmpty()
+                if (candidates.size < 2) return@launch
+                val samples = withTimeoutOrNull(SPEED_TEST_TOTAL_MS) { speedTester.measure(candidates) }
+                    ?: return@launch
+                val ranked = LineSpeed.rank(samples)
+                repository.applySpeedResult(videoId, LineSpeed.weights(ranked), System.currentTimeMillis())
+                Log.d(LineSpeed.TAG, "《${detail.title}》测速完成：" +
+                    ranked.joinToString { "${it.lineKey}=${it.bytesPerSec / 1024}KB/s" })
+                val winner = ranked.firstOrNull { it.bytes > 0 } ?: return@launch
+                val index = _uiState.value.detail?.lines?.indexOfFirst { it.lineKey == winner.lineKey } ?: -1
+                if (index >= 0) _uiState.update { it.copy(selectedLineIndex = index) }
+            } finally {
+                // 放弃、超时、异常都得开门：门开着不放，按钮就成了死的
+                speedTestGate = null
+                _uiState.update { it.copy(waitingForSpeedTest = false) }
+                gate.complete(Unit)
+            }
         }
+    }
+
+    /**
+     * 点播放（大按钮或选集格子）：测速还在跑就排在门后面，测完才进播放器（需求#3）。
+     *
+     * 目标在**放行的那一刻**现取，不拿点击时的快照——那一瞬之后选中位可能被测速赢家挪走，
+     * 快照带的是刚被判定更慢的那条。等待期间重复点击只认第一下。
+     */
+    fun requestPlay(episodeIndex: Int? = null, onReady: (PlayTarget) -> Unit) {
+        val gate = speedTestGate
+        if (gate == null) {
+            playTarget(episodeIndex)?.let(onReady)
+            return
+        }
+        if (playQueued) return
+        playQueued = true
+        viewModelScope.launch {
+            gate.await()
+            playQueued = false
+            playTarget(episodeIndex)?.let(onReady)
+        }
+    }
+
+    /**
+     * 进播放器那一刻的三件套：集数取用户点的那一格（不点就是续播那集或首集），
+     * 秒数只在"就是续播那一集"时带上，线路取当下选中那条。
+     */
+    fun playTarget(episodeIndex: Int? = null): PlayTarget? {
+        val st = _uiState.value
+        val d = st.detail ?: return null
+        val line = d.lines.getOrNull(st.selectedLineIndex) ?: return null
+        if (line.episodes.isEmpty()) return null
+        val resumeEp = d.resumeEpisodeIndex?.takeIf { target ->
+            line.episodes.any { it.episodeIndex == target }
+        }
+        val index = episodeIndex ?: resumeEp ?: line.episodes.first().episodeIndex
+        return PlayTarget(index, if (index == resumeEp) d.resumePositionSec ?: 0 else 0, line.lineKey)
     }
 
     /**
