@@ -1,5 +1,8 @@
 package com.redtv.tv.feature.detail
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -274,10 +277,16 @@ private fun EpisodeGrid(
 @Composable
 private fun EpisodeButton(ep: EpisodeDto, isCurrent: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
+    // 项3：选集格聚焦放大改 220ms 缓动，消除瞬时跳变
+    val epScale by animateFloatAsState(
+        targetValue = if (focused) 1.06f else 1.0f,
+        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        label = "episodeButtonScale"
+    )
     Surface(
         modifier = modifier
             .onFocusChanged { focused = it.hasFocus }
-            .scale(if (focused) 1.06f else 1.0f)
+            .scale(epScale)
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(10.dp),
         color = when {

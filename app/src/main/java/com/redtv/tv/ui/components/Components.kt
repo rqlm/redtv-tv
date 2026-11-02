@@ -1,5 +1,8 @@
 package com.redtv.tv.ui.components
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.MarqueeAnimationMode
@@ -55,9 +58,12 @@ internal object VideoCardStyle {
     private const val BLACK = 0xFF000000L
     private const val TRANSPARENT = 0x00000000L
 
-    /** 聚焦描边色；null 表示未聚焦，调用方必须整条不画（`border(0.dp)` 是发丝线不是无边框）。
-     *  色值由调用方从 colorScheme.secondary 传进来——样式对象里不写死白，也不另起一套金 */
-    fun focusBorderArgb(highlighted: Boolean, goldArgb: Long): Long? = if (highlighted) goldArgb else null
+    /** 聚焦描边色；null 表示不画，调用方必须整条不挂（`border(0.dp)` 是发丝线不是无边框）。
+     *  色值由调用方从 colorScheme.secondary 传进来——样式对象里不写死白，也不另起一套金。
+     *  [ringEnabled]=false 时无论聚焦与否都不画环：项1 让首页三栏/详情页关掉金环、设置页保留，
+     *  缩放与白底标题条仍是焦点线索（不改主题色，只按页关掉这一圈环的存在） */
+    fun focusBorderArgb(highlighted: Boolean, goldArgb: Long, ringEnabled: Boolean = true): Long? =
+        if (highlighted && ringEnabled) goldArgb else null
 
     /** 名称背景动态化：未聚焦透明、聚焦瞬间变白——白条只在聚焦态出现，明确指示当前选中项 */
     fun titleBackgroundArgb(highlighted: Boolean): Long = if (highlighted) WHITE else TRANSPARENT
@@ -70,8 +76,9 @@ internal object VideoCardStyle {
     fun titleScrolls(highlighted: Boolean): Boolean = highlighted
 }
 
-/** 海报卡片：遥控器聚焦时放大 + 主题金描边包住海报，名称条未聚焦透明、聚焦变白底黑字，超长时聚焦才轮播。
- *  [forceFocused] 让卡片在焦点树没落上来时也按聚焦态画（首页冷启动抢焦失败的兜底，见 HomeScreen） */
+/** 海报卡片：遥控器聚焦时放大 + 名称条未聚焦透明、聚焦变白底黑字，超长时聚焦才轮播。
+ *  [forceFocused] 让卡片在焦点树没落上来时也按聚焦态画（首页冷启动抢焦失败的兜底，见 HomeScreen）
+ *  [focusRing] 是否画主题金焦点环：首页三栏/详情页传 false（项1 按页取消金环），设置页默认 true 保留 */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun VideoCard(
@@ -79,16 +86,23 @@ fun VideoCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     badge: String? = null,
-    forceFocused: Boolean = false
+    forceFocused: Boolean = false,
+    focusRing: Boolean = true
 ) {
     var focused by remember { mutableStateOf(false) }
     val highlighted = focused || forceFocused
-    val borderArgb = VideoCardStyle.focusBorderArgb(highlighted, MaterialTheme.colorScheme.secondary.toArgb().toLong())
+    val borderArgb = VideoCardStyle.focusBorderArgb(highlighted, MaterialTheme.colorScheme.secondary.toArgb().toLong(), focusRing)
     val titleScrolls = VideoCardStyle.titleScrolls(highlighted)
+    // 项3：焦点切换的放大从瞬时跳变改为 220ms 缓动（不改主题色，只让缩放过渡平滑）
+    val cardScale by animateFloatAsState(
+        targetValue = if (highlighted) 1.06f else 1.0f,
+        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        label = "videoCardScale"
+    )
     Column(
         modifier = modifier
             .onFocusChanged { focused = it.hasFocus }
-            .scale(if (highlighted) 1.06f else 1.0f)
+            .scale(cardScale)
             .clip(RoundedCornerShape(10.dp))
             .background(MaterialTheme.colorScheme.surface)
             .clickable(onClick = onClick)
@@ -214,7 +228,8 @@ fun SectionRow(
     modifier: Modifier = Modifier,
     cardModifier: (VideoBriefDto) -> Modifier = { Modifier },
     firstCardModifier: Modifier = Modifier,
-    hScrollState: ScrollState? = null
+    hScrollState: ScrollState? = null,
+    focusRing: Boolean = true
 ) {
     if (videos.isEmpty()) return
     val localScrollState = rememberScrollState()
@@ -232,6 +247,7 @@ fun SectionRow(
                 VideoCard(
                     video = video,
                     onClick = { onVideoClick(video) },
+                    focusRing = focusRing,
                     modifier = Modifier
                         .width(180.dp)
                         .then(if (index == 0) firstCardModifier else Modifier)
@@ -338,10 +354,16 @@ fun GoneHint(title: String?) {
 @Composable
 fun BigButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     var focused by remember { mutableStateOf(false) }
+    // 项3：按钮聚焦放大改 220ms 缓动，消除瞬时跳变
+    val btnScale by animateFloatAsState(
+        targetValue = if (focused) 1.05f else 1.0f,
+        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        label = "bigButtonScale"
+    )
     Surface(
         modifier = modifier
             .onFocusChanged { focused = it.hasFocus }
-            .scale(if (focused) 1.05f else 1.0f)
+            .scale(btnScale)
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.primary,

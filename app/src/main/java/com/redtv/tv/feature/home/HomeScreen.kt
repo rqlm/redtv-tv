@@ -2,6 +2,9 @@ package com.redtv.tv.feature.home
 
 import android.util.Log
 import android.view.ViewTreeObserver
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
@@ -113,8 +116,8 @@ private const val FOCUS_LAND_CHECK_MS = 120L
 /** 重试到第几次之后，一旦焦点出现在别的卡片上就认定是用户动了遥控器、从此不再抢 */
 private const val FOCUS_GIVE_UP_AFTER_USER_FOCUS = 12
 
-/** 返回首页恢复焦点最多试几轮：先滚到那一行、再要 view 层焦点、再请求、再看焦点事件，一轮≈620ms、跑满≈6.7s。
- *  落地即 break、用户自己动了遥控器也 break，跑满只在真出问题时 */
+/** 返回首页恢复焦点最多试几轮：先滚到那一行、再要 view 层焦点、再请求、再看焦点事件。项3 改动画滚动后
+ *  一轮≈920ms（300 滚动 + 120 落地判定 + 500 重试间隔）、跑满≈9.2s。落地即 break、用户自己动了遥控器也 break，跑满只在真出问题时 */
 private const val RESTORE_ATTEMPTS = 10
 
 /** 横向栏按【下】要落地点最多试几轮：第一轮直达（目标就在视口里时不该推动页面），
@@ -364,7 +367,8 @@ fun HomeScreen(
             // 双载体之二：常规往返时上面那个视口保位已把目标行组合出来，摘掉这条也不显形（T9-M1 实证绿）；
             // 目标行真被回收时 requestFocus 会抛 IllegalStateException，全靠这条救回（T9-M2 两条同时摘才见红）。
             // 所以单看常规路径它像死代码，实际不是——清死代码前先跑 T9 那套负向对照
-            if (target != null) homeListState.scrollToItem(target)
+            // 项3：瞬时 scrollToItem → 动画 animateScrollToItem（foundation 1.6.1 无 animationSpec 重载，走内置 spring）
+            if (target != null) homeListState.animateScrollToItem(target)
             if (!composeView.isFocused) composeView.requestFocus()
             val req = runCatching { restoreFocusRequester.requestFocus() }
             lastReq = req
@@ -496,7 +500,7 @@ fun HomeScreen(
         val tickAtEntry = focusEventTick.intValue
         for (attempt in 1..RAIL_DOWN_ATTEMPTS) {
             // 首轮不滚：目标栏已经在视口里时，整页被推一格本身就是异动
-            if (attempt > 1) homeListState.scrollToItem(landing.scrollToItem)
+            if (attempt > 1) homeListState.animateScrollToItem(landing.scrollToItem)
             if (!composeView.isFocused) composeView.requestFocus()
             val req = runCatching { requester.requestFocus() }
             delay(FOCUS_LAND_CHECK_MS)
@@ -675,6 +679,8 @@ fun HomeScreen(
                             cardModifier = { focusMod(HomeRailFocus.LATEST_PREFIX + it.id) },
                             firstCardModifier = Modifier.focusRequester(latestFirstFocusRequester),
                             hScrollState = latestHScroll,
+                            // 项1：首页三栏按页取消金色焦点环，缩放+白底标题条仍作焦点线索
+                            focusRing = false,
                             modifier = railDownMod
                         )
                     }
@@ -821,7 +827,7 @@ fun HomeScreen(
                             // 那一行已被 Lazy 回收，requester 没挂载（requestFocus 抛 IllegalStateException）：
                             // 先把该行滚进视口让它重新挂载，再要一次
                             val headerCount = HomeGrid.headerItemCount(HomeGrid.headerFlags(snapshot))
-                            homeListState.scrollToItem(HomeGrid.rowItemIndex(headerCount, rowIndex))
+                            homeListState.animateScrollToItem(HomeGrid.rowItemIndex(headerCount, rowIndex))
                             delay(FOCUS_LAND_CHECK_MS)
                             val second = runCatching { escape.requestFocus() }
                             Log.d(
@@ -840,10 +846,15 @@ fun HomeScreen(
 @Composable
 private fun SettingsChip(onClick: () -> Unit, modifier: Modifier = Modifier) {
     var focused by remember { mutableStateOf(false) }
+    val chipScale by animateFloatAsState(
+        targetValue = if (focused) 1.06f else 1.0f,
+        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        label = "settingsChipScale"
+    )
     Surface(
         modifier = modifier
             .onFocusChanged { focused = it.hasFocus }
-            .scale(if (focused) 1.06f else 1.0f)
+            .scale(chipScale)
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(10.dp),
         color = MaterialTheme.colorScheme.surface,
@@ -862,10 +873,15 @@ private fun SettingsChip(onClick: () -> Unit, modifier: Modifier = Modifier) {
 @Composable
 private fun BackToTopButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     var focused by remember { mutableStateOf(false) }
+    val topScale by animateFloatAsState(
+        targetValue = if (focused) 1.06f else 1.0f,
+        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        label = "backToTopScale"
+    )
     Surface(
         modifier = modifier
             .onFocusChanged { focused = it.hasFocus }
-            .scale(if (focused) 1.06f else 1.0f)
+            .scale(topScale)
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.primary,
@@ -965,12 +981,12 @@ private fun FeaturedBanner(
                             }
                         }
                         if (focused) {
-                            Surface(
-                                modifier = Modifier.fillMaxSize(),
-                                shape = RoundedCornerShape(16.dp),
-                                color = Color.Transparent,
-                                border = BorderStroke(3.dp, MaterialTheme.colorScheme.secondary)
-                            ) {}
+                            // 项1：轮播卡取消金色描边，改背景亮度偏移（暗色遮罩）作焦点线索
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(Color(0x33000000))
+                            )
                         }
                     }
                 }
@@ -1049,6 +1065,8 @@ private fun ContinueWatchRow(
                     badge = "看到第${item.episodeIndex}集",
                     onClick = { onResume(item.videoId, item.episodeIndex, item.positionSec) },
                     forceFocused = index == 0 && firstCardForceHighlight,
+                    // 项1：继续观看栏按页取消金色焦点环
+                    focusRing = false,
                     modifier = Modifier
                         .width(180.dp)
                         .then(
@@ -1088,6 +1106,8 @@ private fun VideoGridRow(
                 VideoCard(
                     video = video,
                     onClick = { onVideoClick(video) },
+                    // 项1：全部影视网格按页取消金色焦点环
+                    focusRing = false,
                     modifier = Modifier
                         .weight(1f)
                         // 第一列单独接一条：最新入库栏按【下】要落进网格，落点就是首行首张

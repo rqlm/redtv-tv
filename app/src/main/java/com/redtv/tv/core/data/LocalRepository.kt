@@ -8,7 +8,6 @@ import com.redtv.tv.DeviceId
 import com.redtv.tv.core.data.local.AppDatabase
 import com.redtv.tv.core.data.local.PlayLineEntity
 import com.redtv.tv.core.data.local.ReviewRow
-import com.redtv.tv.core.data.local.SourceSiteEntity
 import com.redtv.tv.core.data.local.VideoBriefRow
 import com.redtv.tv.core.spider.DoubanDoulist
 import com.redtv.tv.core.spider.FilterModelSource
@@ -468,24 +467,6 @@ class LocalRepository(
     // ---- 设置页：影视接口 ----
     suspend fun getSourceSites(): Result<List<SourceSiteDto>> = ioResult("getSourceSites") {
         db.sourceSiteDao().getAllActive().map { SourceSiteDto(id = it.id, name = it.name, apiUrl = it.apiUrl) }
-    }
-
-    /**
-     * 保存即止，不触发采集（用户口径"存下来，不自动采集"）：新地址要等下一轮播放稳定期的定时采集才生效。
-     *
-     * 返回 null 表示已写入，否则是给老人看的那句拒收原因。tb_source_site 没有唯一索引，
-     * 查重靠 check-then-insert——读与写收进同一事务，两个入口并发时不会各读各的、各插一行。
-     */
-    suspend fun addSourceSite(name: String, apiUrl: String): String? = withContext(Dispatchers.IO) {
-        db.withTransaction {
-            val existing = db.sourceSiteDao().getAllActive().map { it.apiUrl }
-            SourceSiteRules.validate(name, apiUrl, existing.toSet())?.let { return@withTransaction it }
-            val rowId = db.sourceSiteDao().insert(
-                SourceSiteEntity(name = name.trim(), apiUrl = apiUrl.trim())
-            )
-            // autoGenerate 主键下 IGNORE 几乎不会命中，真命中了说明地址已经落过两行，说清楚比静默成功好
-            if (rowId <= 0) "这个地址已经添加过了" else null
-        }
     }
 
     // ---- 设置页：存储 ----

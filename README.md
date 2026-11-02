@@ -16,18 +16,18 @@
 `redtv-tv` 是**工程名**，两者并列不是笔误。要改名必须同时改 `strings.xml` + 本表 +
 `docs/PROJECT_GUIDE.md` §1 + `RELEASES.md`，并重新出包——只改文档或只改安装包都会让口径再次分裂。
 
-当前交付版本：**v0.4.73-offline（versionCode 77）**
+当前交付版本：**v0.4.79-offline（versionCode 83）**
 
 | 项 | 值 |
 |---|---|
-| APK | `release/redtv-tv-v0.4.73-offline.apk` |
-| 大小 | 8,184,971 字节 |
-| MD5 | `84c5dad0772336abfc402f579468c8df` |
-| 提交 | tag `v0.4.73-offline` 所指（未 push） |
-| 上一版 | v0.4.72-offline / versionCode 76 / `150e3ec` / 8,141,785 字节 / md5 `b533adc5fe4f8e52bc1f092895b5733f`（未打 tag） |
+| APK | `release/redtv-tv-v0.4.79-offline.apk` |
+| 大小 | 31,467,845 字节 |
+| MD5 | `796b060fae3b9c55b30b3603aec3a31c` |
+| 提交 | 轻量 tag `v0.4.79-offline` = 文档提交 `c255821`（未 push） |
+| 上一版 | v0.4.78-offline / versionCode 82 / 31,463,748 字节（交付包口径见 RELEASES v0.4.78 段） |
 
-> 本文档与 `docs/PROJECT_GUIDE.md` 描述的是上表这个**交付包**的源码与行为；
-> 本版内容 = 首页目录 Paging 3 全量窗口 + 播放器起播总预算 + 文档口径批次，逐条读数见 [RELEASES.md](RELEASES.md) 的 v0.4.73-offline 段。
+> 本文档描述上表这个**交付包**的源码与行为；`docs/PROJECT_GUIDE.md` 的版本头与 §2/§4/§8 已同步至 v0.4.79 口径，其余小节尚未逐节重写，二者不一致时以本表与 RELEASES 为准。
+> 本版内容 = 用户 10-31 八条需求的四屏交互批（#2 标题白底条 / #3 测速排队 / #5 全线路判死退回 / #6 设置页初始焦点 / #7 已看完栏按左 / #8 关于栏纯看 + 同区间早先四条），逐条读数与门禁见 [RELEASES.md](RELEASES.md) 的 v0.4.79-offline 段。
 
 ## 快速构建
 

@@ -14,7 +14,8 @@ internal enum class FinishedCardLeft { Rail, PreviousCard }
  * r4 的读数是：位次算对了、index 0 那条【左】也正确回到左列，失败只在 index≥1 那颗
  * `card.requestFocus()`——它在按键派发里既不抛异常也不移动焦点，所以吞掉键之后原地不动。
  *
- * 这里只回答两个能在 JVM 里判对错的问题：每张卡该把【左】声明给谁、处理器在什么情况下才接管。
+ * 这里只回答几个能在 JVM 里判对错的问题：每张卡该把【左】声明给谁、处理器在什么情况下才接管、
+ * 跨 Tab 时焦点地图要不要作数。
  * 真正"焦点确实跳到左邻那一张"由雷电设备轮 uiautomator 的 focused 节点量。
  */
 internal object FinishedRowLeftNav {
@@ -43,4 +44,17 @@ internal object FinishedRowLeftNav {
      */
     fun focusedIndex(ids: List<Long>, focused: Map<Long, Boolean>): Int =
         ids.indexOfFirst { focused[it] == true }
+
+    /**
+     * 跨 Tab 陈旧焦点防护：右栏那颗处理器是所有 Tab 共用的，而各卡自报的 [focused] 地图
+     * 不随切 Tab 清空——离开「已看完」Tab 时若某卡 `onFocusChanged(false)` 没可靠触发，
+     * 残留的 true 会让 [focusedIndex] 在别的 Tab 上也算出 >=0，[shouldInterceptLeft] 于是
+     * 返回 false、别的 Tab 按【左】回不到左列（BUG-1 复发）。
+     *
+     * 判据：不在「已看完」Tab（[onFinishedTab]=false）时位次一律 -1——那些 Tab 本就没有本栏卡，
+     * 按【左】就该一律交回左列。在「已看完」Tab 时照 [focusedIndex] 原样，栏内放行给每张卡
+     * 自己的 `focusProperties`。
+     */
+    fun effectiveFocusedIndex(onFinishedTab: Boolean, ids: List<Long>, focused: Map<Long, Boolean>): Int =
+        if (onFinishedTab) focusedIndex(ids, focused) else -1
 }

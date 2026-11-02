@@ -75,8 +75,17 @@ object HttpClient {
      * 捕获后计入重试、全失败保守按 HLS 并打一行日志），协程取消按取消传播，不吞
      */
     suspend fun probeContentType(url: String): String? =
+        awaitCall(startProbeClient.newCall(build(url, userAgent = null))).use { it.header("Content-Type") }
+
+    /**
+     * 「阻塞 execute() → 可取消 enqueue()」的共用骨架：协程取消即 call.cancel() 断 socket——
+     * 旧 speedGet 走 execute()，取消后只能干等 callTimeout 4 秒才脱身（测速的取消尾延来源）。
+     * 两个回调都带 cont.isActive 守卫 + IllegalStateException 兜底：取消后迟到的响应与 cancel()
+     * 竞速时可能抢先把续体终结，那时 resume 是空操作，不能把异常抛回回调线程。
+     * Response 的生命周期归调用方（use/close），这里不代关 body。
+     */
+    internal suspend fun awaitCall(call: Call): Response =
         suspendCancellableCoroutine { cont ->
-            val call = startProbeClient.newCall(build(url, userAgent = null))
             cont.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
@@ -90,11 +99,9 @@ object HttpClient {
                 }
 
                 override fun onResponse(call: Call, response: Response) {
-                    val contentType = response.header("Content-Type")
-                    response.close()
                     if (cont.isActive) {
                         try {
-                            cont.resume(contentType)
+                            cont.resume(response)
                         } catch (alreadyTerminated: IllegalStateException) {
                             // 并发取消抢先把续体终结了：这次 resume 是多余的，丢掉即可
                         }
@@ -115,8 +122,14 @@ object HttpClient {
             .build()
     }
 
-    /** 测速取字节：与 probeGet 同一套 UA/重定向口径，只是超时更紧 */
-    fun speedGet(url: String): Response = speedClient.newCall(build(url, userAgent = null)).execute()
+    /**
+     * 测速请求的 Call 形态：读体阶段要能掐断 socket 必须攥着 Call——本版 okhttp3.Response 不暴露 call
+     * 成员（javap 实查 4.12.0 jar 无 call()/getCall()，Kotlin 侧 Unresolved reference），事后拿不回来。
+     */
+    fun speedCall(url: String): Call = speedClient.newCall(build(url, userAgent = null))
+
+    /** 测速取字节：与 probeGet 同一套 UA/重定向口径，只是超时更紧。挂起且**可取消**：用户离开详情页时请求随协程取消即断，不再干等超时 */
+    suspend fun speedGet(url: String): Response = awaitCall(speedCall(url))
 
     /**
      * 证书普查口径：只验样本 URL 自身主机的证书，4 秒封顶，**不跟任何重定向**——

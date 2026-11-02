@@ -1,5 +1,7 @@
 package com.redtv.tv.feature.settings
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -28,7 +30,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -115,15 +116,27 @@ fun SettingRow(
     onClick: (() -> Unit)? = null
 ) {
     var focused by remember { mutableStateOf(false) }
+    // 项2：聚焦底色从瞬时跳变改为 220ms 淡入淡出（animateFloatAsState 驱动 alpha，避开本模块未直连的
+    // animateColorAsState）；项1：可点行聚焦时描 3dp 金框（与左列 Rail 同款，未聚焦不写 border(0.dp)——
+    // 0 宽度是发丝线会每行描一圈金边）
+    val highlightAlpha by animateFloatAsState(
+        targetValue = if (focused) 0.08f else 0f,
+        animationSpec = tween(durationMillis = 220),
+        label = "settingRowHighlight"
+    )
     var rowModifier = modifier
         .fillMaxWidth()
-        .background(
-            if (focused) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f) else Color.Transparent,
-            GroupShape
-        )
+        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = highlightAlpha), GroupShape)
     if (onClick != null) {
         rowModifier = rowModifier
             .onFocusChanged { focused = it.hasFocus }
+            .then(
+                if (focused) {
+                    Modifier.border(3.dp, MaterialTheme.colorScheme.secondary, GroupShape)
+                } else {
+                    Modifier
+                }
+            )
             .clickable(onClick = onClick)
     }
     Row(
@@ -170,15 +183,24 @@ fun SettingRow(
 @Composable
 fun SettingTextRow(title: String, detail: String, modifier: Modifier = Modifier) {
     var focused by remember { mutableStateOf(false) }
+    val highlightAlpha by animateFloatAsState(
+        targetValue = if (focused) 0.08f else 0f,
+        animationSpec = tween(durationMillis = 220),
+        label = "settingTextRowHighlight"
+    )
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(
-                if (focused) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f) else Color.Transparent,
-                GroupShape
-            )
+            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = highlightAlpha), GroupShape)
             .onFocusChanged { focused = it.hasFocus }
             .focusable()
+            .then(
+                if (focused) {
+                    Modifier.border(3.dp, MaterialTheme.colorScheme.secondary, GroupShape)
+                } else {
+                    Modifier
+                }
+            )
             .padding(
                 horizontal = RowHorizontalPadding.dp,
                 vertical = RowVerticalPadding.dp
@@ -205,14 +227,23 @@ fun SettingTextRow(title: String, detail: String, modifier: Modifier = Modifier)
 @Composable
 fun SettingActionRow(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     var focused by remember { mutableStateOf(false) }
+    val highlightAlpha by animateFloatAsState(
+        targetValue = if (focused) 0.08f else 0f,
+        animationSpec = tween(durationMillis = 220),
+        label = "settingActionRowHighlight"
+    )
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(
-                if (focused) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f) else Color.Transparent,
-                GroupShape
-            )
+            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = highlightAlpha), GroupShape)
             .onFocusChanged { focused = it.hasFocus }
+            .then(
+                if (focused) {
+                    Modifier.border(3.dp, MaterialTheme.colorScheme.secondary, GroupShape)
+                } else {
+                    Modifier
+                }
+            )
             .clickable(onClick = onClick)
             .padding(vertical = (RowVerticalPadding + 2).dp),
         contentAlignment = Alignment.Center

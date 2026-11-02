@@ -35,6 +35,21 @@ class VideoCardStyleTest {
         assertNotEquals(white, argb)
     }
 
+    // 项1（用户 2026-11-02）：首页三栏 + 详情页按页取消金色焦点环，改无描边；
+    // 设置页「已看完」卡与 Rail 保留金框。焦点归属由纯函数的 ringEnabled 参数钉住，
+    // 关闭时聚焦也不画环（整条不挂，`border(0.dp)` 是发丝线不是无边框）。
+    @Test
+    fun `关闭金框的页聚焦时整条环都不挂`() {
+        assertNull(VideoCardStyle.focusBorderArgb(true, gold, ringEnabled = false))
+        assertNull(VideoCardStyle.focusBorderArgb(false, gold, ringEnabled = false))
+    }
+
+    @Test
+    fun `开启金框的页聚焦才画环未聚焦仍不画`() {
+        assertEquals(gold, VideoCardStyle.focusBorderArgb(true, gold, ringEnabled = true))
+        assertNull(VideoCardStyle.focusBorderArgb(false, gold, ringEnabled = true))
+    }
+
     @Test
     fun `未聚焦时标题底透明`() {
         // 11-01 新口径：名称背景默认透明，白条不常驻

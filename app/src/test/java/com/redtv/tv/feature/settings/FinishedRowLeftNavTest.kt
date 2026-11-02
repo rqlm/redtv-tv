@@ -62,4 +62,29 @@ class FinishedRowLeftNavTest {
         val ids = listOf(11L, 22L)
         assertEquals(-1, FinishedRowLeftNav.focusedIndex(ids, mapOf(99L to true)))
     }
+
+    @Test
+    fun `不在已看完Tab时陈旧焦点地图不算焦点`() {
+        // 跨 Tab 陈旧焦点防护：地图里 id=22 还残留 true，但当前不在「已看完」Tab——
+        // 位次必须按 -1，处理器才会把【左】交回左列（否则 BUG-1 在其他 Tab 复发）
+        val ids = listOf(11L, 22L, 33L)
+        val stale = mapOf(22L to true)
+        assertEquals(-1, FinishedRowLeftNav.effectiveFocusedIndex(onFinishedTab = false, ids, stale))
+        assertTrue(
+            FinishedRowLeftNav.shouldInterceptLeft(
+                FinishedRowLeftNav.effectiveFocusedIndex(onFinishedTab = false, ids, stale), ids.size
+            )
+        )
+    }
+
+    @Test
+    fun `在已看完Tab时按焦点地图正常算位次`() {
+        val ids = listOf(11L, 22L, 33L)
+        // 焦点在 index 1 的卡上 → 位次 1，处理器放行（往左归卡片自己的 focusProperties 管）
+        val idx = FinishedRowLeftNav.effectiveFocusedIndex(onFinishedTab = true, ids, mapOf(22L to true))
+        assertEquals(1, idx)
+        assertFalse(FinishedRowLeftNav.shouldInterceptLeft(idx, ids.size))
+        // 在已看完 Tab 但没卡报焦点 → 仍 -1 → 接管交回左列
+        assertEquals(-1, FinishedRowLeftNav.effectiveFocusedIndex(onFinishedTab = true, ids, emptyMap()))
+    }
 }

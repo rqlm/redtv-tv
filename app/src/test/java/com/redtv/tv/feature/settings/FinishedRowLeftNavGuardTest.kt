@@ -1,6 +1,7 @@
 package com.redtv.tv.feature.settings
 
 import org.junit.Assert.assertFalse
+import org.junit.Assert.fail
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -23,6 +24,24 @@ class FinishedRowLeftNavGuardTest {
             ?: error("找不到 SettingsScreen.kt，守卫失效")
     }
 
+    /**
+     * 右栏共用按键处理器的全文：从锚点 `.onPreviewKeyEvent { event ->` 到首个与锚点行同缩进
+     * （24 空格）且行尾就是 `}` 的 lambda 闭合行。
+     *
+     * 不用固定字符窗口：11-02 判据被 effectiveFocusedIndex 撑长后，700 窗口把兜底那句
+     * 挤到窗外假红过一次——窗口只会静默被撑爆或截断，而按行定界要么恰好盖住整颗处理器，
+     * 要么定不到界响红（返回 null，由用例里 `fail(...)` 报「接线没了/定界失效」）。
+     * 锚点带 lambda 头部：import 那行 key.onPreviewKeyEvent 也含 ".onPreviewKeyEvent"，只找键名会锚错。
+     */
+    private fun handlerWindowOrNull(): String? {
+        val anchor = ".onPreviewKeyEvent { event ->"
+        val idx = source.indexOf(anchor)
+        if (idx < 0) return null
+        val rest = source.substring(idx)
+        val close = Regex("\n {24}\\}").find(rest) ?: return null
+        return rest.substring(0, close.range.last + 1)
+    }
+
     /** 每张卡自己声明【左】给谁：最左交左列那一格，其余交左邻那张卡的抢焦位 */
     @Test
     fun `每张卡把左声明给左邻那张卡`() {
@@ -39,16 +58,15 @@ class FinishedRowLeftNavGuardTest {
     /** 焦点在本栏卡上时处理器必须放行；只在焦点不在卡上时才交回左列（BUG-1 的出口） */
     @Test
     fun `处理器只在焦点不在本栏卡上时接管`() {
-        // 锚点带 lambda 头部：import 那行 key.onPreviewKeyEvent 也含 ".onPreviewKeyEvent"，只找键名会锚错
-        val idx = source.indexOf(".onPreviewKeyEvent { event ->")
-        assertTrue("右栏的按键处理器没了：焦点在按钮上按【左】会跳隔壁组（BUG-1 复发）", idx >= 0)
-        val window = source.substring(idx, minOf(idx + 700, source.length))
+        val window = handlerWindowOrNull() ?: return fail(
+            "右栏的按键处理器没了或定界失效：焦点在按钮上按【左】会跳隔壁组（BUG-1 复发）"
+        )
         assertTrue("接管与否没问判据：处理器又变成一律接管",
             window.contains("FinishedRowLeftNav.shouldInterceptLeft("))
         assertTrue("抢焦老路回来了：按键派发里 requestFocus 到卡片是静默无操作",
             !window.contains("card.requestFocus()"))
         assertTrue("左列兜底出口没了：焦点不在卡上时按【左】会没人接管",
-            window.contains("railFocusers.getValue(selected)"))
+            window.contains("railFocusers.getValue(selected).requestFocus()"))
     }
 
     /** 每张卡必须自报焦点，否则位次永远是 -1，处理器会把栏内的【左】也一并吞掉 */
@@ -58,5 +76,17 @@ class FinishedRowLeftNavGuardTest {
             Regex("""onFocusChanged\s*\{\s*cardFocused\[""").containsMatchIn(source))
         assertTrue("卡片没挂 FocusRequester：相邻那张卡没法把【左】的落点指过来",
             source.contains("focusRequester(cardFocusers"))
+    }
+
+    /** 跨 Tab 陈旧焦点防护：共用处理器必须拿当前 Tab 当闸门，不能裸读陈旧焦点地图 */
+    @Test
+    fun `跨Tab陈旧焦点防护已接线`() {
+        val window = handlerWindowOrNull() ?: return fail(
+            "右栏处理器没了或定界失效，防护无从挂起"
+        )
+        assertTrue("处理器没走跨 Tab 防护：切走「已看完」Tab 后残留焦点会让别的 Tab 按【左】回不到左列",
+            window.contains("FinishedRowLeftNav.effectiveFocusedIndex("))
+        assertTrue("防护没有以当前 Tab 为闸门（selected == SettingTab.FINISHED）",
+            window.contains("selected == SettingTab.FINISHED"))
     }
 }

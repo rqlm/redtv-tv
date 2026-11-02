@@ -56,8 +56,6 @@ data class SettingsUiState(
     val finished: List<ProgressItemDto> = emptyList(),
     val storage: StorageDto = StorageDto(),
     val reviewPending: Int = 0,
-    val sourceName: String = "",
-    val sourceUrl: String = "",
     val backup: BackupUiState = BackupUiState(),
     val notice: SettingsNotice? = null
 )
@@ -97,43 +95,6 @@ class SettingsViewModel(
                     reviewPending = reviewPending
                 )
             }
-        }
-    }
-
-    fun onSourceNameChange(value: String) {
-        _uiState.update { it.copy(sourceName = value) }
-    }
-
-    fun onSourceUrlChange(value: String) {
-        _uiState.update { it.copy(sourceUrl = value) }
-    }
-
-    /**
-     * 保存即止，不触发采集。成功回调 onSaved 让填写页自己退场——
-     * 留在原地只会让老人以为没保存上，再填一遍同样的地址。
-     */
-    fun addSource(onSaved: () -> Unit = {}) {
-        val name = _uiState.value.sourceName
-        val url = _uiState.value.sourceUrl
-        viewModelScope.launch {
-            val error = repository.addSourceSite(name, url)
-            if (error != null) {
-                _uiState.update { it.copy(notice = SettingsNotice(error, SettingsNotice.Section.SOURCE)) }
-                return@launch
-            }
-            val refreshed = repository.getSourceSites().getOrNull()
-            _uiState.update {
-                it.copy(
-                    sourceName = "",
-                    sourceUrl = "",
-                    sources = refreshed ?: it.sources,
-                    notice = SettingsNotice(
-                        "接口已添加，下一轮采集时自动生效",
-                        SettingsNotice.Section.SOURCE
-                    )
-                )
-            }
-            onSaved()
         }
     }
 

@@ -92,6 +92,58 @@
 
 **交付态与本批其余挂账**：#7 修复只在代码面（`6032727`，在 tag `c255821` 之后），**尚未出包、尚未复装机**——设备复测（正向「按左落左邻卡」+ 负向对照）须单独放行装机。#5 那条 PASS 有个成对截图缺口（错误页那 3 秒没拍到，`r5b` 整轮因读残留 logcat 作废，修法已在 run3 落实），留到下一设备轮顺手补。
 
+### v0.4.79 tag 之后：文档同步 + #7 跨 Tab 陈旧焦点防护（2026-11-02；纯代码/文档面，未提交、未构建、未复装机）
+
+> 本条只登记**本轮能负责的事实**（源码/文档改动 + 其 JVM 面依据）。按项目规则，设备行为读数必须由雷电实跑取证，
+> 本轮未跑 ⇒ 一律标“待设备轮”，不凭推断或旧值填数。
+
+**改了什么（工作树，HEAD 之后未提交）**
+- `core/player/LineSpeedTester.kt` KDoc：删去“用户手选过的那条永久优先”的过时表述，改登记 `7cf3001` 的
+  “最流畅覆盖记忆线路、记忆线路只决定测速完成前起点”口径。纯注释，无行为变化。
+- `README.md` / `docs/PROJECT_GUIDE.md` 版本头、§2 表、§11.5 由 v0.4.73 同步到 **v0.4.79-offline（vc83）**，
+  取数一律引本文件上方既有读数（31,467,845 B / md5 `796b060fae3b9c55b30b3603aec3a31c` / tag `c255821`）；
+  PROJECT_GUIDE §4/§8 六项行为正文（#2/#3/#5/#6/#7/#8）重写为本批口径。取不到的 v0.4.79 `filter_model.txt` 逐字节
+  hash、db 文件字节数，在 PROJECT_GUIDE 表内**显式标“本轮未取”，未沿用旧值**。
+- **需求#7 跨 Tab 陈旧焦点防护**（本轮新发现 D 的代码面修法）：`FinishedRowLeftNav` 新增纯函数
+  `effectiveFocusedIndex(onFinishedTab, ids, focused)`——不在「已看完」Tab 时位次一律 -1；`SettingsScreen`
+  右栏共用处理器的判据由裸 `focusedIndex(...)` 改接 `effectiveFocusedIndex(selected == SettingTab.FINISHED, …)`。
+  动机：`finishedFocused` 不随切 Tab 重建，卡卸载时 `onFocusChanged(false)` 若没可靠触发，残留 `true` 会让
+  别的 Tab 按【左】回不到左列（BUG-1 复发的次生路径）。
+- 测试：`FinishedRowLeftNavTest` +2 条（陈旧地图在非已看完 Tab→-1 且接管；在已看完 Tab→正常放行）→ 该套 6→8；
+  `FinishedRowLeftNavGuardTest` +1 条「跨 Tab 防护已接线」→ 该套 3→4。既有断言（含 `railFocusers.getValue(selected)`、
+  不含 `card.requestFocus()`、`shouldInterceptLeft(` 在场）不受影响。
+
+**门禁**：本轮**未构建、未跑测**（本机无 Git Bash）。`effectiveFocusedIndex` 及既有四纯函数的 JVM 结果须由
+`gradlew.bat --offline :app:testDebugUnitTest --tests "*FinishedRowLeftNav*"` 实跑确认（本条不代填读数）。
+
+**设备轮**：#7 的 `6032727` 声明式修复 + 本条跨 Tab 防护**均未复装机**；“按左落左邻卡”正向、“切走已看完 Tab 后
+按左仍回左列”负向对照，待雷电 25060RK16C（Android 9 / `emulator-5554`）复装机、每轮独立 logcat + 带时间戳截图取证。
+**本条不声称任何设备 PASS**。上方 r4 那节（L83 起）保持不回改。
+
+### v0.4.79 tag 之后 r5 设备轮：#7 声明式修复 + 跨 Tab 防护 复装机取证（2026-11-02；已构建、已装机、已跑 JVM 测——**取代上一条里「未构建 / 未跑测 / 未复装机」三处挂账**，上一条正文不回改）
+
+> 本条所有读数均为雷电 `emulator-5554` 与本机 `gradlew.bat` 实跑，无推断、无旧值冒充。上一条（tag 之后那条）登记的是「工作树改完、尚未验证」的中间态；本轮把它验了，按追加式规则另起一条，不回头改上一条的字。
+
+**设备身份锚定**（起手落盘 `.test/qa-20261102-verify/identity.txt`）：serial `emulator-5554` / model `25060RK16C` / sdk 28（Android 9）/ boot_id `83da4696-103b-413d-90b4-40229843d0b7`（全程同一开机纪元，未重启）。装包前 `dumpsys` 回 `versionCode=83 versionName=0.4.79-offline lastUpdateTime=2026-11-01 15:13:19` ⇒ 坐实设备上跑的是 15:13 那份**不含 #7 修复**的正式包，故必须先构建装机。
+
+**构建 + 装机**：`gradlew.bat --offline :app:assembleRelease` → `BUILD SUCCESSFUL in 1m46s`（`compileReleaseKotlin` 通过 = 工作树源码编译无误）。产物 `app/build/outputs/apk/release/app-release.apk` = **31,469,498 B**、md5 `087c7f51d101d81f3d701fe70057b924`（比交付包 31,467,845 大 1,653 B = 本轮防护源码；测试件不入包）。`adb install -r` **Success**（同 release 签名原地更新，**片库保留、未卸载、未 `pm clear`**），装后 `lastUpdateTime=2026-11-02 08:49:07`。**此件是工作树验证包，未归档进 `release/`、未提交、未打 tag、未 push。**
+
+**门禁（JVM 本轮实跑，非缓存）**：`gradlew.bat --offline :app:testDebugUnitTest --tests "*FinishedRowLeftNav*" --rerun-tasks` → `FinishedRowLeftNavTest` **8/0/0**、`FinishedRowLeftNavGuardTest` **4/0/0**，`BUILD SUCCESSFUL`。首跑曾 **guard 1 红**（`FinishedRowLeftNavGuardTest.kt:50`）：根因是守卫里写死的 **700 字符窗口**被本轮 `effectiveFocusedIndex(...)` + 注释撑长的判据挤出——兜底那句 `railFocusers.getValue(selected).requestFocus()`（源码 L273，确在处理器内）落到了 700 之外，属测试脆性、非逻辑错。修法只动测试：窗口 700→**1000**（整颗处理器约 880 字符，1000 够到兜底又够不到 `FinishedPanel` 里 L296 那处 `railRequester = railFocusers.getValue(selected)` 赋值），并把兜底断言**收紧为带 `.requestFocus()` 后缀**防误吞；源码/行为/UI 一律未动。改后重跑两套全绿。**全量门禁本轮补跑**（2026-11-02，`--rerun-tasks` 非缓存，`BUILD SUCCESSFUL in 1m34s`）：`:app:testDebugUnitTest` **122 份 XML / tests=1034 / failures=0 / errors=0 / skipped=0**，与源码 `@Test` 计数互校一致（`app/src/test` 124 个 .kt、`@Test` 1034）；`:app:lintRelease`（`lint-results-release.xml`）**0 error / 16 warning**（warning 数按本次实跑报告，不做基线、不为清零去动）。
+
+**取证方法学发现**：本 Compose App 的焦点/选中**不经 uiautomator 暴露**——整棵设置树 `focused="true"` 与 `selected="true"` **计数均为 0**。故焦点落点判读改用**截图金色焦点环 + 截图 md5 逐字节比对**，uiautomator 仅用于取卡片槽位 bounds。（`input tap` 亦驱动不了 Compose 内部焦点，rail 切换靠方向键；焦点环在「‹ 返回」时需先按【下】进 rail。）
+
+**#7 行为读数**（已看完面板当期 2 部：index 0《赤途医心》`[578,269][871,700]`、index 1《女子军魂》`[921,269][1214,700]`）：
+- A 进卡（rail【右】）→ 焦点 index 0《赤途医心》，截图 md5 `473206b68f7efaf24a0c89997e6f56cb`
+- B【右】→ 焦点 index 1《女子军魂》，截图 md5 `c376b9e4061148a023c81f39a2ac1ad4`
+- **C 从 index 1 按【左】→ 截图 md5 `473206b68f7efaf24a0c89997e6f56cb`，与 A 逐字节相同 ⇒ 焦点回到左邻卡 index 0，未去 rail、未原地不动 ⇒ 正向 PASS**（r4 那版此步连按三次 `[901,242][1234,803]` 原地不动判 FAIL；本轮 `6032727` 声明式 `focusProperties` 落地）
+- **D 从 index 0 按【左】→ 焦点回到左列 rail「已看完」那一格（`cardLeft(0)=Rail`）⇒ 边界 PASS，未矫枉过正**
+
+**跨 Tab 陈旧焦点防护（`effectiveFocusedIndex` / 边界 D）**：已编入本包、JVM 覆盖（nav 8 + guard 4 全绿）；但设备端「切走已看完 Tab 后卡片仍残留 `focus=true`」的病态场景本轮**未构造出确定性复现路径**（正常导航下卡片卸载会触发 `onFocusChanged(false)`，难自然留 stale），**不据此声称设备 PASS**——该防护目前只有 JVM 面证据。
+
+**稳定性**：本轮独立 logcat 1021 行，无 `FATAL` / 无 `com.redtv` 崩溃（`AndroidRuntime` 那几条是 `input keyevent` 命令自身 VM 起停，正常）。未触碰 `127.0.0.1:5555` 的 `com.jiandian`；release 包非 debuggable，未用 `run-as`、未取设备库。
+
+**产物**：`.test/qa-20261102-verify/` — `identity.txt` `newapk.txt` `build-release.log` `jvm-navtests.log`（首跑红）`jvm-navtests2.log`（改后绿）`r5-{A-card0,B-card1,C-afterLeft,D-index0left}.png` `r5-fin2.xml` `r5-set2.xml` `r5-home.logcat.log` `r5-logcat-grep.txt` `r5-summary.txt`。
+
 ### 同区间内 10-31 早先四条（RELEASES.md 此前无记录，一并补记）
 
 - `fbe2f57`（14:38）：**采集复查只查模型待确认，并在设置页内联呈现，删掉二级页**。`ReviewWindow` 从「扫描窗口」降级为「分页窗口」——谁该进队列已由 SQL 判完（`mod1_state = 2`），这一层不再二次筛（当年在应用层筛正是 DEF-R-A 游标 bug 的成因），`SCAN_LIMIT = 1000` 与 `queryLimit(modelMissing, pageLimit)` 一并删掉，改 `queryLimit(pageLimit) = pageLimit + 1`。16 文件 +427/−449，`ReviewDoubtWindowTest.kt` 整文件退役。

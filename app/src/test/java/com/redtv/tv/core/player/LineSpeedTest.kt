@@ -3,11 +3,15 @@ package com.redtv.tv.core.player
 import com.redtv.tv.core.data.LineCandidateDto
 import com.redtv.tv.core.data.local.PlayLineEntity
 import com.redtv.tv.core.util.HttpClient
+import io.mockk.coEvery
 import io.mockk.every
+import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkAll
+import kotlinx.coroutines.runBlocking
 import java.security.cert.CertPathValidatorException
 import javax.net.ssl.SSLHandshakeException
+import okhttp3.Call
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Protocol
 import okhttp3.Request
@@ -39,7 +43,18 @@ class LineSpeedTest {
     private fun sample(key: String, bytes: Long, elapsedMs: Long) = SpeedSample(key, bytes, elapsedMs)
 
     private fun stubSpeedResponse(bytes: ByteArray, contentType: String) {
-        every { HttpClient.speedGet(any()) } answers {
+        // 生产路径已换成 speedCall + awaitCall（读体阶段要攥着 Call 断 socket），speedGet 桩留给 readHead
+        every { HttpClient.speedCall(any()) } returns mockk<Call>(relaxed = true)
+        coEvery { HttpClient.awaitCall(any()) } answers {
+            Response.Builder()
+                .request(Request.Builder().url("https://stub.local").build())
+                .protocol(Protocol.HTTP_1_1)
+                .code(200)
+                .message("stub")
+                .body(bytes.toResponseBody(contentType.toMediaType()))
+                .build()
+        }
+        coEvery { HttpClient.speedGet(any()) } answers {
             Response.Builder()
                 .request(Request.Builder().url("https://stub.local").build())
                 .protocol(Protocol.HTTP_1_1)
@@ -134,11 +149,13 @@ class LineSpeedTest {
     fun `解析地址在计时开始之前完成`() {
         stubSpeedResponse(ByteArray(2048), "video/mp2t")
         val events = mutableListOf<String>()
-        val measured = LineSpeedTester().measureOne(
-            candidate = LineCandidateDto("line", "https://v.x.com/index.m3u8"),
-            clock = { events += "clock"; events.size * 1_000_000L },
-            resolveSource = { events += "resolve"; "https://v.x.com/seg.ts" }
-        )
+        val measured = runBlocking {
+            LineSpeedTester().measureOne(
+                candidate = LineCandidateDto("line", "https://v.x.com/index.m3u8"),
+                clock = { events += "clock"; events.size * 1_000_000L },
+                resolveSource = { events += "resolve"; "https://v.x.com/seg.ts" }
+            )
+        }
 
         assertTrue("解析必须发生在第一次取表之前", events.indexOf("resolve") < events.indexOf("clock"))
         assertEquals(2048L, measured.bytes)
@@ -147,11 +164,13 @@ class LineSpeedTest {
     @Test
     fun `解析失败按零字节零耗时计`() {
         var now = 0L
-        val measured = LineSpeedTester().measureOne(
-            candidate = LineCandidateDto("broken", "not-a-url"),
-            clock = { now += 1_000_000; now },
-            resolveSource = { error("解析失败") }
-        )
+        val measured = runBlocking {
+            LineSpeedTester().measureOne(
+                candidate = LineCandidateDto("broken", "not-a-url"),
+                clock = { now += 1_000_000; now },
+                resolveSource = { error("解析失败") }
+            )
+        }
 
         assertEquals(0L, measured.bytes)
         assertEquals(0L, measured.elapsedMs)
@@ -161,10 +180,12 @@ class LineSpeedTest {
     @Test
     fun `HTML 响应按零字节计`() {
         stubSpeedResponse("<html><body>blocked</body></html>".toByteArray(), "text/html; charset=utf-8")
-        val measured = LineSpeedTester().measureOne(
-            candidate = LineCandidateDto("waf", "https://v.x.com/seg.ts"),
-            resolveSource = { it }
-        )
+        val measured = runBlocking {
+            LineSpeedTester().measureOne(
+                candidate = LineCandidateDto("waf", "https://v.x.com/seg.ts"),
+                resolveSource = { it }
+            )
+        }
 
         assertEquals(0L, measured.bytes)
     }
@@ -172,10 +193,12 @@ class LineSpeedTest {
     @Test
     fun `非 HTML 响应正常计字节`() {
         stubSpeedResponse(ByteArray(4096) { 1 }, "video/mp2t")
-        val measured = LineSpeedTester().measureOne(
-            candidate = LineCandidateDto("ok", "https://v.x.com/seg.ts"),
-            resolveSource = { it }
-        )
+        val measured = runBlocking {
+            LineSpeedTester().measureOne(
+                candidate = LineCandidateDto("ok", "https://v.x.com/seg.ts"),
+                resolveSource = { it }
+            )
+        }
 
         assertEquals(4096L, measured.bytes)
     }
@@ -214,14 +237,17 @@ class LineSpeedTest {
 
     @Test
     fun `下载抛 Trust anchor 异常时标成证书不可信`() {
-        every { HttpClient.speedGet(any()) } throws SSLHandshakeException("handshake").also {
+        every { HttpClient.speedCall(any()) } returns mockk<Call>(relaxed = true)
+        coEvery { HttpClient.awaitCall(any()) } throws SSLHandshakeException("handshake").also {
             it.initCause(CertPathValidatorException("Trust anchor for certification path not found."))
         }
 
-        val measured = LineSpeedTester().measureOne(
-            candidate = LineCandidateDto("cert", "https://v.x.com/seg.ts"),
-            resolveSource = { it }
-        )
+        val measured = runBlocking {
+            LineSpeedTester().measureOne(
+                candidate = LineCandidateDto("cert", "https://v.x.com/seg.ts"),
+                resolveSource = { it }
+            )
+        }
 
         assertTrue(measured.certRejected)
         assertEquals(0L, measured.bytes)
@@ -229,13 +255,16 @@ class LineSpeedTest {
 
     @Test
     fun `Connection reset 不算证书不可信`() {
-        every { HttpClient.speedGet(any()) } throws
+        every { HttpClient.speedCall(any()) } returns mockk<Call>(relaxed = true)
+        coEvery { HttpClient.awaitCall(any()) } throws
             SSLHandshakeException("SSL handshake aborted: Connection reset by peer")
 
-        val measured = LineSpeedTester().measureOne(
-            candidate = LineCandidateDto("reset", "https://v.x.com/seg.ts"),
-            resolveSource = { it }
-        )
+        val measured = runBlocking {
+            LineSpeedTester().measureOne(
+                candidate = LineCandidateDto("reset", "https://v.x.com/seg.ts"),
+                resolveSource = { it }
+            )
+        }
 
         assertFalse(measured.certRejected)
         assertEquals(0L, measured.bytes)
@@ -243,10 +272,12 @@ class LineSpeedTest {
 
     @Test
     fun `解析阶段抛证书异常也标成证书不可信`() {
-        val measured = LineSpeedTester().measureOne(
-            candidate = LineCandidateDto("cert", "https://v.x.com/index.m3u8"),
-            resolveSource = { throw CertPathValidatorException("Trust anchor for certification path not found.") }
-        )
+        val measured = runBlocking {
+            LineSpeedTester().measureOne(
+                candidate = LineCandidateDto("cert", "https://v.x.com/index.m3u8"),
+                resolveSource = { throw CertPathValidatorException("Trust anchor for certification path not found.") }
+            )
+        }
 
         assertTrue(measured.certRejected)
         assertEquals(0L, measured.elapsedMs)

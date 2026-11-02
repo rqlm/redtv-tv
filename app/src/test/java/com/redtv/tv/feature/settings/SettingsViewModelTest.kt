@@ -142,80 +142,6 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun `添加成功清空表单并把新地址列进列表`() = runTest(testDispatcher) {
-        stubLoad()
-        val added = sites + SourceSiteDto(id = 2, name = "新源", apiUrl = "https://n.com/api")
-        coEvery { repo.addSourceSite("新源", "https://n.com/api") } returns null
-        coEvery { repo.getSourceSites() } returnsMany listOf(Result.success(sites), Result.success(added))
-
-        val vm = SettingsViewModel(repo, backup)
-        advanceUntilIdle()
-        vm.onSourceNameChange("新源")
-        vm.onSourceUrlChange("https://n.com/api")
-        vm.addSource()
-        advanceUntilIdle()
-
-        val s = vm.uiState.value
-        assertEquals("", s.sourceName)
-        assertEquals("", s.sourceUrl)
-        assertEquals(2, s.sources.size)
-        assertEquals(
-            SettingsNotice("接口已添加，下一轮采集时自动生效", SettingsNotice.Section.SOURCE),
-            s.notice
-        )
-    }
-
-    /**
-     * 填写页把"退回设置页"挂在这个回调上，所以它必须只在成功时响一次：
-     * 少了＝老人存完还留在空页面上不知道成没成，多了＝一次保存连退两级。
-     */
-    @Test
-    fun `添加成功才通知界面退回，被拒时不退回`() = runTest(testDispatcher) {
-        stubLoad()
-        val added = sites + SourceSiteDto(id = 2, name = "新源", apiUrl = "https://n.com/api")
-        coEvery { repo.addSourceSite("新源", "https://n.com/api") } returns null
-        coEvery { repo.getSourceSites() } returnsMany listOf(Result.success(sites), Result.success(added))
-
-        var saved = 0
-        val vm = SettingsViewModel(repo, backup)
-        advanceUntilIdle()
-        vm.onSourceNameChange("新源")
-        vm.onSourceUrlChange("https://n.com/api")
-        vm.addSource(onSaved = { saved++ })
-        advanceUntilIdle()
-        assertEquals(1, saved)
-
-        coEvery { repo.addSourceSite("坏源", "ftp://a.com") } returns "接口地址要以 http:// 或 https:// 开头"
-        vm.onSourceNameChange("坏源")
-        vm.onSourceUrlChange("ftp://a.com")
-        vm.addSource(onSaved = { saved++ })
-        advanceUntilIdle()
-        assertEquals(1, saved)
-    }
-
-    @Test
-    fun `添加被拒时保留输入并说明原因`() = runTest(testDispatcher) {
-        stubLoad()
-        coEvery { repo.addSourceSite(any(), any()) } returns "接口地址要以 http:// 或 https:// 开头"
-
-        val vm = SettingsViewModel(repo, backup)
-        advanceUntilIdle()
-        vm.onSourceNameChange("新源")
-        vm.onSourceUrlChange("ftp://a.com")
-        vm.addSource()
-        advanceUntilIdle()
-
-        val s = vm.uiState.value
-        assertEquals("新源", s.sourceName)
-        assertEquals("ftp://a.com", s.sourceUrl)
-        assertEquals(
-            SettingsNotice("接口地址要以 http:// 或 https:// 开头", SettingsNotice.Section.SOURCE),
-            s.notice
-        )
-        assertEquals(1, s.sources.size)
-    }
-
-    @Test
     fun `清理图片缓存后重读占用`() = runTest(testDispatcher) {
         stubLoad()
         coEvery { repo.clearImageCache() } returns Result.success(Unit)
@@ -241,16 +167,13 @@ class SettingsViewModelTest {
     @Test
     fun `界面读走反馈后把它清空`() = runTest(testDispatcher) {
         stubLoad()
-        coEvery { repo.addSourceSite(any(), any()) } returns "接口地址不能为空"
+        coEvery { repo.clearImageCache() } returns Result.success(Unit)
 
         val vm = SettingsViewModel(repo, backup)
         advanceUntilIdle()
-        vm.addSource()
+        vm.clearImageCache()
         advanceUntilIdle()
-        assertEquals(
-            SettingsNotice("接口地址不能为空", SettingsNotice.Section.SOURCE),
-            vm.uiState.value.notice
-        )
+        assertTrue(vm.uiState.value.notice != null)
 
         vm.clearNotice()
         assertFalse(vm.uiState.value.isLoading)

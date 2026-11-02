@@ -103,6 +103,20 @@ class HomeViewModelTest {
         assertSame(vm.catalogPager, vm.catalogPager)
     }
 
+    // 项4（用户 2026-11-02）：首页→详情→返回时焦点要落回离开前那张卡。
+    // 载体是 ViewModel 层的 lastFocusedKey——它必须跨重组存活（不落进 composable 的 remember，
+    // 否则一次重组就复位）、且不被回前台静默刷新吃掉。设备轮量的是焦点真落没落，这里钉的是键存没存。
+    @Test
+    fun `lastFocusedKey 随 ViewModel 跨刷新存活`() = runTest(testDispatcher) {
+        val vm = HomeViewModel(repo)
+        advanceUntilIdle()
+        assertNull(vm.lastFocusedKey)          // 冷启动进门时还没聚焦过任何卡
+        vm.lastFocusedKey = "grid-7"           // 用户聚焦某一格
+        vm.quietRefresh()                      // 返回首页会触发回前台静默刷新
+        advanceUntilIdle()
+        assertEquals("grid-7", vm.lastFocusedKey)  // 刷新不能把离开前的焦点键抹掉
+    }
+
     @Test
     fun `首页加载失败显示异常信息`() = runTest(testDispatcher) {
         coEvery { repo.getHomeScreen() } returns Result.failure(Exception("db locked"))

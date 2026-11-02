@@ -5,6 +5,11 @@ import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -101,13 +106,12 @@ private val SettingsNotice.Section.tab: SettingTab
 fun SettingsScreen(
     onBack: () -> Unit,
     onVideoClick: (Long) -> Unit,
-    onAddSource: () -> Unit,
     viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory)
 ) {
     val state by viewModel.uiState.collectAsState()
 
-    // 从"添加影视接口"填写页退回来时重读一遍：新保存的接口要立刻出现在列表里，
-    // 否则老人会以为没加上，连着按进去再填一遍同样的地址。
+    // 回前台重读一遍：从详情页重看完一部退回来时，“已看完”名单可能变了；
+    // 夜间自动采完回到设置页也要看到最新接口数。不把重读交给单一入口，退页时统一接住。
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -249,21 +253,25 @@ fun SettingsScreen(
                     )
                 }
 
-                // 切 tab 回顶：六个 tab 共用一份偏移，从长列表切到短页会停在半空
-                val contentScroll = remember(selected) { ScrollState(0) }
-                Column(
+                // 项2：Tab 切换淡入淡出（~300ms）。切页由左列 Rail 上下触发，此刻焦点始终在 Rail，
+                // 右栏无焦点，AnimatedContent 新旧内容重叠不会引发抢焦；按左回左列的处理器挂在容器上照旧生效。
+                AnimatedContent(
+                    targetState = selected,
+                    transitionSpec = { fadeIn(tween(300)) togetherWith fadeOut(tween(300)) },
+                    label = "settingsTabContent",
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
                         // 【左】只在"焦点根本不在这栏卡上"时才接管交回左列当前那一格（BUG-1 的出口：
                         // 几何搜索会挑竖着对齐的邻居，焦点在按钮/提示行上时按左会跳到隔壁组）。
                         // 焦点在已看完栏的卡上时必须放行——往左走归每张卡自己声明的 focusProperties 管。
-                        // 11-01 r4 量的就是抢焦这条路：`card.requestFocus()` 在按键派发里既不抛异常
-                        // 也不移动焦点，处理器把键吞掉之后当场原地不动。
                         .onPreviewKeyEvent { event ->
                             if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionLeft &&
                                 FinishedRowLeftNav.shouldInterceptLeft(
-                                    FinishedRowLeftNav.focusedIndex(finishedIds, finishedFocused),
+                                    // 跨 Tab 陈旧焦点防护：只在「已看完」Tab 才认焦点地图，其它 Tab 位次一律 -1
+                                    FinishedRowLeftNav.effectiveFocusedIndex(
+                                        selected == SettingTab.FINISHED, finishedIds, finishedFocused
+                                    ),
                                     finishedIds.size
                                 )
                             ) {
@@ -273,57 +281,63 @@ fun SettingsScreen(
                                 false
                             }
                         }
-                        .verticalScroll(contentScroll)
-                        .padding(bottom = 48.dp)
-                ) {
-                    when (selected) {
-                        SettingTab.SOURCE -> SourceSitesPanel(
-                            sources = state.sources,
-                            onAddSource = onAddSource,
-                            notice = state.notice?.text.takeIf {
-                                state.notice?.section == SettingsNotice.Section.SOURCE
-                            }
-                        )
+                ) { tab ->
+                    // 切 tab 回顶：每个 tab 各记一份偏移，从长列表切到短页不会停在半空
+                    val contentScroll = remember(tab) { ScrollState(0) }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(contentScroll)
+                            .padding(bottom = 48.dp)
+                    ) {
+                        when (tab) {
+                            SettingTab.SOURCE -> SourceSitesPanel(
+                                sources = state.sources,
+                                notice = state.notice?.text.takeIf {
+                                    state.notice?.section == SettingsNotice.Section.SOURCE
+                                }
+                            )
 
-                        SettingTab.FINISHED -> FinishedPanel(
-                            finished = state.finished,
-                            onVideoClick = onVideoClick,
-                            cardFocusers = finishedFocusers,
-                            cardFocused = finishedFocused,
-                            railRequester = railFocusers.getValue(selected)
-                        )
+                            SettingTab.FINISHED -> FinishedPanel(
+                                finished = state.finished,
+                                onVideoClick = onVideoClick,
+                                cardFocusers = finishedFocusers,
+                                cardFocused = finishedFocused,
+                                railRequester = railFocusers.getValue(tab)
+                            )
 
-                        // 复查就地展开：左列那行「待查 N 部」只是摘要，点进来就是完整队列，
-                        // 不再跳二级页（用户口径「采集复查不要二级页」）
-                        SettingTab.REVIEW -> ReviewPanel(
-                            onDataChanged = viewModel::refreshReviewPending
-                        )
+                            // 复查就地展开：左列那行「待查 N 部」只是摘要，点进来就是完整队列，
+                            // 不再跳二级页（用户口径「采集复查不要二级页」）
+                            SettingTab.REVIEW -> ReviewPanel(
+                                onDataChanged = viewModel::refreshReviewPending
+                            )
 
-                        SettingTab.STORAGE -> StoragePanel(
-                            imageCacheBytes = state.storage.imageCacheBytes,
-                            libraryBytes = state.storage.libraryBytes,
-                            onClearCache = viewModel::clearImageCache,
-                            notice = state.notice?.text.takeIf {
-                                state.notice?.section == SettingsNotice.Section.STORAGE
-                            }
-                        )
+                            SettingTab.STORAGE -> StoragePanel(
+                                imageCacheBytes = state.storage.imageCacheBytes,
+                                libraryBytes = state.storage.libraryBytes,
+                                onClearCache = viewModel::clearImageCache,
+                                notice = state.notice?.text.takeIf {
+                                    state.notice?.section == SettingsNotice.Section.STORAGE
+                                }
+                            )
 
-                        SettingTab.BACKUP -> BackupPanel(
-                            state = state.backup,
-                            onExport = viewModel::exportLibrary,
-                            onGrantStorage = {
-                                storagePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-                            },
-                            onSelect = viewModel::selectBackup,
-                            onConfirmRestore = viewModel::requestRestore,
-                            onRestart = { restartApp(context) },
-                            onAcknowledgeRecovery = viewModel::acknowledgeRecovery,
-                            notice = state.notice?.text.takeIf {
-                                state.notice?.section == SettingsNotice.Section.BACKUP
-                            }
-                        )
+                            SettingTab.BACKUP -> BackupPanel(
+                                state = state.backup,
+                                onExport = viewModel::exportLibrary,
+                                onGrantStorage = {
+                                    storagePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                                },
+                                onSelect = viewModel::selectBackup,
+                                onConfirmRestore = viewModel::requestRestore,
+                                onRestart = { restartApp(context) },
+                                onAcknowledgeRecovery = viewModel::acknowledgeRecovery,
+                                notice = state.notice?.text.takeIf {
+                                    state.notice?.section == SettingsNotice.Section.BACKUP
+                                }
+                            )
 
-                        SettingTab.ABOUT -> AboutPanel()
+                            SettingTab.ABOUT -> AboutPanel()
+                        }
                     }
                 }
             }
@@ -423,11 +437,10 @@ private fun SettingRailItem(
 @Composable
 private fun SourceSitesPanel(
     sources: List<SourceSiteDto>,
-    onAddSource: () -> Unit,
     notice: String?
 ) {
     SettingHeader("影视接口")
-    SettingHint("当前已接入 ${sources.size} 个接口。新添加的接口只保存，不会立刻采集，等下一轮播放稳定期的自动采集生效。")
+    SettingHint("当前已接入 ${sources.size} 个接口。")
 
     if (sources.isNotEmpty()) {
         SettingGroup {
@@ -438,10 +451,6 @@ private fun SourceSitesPanel(
                 SettingTextRow(title = site.name, detail = site.apiUrl)
             }
         }
-    }
-
-    SettingGroup {
-        SettingRow(title = "添加影视接口", showChevron = true, onClick = onAddSource)
     }
 
     NoticeLine(notice)
