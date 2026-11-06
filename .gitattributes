@@ -16,6 +16,11 @@
 *.onnx binary
 *.keystore binary
 *.jks binary
+# gzip 漏标的一次实物代价：mapping-0.4.79-offline-83-5a0b17f.txt.gz 入库后 blob 比工作区少 43 字节，
+# gunzip 直接报错——地图看着在库里，真要 retrace 时解不开。新增任何二进制都先补一行。
+*.gz binary
+*.tzst binary
+*.zst binary
 
 # Windows 上的 .bat 用 CRLF 才稳（cmd.exe 对 LF 的 label/goto 不可靠）。
 *.bat text eol=crlf

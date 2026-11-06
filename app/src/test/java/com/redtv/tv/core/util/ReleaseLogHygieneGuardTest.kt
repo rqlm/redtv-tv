@@ -38,6 +38,7 @@ class ReleaseLogHygieneGuardTest {
     private val proguard: File = fileAt("proguard-rules.pro", "app/proguard-rules.pro")
     private val appBuild: File = fileAt("build.gradle.kts", "app/build.gradle.kts")
     private val gitignore: File = fileAt("../.gitignore", ".gitignore")
+    private val gitattrs: File = fileAt("../.gitattributes", ".gitattributes")
 
     private fun src(rel: String): String =
         File(appMain, "java/com/redtv/tv/$rel").readText(Charsets.UTF_8)
@@ -210,6 +211,25 @@ class ReleaseLogHygieneGuardTest {
         assertTrue(
             "git 不可用时没有回退名：脚本求值期抛错会把整个 release 构建带挂",
             Regex("nogit").containsMatchIn(g)
+        )
+    }
+
+    /**
+     * 归档件的二进制属性（本轮实测踩过）：.gitattributes 的兜底规则是 `* text eol=lf`，
+     * 而 `*.gz` 没被显式标成 binary，本机 core.autocrlf=true——于是 gzip 地图入库时被按
+     * 文本做行尾规范化，仓库里的 blob 比工作区文件少 43 字节，gunzip 直接失败。
+     * 那行「二进制必须显式标出来」的注释自己就是证据，但注释拦不住下一次漏标，得有测试。
+     */
+    @Test
+    fun `gzip 归档件必须在 gitattributes 里声明为二进制`() {
+        val text = gitattrs.readText(Charsets.UTF_8)
+        assertTrue(
+            ".gitattributes 的兜底 `* text` 规则不见了：下面的 binary 断言失去意义，改了判据请同步本测试",
+            Regex("(?m)^\\*\\s+text").containsMatchIn(text)
+        )
+        assertTrue(
+            "*.gz 没标 binary：gzip 地图会被行尾转换当文本处理，入库即损坏（实测 blob 少 43 字节、解不开）",
+            Regex("(?m)^[^#\\n]*\\.gz[ \\t]+binary(,[^\\n]*)?$").containsMatchIn(text)
         )
     }
 }
