@@ -164,7 +164,7 @@ class ReleaseLogHygieneGuardTest {
     fun `mapping 归档必须带版本号并压缩`() {
         val g = appBuild.readText(Charsets.UTF_8)
         assertTrue("archiveMapping 没按版本号命名：多版本地图会同名互相覆盖，线上堆栈对不上账",
-            Regex("mapping-\\\$appVersionName\\.txt").containsMatchIn(g))
+            Regex("mapping-\\\$appVersionName-").containsMatchIn(g))
         assertTrue("archiveMapping 没出压缩件：22MiB 级的地图无法进任何版本管理",
             Regex("GZIPOutputStream|CompressionMode").containsMatchIn(g))
     }
@@ -187,6 +187,29 @@ class ReleaseLogHygieneGuardTest {
         assertTrue(
             ".gitignore 没排除 37MiB 级的原件：一次 git add 就会把仓库体积撞爆",
             Regex("(?m)^release/mapping/\\*\\.txt$").containsMatchIn(text)
+        )
+    }
+
+    /**
+     * 归档名只含 versionName 的坑（本轮实测撞车）：交付包与修复验证包的 versionName 都是
+     * 0.4.79-offline，后一次构建把前一次的地图顶掉了。拿顶替后的地图 retrace 线上崩溃，
+     * 类名/方法名大致还对、行号是错的（行号与内联布局依赖具体字节码），比没有地图更坏。
+     * 因此归档名必须同时带 versionCode 和提交指纹两个判别位。
+     */
+    @Test
+    fun `mapping 归档名必须含 versionCode 与提交指纹防同名顶档`() {
+        val g = appBuild.readText(Charsets.UTF_8)
+        assertTrue(
+            "归档名只有 versionName：同一发布周期内重复构建会互相顶掉地图，retrace 出行号错位的假结果",
+            Regex("mapping-\\\$appVersionName-\\\$appVersionCode-").containsMatchIn(g)
+        )
+        assertTrue(
+            "没取 HEAD 短 hash 作为构建指纹：clean 重建/热补重复打版/取证包三个场景无法区分同版号字节码",
+            Regex("rev-parse").containsMatchIn(g)
+        )
+        assertTrue(
+            "git 不可用时没有回退名：脚本求值期抛错会把整个 release 构建带挂",
+            Regex("nogit").containsMatchIn(g)
         )
     }
 }

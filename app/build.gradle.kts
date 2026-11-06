@@ -195,15 +195,38 @@ dependencies {
  * 成对出压缩件：原始 mapping 22,755,500 B，gzip 后 1,819,491 B（实测 12.5×）。
  * retrace 能直接吃 .gz，所以压缩件就是可用的归档件，不是备胎；没它的话 22MB 级的地图进不了任何历史。
  *
+ * 归档名必须带 versionCode 与提交指纹。只按 versionName 命名已经真实踩过坑：
+ * 11-01 的交付包和 11-05 的修复验证包都叫 0.4.79-offline，后一次构建把前一次的地图顶掉了；
+ * 拿顶替后的地图去 retrace 前一个包的崩溃，类名/方法名大致还对、行号是错的
+ * （行号与内联布局依赖具体字节码），比没有地图更误导人。
+ *
  * 归档不允许静默跳过：没找到 mapping.txt 直接报错，不然“以为归档了”比明知没归档更危险。
  */
 val appVersionName = android.defaultConfig.versionName ?: "unknown"
+val appVersionCode = android.defaultConfig.versionCode ?: 0
+
+/**
+ * 构建指纹。取不到（无 git / 取 git 失败 / 输出空）一律退成 "nogit"：
+ * 脚本求值期抛错会把整个 release 构建带挂，宁可用一个可辨的占位名也不要构建不起来。
+ */
+val buildHash: String = runCatching {
+    val proc = ProcessBuilder("git", "rev-parse", "--short", "HEAD")
+        .directory(rootProject.file("."))
+        .redirectErrorStream(true)
+        .start()
+    val out = proc.inputStream.bufferedReader().use { it.readText().trim() }
+    if (proc.waitFor() == 0) out else ""
+}.getOrDefault("").ifEmpty { "nogit" }
+
+/** 归档件基名：versionName + versionCode + 提交指纹，三者同在一版号重复构建时也不会互相顶 */
+val mappingArchive = "mapping-$appVersionName-$appVersionCode-$buildHash.txt"
+
 tasks.register<Copy>("archiveMapping") {
     description = "把本次 release 的 R8 mapping.txt 成对归档到 release/mapping/"
     from(layout.buildDirectory.dir("outputs/mapping/release"))
     include("mapping.txt")
     into(rootProject.file("release/mapping"))
-    rename("mapping.txt", "mapping-$appVersionName.txt")
+    rename("mapping.txt", mappingArchive)
     // 一次 clean 后重跑同一版号也必须重新归档，否则 up-to-date 会把旧地图留着骗人
     outputs.upToDateWhen { false }
     doFirst {
@@ -214,8 +237,8 @@ tasks.register<Copy>("archiveMapping") {
         }
     }
     doLast {
-        val plain = rootProject.file("release/mapping/mapping-$appVersionName.txt")
-        val gz = rootProject.file("release/mapping/mapping-$appVersionName.txt.gz")
+        val plain = rootProject.file("release/mapping/$mappingArchive")
+        val gz = rootProject.file("release/mapping/$mappingArchive.gz")
         FileInputStream(plain).use { input ->
             FileOutputStream(gz).use { out ->
                 GZIPOutputStream(out).use { input.copyTo(it) }

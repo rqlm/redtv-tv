@@ -24,6 +24,9 @@ release/*
 # gzip 件 3,042,547 B/版（retrace 能直接吃 .gz）。由 :app:archiveMapping 成对生成。
 !release/mapping/
 release/mapping/*.txt
+# 命名修好前落下的旧归档（只按 versionName 命名，已被同版号的验证包顶过）改名留本地，
+# 不能让它落在上面两条规则之外，否则一次 git add -A 就把 37 MiB 级的废地图提进仓
+release/mapping/*.stale-*
 
 # 只读检查 asset 片库时 SQLite 会就地生成 WAL 边车，被 AGP 打进包就是白给的体积
 app/src/main/assets/*.db-wal
