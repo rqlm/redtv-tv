@@ -31,9 +31,13 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         /**
          * 预置片库（共 1345 行：活 872 + 墓碑 473；活条目已审红色，墓碑含 v20 批的合成墓碑与 v21 批的 7 条人工判死，已做过存量合并）。
-         * 数字口径出处：记忆 `project-red-theme-baseline` 的 v21 段。
+         * 数字口径出处：记忆 `project-red-theme-baseline` 的 v21 段。2026-11-06 用 sqlite3 实测对账：总 1345 / deleted=0 872 / 墓碑 473，逐字吻合。
          * 无 root 的真机推不进 run-as，首启空库又会触发在线采集，所以只能随 APK 分发。
-         * 该文件的 room_master_table.identity_hash 必须与编译出的 schema 一致。
+         *
+         * 该文件的 identity_hash 对应的是**它自己那份 schema 版本**（当前是 v1 指纹 e148e706…，等于 schemas/1.json），
+         * 不是当前编译 schema 的指纹——开库后由 [AppMigrations] 的迁移链把它升到本 `version`，Room 在迁移收尾时重写指纹。
+         * 真正必须成立的是：`user_version` 到本 `version` 之间每一步都有迁移覆盖，且指纹与该版本 schema JSON 自洽。
+         * 这条不变量由 `PresetLibraryLineageTest` 守着；照旧说法去手改 asset 指纹，等于造一份“标着 v3、实际是 v1 表结构”的坏库。
          *
          * 库文件名与 asset 文件名同一个：设置页「存储」按它算片库占用，别拆成两个常量各写一份。
          */
