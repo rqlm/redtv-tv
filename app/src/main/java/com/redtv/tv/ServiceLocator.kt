@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import com.redtv.tv.core.util.PerfLog
 
 /** 手工依赖注入（PoC 单模块，够用） */
 object ServiceLocator {
@@ -145,7 +146,7 @@ object ServiceLocator {
                 if (it is CancellationException) throw it
                 Log.e(TAG, "$name 失败（耗时 ${System.currentTimeMillis() - startAt}ms）", it)
             }
-            .onSuccess { Log.i(TAG, "$name 完成，耗时 ${System.currentTimeMillis() - startAt}ms") }
+            .onSuccess { PerfLog.i(TAG, "$name 完成，耗时 ${System.currentTimeMillis() - startAt}ms") }
     }
 
     /**

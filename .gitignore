@@ -17,7 +17,13 @@ docs/screenshots/
 .test/
 
 # 打版产物（二进制不入仓）
-release/
+# 用 release/* 而不是 release/：后者会让 git 根本不进这个目录，下面的 ! 例外全部失效
+release/*
+# 例外：R8 混淆地图的 gzip 件入库。它不在版本管理里，线上堆栈就只能在这台打包机上还原，
+# 换机器/clean 之后崩溃日志永远停在 a.b.c 这一层。体积实测：原件 37,170,913 B 不入库，
+# gzip 件 3,042,547 B/版（retrace 能直接吃 .gz）。由 :app:archiveMapping 成对生成。
+!release/mapping/
+release/mapping/*.txt
 
 # 只读检查 asset 片库时 SQLite 会就地生成 WAL 边车，被 AGP 打进包就是白给的体积
 app/src/main/assets/*.db-wal

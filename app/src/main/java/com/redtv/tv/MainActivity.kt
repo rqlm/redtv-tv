@@ -2,10 +2,10 @@ package com.redtv.tv
 
 import android.annotation.SuppressLint
 import android.os.Bundle
-import android.util.Log
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import com.redtv.tv.core.util.PerfLog
 import com.redtv.tv.feature.home.ColdStartResume
 import com.redtv.tv.ui.AppNav
 import com.redtv.tv.ui.theme.RedtvTheme
@@ -35,7 +35,7 @@ class MainActivity : ComponentActivity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val isEnter = event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || event.keyCode == KeyEvent.KEYCODE_ENTER
         if (ColdStartResume.consume(event.action == KeyEvent.ACTION_DOWN, event.repeatCount, isEnter)) {
-            Log.d("HomeFocus", "【确定】走冷启动兜底直接续播 repeat=${event.repeatCount}")
+            PerfLog.d("HomeFocus", "【确定】走冷启动兜底直接续播 repeat=${event.repeatCount}")
             return true
         }
         return super.dispatchKeyEvent(event)

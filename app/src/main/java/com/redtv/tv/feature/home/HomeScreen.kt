@@ -88,6 +88,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import com.redtv.tv.ui.components.SectionRow
 import com.redtv.tv.ui.components.VideoCard
+import com.redtv.tv.core.util.PerfLog
 
 /** 「回到顶部」的出现判据改为 item 下标（Lazy 后拿不到"滚了多少像素"的等价物，用户已批准这处观感偏差）：
  *  轮播那一格完全滚出视口才出现。本常数是**联网态**下轮播所在的格号（0=标题、1=轮播）；
@@ -291,7 +292,7 @@ fun HomeScreen(
                     stoppedBy = "焦点已被 $last 拿走"
                     break
                 }
-                Log.d(
+                PerfLog.d(
                     TAG_FOCUS,
                     "attempt#$attempts touch=${composeView.isInTouchMode}" +
                         " viewFocused=${composeView.isFocused}" +
@@ -301,7 +302,7 @@ fun HomeScreen(
                 )
                 delay(FOCUS_RETRY_MS)
             }
-            Log.d(
+            PerfLog.d(
                 TAG_FOCUS,
                 "冷启动聚焦续播卡 ${if (landed) "成功（第 $attempts 次，等窗口焦点 ${waits * FOCUS_RETRY_MS}ms）" else "未落地（$attempts 次；$stoppedBy），改走【确定】兜底"}"
             )
@@ -393,27 +394,27 @@ fun HomeScreen(
                 }
                 RestoreOutcome.Yielded -> {
                     // 焦点落到了别的卡＝用户自己动了遥控器，再抢就把他的焦点顶掉了
-                    Log.d(TAG_FOCUS, "restore#$attempts 让位于 $last")
+                    PerfLog.d(TAG_FOCUS, "restore#$attempts 让位于 $last")
                     break
                 }
                 RestoreOutcome.KeyCleared -> {
                     // 回顶按钮把键清了：目标卡已不再是"上次聚焦的那张"，继续滚只是跟用户抢视口
-                    Log.d(TAG_FOCUS, "restore#$attempts 键已清空，停止")
+                    PerfLog.d(TAG_FOCUS, "restore#$attempts 键已清空，停止")
                     break
                 }
                 RestoreOutcome.CardGone -> {
                     // DEF-Q2A(r4)：行号都算不出来＝那张卡不在页上，再滚十轮也等不到它
-                    Log.d(TAG_FOCUS, "restore#$attempts 目标卡不在页上，停止 key=$key")
+                    PerfLog.d(TAG_FOCUS, "restore#$attempts 目标卡不在页上，停止 key=$key")
                     break
                 }
                 RestoreOutcome.NeverComposed -> {
                     // DEF-Q2A(r5)：滚到了那一行却连续两轮要不到焦点＝这一帧它组合不出来
-                    Log.d(TAG_FOCUS, "restore#$attempts 连续$reqFailStreak 轮组合不出来，停止 target=$target")
+                    PerfLog.d(TAG_FOCUS, "restore#$attempts 连续$reqFailStreak 轮组合不出来，停止 target=$target")
                     break
                 }
                 RestoreOutcome.Retry -> Unit
             }
-            Log.d(
+            PerfLog.d(
                 TAG_FOCUS,
                 "restore#$attempts viewFocused=${composeView.isFocused}" +
                     " winFocused=${composeView.hasWindowFocus()}" +
@@ -424,7 +425,7 @@ fun HomeScreen(
             delay(FOCUS_RETRY_MS)
         }
         // 收工必留一行：成功与失败在 logcat 里不能长同一个样（设备轮要靠这条判落地）
-        Log.d(
+        PerfLog.d(
             TAG_FOCUS,
             "restore 结束 landed=$landed attempts=$attempts key=$key" +
                 " req=${lastReq?.let { if (it.isSuccess) "ok" else it.exceptionOrNull()?.javaClass?.simpleName }}"
@@ -506,7 +507,7 @@ fun HomeScreen(
             delay(FOCUS_LAND_CHECK_MS)
             val evented = focusEventTick.intValue != tickAtEntry
             val landed = evented && viewModel.lastFocusedKey == landing.focusKey
-            Log.d(
+            PerfLog.d(
                 TAG_FOCUS,
                 "railDown#$attempt 目标=${landing.focusKey} item=${landing.scrollToItem}" +
                     " req=${if (req.isSuccess) "ok" else req.exceptionOrNull()?.javaClass?.simpleName}" +
@@ -516,11 +517,11 @@ fun HomeScreen(
             if (evented) {
                 // 焦点事件报来了却不是目标卡：继续硬抢会把用户（或系统默认分发）刚放下的焦点顶掉，
                 // 与恢复焦点那套同一口径——见好就收，只留日志
-                Log.d(TAG_FOCUS, "railDown 让位 焦点=${viewModel.lastFocusedKey} 目标=${landing.focusKey}")
+                PerfLog.d(TAG_FOCUS, "railDown 让位 焦点=${viewModel.lastFocusedKey} 目标=${landing.focusKey}")
                 return
             }
         }
-        Log.d(TAG_FOCUS, "railDown 未落地 目标=${landing.focusKey}")
+        PerfLog.d(TAG_FOCUS, "railDown 未落地 目标=${landing.focusKey}")
     }
 
     // 两条横向行的【下】由这里接管（取证 2026-10-18-q3-q4-focus：栏内卡片高度不等、下一节又尚未
@@ -793,7 +794,7 @@ fun HomeScreen(
                         delay(FOCUS_LAND_CHECK_MS)
                         if (!composeView.isFocused) composeView.requestFocus()
                         val req = runCatching { requester.requestFocus() }
-                        Log.d(
+                        PerfLog.d(
                             TAG_FOCUS,
                             "回顶聚焦 idx=" + index + "/" + count +
                                 " scroll=" + resumeHScroll.value + " stride=" + resumeCardStride +
@@ -821,7 +822,7 @@ fun HomeScreen(
                         if (escape == null) return@onPreviewKeyEvent false
                         homeScope.launch {
                             if (runCatching { escape.requestFocus() }.isSuccess) {
-                                Log.d(TAG_FOCUS, "backToTop→grid row=$rowIndex 直达")
+                                PerfLog.d(TAG_FOCUS, "backToTop→grid row=$rowIndex 直达")
                                 return@launch
                             }
                             // 那一行已被 Lazy 回收，requester 没挂载（requestFocus 抛 IllegalStateException）：
@@ -830,7 +831,7 @@ fun HomeScreen(
                             homeListState.animateScrollToItem(HomeGrid.rowItemIndex(headerCount, rowIndex))
                             delay(FOCUS_LAND_CHECK_MS)
                             val second = runCatching { escape.requestFocus() }
-                            Log.d(
+                            PerfLog.d(
                                 TAG_FOCUS,
                                 "backToTop→grid row=$rowIndex 滚后${if (second.isSuccess) "命中" else "仍失败"}"
                             )

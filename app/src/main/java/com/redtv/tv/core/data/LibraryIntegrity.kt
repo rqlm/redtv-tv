@@ -6,6 +6,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.util.Log
 import com.redtv.tv.core.data.LibrarySelfCheck.Verdict
 import com.redtv.tv.core.data.local.AppDatabase
+import com.redtv.tv.core.util.PerfLog
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -178,7 +179,7 @@ object LibraryIntegrity {
 
     private fun log(verdict: Verdict, detail: String): Verdict {
         // 损坏等级的一律走 Error：现场只有 logcat，这一行要在一堆采集噪声里抬得起头
-        if (verdict == Verdict.HEALTHY || verdict == Verdict.NO_FILE) Log.i(TAG, "片库体检[$verdict]: $detail")
+        if (verdict == Verdict.HEALTHY || verdict == Verdict.NO_FILE) PerfLog.i(TAG, "片库体检[$verdict]: $detail")
         else Log.e(TAG, "片库体检[$verdict]: $detail")
         return verdict
     }

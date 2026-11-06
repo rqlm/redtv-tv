@@ -72,6 +72,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import com.redtv.tv.core.util.PerfLog
 
 /** 快进步长（秒），对齐主流 TV 端左右键跳读 */
 private const val SKIP_SEC = 15
@@ -232,7 +233,7 @@ fun PlayerScreen(
      */
     fun failLine(reason: String, resumeSec: Int, cause: Throwable? = null): Boolean {
         if (!shouldAbandonLine(player.playbackState == Player.STATE_READY, player.isPlaying)) {
-            Log.i(STALL_TAG, "判死复核：线路已在播放，忽略换线[$reason]")
+            PerfLog.i(STALL_TAG, "判死复核：线路已在播放，忽略换线[$reason]")
             return false
         }
         Log.w(STALL_TAG, "触发换线: [$reason] 续播点${resumeSec}s")
@@ -370,7 +371,7 @@ fun PlayerScreen(
             delay(1_000)
             if (!everReady || !player.playWhenReady) {
                 stalledSec = 0
-                if (episodeSec > 0) { Log.i(STALL_TAG, "缓冲结束: ${episodeSec}s"); episodeSec = 0 }
+                if (episodeSec > 0) { PerfLog.i(STALL_TAG, "缓冲结束: ${episodeSec}s"); episodeSec = 0 }
                 continue
             }
             if (player.playbackState == Player.STATE_BUFFERING) {
@@ -391,7 +392,7 @@ fun PlayerScreen(
             } else {
                 if (episodeSec > 0) {
                     episodeCount++
-                    Log.i(STALL_TAG, "缓冲结束: 第${episodeCount}次 持续${episodeSec}s 累计卡顿${totalStallSec}s")
+                    PerfLog.i(STALL_TAG, "缓冲结束: 第${episodeCount}次 持续${episodeSec}s 累计卡顿${totalStallSec}s")
                     episodeSec = 0
                 }
                 stalledSec = 0
@@ -437,7 +438,7 @@ fun PlayerScreen(
         poke()
         val spentMs = android.os.SystemClock.elapsedRealtime() - state.routeStartAtMs
         val limit = PlayStartBudget.startTimeoutMs(spentMs)
-        Log.i(
+        PerfLog.i(
             PLAY_START_TAG,
             "起播尝试 kind=${probed.kind} 探测${probed.probeMs}ms/${probed.attempts}次 " +
                 "线路已花${spentMs}ms 看门狗${limit}ms"

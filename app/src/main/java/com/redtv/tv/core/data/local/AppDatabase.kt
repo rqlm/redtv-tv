@@ -46,14 +46,19 @@ abstract class AppDatabase : RoomDatabase() {
 
         /**
          * 取库的唯一入口。换库与体检（[LibraryReadiness]）必须先于 Room 开库，这里等门闩：
-         * 调用方都在 IO 上，主线程若也来取库会记 warning——那是启动链该修的调用点，不是这里放行。
+         * 调用方都在 IO 上，按完整超时等满；主线程只等 [LibraryReadiness.MAIN_THREAD_AWAIT_MS]，
+         * 用满就同样放行——放行语义两个线程一致，差别只在“最多卡多久”，
+         * 目的是把主线程最坏阻塞从 30s 压到 ANR 线（5s）以内。
+         * 主线程来取库仍然记 warning：那是启动链该修的调用点，不是这里放行。
          */
         fun getDatabase(context: Context): AppDatabase {
-            if (Looper.myLooper() == Looper.getMainLooper()) {
-                Log.w(TAG, "主线程上等待片库就绪：这里本不该在主线程取库")
+            val onMainThread = Looper.myLooper() == Looper.getMainLooper()
+            val budgetMs = LibraryReadiness.awaitBudgetMs(onMainThread)
+            if (onMainThread) {
+                Log.w(TAG, "主线程上等待片库就绪：这里本不该在主线程取库，最多等 ${budgetMs}ms 后放行")
             }
-            if (!LibraryReadiness.shared.await(LibraryReadiness.DEFAULT_TIMEOUT_MS)) {
-                Log.e(TAG, "片库自检 ${LibraryReadiness.DEFAULT_TIMEOUT_MS / 1000}s 未完成，放行开库")
+            if (!LibraryReadiness.shared.await(budgetMs)) {
+                Log.e(TAG, "片库自检 ${budgetMs / 1000}s 未完成，放行开库")
             }
             return DoubleCheckedLocking.get(
                 peek = { INSTANCE },

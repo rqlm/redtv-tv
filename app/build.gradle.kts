@@ -1,4 +1,8 @@
 import org.gradle.api.GradleException
+// 必须走 import：Gradle Kotlin DSL 里 `java` 被 java 扩展占住，写全限定名 java.io.* 会解析失败
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.util.zip.GZIPOutputStream
 
 plugins {
     id("com.android.application")
@@ -174,4 +178,57 @@ dependencies {
     androidTestImplementation("androidx.test.ext:junit:1.1.5")
     androidTestImplementation("androidx.test:runner:1.5.2")
     androidTestImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
+}
+
+/**
+ * 混淆地图与 APK 成对归档。
+ *
+ * 为何需要：R8 输出的 mapping.txt 只活在 app/build/outputs/mapping/release/ 里，一次 clean
+ * （或换机器、或交付包隔几周再查线上堆栈）它就没了——那之后任何崩溃日志只能停在 a.b.c 这一层，
+ * 永远还原不回行号。TV 端没有崩溃上报服务，现场唯一证据就是用户报来的那几行栈。
+ *
+ * 为何不是别的做法：把地图打进 APK（assets）等于随包分发反混淆件——拿到包的人就能还原全部源码，
+ * 混淆直接归零，而且它 gzip 后约 2MB，在 35MB 红线里吃掉约 6%。所以只归档在本地交付目录，
+ * 与 APK 同处。该目录当前被 .gitignore 的 `release/` 整目录排除，即归档只活在本机磁盘：
+ * 要让它进版本管理，需要的是「豁免 `release/mapping/` + 只提交 gzip 件」这一步，属仓库策略，归用户裁。
+ *
+ * 成对出压缩件：原始 mapping 22,755,500 B，gzip 后 1,819,491 B（实测 12.5×）。
+ * retrace 能直接吃 .gz，所以压缩件就是可用的归档件，不是备胎；没它的话 22MB 级的地图进不了任何历史。
+ *
+ * 归档不允许静默跳过：没找到 mapping.txt 直接报错，不然“以为归档了”比明知没归档更危险。
+ */
+val appVersionName = android.defaultConfig.versionName ?: "unknown"
+tasks.register<Copy>("archiveMapping") {
+    description = "把本次 release 的 R8 mapping.txt 成对归档到 release/mapping/"
+    from(layout.buildDirectory.dir("outputs/mapping/release"))
+    include("mapping.txt")
+    into(rootProject.file("release/mapping"))
+    rename("mapping.txt", "mapping-$appVersionName.txt")
+    // 一次 clean 后重跑同一版号也必须重新归档，否则 up-to-date 会把旧地图留着骗人
+    outputs.upToDateWhen { false }
+    doFirst {
+        val src = layout.buildDirectory
+            .file("outputs/mapping/release/mapping.txt").get().asFile
+        if (!src.isFile) {
+            throw GradleException("找不到 $src：release 未产出 mapping.txt，先查 isMinifyEnabled")
+        }
+    }
+    doLast {
+        val plain = rootProject.file("release/mapping/mapping-$appVersionName.txt")
+        val gz = rootProject.file("release/mapping/mapping-$appVersionName.txt.gz")
+        FileInputStream(plain).use { input ->
+            FileOutputStream(gz).use { out ->
+                GZIPOutputStream(out).use { input.copyTo(it) }
+            }
+        }
+        logger.lifecycle(
+            "archiveMapping: ${plain.name} ${plain.length()} B → ${gz.name} ${gz.length()} B"
+        )
+    }
+}
+
+// AGP 8.2 在脚本求值时还没 materialize assembleRelease，直接 tasks.named 会「task not found」；
+// matching + configureEach 是延迟接线，只在这个任务真的存在/被创建时生效。
+tasks.matching { it.name == "assembleRelease" }.configureEach {
+    finalizedBy("archiveMapping")
 }

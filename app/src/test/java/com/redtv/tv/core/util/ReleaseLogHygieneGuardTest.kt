@@ -1,0 +1,192 @@
+package com.redtv.tv.core.util
+
+import java.io.File
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * release 包的日志卫生与可还原性守卫。
+ *
+ * 防的是方向相反的两类错：
+ *
+ * 1) **没摘干净**。`Log.v/d/i` 里躺着 13 处片名打印（《××》并入《××》、已被清退拒收、
+ *    回填入库《××》），一次 logcat 抓取就等于一份片单外流；摘掉它们是 R8 一条
+ *    `-assumenosideeffects` 的事。
+ * 2) **摘过头**。设备轮的验收线是「版本×机型×轮次×落地数」，落地数直接从 logcat 读
+ *    `HomeFocus` / `HomePerf` / `PlayStart` / `PlayerStall` / 阶段耗时 / 体检结果。
+ *    这些锚点必须走一条不被上面那三条规则命中的通道——[PerfLog] 用的 `Log.println`
+ *    不在规则里，日志格式逐字不变，但 R8 摘不到它。
+ *
+ * 两个方向都要钉死：只钉 1) 会在某次"顺手把日志清干净"里废掉验收线，
+ * 只钉 2) 会让敏感内容随包出厂。
+ *
+ * 判据一律用符号正则，不用行号或固定字符窗口——源码增删行会让固定窗口脆断。
+ * 读源文件的方式照 [com.redtv.tv.core.data.ReviewPurgeMigrationTest]：模块根或仓库根跑都能定位。
+ */
+class ReleaseLogHygieneGuardTest {
+
+    private fun fileAt(vararg candidates: String): File =
+        candidates.map(::File).firstOrNull { it.isFile }
+            ?: error("找不到 ${candidates.joinToString()} —— 测试须从模块根或仓库根跑")
+
+    private val appMain: File = listOf(File("src/main"), File("app/src/main"))
+        .firstOrNull { it.isDirectory }
+        ?: error("找不到 app 的 src/main，测试须从模块根或仓库根跑")
+
+    private val proguard: File = fileAt("proguard-rules.pro", "app/proguard-rules.pro")
+    private val appBuild: File = fileAt("build.gradle.kts", "app/build.gradle.kts")
+    private val gitignore: File = fileAt("../.gitignore", ".gitignore")
+
+    private fun src(rel: String): String =
+        File(appMain, "java/com/redtv/tv/$rel").readText(Charsets.UTF_8)
+
+    // ---- 方向 1：非关键日志必须被 R8 摘掉 ----
+
+    @Test
+    fun `非关键日志的剥离块必须存在`() {
+        requireStripBlock()
+    }
+
+    @Test
+    fun `剥离规则覆盖 v 与 d 与 i 三级`() {
+        val block = requireStripBlock()
+        listOf("v", "d", "i").forEach { lvl ->
+            assertTrue(
+                "Log.$lvl 没进剥离清单：片名与采集进度仍会随包出厂",
+                Regex("public static int $lvl\\(\\.\\.\\.\\)").containsMatchIn(block)
+            )
+        }
+    }
+
+    @Test
+    fun `剥离规则不许碰 w 与 e 与 println`() {
+        val block = requireStripBlock()
+        // w/e 是异常路径与本轮 ANR 修复的取证通道；println 是 PerfLog 的底座
+        listOf("w", "e", "println", "wtf").forEach { lvl ->
+            assertFalse(
+                "剥离清单里出现了 [$lvl]：release 将无法留下异常痕迹或验收读数",
+                Regex("public static (int|void) $lvl\\(").containsMatchIn(block)
+            )
+        }
+    }
+
+    private fun stripBlock(): String? = Regex(
+        "-assumenosideeffects\\s+class\\s+android\\.util\\.Log\\s*\\{([^}]*)\\}"
+    ).find(proguard.readText(Charsets.UTF_8))?.groupValues?.get(1)
+
+    /**
+     * 剥离块的取值入口。缺块必须立刻红，不许让后续断言「无块可查」而空过：
+     * 那会让一次「顺手删掉剥离块」的改动变成全绿。
+     */
+    private fun requireStripBlock(): String {
+        val block = stripBlock()
+        assertNotNull("release 没配 android.util.Log 的 -assumenosideeffects，196 处 Log 全量随包出厂", block)
+        return block!!
+    }
+
+    // ---- 方向 2：验收锚点必须走 PerfLog，且原样留在 release ----
+
+    @Test
+    fun `首页焦点落地读数全部走 PerfLog`() {
+        val home = src("feature/home/HomeScreen.kt")
+        val migrated = Regex("PerfLog\\s*\\.\\s*d\\(").findAll(home).count()
+        assertTrue("HomeScreen 的焦点锚点一个都没换通道（应有 14 处 TAG_FOCUS 读数）", migrated >= 14)
+        assertFalse(
+            "HomeScreen 仍留着 ${Regex("Log\\s*\\.\\s*d\\(").findAll(home).count()} 处 Log.d：会被 release 摘掉，落地数失去读数",
+            Regex("(?<!Perf)Log\\s*\\.\\s*d\\(").containsMatchIn(home)
+        )
+    }
+
+    @Test
+    fun `冷启动兜底 首屏耗时 阶段耗时 体检结果 走 PerfLog`() {
+        val cases = listOf(
+            "MainActivity.kt" to Regex("PerfLog\\s*\\.\\s*d\\(\\s*\"HomeFocus\""),
+            "feature/home/HomeViewModel.kt" to Regex("PerfLog\\s*\\.\\s*d\\(\\s*\"HomePerf\""),
+            "ServiceLocator.kt" to Regex("PerfLog\\s*\\.\\s*i\\(\\s*TAG,\\s*\\\"?\\\$name 完成"),
+            "core/data/LibraryIntegrity.kt" to Regex("PerfLog\\s*\\.\\s*i\\(\\s*TAG,\\s*\"片库体检\\["),
+        )
+        cases.forEach { (rel, pat) ->
+            assertTrue("[$rel] 的验收读数没走 PerfLog，release 里读不到", pat.containsMatchIn(src(rel)))
+        }
+    }
+
+    @Test
+    fun `起播与卡顿读数走 PerfLog`() {
+        val ps = src("feature/player/PlayerScreen.kt")
+        assertTrue("PlayStart 埋点没走 PerfLog：起播预算设备轮无法直读探测耗时",
+            Regex("PerfLog\\s*\\.\\s*i\\(\\s*PLAY_START_TAG").containsMatchIn(ps))
+        assertTrue("PlayerStall 量化读数没走 PerfLog：卡顿窗口失去依据",
+            Regex("PerfLog\\s*\\.\\s*i\\(\\s*STALL_TAG").containsMatchIn(ps))
+    }
+
+    // ---- 方向 3：混淆堆栈必须可还原 ----
+
+    @Test
+    fun `构建流程把 mapping 成对归档到 release 目录`() {
+        val g = appBuild.readText(Charsets.UTF_8)
+        assertTrue("没有 archiveMapping：mapping.txt 只活在 build 目录，一次 clean 就没法还原线上堆栈",
+            g.contains("archiveMapping"))
+        assertTrue("archiveMapping 没接到 assembleRelease 之后：新包会漏归档",
+            Regex("finalizedBy\\(\"archiveMapping\"\\)").containsMatchIn(g))
+        assertTrue("mapping 归档点不是 release 目录：包与地图会分家",
+            Regex("\"release/mapping\"").containsMatchIn(g))
+        // 反模式守卫：地图随包分发 = 混淆归零，任何人解包即可还原全部源码
+        assertFalse(
+            "mapping 被归档进 src/main/assets：等于把反混淆地图打进 APK 发给每一个拿到包的人",
+            Regex("src/main/assets").containsMatchIn(g)
+        )
+    }
+
+    /**
+     * R8 的行号来自输入 class 的 LineNumberTable，而 AGP 的默认文件
+     * `proguard-android-optimize.txt`（8.2.2 实测第 24-30 行的 -keepattributes 清单）
+     * **不含** SourceFile/LineNumberTable——不显式补上，mapping 里 147766 个条目的原始行号
+     * 全成 0，retrace 只能还原到类与方法，线上堆栈仍然指不到具体源码行。
+     */
+    @Test
+    fun `keepattributes 必须保留行号表否则堆栈只到方法名`() {
+        val text = proguard.readText(Charsets.UTF_8)
+        val keeps = Regex("-keepattributes[^\n]*(?:\n {2,}[^\n]*)*").findAll(text).joinToString("\n") { it.value }
+        assertTrue(
+            "proguard-rules.pro 没有 -keepattributes SourceFile：release 堆栈只有 SourceFile 占位名",
+            keeps.contains("SourceFile")
+        )
+        assertTrue(
+            "proguard-rules.pro 没保留 LineNumberTable：mapping 的原始行号全为 0，线上堆栈无法定位到源码行",
+            keeps.contains("LineNumberTable")
+        )
+    }
+
+    /** 归档件必须能被 retrace 直接吃下去：成对压缩 + 版本命名，且不得把地图打进 APK。 */
+    @Test
+    fun `mapping 归档必须带版本号并压缩`() {
+        val g = appBuild.readText(Charsets.UTF_8)
+        assertTrue("archiveMapping 没按版本号命名：多版本地图会同名互相覆盖，线上堆栈对不上账",
+            Regex("mapping-\\\$appVersionName\\.txt").containsMatchIn(g))
+        assertTrue("archiveMapping 没出压缩件：22MiB 级的地图无法进任何版本管理",
+            Regex("GZIPOutputStream|CompressionMode").containsMatchIn(g))
+    }
+
+    /**
+     * 归档必须真的进版本管理。上一版的坑：archiveMapping 落在 release/mapping/，
+     * 而 .gitignore 把整目录 `release/` 排除了——表面上“已归档”，实际上地图只活在本机磁盘，
+     * 换台机器就再也还原不了线上堆栈。只放 gzip 件（实测 3.0 MiB/版），37 MiB 的原件不入库。
+     */
+    @Test
+    fun `gzip 归档件必须被版本管理跟踪`() {
+        val text = gitignore.readText(Charsets.UTF_8)
+        assertFalse(
+            ".gitignore 仍用 `release/` 整目录排除：归档目录 git 根本不进，mapping 只活在本机",
+            Regex("(?m)^release/$").containsMatchIn(text)
+        )
+        assertTrue(".gitignore 没把 release/mapping/ 从排除里救出来：gzip 地图仍进不了版本库",
+            Regex("(?m)^!release/mapping/$").containsMatchIn(text)
+        )
+        assertTrue(
+            ".gitignore 没排除 37MiB 级的原件：一次 git add 就会把仓库体积撞爆",
+            Regex("(?m)^release/mapping/\\*\\.txt$").containsMatchIn(text)
+        )
+    }
+}

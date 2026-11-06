@@ -27,6 +27,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
+import com.redtv.tv.core.util.PerfLog
 
 class HomeViewModel(private val repository: LocalRepository) : ViewModel() {    // 冷启动自动聚焦"继续观看"只做一次；标记放 ViewModel 层，返回首页/热恢复不重触发，进程死亡自然重置
     var resumeFocusDone = false
@@ -217,7 +218,7 @@ class HomeViewModel(private val repository: LocalRepository) : ViewModel() {    
                 // 目录键单独喂给分页流：整份换新 id 才会触发重建，id 没变时 distinctUntilChanged 把流按住
                 _catalogIds.value = data.catalogIds
                 if (showLoading) {
-                    Log.d("HomePerf", "loadHome = ${android.os.SystemClock.elapsedRealtime() - startedAt} ms")
+                    PerfLog.d("HomePerf", "loadHome = ${android.os.SystemClock.elapsedRealtime() - startedAt} ms")
                 }
             }.onFailure { e ->
                 if (showLoading) {
