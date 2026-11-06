@@ -2,6 +2,7 @@ package com.redtv.tv.feature.home
 
 import com.redtv.tv.ServiceLocator
 import com.redtv.tv.core.data.HomeScreenDto
+import com.redtv.tv.core.data.LibraryReadiness
 import com.redtv.tv.core.data.LocalRepository
 import com.redtv.tv.core.data.ProgressItemDto
 import com.redtv.tv.core.data.VideoBriefDto
@@ -294,9 +295,11 @@ class HomeViewModelTest {
     fun `迁移迟迟不就绪时超时放行 就绪后再补拉一次`() = runTest(testDispatcher) {
         libraryReadyFlow.value = false
         val vm = HomeViewModel(repo)
-        advanceUntilIdle()
+        // 只走满门禁：直接 advanceUntilIdle 会连补拉的封顶一起烧掉，这条要验的是“就绪到了就补拉”
+        advanceTimeBy(LibraryReadiness.FIRST_LAUNCH_GATE_MS)
+        runCurrent()
 
-        // 8s 门禁到点放行：宁可短暂给出可能含下架卡片的画面，也不能让老人对着转圈
+        // 门禁到点放行：宁可短暂给出可能含下架卡片的画面，也不能让老人对着转圈
         assertEquals(catalogIds, vm.uiState.value.catalogIds)
         assertTrue(vm.uiState.value.isLoading.not())
 
@@ -308,6 +311,31 @@ class HomeViewModelTest {
         libraryReadyFlow.value = true
         advanceUntilIdle()
         assertEquals(newer.map { it.id }, vm.uiState.value.catalogIds)
+    }
+
+    /**
+     * 补拉的等待必须有上限（P1-1 后半）。旧代码这里是个无超时的 `first { it }`：
+     * 迁移链永不到达（卡死、异常被吞）时这个协程就永远挂着，首页于是长期停在
+     * “含未清退条目”的那一份库上，点进就是“视频不存在”。
+     */
+    @Test
+    fun `迁移永不到达时补拉按封顶收手不留无限挂起`() = runTest(testDispatcher) {
+        libraryReadyFlow.value = false
+        val vm = HomeViewModel(repo)
+        advanceUntilIdle()   // 虚拟时间：走满门禁 + 走满补拉封顶
+
+        // 恰好两次：门禁放行刷一次，封顶后再刷一次，到此为止。没有第三次 = 协程已收手，不是挂在 first 上
+        coVerify(exactly = 2) { repo.getHomeScreen() }
+
+        // 迁移在封顶之后才到达：这个协程不该再来驱动画面（后续交静默刷新），也不许炸
+        val newer = listOf(VideoBriefDto(id = 3, title = "英雄儿女", category = "抗美援朝"))
+        coEvery { repo.getHomeScreen() } returns Result.success(
+            HomeScreenDto(featured = newer, catalogIds = newer.map { it.id })
+        )
+        libraryReadyFlow.value = true
+        advanceUntilIdle()
+        assertEquals(catalogIds, vm.uiState.value.catalogIds)
+        coVerify(exactly = 2) { repo.getHomeScreen() }
     }
 
     @Test

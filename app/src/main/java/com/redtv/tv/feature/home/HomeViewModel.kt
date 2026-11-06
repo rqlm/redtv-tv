@@ -10,6 +10,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.paging.PagingData
 import com.redtv.tv.ServiceLocator
+import com.redtv.tv.core.data.LibraryReadiness
 import com.redtv.tv.core.data.LocalRepository
 import com.redtv.tv.core.data.VideoBriefDto
 import com.redtv.tv.core.util.ErrorClassifier
@@ -156,17 +157,32 @@ class HomeViewModel(private val repository: LocalRepository) : ViewModel() {    
             val inTime = awaitLibraryReady()
             loadHome()
             if (!inTime) {
-                // 超时放行后迁移才跑完：补拉一次，把"用户停在首页不动、不触发静默刷新"的窗口也关掉
-                ServiceLocator.libraryReady.first { it }
+                // 这一行是取证钩子：没它，“门禁够不够长”在设备上根本读不出来（P1-1 的坑就是这么来的：
+                // 门闩与实测漂了十个版本，日志里一句没说）。必须走 W 级：release 的 -assumenosideeffects
+                // 剥的是 v/d/i，只有 w/e 出厂——拿 I 写取证线等于取证钩子自己先被剪掉。
+                Log.w(TAG, "首帧门禁超时放行（>${LibraryReadiness.FIRST_LAUNCH_GATE_MS}ms）：迁移链未收尾，本轮画面可能含待下架条目")
+                // 超时放行后迁移才跑完：补拉一次，把"用户停在首页不动、不触发静默刷新"的窗口也关掉。
+                // 补拉必须封顶（旧代码是无超时的 first）：迁移永不到达时那个协程就永久挂着，
+                // 首页于是长期停在"含未清退条目"的那一份库上——比多转两秒严重得多。
+                val caughtUp = withTimeoutOrNull(LibraryReadiness.POST_GATE_AWAIT_MS) {
+                    ServiceLocator.libraryReady.first { it }
+                } != null
+                if (!caughtUp) {
+                    Log.w(TAG, "迁移链在补拉封顶（${LibraryReadiness.POST_GATE_AWAIT_MS}ms）内仍未收尾，本轮不再等待；后续由静默刷新纠正")
+                }
                 loadHome()
             }
         }
     }
 
-    /** 迁移链最多等 LIBRARY_GATE_MS：清退卡死时宁可放行（下架已有兜底），不能让首页永久转圈 */
+    /**
+     * 迁移链最多等 [LibraryReadiness.FIRST_LAUNCH_GATE_MS]：清退卡死时宁可放行（下架已有兜底），
+     * 不能让首页永久转圈。数值不在这里写：以前就地一个 8s，实测数据初始化要 9.81s，
+     * 新装首启因此每回都走超时降级；阈值归 [LibraryReadiness] 与实测对账，单测盯着这条关系。
+     */
     private suspend fun awaitLibraryReady(): Boolean =
         ServiceLocator.libraryReady.value ||
-            withTimeoutOrNull(LIBRARY_GATE_MS) { ServiceLocator.libraryReady.first { it } } != null
+            withTimeoutOrNull(LibraryReadiness.FIRST_LAUNCH_GATE_MS) { ServiceLocator.libraryReady.first { it } } != null
 
     /** 错误页重试：片库仍为空则回到等待初始化流程，否则正常加载 */
     fun retryLoad() {
@@ -235,9 +251,7 @@ class HomeViewModel(private val repository: LocalRepository) : ViewModel() {    
         // 首启等待最多 5 分钟（60 × 5s），与旧版一致
         private const val INIT_MAX_ATTEMPTS = 60
         private const val INIT_POLL_MS = 5_000L
-        // 非空库首帧最多等迁移链 8s：迁移是本地批量 UPDATE，正常远快于此；
-        // 真超 8s 说明卡死了，宁可放行（下架卡片已有兜底路径），不能让老人对着转圈
-        private const val LIBRARY_GATE_MS = 8_000L
+        // 首帧对迁移链的等待封顶已移到 LibraryReadiness.FIRST_LAUNCH_GATE_MS（与实测耗时对账、可单测）
         // 常驻流断了隔多久重订阅：给瞬时故障（库锁、迁移中）留出恢复窗口，又不必贴着 CPU 空转
         private const val REPORT_RESUBSCRIBE_MS = 3_000L
 
