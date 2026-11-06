@@ -15,6 +15,8 @@
 | 2026-11-06 08:42 | `:app:testDebugUnitTest --rerun-tasks --offline` | 123 份 / 1,051 | 0 fail |
 | 2026-11-06 14:45 | 同上 | 123 份 / 1,053 | 0 fail |
 | 2026-11-06 18:55 | 同上（P1-1 落地后） | **123 份 / 1,058** | **0 fail / 0 error / 0 skipped** |
+| 2026-11-06 19:10 | 同上（P1-5 钩子守卫落地后） | **123 份 / 1,060** | **0 fail / 0 error / 0 skipped**（+2 = 钩子安装态与正本点名两条） |
+| 2026-11-06 20:52 | 同上（P1-12 预置库血缘守卫落地后） | **124 份 / 1,063** | **0 fail / 0 error / 0 skipped**（+3 = `PresetLibraryLineageTest`；BUILD SUCCESSFUL 1m28s） |
 
 - 计数口径：`app/build/test-results/testDebugUnitTest/*.xml` 逐份累加 `tests/failures/errors/skipped`，
   跑 `.test/count_tests.ps1` 打印 `classes= tests= failures=`；日志 `../.test/gate-test-1106e.log`（BUILD SUCCESSFUL 2m41s）。
@@ -23,6 +25,8 @@
 - `:app:lintRelease --rerun-tasks`（18:59，日志 `../.test/gate-lint-1106d.log`）：**0 error / 16 warning**，
   类别与条数和 11-01 一致（`ModifierParameter` 4、`BatteryLife` 2、`ChromeOsAbiSupport` 2、
   `ApplySharedPref` 2、`StaticFieldLeak` 2、其余各 1）。warning 只记数、不做基线、不为清零去动。
+- 同一命令后续两次实跑均**维持 0 error / 16 warning 且类别条数逐项不变**：19:11（1m17s）、
+  20:53（50s，日志 `../.test/gate-lint-1106g.log`）——P1-12 那批改的是 KDoc 与 JVM 侧测试，未新增 lint 面。
 
 ### 二、审计期提交清单（全部经两道门禁后落笔，未 push、未打 tag）
 
@@ -33,6 +37,8 @@
 | `820a0af` | 11-06 14:36 | v0.4.79-offline-83@5a0b17f 的 mapping gzip 首次入库（**该 blob 被行尾转换损坏，已被下一笔顶替**） |
 | `c9b0d29` | 11-06 14:47 | `.gitattributes` 补 `*.gz binary`、重录干净 blob、加二进制声明守卫（P1-11） |
 | `fb49b5f` | 11-06 19:00 | 首帧门闩 8s → 15s 对齐实测 9,810ms、补拉等待加 30s 封顶、超时放行加 W 级取证日志（P1-1） |
+| `e4fb433` | 11-06 19:12 | pre-commit 快门禁正本（10 B 空壳 → 1,294 B，正反两向均实测）+ 两条安装态守卫 + README/RELEASES/`docs/DEPLOY-TV.md` 文档漂移回写（P1-5 / P1-7 / P1-9；本段上一张表原本漏登记这一笔，现补） |
+| `0baea8b` | 11-06 20:54 | 纠正预置库 `identity_hash` 的 KDoc 口径 + 新增 `PresetLibraryLineageTest` 3 例（P1-12，一次完整红灯→判定→绿灯）；`docs/PROJECT_GUIDE.md` 顶部挂「§3–§11 为过期读数」牌与现行值指针（P1-7 收口段，按用户裁决只挂牌不改正文） |
 
 ### 三、APK ↔ 提交 对照表（30 份归档件，脚本现跑，非回忆）
 
