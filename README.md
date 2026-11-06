@@ -46,7 +46,13 @@ bash ./gradlew --offline :app:assembleRelease
 ```
 
 release 签名从仓库外的 `~/.gradle/redtv-signing.properties` 读取；仓库内不含任何密钥。
-安装：`adb install -r release/redtv-tv-v0.4.73-offline.apk`。
+安装：`adb install -r release/redtv-tv-v0.4.79-offline.apk`（保留片库数据的原地更新）。
+
+提交前的两道门禁不是“记得就跑”：仓里 `tools/git-hooks/pre-commit` 是快门禁正本（只跑秒级的
+守卫测试：日志卫生 / 归档命名 / `.gitattributes` 二进制声明 / 首帧门闩对账），克隆后手动装一次：
+`Copy-Item tools/git-hooks/pre-commit .git/hooks/pre-commit -Force`。全量门禁（`--rerun-tasks` 的单测
++ `lintRelease`）仍是出正式包前的硬前置，现行读数不手填，见 [RELEASES.md](RELEASES.md) 顶部
+「账本更正与增量登记」第一段。
 
 ## 功能一览
 
@@ -63,11 +69,13 @@ release 签名从仓库外的 `~/.gradle/redtv-signing.properties` 读取；仓�
 app/src/main/            源码、AndroidManifest.xml、assets、res
 app/schemas/             Room schema
 docs/PROJECT_GUIDE.md    接口文档 / 功能说明 / 播放流程 / JSON 示例 / 已知问题
+docs/DEPLOY-TV.md        TV 端装机→备份→回滚→验收手册
 docs/screenshots/        7 张界面截图（本地档案，不入库）
 docs/route-d-library-backup.md
 RELEASES.md              逐版本发布与验证记录
 tools/trainer/           电脑端模型训练器（不参与 APK）
-release/                 当前版本 APK
+tools/git-hooks/         提交钩子正本（快门禁，需手动装进 .git/hooks）
+release/                 当前版本 APK 与混淆地图归档
 ```
 
 ## 界面

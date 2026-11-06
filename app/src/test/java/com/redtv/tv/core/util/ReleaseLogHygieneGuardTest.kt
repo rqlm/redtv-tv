@@ -4,6 +4,7 @@ import java.io.File
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume
 import org.junit.Test
 
 /**
@@ -39,6 +40,7 @@ class ReleaseLogHygieneGuardTest {
     private val appBuild: File = fileAt("build.gradle.kts", "app/build.gradle.kts")
     private val gitignore: File = fileAt("../.gitignore", ".gitignore")
     private val gitattrs: File = fileAt("../.gitattributes", ".gitattributes")
+    private val hookScript: File = fileAt("../tools/git-hooks/pre-commit", "tools/git-hooks/pre-commit")
 
     private fun src(rel: String): String =
         File(appMain, "java/com/redtv/tv/$rel").readText(Charsets.UTF_8)
@@ -231,5 +233,45 @@ class ReleaseLogHygieneGuardTest {
             "*.gz 没标 binary：gzip 地图会被行尾转换当文本处理，入库即损坏（实测 blob 少 43 字节、解不开）",
             Regex("(?m)^[^#\\n]*\\.gz[ \\t]+binary(,[^\\n]*)?$").containsMatchIn(text)
         )
+    }
+
+    // ---- 方向 3：门禁得机器强制（P1-5）----
+    // 审计里“门禁只靠人记”不是态度问题，是结构问题：交付前两道实测近 4.5 分钟，
+    // 而 .git/hooks 里的 pre-commit / post-checkout 实测各 10 字节（就一行 `#!/bin/sh`）。
+    // 空壳比没有更险：它让人以为已经挂了。正本进库 + 安装态可测，才能挡住“又漂回空壳”。
+
+    @Test
+    fun `快门禁正本必须点名守卫测试且不许自我放行`() {
+        val text = hookScript.readText(Charsets.UTF_8)
+        assertTrue("pre-commit 正本没跑快门禁（testDebugUnitTest）", text.contains(":app:testDebugUnitTest"))
+        assertTrue(
+            "pre-commit 没点名日志卫生守卫：它钉的是剥离规则与归档命名，恰是最容易漂回去的一类",
+            text.contains("ReleaseLogHygieneGuardTest")
+        )
+        assertTrue("pre-commit 没点名首帧门闩守卫（P1-1 的对账靠它）", text.contains("LibraryReadinessTest"))
+        assertFalse(
+            "pre-commit 里出现自我放行的写法（|| true / --no-verify / 提前 exit 0）：钩子形同虚设",
+            Regex("--no-verify|\\|\\|\\s*true|^exit 0").containsMatchIn(text)
+        )
+    }
+
+    /**
+     * 安装态。非 git 检出（打包源码、开工作区时）直接跳过，不然清库与交付包构建会因
+     * 找不到 .git 而红——这条验的是“本机真挂了钩子”，不是代码正确性。
+     */
+    @Test
+    fun `装到 git 的 pre-commit 不许又变回空壳`() {
+        Assume.assumeTrue(
+            "不是 git 检出（无 .git/hooks），跳过安装态校验",
+            File("../.git/hooks").isDirectory || File(".git/hooks").isDirectory
+        )
+        val installed = listOf(File("../.git/hooks/pre-commit"), File(".git/hooks/pre-commit")).firstOrNull { it.isFile }
+        assertTrue("pre-commit 钩子不存在于 .git/hooks：机器强制还没落下去", installed != null)
+        val text = installed?.readText(Charsets.UTF_8) ?: ""
+        assertTrue(
+            "pre-commit 钩子是空壳（正文 ${text.trim().length} 字节）：实测审计当时就是 10 字节",
+            text.trim().length > 200
+        )
+        assertTrue("装进去的钩子没跑快门禁，与 tools/git-hooks 正本不是同一件", text.contains("testDebugUnitTest"))
     }
 }

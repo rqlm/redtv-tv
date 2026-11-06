@@ -1,0 +1,25 @@
+#!/bin/sh
+# pre-commit 快门禁（P1-5：机器强制）
+#
+# 为什么只跑守卫测试：交付前那道全量门禁（:app:testDebugUnitTest --rerun-tasks +
+# :app:lintRelease）实测 2m41s + 1m46s，每次提交都跑没人受得住，最后就又变成"记得就跑"。
+# 这里只跑三类"读配置/读源码断符号"的秒级守卫——它们恰好钉着这次审计里最容易漂回去的东西：
+# 日志剥离块、mapping 归档命名、.gitattributes 的二进制声明、首帧门闩与实测的对账。
+# 全量门禁仍是出正式包前的硬前置，见 audit-report 的「上线前 checklist」。
+#
+# 装法（本脚本是版本库里的正本，.git/hooks 里的副本由它复制而来）：
+#   Copy-Item tools/git-hooks/pre-commit .git/hooks/pre-commit -Force
+# 校验有没有真的挂上：故意让守卫测试变红再试提交。
+set -e
+
+ROOT=$(git rev-parse --show-toplevel) || exit 1
+cd "$ROOT" || exit 1
+
+echo "pre-commit: 快门禁（守卫测试，不含全量）"
+
+./gradlew --offline -q :app:testDebugUnitTest \
+  --tests "com.redtv.tv.core.util.ReleaseLogHygieneGuardTest" \
+  --tests "com.redtv.tv.core.data.LibraryReadinessTest" \
+  --tests "com.redtv.tv.feature.home.HomeViewModelTest"
+
+echo "pre-commit: 快门禁通过"
