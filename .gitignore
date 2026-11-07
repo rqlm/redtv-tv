@@ -36,3 +36,14 @@ app/src/main/assets/*.db-shm
 # 它们是每次崩溃换 pid 的一次性垃圾，不排的话一次 git add -A 就把崩溃转储提进仓
 hs_err_pid*.log
 replay_pid*.log
+
+# 【P2-7 收口】上面「设备取证的现场产物」那条只挂了 `.test/`；但 docs/superpowers 的设备轮
+# 把截图/库副本写进了 `docs/superpowers/specs/evidence/**`，忽略规则没跟到新落点，
+# 导致数百 MB 二进制以 `??` 泄漏进 git status。此处补齐落点，防一次 `git add -A` 收进仓。
+# 这些件被 RELEASES/审计报告/PROJECT_GUIDE 链接引用、且不可再生：只忽略、不删，另做文件级异地副本。
+docs/superpowers/specs/evidence/**/*.png
+docs/superpowers/specs/evidence/**/*.db
+# Python 字节码 / 一次性门禁日志（均可重建）
+__pycache__/
+*.pyc
+build_gate_*.log
