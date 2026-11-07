@@ -43,6 +43,9 @@ replay_pid*.log
 # 这些件被 RELEASES/审计报告/PROJECT_GUIDE 链接引用、且不可再生：只忽略、不删，另做文件级异地副本。
 docs/superpowers/specs/evidence/**/*.png
 docs/superpowers/specs/evidence/**/*.db
+# 取证现场文本转储（logcat/am/summary）：同上只忽略不删，已由文件级异地副本保护
+docs/superpowers/specs/evidence/**/*.txt
+docs/superpowers/specs/evidence/**/*.log
 # Python 字节码 / 一次性门禁日志（均可重建）
 __pycache__/
 *.pyc
