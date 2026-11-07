@@ -20,6 +20,7 @@ echo "pre-commit: 快门禁（守卫测试，不含全量）"
 ./gradlew --offline -q :app:testDebugUnitTest \
   --tests "com.redtv.tv.core.util.ReleaseLogHygieneGuardTest" \
   --tests "com.redtv.tv.core.data.LibraryReadinessTest" \
+  --tests "com.redtv.tv.core.data.DatabaseCallSiteGuardTest" \
   --tests "com.redtv.tv.feature.home.HomeViewModelTest"
 
 echo "pre-commit: 快门禁通过"

@@ -249,6 +249,7 @@ class ReleaseLogHygieneGuardTest {
             text.contains("ReleaseLogHygieneGuardTest")
         )
         assertTrue("pre-commit 没点名首帧门闩守卫（P1-1 的对账靠它）", text.contains("LibraryReadinessTest"))
+        assertTrue("pre-commit 没点名取库调用点守卫（P1-2 的机器强制靠它）", text.contains("DatabaseCallSiteGuardTest"))
         assertFalse(
             "pre-commit 里出现自我放行的写法（|| true / --no-verify / 提前 exit 0）：钩子形同虚设",
             Regex("--no-verify|\\|\\|\\s*true|^exit 0").containsMatchIn(text)
