@@ -57,6 +57,8 @@
 | `433161c` | 11-07 | **审计报告 `audit-report-2026-11-05.md` 首次入库**（1 file / +797，纯文档，pre-commit 快门禁实跑通过）；同轮用户裁决关闭 §八 全部遗留（异地备份见下 §六、两项本机残留已清） |
 | `3da3fc5` | 11-07 | 六次回写 + 异地备份/残留清理登记笔（报告 §八、§二 P2-3/P2-7 行更正；RELEASES §二 补 `f86a775`/`433161c` + 新增 §六）；纯文档，自指限制第三次——本笔列不进自己 |
 | `af9a284` | 11-07 | **P2-7 未跟踪件收编（仓库卫生）**：补 `.gitignore` 的 evidence png/db + `__pycache__`/`*.pyc`/`build_gate_*.log` 落点，入库 10 件人写正本（2 计划/设计 md + README/summary md + 6 取证 ps1）；未跟踪-未忽略 414→61。先已做 evidence 文件级异地副本（见 §六） |
+| `36da61d` | 11-07 | **P2-7 收口笔（未跟踪件清零）**：`.gitignore` 补 evidence txt/log 忽略；入库 `mapping-0.4.79-offline-83-fb49b5f.txt.gz`（与 5a0b17f 并存）；报告 P2-7 ✗→✅、§八 七次回写。未跟踪-未忽略 61→0。上次因自指限制列不进自己，现于 `a89bb8c` 轮补登 |
+| `a89bb8c` | 11-07 | **P1-2 取库调用点守卫落地**（把「必须在 IO」从口头约定改成机器强制）：新增 `DatabaseCallSiteGuardTest`（12 文件/13 处调用点白名单冻结 + UI/主线程入口层零取库 + 抽取器反向实证）；pre-commit 点名本守卫 + `ReleaseLogHygieneGuardTest` 加「钩子必点名取库守卫」断言。纯测试/钩子，不动运行时行为 |
 
 ### 三、APK ↔ 提交 对照表（30 份归档件，脚本现跑，非回忆）
 
@@ -163,6 +165,17 @@
 - ② 仓库卫生提交 `af9a284`：补忽略 png/db + `__pycache__`/`*.pyc`/`build_gate_*.log`，入库 10 件人写正本；未跟踪-未忽略 414→61。
 - ③ 收口笔（用户裁决）：evidence 52 txt + 8 log 转储→**忽略**（留盘、已入文件备份）；`mapping-…-fb49b5f.txt.gz`→**入库**（见 §四）。未跟踪-未忽略 **61→0**；事后 bundle 刷新至本笔 HEAD。
 - P2-7 在审计报告里从「未清理」推进至「已处置」；账本口径不变（收编属仓库卫生，不计入修复人日）。
+
+### 八、P1-2 取库调用点守卫落地（2026-11-07，二次评估 P1 非裁决残留）
+
+> 二次核查 P1 的「◐/✗」残留：非用户裁决、且同时满足「离线 + 功能/UI 不变 + 当前构建机可验」的只剩 P1-2 反复标注的那道「无机器强制」取库守卫。用户选「A｜建真正分析」而非「改生产加线程」。
+
+- 代码提交 `a89bb8c`（3 files / +127，纯测试与钩子，不动运行时行为）：
+  - 新增 `app/src/test/java/com/redtv/tv/core/data/DatabaseCallSiteGuardTest.kt` —— ① 全仓 `AppDatabase.getDatabase(` 冻结在已审 **12 文件/13 处**清单；② UI/主线程入口层（feature/、MainActivity、AppNav）零取库；③ 抽取器反向实证（Composable 取库必命中、getDatabasePath 不误吞）。
+  - pre-commit 快门禁点名本守卫；`ReleaseLogHygieneGuardTest` 增「钩子必点名取库守卫」断言防被摘（同 P1-5 反空壳）。
+- 落点说明：报告原写「归 `:tools:guard`」，实跑仓内无该模块；既有守卫一律住 `:app` 测试源、跑快门禁，故沿用该惯例而非新起 Gradle 模块（零新增构建面、自动进现有门禁）。
+- 反向实证实跑：临时注入一个未审取库站点 → 守卫红（`3 tests / 1 failed`）→ 删除还原 → 复绿。全量 `:app:testDebugUnitTest --rerun-tasks` 绿 + `:app:lintRelease` 0 error。
+- 诚实边界：不做调用图 lazy/provider 归因、不做脆断的花括号 IO 证明；13 处 IO 归类人工核对写死，3 处 lazy/provider（LocalRepository/CollectorService/TargetBackfillService）仍靠调用方审计 + `AppDatabase` 主线程 2 s 封顶兜底。审计报告 P1-2 行与 §八 八次回写同步。
 
 ## v0.4.79-offline / versionCode 83（2026-11-01 打版；用户设备轮请示三答 = 「放行：装 HEAD 包取证」+「放行拉设备库」+「现在就打版 v0.4.79」）
 
