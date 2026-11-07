@@ -17,9 +17,16 @@
 | 2026-11-06 18:55 | 同上（P1-1 落地后） | **123 份 / 1,058** | **0 fail / 0 error / 0 skipped** |
 | 2026-11-06 19:10 | 同上（P1-5 钩子守卫落地后） | **123 份 / 1,060** | **0 fail / 0 error / 0 skipped**（+2 = 钩子安装态与正本点名两条） |
 | 2026-11-06 20:52 | 同上（P1-12 预置库血缘守卫落地后） | **124 份 / 1,063** | **0 fail / 0 error / 0 skipped**（+3 = `PresetLibraryLineageTest`；BUILD SUCCESSFUL 1m28s） |
+| 2026-11-07 16:47 | 同上（P2-2 / P2-4 落地后） | **126 份 / 1,072** | **0 fail / 0 error / 0 skipped**（+2 类 +9 例 = `VersionMarkerTest` 6 例 + `PlayerReportScopeGuardTest` 3 例；BUILD SUCCESSFUL 2m02s，日志 `.test/gate-test-1107a.log`） |
+| 2026-11-07 16:58 | 同上（**提交 `0d67d4b` 后的复算跟**，原因见本段 §五） | **126 份 / 1,072** | **0 fail / 0 error / 0 skipped**（与上跟逐项相同；BUILD SUCCESSFUL 1m54s，日志 `.test/gate-test-1107b.log`） |
+| 2026-11-07 17:04 | 同上（文档登记前的复跑） | ―― | **BUILD FAILED（作废跟）**：测试执行器 native malloc 失败 + `Connection reset by peer`。**但计数脚本对同一现场报出完整的 126/1,072/0 fail** —— 见下方第④条硬规则；日志 `.test/gate-test-1107c.log` |
+| 2026-11-07 17:06 | 同上（重跑，**有效跟**） | **126 份 / 1,072** | **0 fail / 0 error / 0 skipped**（BUILD SUCCESSFUL 1m43s；126 份 XML 的 mtime 全部落在 17:06:23，确认均为本跟产出；日志 `.test/gate-test-1107d.log`） |
 
 - 计数口径：`app/build/test-results/testDebugUnitTest/*.xml` 逐份累加 `tests/failures/errors/skipped`，
   跑 `.test/count_tests.ps1` 打印 `classes= tests= failures=`；日志 `../.test/gate-test-1106e.log`（BUILD SUCCESSFUL 2m41s）。
+- **④ 报数前的硬规则（2026-11-07 17:04 踩坑后加，与审计报告 §五 R12 同一口径）**：必须同时满足三件——
+  日志尾行是 `BUILD SUCCESSFUL`、计数脚本的三个数、以及 **XML 目录 mtime 全部落在本跟时间窗内**（最早 mtime 晚于本跟起手）。
+  17:04 那一跟 `BUILD FAILED`（malloc 抖动）而计数脚本报出完整的 126/1,072/0 fail —— **光读计数不校 BUILD，就会把作废跟写进账本**。
 - 1,020 → 1,058 的 +38 例全部来自 11-05/11-06 审计期新增的守卫测试（日志卫生、归档命名、
   `.gitattributes` 二进制声明、首帧门闩对账、钩子安装态），不是有人补写了业务用例。
 - `:app:lintRelease --rerun-tasks`（18:59，日志 `../.test/gate-lint-1106d.log`）：**0 error / 16 warning**，
@@ -44,6 +51,8 @@
 | `e4fb433` | 11-06 19:12 | pre-commit 快门禁正本（10 B 空壳 → 1,294 B，正反两向均实测）+ 两条安装态守卫 + README/RELEASES/`docs/DEPLOY-TV.md` 文档漂移回写（P1-5 / P1-7 / P1-9；本段上一张表原本漏登记这一笔，现补） |
 | `0baea8b` | 11-06 20:54 | 纠正预置库 `identity_hash` 的 KDoc 口径 + 新增 `PresetLibraryLineageTest` 3 例（P1-12，一次完整红灯→判定→绿灯）；`docs/PROJECT_GUIDE.md` 顶部挂「§3–§11 为过期读数」牌与现行值指针（P1-7 收口段，按用户裁决只挂牌不改正文） |
 | `83a8dbd` | 11-06 21:00 | 上一笔挂的过期牌自身带了会漂的活数：牌里写的 `rev-list --count = 11` 在该笔入库后已变 13。改标为「挂牌当时的历史读数，要现行值请重跑该命令」，并给指向 `audit-report-2026-11-05.md` 的指针补明该报告**只在工作区、未入库**（纯文档，3 insertions / 3 deletions） |
+| `00b9e3d` | 11-06 21:04 | 本账本的追加登记笔（补 `83a8dbd` 进§二表 + §一补 21:02/21:04 重跑读数）；纯文档，两道门禁全量重跑通过。**本表自己的登记笔永远列不进自己**，同一个自指限制在 `885b2a7` 已踩过一次，这里是第二次，照实记下 |
+| `0d67d4b` | 11-07 16:51 | **P2 轮唯一代码提交**（8 files / +330 −30）：`VersionMarker` 收拢五条开机迁移的记号样板（P2-2）+ `PlayerReportScopeGuardTest` 把上报作用域「实为有界」改成机器核查（P2-4，**判定不补 `onCleared`**）；两道门禁见上一张表的 16:47 / 16:58 两跟 |
 
 ### 三、APK ↔ 提交 对照表（30 份归档件，脚本现跑，非回忆）
 
@@ -107,6 +116,21 @@
 - 命名规则（P1-10 后）：`mapping-<versionName>-<versionCode>-<提交指纹>.txt.gz`；提交指纹取构建时的
   HEAD，所以**工作树未提交就出包，包内容不属于名字里那个提交**——本轮的验证包是先提交、再重建一次
   （重建后 APK md5 与装机取证那份逐字节相同，`CF9B76C261C06C3BB9BB89B22EA65BF3`），才拿到带正确指纹的地图。
+
+### 五、P2 轮（2026-11-07）：只做了两项，其余六项给的是不做的理由
+
+> 审计报告的 P2-1 至 P2-8 在指令里是「视情况处理」。定案前的实读**推翻了 P2 自己的三条描述**，
+> 这一步比改动本身值钱：按原条目去抽 6 份样板、删 `core/network`、抽 5 份焦点态，前两者无收益或负收益，
+> 第三者会不可证地改 UI。逐项理由见 `audit-report-2026-11-05.md` §二末的 P2 台账与 §七。
+
+- 已做（`0d67d4b`）：P2-2 抽 `VersionMarker`（五条同型迁移，第六条 sha256 记号**不套**）与 P2-4 上报作用域守卫；
+  P2-3 核销（`core/network` 在 git 面不存在，属本机空壳）。行为与 UI 零变化，**未出包、未装机、无设备轮**。
+- lint 线 16:48、16:59、17:07 三次实跑均 **0 error / 16 warning**，类别条数与 11-01 基线逐项一致
+  （`ModifierParameter` 4、`BatteryLife` 2、`ChromeOsAbiSupport` 2、`ApplySharedPref` 2、`StaticFieldLeak` 2、其余各 1）。
+- **本轮新发现、会影响本账本所有行可复算性的一件事**：pre-commit 快门禁内部跑的是**过滤测试**，
+  Gradle 会把 `app/build/test-results/testDebugUnitTest/` 重写成只剩那几份 XML。本轮实测：16:47 全量跑出 126 类/1,072 例，
+  **16:52 提交后该目录只剩 3 份 XML**（碎片合计 354 例）。所以：**本表任何一行想要人事后复算，必须配套一次全量重跑**；
+  已经把这条定死写进审计报告 §五 R13（含长期修法：钩子结果目录应与人工全量跑分目录，本轮**未实现**）。
 
 ## v0.4.79-offline / versionCode 83（2026-11-01 打版；用户设备轮请示三答 = 「放行：装 HEAD 包取证」+「放行拉设备库」+「现在就打版 v0.4.79」）
 
