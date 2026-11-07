@@ -208,13 +208,14 @@ object LibraryDedupMigration {
         val tombstones: Int = 0
     )
 
+    private val marker = VersionMarker(PREFS, KEY_DONE, VERSION)
+
     suspend fun runIfNeeded(context: Context) {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (prefs.getInt(KEY_DONE, 0) >= VERSION) return
+        if (marker.isDone(context)) return
         val stats = runCatching {
             withContext(Dispatchers.IO) { merge(AppDatabase.getDatabase(context)) }
         }.onFailure { Log.e(TAG, "片库合并失败，下次开机重试: ${it.message}", it) }.getOrNull() ?: return
-        prefs.edit().putInt(KEY_DONE, VERSION).apply()
+        marker.markDone(context)
         Log.i(TAG, "片库合并完成：$stats")
     }
 
@@ -224,9 +225,7 @@ object LibraryDedupMigration {
      * marker 存在 SharedPreferences 里、不跟库文件走：从 U 盘换进一份外来片库时，本机这份
      * "已经跑过 v$VERSION"的记号还留着，新库里的老问题就会原样留着没人管。
      */
-    fun resetMarker(context: Context) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_DONE).apply()
-    }
+    fun resetMarker(context: Context) = marker.reset(context)
 
     suspend fun merge(db: AppDatabase): Stats {
         val acc = Accumulator()

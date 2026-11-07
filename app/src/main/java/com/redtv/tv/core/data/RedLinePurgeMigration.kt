@@ -424,9 +424,10 @@ object RedLinePurgeMigration {
     /** 空简介判定的 SQL 粗筛上限：真简介远长于此，短到这里才值得回 Kotlin 逐条判占位文案 */
     private const val SHORT_SYNOPSIS_MAX_LEN = 30
 
+    private val marker = VersionMarker(PREFS, KEY_DONE, VERSION)
+
     suspend fun runIfNeeded(context: Context) {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (prefs.getInt(KEY_DONE, 0) >= VERSION) return
+        if (marker.isDone(context)) return
         val stats = runCatching {
             withContext(Dispatchers.IO) {
                 val db = AppDatabase.getDatabase(context)
@@ -437,7 +438,7 @@ object RedLinePurgeMigration {
                 apply(db, refs)
             }
         }.onFailure { Log.e(TAG, "红线清退迁移失败，下次开机重试: ${it.message}", it) }.getOrNull() ?: return
-        prefs.edit().putInt(KEY_DONE, VERSION).apply()
+        marker.markDone(context)
         Log.i(
             TAG,
             "红线清退迁移完成(v$VERSION)：本轮回退 ${stats.restored} 部（线路 +${stats.linesRestored}），" +
@@ -457,9 +458,7 @@ object RedLinePurgeMigration {
      * 这条是开机迁移里唯一会改片库规模的：外来那份库可能是老版本打的包，
      * 没跑过 v$VERSION 的清退，换完不重跑就等于把越界片子直接摆上首页。
      */
-    fun resetMarker(context: Context) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_DONE).apply()
-    }
+    fun resetMarker(context: Context) = marker.reset(context)
 
     /** 先回后退：回滚要按墓碑行身上的时间戳认领线路，晚一步会被本轮软删覆盖掉口径 */
     internal suspend fun apply(

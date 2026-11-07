@@ -90,20 +90,19 @@ object CategoryFixMigration {
         Fix("断箭", "2012", "抗战")                 // 1937 上海滩抗日，原判"革命历史"年代错位
     )
 
+    private val marker = VersionMarker(PREFS, KEY_DONE, VERSION)
+
     suspend fun runIfNeeded(context: Context) {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (prefs.getInt(KEY_DONE, 0) >= VERSION) return
+        if (marker.isDone(context)) return
         val updated = runCatching {
             withContext(Dispatchers.IO) { applyFixes(AppDatabase.getDatabase(context)) }
         }.onFailure { Log.e(TAG, "分类校正失败，下次开机重试: ${it.message}", it) }.getOrNull() ?: return
-        prefs.edit().putInt(KEY_DONE, VERSION).apply()
+        marker.markDone(context)
         Log.i(TAG, "分类校正完成：$updated/${FIXES.size} 条")
     }
 
     /** 抹掉记号，让下一次开机在这份库上重跑一遍（从 U 盘恢复片库时用） */
-    fun resetMarker(context: Context) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_DONE).apply()
-    }
+    fun resetMarker(context: Context) = marker.reset(context)
 
     /** 返回实际改动的行数：库里没有的条目（老设备未采到）自然跳过 */
     suspend fun applyFixes(db: AppDatabase): Int {
