@@ -617,7 +617,7 @@ cd "$(git rev-parse --show-toplevel)"
 
 | # | 项 | 状态 | 实测证据（对应 §3.1.5） |
 |---|---|---|---|
-| 2 | 三道门禁 | ✅ **两项已绿**（最新一次 11-06 14:45/14:46 重跑：`testDebugUnitTest` 123 类 **1,053** 例 0 fail；`lintRelease` 0 Error / 16 Warning）；第三项 `:tools:trainer:test` 本轮未改动 trainer，不受影响 | `.test/gate-test-1106d.log` / `.test/gate-lint-1106c.log`（旧：gate-test-1106.log / gate-test-1106b.log） |
+| 2 | 三道门禁 | ✅ **三项全绿**（11-07 九次回写：第三道 `:tools:trainer:test` 本轮补跑，不再是「本轮未跑」）。本轮现跑读数：`testDebugUnitTest` 全量 **127 类 1,075 例 / 0 fail / 0 error**（含 P1-2 新增 `DatabaseCallSiteGuardTest` 3 例；计数取全量重跑后的逐 XML 聚合，**非** `--tests` 过滤跑残留——正是本行旧值踩过的坑）；`lintRelease` **0 Error / 16 Warning**（`--rerun-tasks` 现跑）；`tools:trainer:test` **349 例 / 0 fail / 0 error / 0 skip**（逐 XML 求和 = trainer 源码 `@Test` 349）。旧值留档：11-06 为 123 类 1,053 | `.test/gate-test-1107e.log` / `.test/gate-lint-1107d.log`（trainer 本轮 `BUILD SUCCESSFUL in 1m 16s`，未 tee 独立日志）；旧：gate-test-1106d.log / gate-lint-1106c.log |
 | 3 | release 日志剥离核验 | ✅ **超额完成**：dex 层 `Log.v/d/i` invoke **170 → 2**（验收线写的是基线 101，那是源码级 `Log.*` 计数；dex 实测 v3+d81+i86=170）；剩余 2 处已逐条核对为不含片名/路径的常量消息 | `dexstat-new.txt` / `dexstat-old.txt` / `dex_logstat.ps1` |
 | 4 | mapping 1:1 归档 + 可 retrace | ✅ **三轮才收口**：① 已归档并 gz；② 发现光归档不够，AGP 默认 optimize 规则不保留行号表（§七）；③ 发现同版号顶档（P1-10）与 gz 入库即损坏（P1-11）。现从**仓库 blob** retrace 成立，不再只依赖本机磁盘 | `retrace-report-r10.txt` + `.test/retrace-from-repo-1106.txt` |
 | 5 | ANR 修复设备实证 | ✅ **10 轮**（≥3 轮门槛已满足）：稳态 Displayed before 338–526 ms vs after 350–579 ms（无回归）；ANR 0 条；`W/AppDatabase` 0 条 | r1–r10 目录各自 `am_*.txt` + `logcat_*.txt` + `screen_*.png` |
@@ -777,6 +777,8 @@ W46    W47    W48    W49    W50    W51    W52    W53
 > 账面：P2-7 从「未清理」推进至「已处置」；P1 欠账 16.0 / P2 1.3 仍不变（收口属仓库卫生，不计入修复人日）。未 push、未打 tag。
 >
 > **2026-11-07 八次回写（P1-2 补完：取库调用点守卫落地，用户选「A｜建 `:tools:guard` 式跨作用域可达性分析」）**：按指令对 P1 二次核查，唯一非用户裁决且同时满足「离线 + 功能/UI 不变 + 当前构建机可验」的残留，就是 P1-2 那道反复标注「无机器强制 / 原计划归 `:tools:guard` 而从未落地」的取库守卫。用户选了「建真正分析」而非「改生产加线程」这条路。落点未新起 `:tools:guard` 模块（实跑仓内无该模块，且既有守卫一律住 `:app` 测试源、跑快门禁），改沿该惯例——零新增构建面、自动进现有门禁。新增 `DatabaseCallSiteGuardTest`（① 12 文件 / 13 处调用点白名单冻结 ② UI/主线程入口层零取库 ③ 抽取器反向实证）；pre-commit 点名它、`ReleaseLogHygieneGuardTest` 加「钩子必点名取库守卫」断言防被摘。诚实边界：不做调用图 lazy/provider 归因、不做花括号 IO 证明，13 处 IO 归类人工核对写死，3 处 lazy/provider 仍靠调用方审计 + 2 s 封顶兜底。反向实证实跑：注入未审站点→红→删→复绿；全量两道门禁绿。提交 `a89bb8c`（3 files / +127）。未 push、未打 tag；现行 `git rev-list --count v0.4.79-offline..HEAD` 请重跑取数，本段不钉活数（免重蹈 L292 挂牌自漂）。
+
+> **2026-11-07 九次回写（§四「可本机推进项」二次核查——第三道门禁补跑）**：用户「P3 执行」经确认，报告无 P3 级（P0/P1/P2 已闭环），落点定为「§四 checklist 可本机推进项」。逐项判定后，唯一未开工且可离线本机闭合的是第 2 项的第三道门禁 `:tools:trainer:test`（此前一直「本轮未跑」）；补跑 `--rerun-tasks` 得 **349 例 / 0 失败 / 0 错误 / 0 skip**（trainer 源码未改动，本项只补「跑」这一动作、零生产改动）。同轮复核前两道并更新 §四 第 2 行为「三项全绿」（app 127 类 1,075/0、lint 0 Error 16 Warning）。**其余 §四 项经判定均非本机可推**：第 9 项（钩子拦截）早在 11-06 增量轮用翻红守卫反向实证超额闭环、非本轮新增；第 6/7/13 项须设备轮；第 1 项异地备份归用户（bundle 已含历史库）；第 8 项（依赖治理）用户已裁决「全不动、保持 --offline」；第 10 项（体积红线）属发布报数、须 `assembleRelease` 出包后 zipdiff，涉签名件与发布裁决，不在本机盲跑；第 11 项（MOD-1）仅对内容改动包生效、本轮无内容改动 N/A；第 12 项剩余（PROJECT_GUIDE §3–§11 重写、DEPLOY-TV 由未参与会话的执行体照做）分属用户明令不改与须独立会话验收。故本轮除第 2 项外无新增可安全执行项。纯文档回写、无代码改动；不 push、不打 tag。
 
 ---
 

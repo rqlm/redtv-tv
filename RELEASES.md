@@ -59,6 +59,8 @@
 | `af9a284` | 11-07 | **P2-7 未跟踪件收编（仓库卫生）**：补 `.gitignore` 的 evidence png/db + `__pycache__`/`*.pyc`/`build_gate_*.log` 落点，入库 10 件人写正本（2 计划/设计 md + README/summary md + 6 取证 ps1）；未跟踪-未忽略 414→61。先已做 evidence 文件级异地副本（见 §六） |
 | `36da61d` | 11-07 | **P2-7 收口笔（未跟踪件清零）**：`.gitignore` 补 evidence txt/log 忽略；入库 `mapping-0.4.79-offline-83-fb49b5f.txt.gz`（与 5a0b17f 并存）；报告 P2-7 ✗→✅、§八 七次回写。未跟踪-未忽略 61→0。上次因自指限制列不进自己，现于 `a89bb8c` 轮补登 |
 | `a89bb8c` | 11-07 | **P1-2 取库调用点守卫落地**（把「必须在 IO」从口头约定改成机器强制）：新增 `DatabaseCallSiteGuardTest`（12 文件/13 处调用点白名单冻结 + UI/主线程入口层零取库 + 抽取器反向实证）；pre-commit 点名本守卫 + `ReleaseLogHygieneGuardTest` 加「钩子必点名取库守卫」断言。纯测试/钩子，不动运行时行为 |
+| `c1d1357` | 11-07 | **P1-2 补完段的文档回写笔**：报告 §二 P1-2 状态行原地更新 + 新增「P1-2 补完段」 + §八 八次回写；RELEASES §二 补登 `36da61d`/`a89bb8c` 两行。纯文档，`testDebugUnitTest` 全量 + `lintRelease` 两道重跑通过 |
+| （本笔） | 11-07 | **§四「可本机推进项」二次核查 = 第三道门禁补跑**：`:tools:trainer:test --rerun-tasks` 得 **349/0/0/0**（trainer 未改动，只补「跑」这一动作）；报告 §四 第 2 行升「三项全绿」（app 127 类 1,075/0、lint 0 Error 16 Warning）+ §八 九次回写。逐项判定其余 §四 项均非本机可推（设备/用户裁决/已超额闭环）。纯文档无代码改动；本笔列不进自己（自指限制），hash 待下轮补登 |
 
 ### 三、APK ↔ 提交 对照表（30 份归档件，脚本现跑，非回忆）
 
