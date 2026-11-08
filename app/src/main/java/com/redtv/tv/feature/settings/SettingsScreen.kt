@@ -747,7 +747,8 @@ private fun AboutPanel() {
                 appendLine("诊断日志:")
                 append(recentLogs.ifBlank { "暂无诊断日志" })
             }
-            val clipboard = context.getSystemService(ClipboardManager::class.java)
+            @Suppress("DEPRECATION")
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
             clipboard?.setPrimaryClip(ClipData.newPlainText("redtv_diagnostics", payload))
             Toast.makeText(context, "诊断快照已复制", Toast.LENGTH_SHORT).show()
         })
