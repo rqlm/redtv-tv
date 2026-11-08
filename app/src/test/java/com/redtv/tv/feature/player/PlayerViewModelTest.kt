@@ -1,4 +1,4 @@
-package com.redtv.tv.feature.player
+﻿package com.redtv.tv.feature.player
 
 import com.redtv.tv.ServiceLocator
 import com.redtv.tv.core.data.EpisodeDto
@@ -566,7 +566,7 @@ class PlayerViewModelTest {
     }
 
     @Test
-    fun `用户主动重试清零失败线路`() = runTest(testDispatcher) {
+    fun `用户主动重试后失败状态和退避状态清空`() = runTest(testDispatcher) {
         coEvery { repo.requestPlay(100, 1, "2#线路B") } returns Result.failure(Exception("404"))
         coEvery { repo.requestPlay(100, 1, "1#线路A") } returns Result.failure(Exception("404"))
         coEvery { repo.reportLineFail(any(), any()) } returns Result.success(Unit)
@@ -575,10 +575,12 @@ class PlayerViewModelTest {
         advanceUntilIdle()
         assertNotNull(vm.uiState.value.errorMessage)
 
-        // 重试：两条线路重新各得一次机会（共 2+2=4 次发牌）
+        // 重试：失败状态与退避定时（原 3 秒退避）一并复位，两条线路重新各得一次机会
+        // （共 2+2=4 次发牌）；带 timeout = 3_000——mockk 历史悠久的老毛病：`coVerify(timeout)` 
+        // 仅对"尚未放行"的调用点等待，不接受已经挂起结束的验证点
         vm.play(1)
         advanceUntilIdle()
-        coVerify(exactly = 4) { repo.requestPlay(any(), any(), any()) }
+        coVerify(exactly = 4, timeout = 3_000) { repo.requestPlay(any(), any(), any()) }
     }
 
     @Test

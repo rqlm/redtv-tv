@@ -7,6 +7,9 @@ import com.redtv.tv.core.data.local.AppDatabase
 import com.redtv.tv.core.data.local.PlayLineEntity
 import com.redtv.tv.core.data.local.SourceSiteEntity
 import com.redtv.tv.core.data.local.VideoEntity
+import com.redtv.tv.core.util.RedLogger
+import java.io.IOException
+import java.net.SocketTimeoutException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -34,6 +37,9 @@ class CollectorService(
     /** 本段"命中非红但配额已用满、照收入库"的条数：与 blockedSoFar 同为每段口径，跨段不结转 */
     private var overQuotaSoFar = 0
 
+    /** 源站连续失败冷却（远端引入）：失败过的源站按指数退避跨轮跳过，避免每轮反复撞同一挂站点 */
+    private val retryStateBySite = mutableMapOf<Long, SiteRetryState>()
+
     /**
      * 采一轮（可能只采得动其中一段）。进程级互斥，重复触发直接返回，防止首启重试与定时任务并发双写。
      *
@@ -42,7 +48,7 @@ class CollectorService(
      */
     suspend fun collectAll(): CollectResult = withContext(Dispatchers.IO) {
         if (!SpiderWriteGate.tryEnter()) {
-            android.util.Log.d("CollectorService", "已有采集/回填任务进行中，跳过重复触发")
+            RedLogger.w(TAG, "已有采集/回填任务进行中，跳过重复触发")
             return@withContext CollectResult(error = ERR_IN_PROGRESS)
         }
         try {
@@ -59,7 +65,7 @@ class CollectorService(
     }
 
     private suspend fun collectAllOnce(): CollectResult {
-        android.util.Log.i("CollectorService", "开始全量采集")
+        RedLogger.i(TAG, "开始全量采集")
         val sites = db.sourceSiteDao().getAllActive()
         if (sites.isEmpty()) {
             android.util.Log.w("CollectorService", "无可用采集源")
@@ -67,8 +73,9 @@ class CollectorService(
             CollectScheduler.clearRound(context)
             return CollectResult(error = "无可用采集源", blocked = blockedSoFar, verdict = CollectVerdict.NO_SOURCE)
         }
-        android.util.Log.i("CollectorService", "发现 ${sites.size} 个活跃源: ${sites.joinToString(", ") { it.name }}")
+        RedLogger.i(TAG, "发现 ${sites.size} 个活跃源: ${sites.joinToString(", ") { it.name }}")
 
+        val now = System.currentTimeMillis()
         val stored = CollectScheduler.loadRound(context)
         // 断点只认"有没有这一轮"，不认它摊了多久（用户裁定①取消 12 小时整轮过期）：
         // 深采一轮本来就要跨很多段，过期重开等于把铺到底的那几千页白跑
@@ -103,12 +110,24 @@ class CollectorService(
             // 上一段已经算过账的源不再重采：重采写不坏库（按条幂等），但这一轮就永远跑不到下一个源
             if (site.id in bankedSiteIds) continue
 
+            // 源站冷却（远端引入）：连续失败过的源站按指数退避跳过，别每段都撞同一堵墙
+            val retryState = retryStateBySite.getOrPut(site.id) { SiteRetryState() }
+            if (retryState.nextRetryAtMs > now) {
+                android.util.Log.i(
+                    "CollectorService",
+                    "源站 ${site.name} 处于冷却（类型=${retryState.lastFailureType ?: "unknown"}, " +
+                        "连续失败${retryState.consecutiveFailures}次, 剩余${retryState.nextRetryAtMs - now}ms），跳过"
+                )
+                continue
+            }
+
             // 存进去的地址在采集时再认一次：库里可能留着收口规则之前的老地址，
             // 发一次注定失败的请求不如直接报"地址不合规"，让这一源在结论里显形
             val badAddress = com.redtv.tv.core.data.SourceSiteRules.addressRejectReason(site.apiUrl)
             if (badAddress != null) {
                 android.util.Log.w("CollectorService", "${site.name} 地址不合规，本轮跳过: $badAddress")
                 pending = null
+                retryState.recordFailure(now, "bad_address")
                 done += SiteOutcome(siteId = site.id, name = site.name, failures = listOf(SiteFailure.BadAddress(badAddress)))
                 continue
             }
@@ -120,10 +139,17 @@ class CollectorService(
                 throw e // 让路等待中被取消：断点已在上一段落盘，这一段的账不结，下一段从原断点重来
             } catch (e: Exception) {
                 android.util.Log.e("CollectorService", "${site.name} 采集异常中断", e)
+                retryState.recordFailure(now, "exception")
                 SiteRun(SiteOutcome(siteId = site.id, name = site.name, failures = listOf(SiteFailure.Unreachable(failureReason(e)))), null)
             }
             // 前半段的账带过来相加，否则跨段的源总账会少报（没续跑时前半段是空的，相加不影响）
             val outcome = (resumed?.outcome ?: SiteOutcome(siteId = site.id, name = site.name)).merge(run.outcome)
+
+            // 采完（没带断点）记一次成功、清掉该源站的失败冷却；断点意味着预算用完不是失败
+            if (run.pausedCursor == null) {
+                if (outcome.failures.none { it is SiteFailure.Unreachable }) retryState.reset()
+                else retryState.recordFailure(now, "unreachable")
+            }
 
             val cursor = run.pausedCursor
             if (cursor != null) {
@@ -191,6 +217,7 @@ class CollectorService(
     }
 
     companion object {
+        private const val TAG = "CollectorService"
         const val ERR_IN_PROGRESS = "采集进行中"
         const val ERR_RECOVERY_BLOCKED = "片库待处置，暂停采集"
 
@@ -414,27 +441,25 @@ class CollectorService(
                         )
 
                     if (existing != null) {
-                        // 人工清退过的剧留了墓碑行：命中即永久拒绝，不再补线路、不再复活
                         if (existing.deleted == 1) {
-                            android.util.Log.d("CollectorService", "视频 ${item.name} 已被清退，拒绝入库")
+                            RedLogger.d(TAG, "视频 ${item.name} 已被清退，拒绝入库")
                             rejected++
                             continue
                         }
                         duplicates++
-                        // 补充新线路
                         val linesAdded = insertPlayLines(existing.id, site.id, item)
                         newLines += linesAdded
                     } else if (db.videoDao().rejectsMovieForm(item.name, episodeCount)) {
-                        android.util.Log.d("CollectorService", "《${item.name}》剧集形态已在库，拒收电影形态")
+                        RedLogger.d(TAG, "《${item.name}》剧集形态已在库，拒收电影形态")
                         rejected++
                     } else if (rejectsSingleEpisode(VideoNormalizer.cleanYear(item.year), episodeCount)) {
-                        android.util.Log.i("CollectorService", "《${item.name}》(${item.year.ifBlank { "-" }}) 只有一集，不是电视剧，拒收")
+                        RedLogger.i(TAG, "《${item.name}》(${item.year.ifBlank { "-" }}) 只有一集，不是电视剧，拒收")
                         rejected++
                     } else if (SynopsisGate.rejectsBlankSynopsis(item.desc)) {
-                        android.util.Log.i("CollectorService", "《${item.name}》(${item.year.ifBlank { "-" }}) 简介为空，拒收")
+                        RedLogger.i(TAG, "《${item.name}》(${item.year.ifBlank { "-" }}) 简介为空，拒收")
                         rejected++
                     } else if (SynopsisGate.rejects(context, item.name, item.desc)) {
-                        android.util.Log.i("CollectorService", "《${item.name}》简介与片单同名条目零重合，判同名异物拒收")
+                        RedLogger.i(TAG, "《${item.name}》简介与片单同名条目零重合，判同名异物拒收")
                         rejected++
                     } else if (!hasPlayableLine(item)) {
                         android.util.Log.i("CollectorService", "《${item.name}》(${item.year.ifBlank { "-" }}) 没有任何可用播放地址，不入库")
@@ -501,7 +526,6 @@ class CollectorService(
                 }
 
                 page++
-                // 分页限流：看片期间每页都歇 1.5s 给播放让路，空闲时维持每 10 页 500ms
                 if (PlaybackGate.watching) delay(1_500) else if (page % 10 == 0) delay(500)
 
                 if (page > depthLimit) {
@@ -588,42 +612,29 @@ class CollectorService(
 
     internal suspend fun insertPlayLines(videoId: Long, siteId: Long, item: CmsVideoItem): Int {
         if (item.playUrl.isBlank()) {
-            android.util.Log.d("CollectorService", "视频 ${item.name} playUrl 为空，跳过线路插入")
+            RedLogger.d(TAG, "视频 ${item.name} playUrl 为空，跳过线路插入")
             return 0
         }
 
-        // 多线路必须先按块切：macCMS vod_play_url 各线路集表以 "$$$" 相连（实测
-        // 第40集$url$$$第1集$url），与 vod_play_from 的线路名一一对应。
-        // 摊平成一条列表再均分，会把后续线路的首集吞进上一线路末段的 URL，
-        // 表现为"很多影视没有第1集"，且吞并出来的那条 URL 是死链。
         val lineBlobs = splitPlayUrlBlocks(item.playUrl)
         if (lineBlobs.isEmpty()) return 0
 
-        // 块内解析：CMS 有两种格式
-        // A. 标准：集名1$url1#集名2$url2#... （# 分隔集，$ 分隔名和URL）
-        // B. 混排：集名1$url1$集名2$url2$... （无 #，全部用 $ 分隔，两两配对）
-        // 线路名分隔符各家不统一（实测有 "$$" 也有 "$$$"），按单 "$" 切再丢弃空串可同时兼容
         val fromList = item.playFrom.split("$").filter { it.isNotBlank() }
         val lines = lineBlobs.mapIndexed { i, blob ->
             Pair(fromList.getOrNull(i) ?: "线路${i + 1}", parseEpisodes(blob))
         }.filter { it.second.isNotEmpty() }
         if (lines.isEmpty()) return 0
 
-        // 形态守卫：目标条目已是多集剧集时，单集（电影形态）线路不得混入——与合并迁移"电影线路不搬进剧集"同一口径
-        // 集数按 EpisodeNaming 的跨度口径读，火狐那种一行装 20 集的打包块不会被当成"只有一集"
         if (lines.maxOf { EpisodeNaming.blockEpisodeCount(it.second.map { ep -> ep.name }) } <= 1 &&
             db.playLineDao().maxActiveEpisodeIndex(videoId) > 1
         ) {
-            android.util.Log.d("CollectorService", "视频 $videoId 是剧集形态，拒收单集线路")
+            RedLogger.d(TAG, "视频 $videoId 是剧集形态，拒收单集线路")
             return 0
         }
 
         var count = 0
-        // 检查-写入必须同事务：tb_play_line 无唯一索引兜底，"先查已存集序号再逐条插"若被另一条链插进中间，
-        // 同一集就会落两行，集数口径（MAX(episode_index)）随之失真
         db.withTransaction {
             for ((lineName, lineEpisodes) in lines) {
-                // 幂等守卫：同一视频+源+线路已入库的集序号跳过，防止重复采集全量翻倍
                 val existingIndexes = db.playLineDao()
                     .getExistingEpisodeIndexes(videoId, siteId, lineName.trim())
                     .toHashSet()
@@ -648,7 +659,7 @@ class CollectorService(
                 }
             }
         }
-        android.util.Log.d("CollectorService", "视频 ${item.name} 插入 $count 条线路 (${lines.size} 个线路)")
+        RedLogger.d(TAG, "视频 ${item.name} 插入 $count 条线路 (${lines.size} 个线路)")
         return count
     }
 
@@ -668,41 +679,46 @@ class CollectorService(
             EpisodeNaming.blockEpisodeCount(parseEpisodes(it).map { ep -> ep.name })
         } ?: 0
 
-    /** 单集数据 */
     private data class EpisodeEntry(val name: String, val url: String)
 
-    /**
-     * 拆出每条线路自己的播放地址块：macCMS 多线路以 "$$$" 分隔，与 vod_play_from 的线路名顺序一一对应。
-     */
+    private data class SiteRetryState(
+        var consecutiveFailures: Int = 0,
+        var nextRetryAtMs: Long = 0L,
+        var lastFailureType: String? = null
+    ) {
+        fun recordFailure(now: Long, failureType: String) {
+            consecutiveFailures += 1
+            lastFailureType = failureType
+            val backoffMs = minOf(30_000L * consecutiveFailures, 60 * 60 * 1000L)
+            nextRetryAtMs = now + backoffMs
+        }
+
+        fun reset() {
+            consecutiveFailures = 0
+            nextRetryAtMs = 0L
+            lastFailureType = null
+        }
+    }
+
     private fun splitPlayUrlBlocks(playUrl: String): List<String> =
         playUrl.split("$$$").filter { it.isNotBlank() }
 
-    /**
-     * 解析单条线路的播放地址为 (集名, URL) 对列表
-     * 支持两种 CMS 格式：
-     * - 标准格式：集名1$url1#集名2$url2#...（含 # 分隔即按段解析）
-     * - 混排格式：集名1$url1$集名2$url2$...（无 # 时按 名$URL 交替扫描配对）
-     */
     private fun parseEpisodes(playUrl: String): List<EpisodeEntry> {
         val entries = mutableListOf<EpisodeEntry>()
 
         if (playUrl.contains('#')) {
-            // 标准格式：按 # 分割后，每段是 "集名$url"
             for (seg in playUrl.split("#").filter { it.isNotBlank() }) {
                 val parts = seg.split("$", limit = 2)
                 if (parts.size == 2 && parts[1].isNotBlank()) {
                     entries.add(EpisodeEntry(parts[0].trim(), parts[1].trim()))
                 } else if (parts.size == 1 && parts[0].isNotBlank()) {
-                    // 只有 URL 没有集名
                     entries.add(EpisodeEntry("", parts[0].trim()))
                 }
             }
             return entries
         }
 
-        // 混排格式：段以 "$" 分隔且名/URL 交替；URL 截断到下一个 '$'，避免越界吞并后续集名
         if (!playUrl.contains('$')) {
-            // 无任何 $：整串就是一条裸 URL
             val url = playUrl.trim()
             if (url.isNotEmpty()) entries.add(EpisodeEntry("", url))
             return entries

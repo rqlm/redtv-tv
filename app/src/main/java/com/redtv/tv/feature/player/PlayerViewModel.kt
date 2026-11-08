@@ -42,6 +42,19 @@ class PlayerViewModel(
     /** 本集内已确认不可播的线路，自动换源时跳过 */
     private val failedLines = mutableSetOf<String>()
 
+    /** 线路失败计数：换线/重试后重置，指数退避冷却用 */
+    private val lineFailCounts = mutableMapOf<String, Int>()
+    /** 线路判死后这条线路的冷却上限（elapsedRealtime），冷却期内不可再被自动换系选中 */
+    private val lineFailCooldownUntilMs = mutableMapOf<String, Long>()
+    /** 最近一次向后端降权上报的时间，避免同一线路失败刷屏连打 */
+    private val lastLineFailAtMs = mutableMapOf<String, Long>()
+    /** 同一线路降权上报的节流窗（毫秒），与 LocalRepository 内 reportLineFail 的时间窗配套 */
+    private val lineFailReportCooldownMs = 30_000L
+    /** 线路退避基数：第一次失效冷却 30 秒，失败次数递增后指数上升 */
+    private val lineFailBackoffBaseMs = 30_000L
+    /** 线路退避上限：单线路封顶 5 分钟 */
+    private val lineFailBackoffMaxMs = 300_000L
+
     /** 详情是否读到过：false 时 play() 要先补读一次，否则错误页【重试】永远对着空线路发牌 */
     private var detailLoaded = false
 
@@ -71,7 +84,15 @@ class PlayerViewModel(
             // 首页渲染之后条目才被打成墓碑（"继续观看"卡片是直接进播放器的）：
             // 线路列表注定为空，逐条试线和"重试"都救不回来，说清去向退回首页
             val title = repository.getTitle(id)
-            _uiState.update { it.copy(isLoading = false, videoGone = true, goneTitle = title) }
+            _uiState.update {
+                it.copy(
+                    isLoading = false,
+                    videoGone = true,
+                    goneTitle = title,
+                    errorMessage = "该内容已下架",
+                    failureState = PlayerFailureState.VIDEO_GONE
+                )
+            }
             ServiceLocator.notifyVideoGone(title)
             return false
         }
@@ -79,7 +100,7 @@ class PlayerViewModel(
         if (detail == null) {
             // 非下架类失败：错误发生在"读详情"这一步。文案走同一套分类（断网仍优先于异常类型），
             // 换线用尽那句留不到这里；同时摘流并一次牌都不发——连降权上报也不发，这条线一次都没真试过播
-            abandonWith(result.exceptionOrNull(), "影片信息读取失败，请稍后重试或返回重新选片")
+            abandonWith(result.exceptionOrNull(), "影片信息读取失败，请稍后重试或返回重新选片", failure = PlayerFailureState.UNKNOWN)
             return false
         }
         detailLoaded = true
@@ -103,11 +124,15 @@ class PlayerViewModel(
      * 两处调用只差要分类的异常与兜底文案：读详情失败传该次异常（断网仍优先于异常类型），线路全部判死传 null、留那句换线指引。
      * [noPlayableLine] 只有线路全部判死那一处传 true：UI 靠它决定「读完提示就退回详情页」（需求#5），
      * 读详情失败时线路列表压根没拿到，谈不上"都试过了"，置了就是误退。
-     * 注意 [onPlaybackFailed] 的断网分支**不经过这里**——它只置 isLoading 与 OFFLINE_MSG，不摘流；
-     * 画面上不会叠错误页，靠 `PlayerScreen.kt` 里 `state.errorMessage != null` 那一侧的 `player.stop()` 守卫（今日 :385）。
-     * 改这两处任一时都要一起核对，别把"只此一份"当成全类口径。
+     * [failure] 在远端失败状态机里给出 UI 的结构化出口（[PlayerUiState.failureState]），与 errorMessage 并行维护。
+     * 断网分支不经过这里（见 onPlaybackFailed），那里只置 isLoading + OFFLINE 文案、不摘流。
      */
-    private fun abandonWith(error: Throwable?, fallback: String, noPlayableLine: Boolean = false) {
+    private fun abandonWith(
+        error: Throwable?,
+        fallback: String,
+        noPlayableLine: Boolean = false,
+        failure: PlayerFailureState? = null
+    ) {
         val message = ErrorClassifier.classify(error, NetworkMonitor.currentOnline(), fallback)
         // 终态错误页原先在 logcat 里一个字都不留，事后拿到用户截图无法定帧；这里是它唯一的出口
         Log.w(TAG, "落终态错误页: $message")
@@ -116,7 +141,8 @@ class PlayerViewModel(
                 isLoading = false,
                 streamUrl = null,
                 errorMessage = message,
-                noPlayableLine = noPlayableLine
+                noPlayableLine = noPlayableLine,
+                failureState = failure
             )
         }
     }
@@ -124,6 +150,9 @@ class PlayerViewModel(
     /** 用户主动起播/切集/重试：失败线路记录清零，每条线路都再给一次机会 */
     fun play(episodeIndex: Int, resumeSec: Int = 0) {
         failedLines.clear()
+        lineFailCounts.clear()
+        lineFailCooldownUntilMs.clear()
+        lastLineFailAtMs.clear()
         if (!detailLoaded) {
             // 错误页【重试】与遥控器【确定】的唯一入口：详情从没读到过就先重读一次
             // （断网恢复后这条路要真能起播），读失败时 fetchDetail 自己置错误态、不起播
@@ -174,6 +203,12 @@ class PlayerViewModel(
         if (!NetworkMonitor.currentOnline()) {
             // 断网也先把失败点落成续播点：这条路不换线，不落的话用户等网络恢复按【重试】，
             // 用的还是起播时那个点，断网前的几分钟全白看
+            markFailure(
+                PlayerFailureState.OFFLINE,
+                reason = "当前网络异常",
+                retryHint = "请检查网络后重试",
+                canRetry = true
+            )
             _uiState.update {
                 it.copy(isLoading = false, resumeSec = resumeSec, errorMessage = ErrorClassifier.OFFLINE_MSG)
             }
@@ -221,7 +256,12 @@ class PlayerViewModel(
                 errorMessage = null, streamUrl = null, routeStartAtMs = routeStartAtMs,
                 // 重新发牌就把退回的门关回去：这一格是 UI 那次等待协程的键，
                 // 留在 true 的话第二次判死键值没变，页面会赖在错误页上不走
-                noPlayableLine = false
+                noPlayableLine = false,
+                // 重新发牌就清掉上一轮的失败状态展示，把换线提示交给这次实际结果
+                failureState = null,
+                failureReason = null,
+                retryHint = null,
+                canRetry = false
             )
         }
         viewModelScope.launch {
@@ -233,6 +273,14 @@ class PlayerViewModel(
                 .onSuccess { playInfo ->
                     if (epoch != playRequestEpoch) return@onSuccess
                     // 直连上游播放地址，无 token/stream 代理层
+                    // 这条线路真的播通了：清掉它此前留下的退避/冷却记录，下次还可能选到它
+                    val routedLine = _uiState.value.lineKey
+                    if (routedLine != null) {
+                        lineFailCounts.remove(routedLine)
+                        lineFailCooldownUntilMs.remove(routedLine)
+                        lastLineFailAtMs.remove(routedLine)
+                        failedLines.remove(routedLine)
+                    }
                     _uiState.update {
                         it.copy(streamUrl = playInfo.playUrl, isLoading = false, resumeSec = resumeSec)
                     }
@@ -251,11 +299,19 @@ class PlayerViewModel(
     private fun switchToNextLine(episodeIndex: Int, resumeSec: Int, certRejected: Boolean = false): Boolean {
         val s = _uiState.value
         val failed = s.lineKey
+        val now = System.currentTimeMillis()
+        pruneExpiredLineCooldown(now)
         if (failed != null) {
             failedLines += failed
+            // 远端线路退避：失败次数递增 -> 指数冷却窗（封顶 5 分钟），冷却期内不自动再选这条线
+            val failCount = (lineFailCounts[failed] ?: 0) + 1
+            lineFailCounts[failed] = failCount
+            val backoff = computeLineBackoffMs(failCount)
+            lineFailCooldownUntilMs[failed] = now + backoff
+            Log.w(TAG, "线路进入退避加速冷却: $failed 已失败${failCount}次 冷却${backoff / 1000}秒")
             reportScope.launch { repository.reportLineFail(s.videoId, failed, certRejected) }
         }
-        val candidates = s.lines.filter { it.lineKey !in failedLines }
+        val candidates = s.lines.filter { it.lineKey !in failedLines && !isLineInCooldown(it.lineKey, now) }
         val next = candidates.firstOrNull { line ->
             line.episodes.any { it.episodeIndex == episodeIndex }
         }
@@ -268,11 +324,8 @@ class PlayerViewModel(
             } else {
                 "本集暂无其他线路可播，请按返回键返回选集"
             }
-            Log.w(
-                TAG,
-                "换线终止: 集=$episodeIndex 候选线路=${candidates.size} 已判死=${failedLines.size} 文案=$fallback"
-            )
-            abandonWith(null, fallback, noPlayableLine = allDead)
+            Log.w(TAG, "换线终止: 集=$episodeIndex 候选线路=${candidates.size} 已判死=${failedLines.size} 文案=$fallback")
+            abandonWith(null, fallback, noPlayableLine = allDead, failure = if (allDead) PlayerFailureState.ALL_LINES_FAILED else null)
             return false
         }
         val lineNo = s.lines.indexOf(next) + 1
@@ -280,17 +333,66 @@ class PlayerViewModel(
             it.copy(
                 lineKey = next.lineKey,
                 episodes = next.episodes,
-                notice = if (failed != null) "该线路无法播放，已自动切换到线路$lineNo" else "正在切换到线路$lineNo"
+                notice = if (failed != null) "该线路无法播放，已自动切换到线路$lineNo" else "正在切换到线路$lineNo",
+                failureState = PlayerFailureState.LINE_FAILED,
+                failureReason = "当前线路异常，正在切换",
+                retryHint = "已自动切换到下一条线路",
+                canRetry = false
             )
         }
         playOnCurrentLine(episodeIndex, resumeSec)
         return true
     }
 
-    companion object {
-        /** 与 `PlayerScreen` 的 STALL_TAG 同值：判死/换线/终态走同一条 grep 通道 */
-        private const val TAG = "PlayerStall"
+    /** 线路失败退避：第一次失效冷却 [lineFailBackoffBaseMs]（30s），之后指数加倍、封顶 [lineFailBackoffMaxMs]（5 分钟） */
+    private fun computeLineBackoffMs(failCount: Int): Long {
+        val exponential = lineFailBackoffBaseMs * (1L shl ((failCount - 1).coerceAtMost(4)))
+        return exponential.coerceAtMost(lineFailBackoffMaxMs)
+    }
 
+    private fun isLineInCooldown(lineKey: String, now: Long): Boolean {
+        val until = lineFailCooldownUntilMs[lineKey] ?: return false
+        return now < until
+    }
+
+    private fun pruneExpiredLineCooldown(now: Long) {
+        val expired = lineFailCooldownUntilMs.filterValues { it <= now }.keys
+        for (lineKey in expired) {
+            lineFailCooldownUntilMs.remove(lineKey)
+            failedLines.remove(lineKey)
+        }
+    }
+
+    /** 同一线路失败降权上报节流：一分钟内最多报一次后端 */
+    private fun reportLineFailIfNeeded(lineKey: String, now: Long) {
+        val lastAt = lastLineFailAtMs[lineKey]
+        if (lastAt == null || now - lastAt >= lineFailReportCooldownMs) {
+            reportScope.launch { repository.reportLineFail(_uiState.value.videoId, lineKey) }
+            lastLineFailAtMs[lineKey] = now
+        }
+    }
+
+    /**
+     * 换线中途的失败状态写入（不摘流、不覆盖 errorMessage）：远端统一失败状态机给 UI 的结构化提示通道。
+     */
+    private fun markFailure(
+        state: PlayerFailureState,
+        reason: String,
+        retryHint: String,
+        canRetry: Boolean
+    ) {
+        _uiState.update {
+            it.copy(
+                failureState = state,
+                failureReason = reason,
+                retryHint = retryHint,
+                canRetry = canRetry
+            )
+        }
+    }
+
+    companion object {
+        private const val TAG = "PlayerStall"
         fun factory(videoId: Long, episodeIndex: Int, resumeSec: Int, lineKey: String?) = viewModelFactory {
             initializer {
                 PlayerViewModel(ServiceLocator.repository, videoId, episodeIndex, resumeSec, lineKey)

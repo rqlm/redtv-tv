@@ -7,8 +7,23 @@ import androidx.room.PrimaryKey
 
 /**
  * tb_video 映射
+ *
+ * 关键热点：
+ * - dedup_key：全量采集去重与存量查重最热路径
+ * - deleted/status：清退、回滚、首页过滤的高频过滤条件
+ * - title/year：标题+年份精确查重、修正、清退回溯
+ * - source_site_id/create_time：站点维度统计和按时间分页列表
  */
-@Entity(tableName = "tb_video", indices = [Index(value = ["dedup_key"], unique = true)])
+@Entity(
+    tableName = "tb_video",
+    indices = [
+        Index(value = ["dedup_key"], unique = true),
+        Index(value = ["deleted", "status"]),
+        Index(value = ["title", "year", "deleted"]),
+        Index(value = ["source_site_id", "deleted", "status"]),
+        Index(value = ["create_time", "deleted"])
+    ]
+)
 data class VideoEntity(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0,
@@ -71,12 +86,18 @@ data class VideoEntity(
 
 /**
  * tb_play_line 映射
+ *
+ * 关键热点：
+ * - video_id + episode_index：按视频查每集索引
+ * - video_id + source_site_id + line_name + deleted：采集幂等写、线路去重
+ * - video_id + deleted：首页/详情页活线路判断、集数口径修复
  */
 @Entity(
     tableName = "tb_play_line",
     indices = [
-        Index(value = ["video_id", "episode_index"]),
-        Index(value = ["source_site_id", "line_name"])
+        Index(value = ["video_id", "deleted", "episode_index"]),
+        Index(value = ["video_id", "source_site_id", "line_name", "deleted", "episode_index"]),
+        Index(value = ["source_site_id", "line_name", "deleted"])
     ]
 )
 data class PlayLineEntity(
@@ -127,7 +148,10 @@ data class PlayLineEntity(
  */
 @Entity(
     tableName = "tb_watch_progress",
-    indices = [Index(value = ["device_id", "video_id"], unique = true)]
+    indices = [
+        Index(value = ["device_id", "video_id"], unique = true),
+        Index(value = ["device_id", "update_time"])
+    ]
 )
 data class WatchProgressEntity(
     @PrimaryKey(autoGenerate = true)
@@ -159,7 +183,13 @@ data class WatchProgressEntity(
 /**
  * tb_source_site 映射（CMS 订阅源配置）
  */
-@Entity(tableName = "tb_source_site")
+@Entity(
+    tableName = "tb_source_site",
+    indices = [
+        Index(value = ["status", "api_url"]),
+        Index(value = ["status", "create_time"])
+    ]
+)
 data class SourceSiteEntity(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0,
@@ -190,7 +220,13 @@ data class SourceSiteEntity(
 /**
  * tb_target_list 映射（推荐片单）
  */
-@Entity(tableName = "tb_target_list")
+@Entity(
+    tableName = "tb_target_list",
+    indices = [
+        Index(value = ["status", "sort_order"]),
+        Index(value = ["video_id", "status"])
+    ]
+)
 data class TargetVideoEntity(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0,

@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 3,
-    "identityHash": "4caf5941ccb79f4107befcaca44030a3",
+    "identityHash": "4d123358a9d19d8914ce22f13c3d1b7b",
     "entities": [
       {
         "tableName": "tb_video",
@@ -127,6 +127,48 @@
             ],
             "orders": [],
             "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_tb_video_dedup_key` ON `${TABLE_NAME}` (`dedup_key`)"
+          },
+          {
+            "name": "index_tb_video_deleted_status",
+            "unique": false,
+            "columnNames": [
+              "deleted",
+              "status"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_tb_video_deleted_status` ON `${TABLE_NAME}` (`deleted`, `status`)"
+          },
+          {
+            "name": "index_tb_video_title_year_deleted",
+            "unique": false,
+            "columnNames": [
+              "title",
+              "year",
+              "deleted"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_tb_video_title_year_deleted` ON `${TABLE_NAME}` (`title`, `year`, `deleted`)"
+          },
+          {
+            "name": "index_tb_video_source_site_id_deleted_status",
+            "unique": false,
+            "columnNames": [
+              "source_site_id",
+              "deleted",
+              "status"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_tb_video_source_site_id_deleted_status` ON `${TABLE_NAME}` (`source_site_id`, `deleted`, `status`)"
+          },
+          {
+            "name": "index_tb_video_create_time_deleted",
+            "unique": false,
+            "columnNames": [
+              "create_time",
+              "deleted"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_tb_video_create_time_deleted` ON `${TABLE_NAME}` (`create_time`, `deleted`)"
           }
         ],
         "foreignKeys": []
@@ -210,24 +252,39 @@
         },
         "indices": [
           {
-            "name": "index_tb_play_line_video_id_episode_index",
+            "name": "index_tb_play_line_video_id_deleted_episode_index",
             "unique": false,
             "columnNames": [
               "video_id",
+              "deleted",
               "episode_index"
             ],
             "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_tb_play_line_video_id_episode_index` ON `${TABLE_NAME}` (`video_id`, `episode_index`)"
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_tb_play_line_video_id_deleted_episode_index` ON `${TABLE_NAME}` (`video_id`, `deleted`, `episode_index`)"
           },
           {
-            "name": "index_tb_play_line_source_site_id_line_name",
+            "name": "index_tb_play_line_video_id_source_site_id_line_name_deleted_episode_index",
+            "unique": false,
+            "columnNames": [
+              "video_id",
+              "source_site_id",
+              "line_name",
+              "deleted",
+              "episode_index"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_tb_play_line_video_id_source_site_id_line_name_deleted_episode_index` ON `${TABLE_NAME}` (`video_id`, `source_site_id`, `line_name`, `deleted`, `episode_index`)"
+          },
+          {
+            "name": "index_tb_play_line_source_site_id_line_name_deleted",
             "unique": false,
             "columnNames": [
               "source_site_id",
-              "line_name"
+              "line_name",
+              "deleted"
             ],
             "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_tb_play_line_source_site_id_line_name` ON `${TABLE_NAME}` (`source_site_id`, `line_name`)"
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_tb_play_line_source_site_id_line_name_deleted` ON `${TABLE_NAME}` (`source_site_id`, `line_name`, `deleted`)"
           }
         ],
         "foreignKeys": []
@@ -301,6 +358,16 @@
             ],
             "orders": [],
             "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_tb_watch_progress_device_id_video_id` ON `${TABLE_NAME}` (`device_id`, `video_id`)"
+          },
+          {
+            "name": "index_tb_watch_progress_device_id_update_time",
+            "unique": false,
+            "columnNames": [
+              "device_id",
+              "update_time"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_tb_watch_progress_device_id_update_time` ON `${TABLE_NAME}` (`device_id`, `update_time`)"
           }
         ],
         "foreignKeys": []
@@ -359,7 +426,28 @@
             "id"
           ]
         },
-        "indices": [],
+        "indices": [
+          {
+            "name": "index_tb_source_site_status_api_url",
+            "unique": false,
+            "columnNames": [
+              "status",
+              "api_url"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_tb_source_site_status_api_url` ON `${TABLE_NAME}` (`status`, `api_url`)"
+          },
+          {
+            "name": "index_tb_source_site_status_create_time",
+            "unique": false,
+            "columnNames": [
+              "status",
+              "create_time"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_tb_source_site_status_create_time` ON `${TABLE_NAME}` (`status`, `create_time`)"
+          }
+        ],
         "foreignKeys": []
       },
       {
@@ -403,7 +491,28 @@
             "id"
           ]
         },
-        "indices": [],
+        "indices": [
+          {
+            "name": "index_tb_target_list_status_sort_order",
+            "unique": false,
+            "columnNames": [
+              "status",
+              "sort_order"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_tb_target_list_status_sort_order` ON `${TABLE_NAME}` (`status`, `sort_order`)"
+          },
+          {
+            "name": "index_tb_target_list_video_id_status",
+            "unique": false,
+            "columnNames": [
+              "video_id",
+              "status"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_tb_target_list_video_id_status` ON `${TABLE_NAME}` (`video_id`, `status`)"
+          }
+        ],
         "foreignKeys": []
       },
       {
@@ -461,7 +570,7 @@
     "views": [],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '4caf5941ccb79f4107befcaca44030a3')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '4d123358a9d19d8914ce22f13c3d1b7b')"
     ]
   }
 }

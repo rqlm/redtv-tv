@@ -3,6 +3,19 @@ package com.redtv.tv.feature.player
 import com.redtv.tv.core.data.EpisodeDto
 import com.redtv.tv.core.data.LineDto
 
+/**
+ * 播放失败状态机（远端 20 提交引入的统一失败状态，与 [errorMessage] 并行维护：
+ * errorMessage 是终态页面文案，这里给 UI 一条结构化通道按状态展示，而不是在 UI 里猜问题类型）。
+ */
+enum class PlayerFailureState {
+    OFFLINE,
+    LINE_FAILED,
+    STALLED,
+    ALL_LINES_FAILED,
+    VIDEO_GONE,
+    UNKNOWN
+}
+
 data class PlayerUiState(
     val videoId: Long,
     val episodeIndex: Int,
@@ -19,6 +32,11 @@ data class PlayerUiState(
     /** 条目在播放前已被清退：线路列表注定为空，逐条重试是死路，UI 据此退回首页 */
     val videoGone: Boolean = false,
     val goneTitle: String? = null,
+    /** 统一失败状态：UI 按它展示结构化提示，不自己在 UI 里猜问题类型 */
+    val failureState: PlayerFailureState? = null,
+    val failureReason: String? = null,
+    val retryHint: String? = null,
+    val canRetry: Boolean = false,
     /**
      * 所有线路逐条判死：这一页没有可救的东西了，UI 读完一句提示就退回详情页（需求#5，2026-11-01）。
      *

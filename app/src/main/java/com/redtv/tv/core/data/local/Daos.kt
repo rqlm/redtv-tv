@@ -214,6 +214,28 @@ interface VideoDao {
     @Query("SELECT * FROM tb_video WHERE dedup_key = :dedupKey LIMIT 1")
     suspend fun findByDedupKey(dedupKey: String): VideoEntity?
 
+    @Query(
+        """
+        SELECT * FROM tb_video
+        WHERE deleted = 0
+          AND (
+              dedup_key = :dedupKey
+              OR (
+                   title = :title
+                   AND IFNULL(year, '##NULL##') = IFNULL(:year, '##NULL##')
+                   AND IFNULL(description, '') = IFNULL(:description, '')
+              )
+          )
+        LIMIT 1
+        """
+    )
+    suspend fun findExistingByDedupOrTitle(
+        dedupKey: String,
+        title: String,
+        year: String?,
+        description: String?
+    ): VideoEntity?
+
     /** 形态闸门用：同归一剧名下是否已有"多集形态"的活条目（集数取活线路最大集序号） */
     @Query("""SELECT COUNT(*) FROM tb_video v
         WHERE v.deleted = 0 AND v.dedup_key LIKE :titlePrefix ESCAPE '\'
@@ -376,14 +398,10 @@ interface PlayLineDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(line: PlayLineEntity): Long
 
-    /** `line_name IS :lineName` 是 SQLite 的 NULL 安全比较：lineName=null 时只命中库里该列也为 NULL 的行。
-     *  不能写 `line_name = :lineName`——NULL 与任何值（含 NULL）用 = 比较都不成立
-     *
-     *  有意**不带** `deleted = 0`（与下面 [setWeight] 相反）：这里是"用户刚在这条线路上播放失败"的单线降权，
-     *  写的是权重、不是 deleted 位，碰了墓碑行也不会把它复活；而候选读路径 [getCandidates] 一律 `deleted = 0`，
-     *  墓碑行名下的线路本来就进不了选线。加这道过滤只会让"同一部片墓碑行与活行的相对权重"不再连续，
-     *  属改行为不属收口径——要收也得先立任务裁。 */
-    @Query("UPDATE tb_play_line SET weight = weight + :delta, update_time = :now WHERE video_id = :videoId AND source_site_id = :siteId AND line_name IS :lineName")
+    /** Room 会把 UPDATE 语句里的 (col=:p OR (col IS NULL AND :p IS NULL)) 保护子句静默截断成 col=:p，
+     *  故 NULL 匹配必须走 IFNULL 哨兵值（SQLite 的 = 永远匹配不了 NULL）。
+     *  deleted = 0 同 [setWeight]：这里是"用户刚在这条线路上播放失败"的单线降权，不碰墓碑行，碰了也不会复活。 */
+    @Query("UPDATE tb_play_line SET weight = weight + :delta, update_time = :now WHERE video_id = :videoId AND source_site_id = :siteId AND IFNULL(line_name, '##NULL##') = IFNULL(:lineName, '##NULL##') AND deleted = 0")
     suspend fun updateWeight(videoId: Long, siteId: Long, lineName: String?, delta: Int, now: Long = System.currentTimeMillis()): Int
 
     /** 测速写权用绝对值（见 LineSpeed.weights）：只碰活线路，墓碑行名下的线路不该被任何按 video 维度的批量写复活 */
