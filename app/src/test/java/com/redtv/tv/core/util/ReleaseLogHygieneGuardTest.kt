@@ -257,6 +257,28 @@ class ReleaseLogHygieneGuardTest {
     }
 
     /**
+     * 采集日志旁路脱敏守卫（R1）：源站 apiUrl 的查询串是 token/签名，不合规原因
+     * badAddress 也可能整条是地址。日志里只要出现裸插值的 apiUrl/badAddress
+     * （不经 LogSafe.url / LogSafe.message），就等于明文入口又开了一个。
+     * 判据覆盖两类明文：裸变量插值（$apiUrl / ${badAddress}）与字面量 http(s) URL。
+     */
+    @Test
+    fun `采集日志旁路不得明文插值源站地址`() {
+        val collector = src("core/spider/CollectorService.kt")
+        // 裸地址插值：LogSafe.url(site.apiUrl) 传参不带 $，不会被命中
+        val plainInterp = Regex("""\$\{?\s*(site\.apiUrl|apiUrl|badAddress)\b""")
+        val literalUrl = Regex("""https?://""")
+        val offenders = collector.lineSequence()
+            .filter { it.contains("Log.") }
+            .filter { plainInterp.containsMatchIn(it) || literalUrl.containsMatchIn(it) }
+            .toList()
+        assertFalse(
+            "采集日志出现明文源站地址插值（绕过 LogSafe）：\n${offenders.joinToString("\n")}",
+            offenders.isNotEmpty()
+        )
+    }
+
+    /**
      * 安装态。非 git 检出（打包源码、开工作区时）直接跳过，不然清库与交付包构建会因
      * 找不到 .git 而红——这条验的是“本机真挂了钩子”，不是代码正确性。
      */

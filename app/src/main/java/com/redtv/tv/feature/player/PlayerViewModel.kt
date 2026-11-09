@@ -309,7 +309,7 @@ class PlayerViewModel(
             val backoff = computeLineBackoffMs(failCount)
             lineFailCooldownUntilMs[failed] = now + backoff
             Log.w(TAG, "线路进入退避加速冷却: $failed 已失败${failCount}次 冷却${backoff / 1000}秒")
-            reportScope.launch { repository.reportLineFail(s.videoId, failed, certRejected) }
+            reportLineFailIfNeeded(failed, now, certRejected)
         }
         val candidates = s.lines.filter { it.lineKey !in failedLines && !isLineInCooldown(it.lineKey, now) }
         val next = candidates.firstOrNull { line ->
@@ -364,10 +364,10 @@ class PlayerViewModel(
     }
 
     /** 同一线路失败降权上报节流：一分钟内最多报一次后端 */
-    private fun reportLineFailIfNeeded(lineKey: String, now: Long) {
+    private fun reportLineFailIfNeeded(lineKey: String, now: Long, certRejected: Boolean = false) {
         val lastAt = lastLineFailAtMs[lineKey]
         if (lastAt == null || now - lastAt >= lineFailReportCooldownMs) {
-            reportScope.launch { repository.reportLineFail(_uiState.value.videoId, lineKey) }
+            reportScope.launch { repository.reportLineFail(_uiState.value.videoId, lineKey, certRejected) }
             lastLineFailAtMs[lineKey] = now
         }
     }

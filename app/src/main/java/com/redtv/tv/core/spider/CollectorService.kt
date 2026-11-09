@@ -125,7 +125,7 @@ class CollectorService(
             // 发一次注定失败的请求不如直接报"地址不合规"，让这一源在结论里显形
             val badAddress = com.redtv.tv.core.data.SourceSiteRules.addressRejectReason(site.apiUrl)
             if (badAddress != null) {
-                android.util.Log.w("CollectorService", "${site.name} 地址不合规，本轮跳过: $badAddress")
+                android.util.Log.w("CollectorService", "${site.name} 地址不合规，本轮跳过: ${com.redtv.tv.core.util.LogSafe.message(badAddress)}（地址 ${com.redtv.tv.core.util.LogSafe.url(site.apiUrl)}）")
                 pending = null
                 retryState.recordFailure(now, "bad_address")
                 done += SiteOutcome(siteId = site.id, name = site.name, failures = listOf(SiteFailure.BadAddress(badAddress)))
@@ -138,9 +138,13 @@ class CollectorService(
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e // 让路等待中被取消：断点已在上一段落盘，这一段的账不结，下一段从原断点重来
             } catch (e: Exception) {
-                android.util.Log.e("CollectorService", "${site.name} 采集异常中断", e)
+                android.util.Log.e("CollectorService", "${site.name} 采集异常中断: ${com.redtv.tv.core.util.LogSafe.message(e.message)}", e)
                 retryState.recordFailure(now, "exception")
-                SiteRun(SiteOutcome(siteId = site.id, name = site.name, failures = listOf(SiteFailure.Unreachable(failureReason(e)))), null)
+                done += (resumed?.outcome ?: SiteOutcome(siteId = site.id, name = site.name))
+                    .merge(SiteOutcome(siteId = site.id, name = site.name, failures = listOf(SiteFailure.Unreachable(failureReason(e)))))
+                // 异常型退避到此为止：continue 跳过下面按 pausedCursor 的结算，
+                // 同一次异常不再被记一次 "unreachable"（否则连续退避翻倍）
+                continue
             }
             // 前半段的账带过来相加，否则跨段的源总账会少报（没续跑时前半段是空的，相加不影响）
             val outcome = (resumed?.outcome ?: SiteOutcome(siteId = site.id, name = site.name)).merge(run.outcome)
