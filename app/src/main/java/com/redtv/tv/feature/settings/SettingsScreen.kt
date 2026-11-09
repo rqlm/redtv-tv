@@ -1,11 +1,8 @@
 package com.redtv.tv.feature.settings
 
 import android.Manifest
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -685,7 +682,6 @@ private fun restartApp(context: Context) {
 @Composable
 private fun AboutPanel() {
     SettingHeader("关于")
-    val context = LocalContext.current
     val versionName = readVersionName()
     val recentLogs = RedLogger.snapshotText(12)
     val stabilitySummary = PlayerDiagnostics.summarizeRecent(12)
@@ -697,8 +693,8 @@ private fun AboutPanel() {
     }
     // 需求#8（2026-11-01）：「关于栏内展示的内容 是纯看的，焦点不让进去」。
     // 这块原来挂着整块焦点落点，理由是"没有可点行就滚不动"——用户裁定撤掉：
-    // 纯看的一屏不该抢焦点。这一屏就三块内容、不需要滚，真长了再由设备轮判。
-    // （诊断摘要/快照/复制三块是后加的展示区，说明文字仍不抢焦点。）
+    // 纯看的一屏不该抢焦点。这一屏就两块展示内容、不需要滚，真长了再由设备轮判。
+    // （诊断摘要/快照两块是后加的展示区，说明文字仍不抢焦点。）
     SettingGroup {
         Column(
             modifier = Modifier.padding(20.dp),
@@ -735,23 +731,6 @@ private fun AboutPanel() {
                 maxLines = 12
             )
         }
-    }
-
-    SettingGroup {
-        SettingActionRow(text = "复制诊断快照", onClick = {
-            val payload = buildString {
-                appendLine("版本: $versionName")
-                appendLine("播放器稳定性摘要:")
-                appendLine(stabilitySummary)
-                appendLine()
-                appendLine("诊断日志:")
-                append(recentLogs.ifBlank { "暂无诊断日志" })
-            }
-            @Suppress("DEPRECATION")
-            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-            clipboard?.setPrimaryClip(ClipData.newPlainText("redtv_diagnostics", payload))
-            Toast.makeText(context, "诊断快照已复制", Toast.LENGTH_SHORT).show()
-        })
     }
 
     SettingGroup {

@@ -401,9 +401,9 @@ class BlockedRowsSqlTest {
             daoSource.contains("SELECT v.id FROM tb_video v WHERE v.deleted = 0 AND v.status = 1"))
         assertTrue("deleteProgressOfPurged 口径漂移（墓碑 deleted=1 与拦停 status=0 都算清退态）",
             daoSource.contains("DELETE FROM tb_watch_progress WHERE video_id IN (SELECT id FROM tb_video WHERE deleted = 1 OR status = 0)"))
-        assertTrue("setWeight 的线路定位漂移（line_name 写回 = 会静默改不到空名线路）",
-            daoSource.contains("UPDATE tb_play_line SET weight = weight + :delta, update_time = :now WHERE video_id = :videoId AND source_site_id = :siteId AND line_name IS :lineName"))
-        assertTrue("updateWeight 的线路定位漂移",
+        assertTrue("updateWeight 的线路定位漂移（Room 把 IFNULL 哨兵截断成 = 会静默改不到空名线路）",
+            daoSource.contains("UPDATE tb_play_line SET weight = weight + :delta, update_time = :now WHERE video_id = :videoId AND source_site_id = :siteId AND IFNULL(line_name, '##NULL##') = IFNULL(:lineName, '##NULL##') AND deleted = 0"))
+        assertTrue("setWeight 的线路定位漂移（绝对值写权只碰活线路，墓碑行名下的线路不该被复活）",
             daoSource.contains("UPDATE tb_play_line SET weight = :weight, update_time = :now WHERE video_id = :videoId AND source_site_id = :siteId AND line_name IS :lineName AND deleted = 0"))
     }
 
