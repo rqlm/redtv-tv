@@ -69,6 +69,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalView
@@ -79,6 +80,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.paging.compose.collectAsLazyPagingItems
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.redtv.tv.R
 import com.redtv.tv.core.data.ProgressItemDto
 import com.redtv.tv.core.data.VideoBriefDto
@@ -87,6 +89,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import com.redtv.tv.ui.components.SectionRow
 import com.redtv.tv.ui.components.VideoCard
 import com.redtv.tv.core.util.PerfLog
@@ -875,6 +878,7 @@ private fun FeaturedBanner(
                 .onFocusChanged { onFocusChange(it.hasFocus) }
         ) {
             val pageWidth = maxWidth
+            val maxHeightPx = (maxHeight.value * density.density).roundToInt()
             SideEffect {
                 val px = density.run { pageWidth.roundToPx() }
                 if (px != widthPx) {
@@ -890,10 +894,16 @@ private fun FeaturedBanner(
                             .fillMaxHeight()
                             .clickable { onVideoClick(video.id) }
                     ) {
-                        // 竖版海报直接 Crop 会被裁成中间一条；改用单图 Fit 完整居中 + 黑边/渐变，
-                        // 不再用暗化 Crop 铺底 + Fit 双层叠加——同一 coverUrl 解码两次、双份 bitmap 是浪费
+                        // 蓝图 S3：按实际渲染像素声明 size()——每个页面 = maxWidth（pageWidth）× maxHeight，
+                        // 竖版海报缩放后不再对原图全量解码。渲染尺寸不变（同 Fit 同 Modifier）故 UI 不变。
+                        // （海报为竖版：直接 Crop 会裁成中间一条；保持单图 Fit 完整居中 + 底部渐变，不恢复暗化 Crop 双层——同图解码两次、双 bitmap 是浪费）
+                        val bannerWPx = density.run { pageWidth.roundToPx() }
+                        val bannerHPx = maxHeightPx
                         AsyncImage(
-                            model = video.coverUrl,
+                            model = ImageRequest.Builder(LocalContext.current)
+                                .data(video.coverUrl)
+                                .size(bannerWPx, bannerHPx)
+                                .build(),
                             contentDescription = video.title,
                             contentScale = ContentScale.Fit,
                             modifier = Modifier.fillMaxSize()

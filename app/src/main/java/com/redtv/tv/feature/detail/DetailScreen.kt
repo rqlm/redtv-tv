@@ -40,6 +40,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -47,7 +49,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.redtv.tv.core.data.EpisodeDto
+import kotlin.math.roundToInt
 import com.redtv.tv.ui.components.BackButton
 import com.redtv.tv.ui.components.BigButton
 import com.redtv.tv.ui.components.ErrorHint
@@ -138,8 +142,15 @@ fun DetailScreen(
                     // 也不给它抢焦点——下面的 playFocus 协程会把焦点要回「开始播放」
                     BackButton(onBack = onBack, modifier = Modifier.padding(bottom = 16.dp))
                     Row {
+                        // 蓝图 S3：海报框是固定 210×300dp，直接换算成 px 在 ImageRequest 上声明 size()
+                        //（异步解码只取这一尺寸，不再对原图全量解码→内存下降；渲染尺寸不变故 UI 不变）。
+                        val coverWPx = (210 * LocalDensity.current.density).roundToInt()
+                        val coverHPx = (300 * LocalDensity.current.density).roundToInt()
                         AsyncImage(
-                            model = detail.coverUrl,
+                            model = ImageRequest.Builder(LocalContext.current)
+                                .data(detail.coverUrl)
+                                .size(coverWPx, coverHPx)
+                                .build(),
                             contentDescription = detail.title,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier

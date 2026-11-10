@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -41,14 +42,18 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.redtv.tv.core.data.VideoBriefDto
 import com.redtv.tv.core.util.ErrorClassifier
 import com.redtv.tv.ui.theme.RedDeep
+import kotlin.math.roundToInt
 
 /** 海报卡聚焦视觉的决策（用户 2026-11-01 最新原话，覆盖同日早先「标题两态都要白底条」的裁定）：
  *  焦点环留主题金、白色整卡描边不要；名称背景未聚焦透明、聚焦瞬间变白；超长标题只在聚焦时轮播。
@@ -91,6 +96,7 @@ fun VideoCard(
 ) {
     var focused by remember { mutableStateOf(false) }
     val highlighted = focused || forceFocused
+    val density = LocalDensity.current
     val borderArgb = VideoCardStyle.focusBorderArgb(highlighted, MaterialTheme.colorScheme.secondary.toArgb().toLong(), focusRing)
     val titleScrolls = VideoCardStyle.titleScrolls(highlighted)
     // 项3：焦点切换的放大从瞬时跳变改为 220ms 缓动（不改主题色，只让缩放过渡平滑）
@@ -109,15 +115,27 @@ fun VideoCard(
             .padding(6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(0.68f)
                 .clip(RoundedCornerShape(8.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant)
         ) {
+            // 蓝图 S3：按卡片实际渲染像素声明 size()——AsyncImage 2.4.0 没有 size 参数，
+            // 改用 ImageRequest.size(px，px) 等效实现（服务端不再对 1080p 海报全量解码）。
+            // BoxWithConstraints 提供 maxWidth/maxHeight：宽 = maxWidth（aspectRatio 由宽度推导），
+            // 高 = min(宽/0.68，maxHeight)——与 Box 实际渲染尺寸一致（含父级高度被压缩的角落）。
+            val posterWPx = (maxWidth.value * density.density).roundToInt()
+            val posterHPx = minOf(
+                (maxWidth.value / 0.68f).roundToInt(),
+                (maxHeight.value * density.density).roundToInt()
+            )
             AsyncImage(
-                model = video.coverUrl,
+                model = ImageRequest.Builder(LocalContext.current)
+                    .data(video.coverUrl)
+                    .size(posterWPx, posterHPx)
+                    .build(),
                 contentDescription = video.title,
                 // Fit 而非 Crop：海报完整显示不被裁头去尾，比例不合时露出卡片底色
                 contentScale = ContentScale.Fit,
