@@ -279,6 +279,32 @@ class ReleaseLogHygieneGuardTest {
     }
 
     /**
+     * H1 收口守卫：三处采集/首启日志（CollectorService / CollectWorker / DataInitializer）
+     * 已逐点收敛到 RedLogger，此后不得再出现写入日志的字面 URL。判据只数日志调用行，
+     * 源站配置数据（DataInitializer 里的 apiUrl 字面量是业务数据，不是日志）与
+     * LogSafe.url()/message() 已包裹处不在射程内。
+     */
+    @Test
+    fun `采集与首启日志不得出现字面 http url`() {
+        val files = listOf(
+            "core/spider/CollectorService.kt",
+            "core/spider/CollectWorker.kt",
+            "core/data/DataInitializer.kt",
+        )
+        val callSite = Regex("""(?:^|\s)(Log|RedLogger)\.[ivdwe]+\s*\(""")
+        val offenders = files.flatMap { rel ->
+            src(rel).lineSequence()
+                .filter { callSite.containsMatchIn(it) }
+                .filter { Regex("""https?://""").containsMatchIn(it) }
+                .map { "${rel.substringAfterLast('/')}: ${it.trim()}" }
+        }
+        assertFalse(
+            "采集/首启日志调用里出现字面 http(s) URL（应走 LogSafe.url）：\n${offenders.joinToString("\n")}",
+            offenders.isNotEmpty()
+        )
+    }
+
+    /**
      * 安装态。非 git 检出（打包源码、开工作区时）直接跳过，不然清库与交付包构建会因
      * 找不到 .git 而红——这条验的是“本机真挂了钩子”，不是代码正确性。
      */

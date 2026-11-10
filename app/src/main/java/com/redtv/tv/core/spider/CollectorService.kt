@@ -57,7 +57,7 @@ class CollectorService(
             // 片库刚被重建、用户还没处置：这时候往里写新片，等于把"要不要找回旧进度"这个选择替用户做掉。
             // 拦在这里而不是只拦排工单，是因为首启那条路（DataInitializer）根本不经过排程器
             if (LibraryRecovery.collectionBlocked(context)) {
-                android.util.Log.w("CollectorService", "片库待用户处置，本次采集不启动")
+                RedLogger.w("CollectorService", "片库待用户处置，本次采集不启动")
                 return@withContext CollectResult(error = ERR_RECOVERY_BLOCKED, verdict = CollectVerdict.NO_SOURCE)
             }
             collectAllOnce()
@@ -70,7 +70,7 @@ class CollectorService(
         RedLogger.i(TAG, "开始全量采集")
         val sites = db.sourceSiteDao().getAllActive()
         if (sites.isEmpty()) {
-            android.util.Log.w("CollectorService", "无可用采集源")
+            RedLogger.w("CollectorService", "无可用采集源")
             // 一个源都没有，上一段的断点也就没有归属，留着只会让下一轮去接一段不存在的工作
             CollectScheduler.clearRound(context)
             return CollectResult(error = "无可用采集源", blocked = blockedSoFar, verdict = CollectVerdict.NO_SOURCE)
@@ -83,7 +83,7 @@ class CollectorService(
         // 深采一轮本来就要跨很多段，过期重开等于把铺到底的那几千页白跑
         val round = if (stored != null) stored else RoundState(System.currentTimeMillis(), emptyList(), null)
         if (stored != null) {
-            android.util.Log.i(
+            RedLogger.i(
                 "CollectorService",
                 "接着上一段跑：已完 ${round.done.size} 个源" + (round.pending?.let { "，断点在 ${it.outcome.name} typeId=${it.cursor.typeId} 第 ${it.cursor.page} 页" } ?: "")
             )
@@ -94,7 +94,7 @@ class CollectorService(
         // 断点那个源被停用/删掉了：前半段是真采到的，按已结项落账，它也不会再出现在下面的循环里
         val leftover = pending
         if (leftover != null && sites.none { it.id == leftover.siteId }) {
-            android.util.Log.i("CollectorService", "断点源（${leftover.outcome.name}）已不在启用列表，前半段按已采结项")
+            RedLogger.i("CollectorService", "断点源（${leftover.outcome.name}）已不在启用列表，前半段按已采结项")
             done += leftover.outcome
             pending = null
         }
@@ -120,7 +120,7 @@ class CollectorService(
                 )
             }
             if (retryState.nextRetryAtMs > now) {
-                android.util.Log.i(
+                RedLogger.i(
                     "CollectorService",
                     "源站 ${site.name} 处于冷却（类型=${retryState.lastFailureType ?: "unknown"}, " +
                         "连续失败${retryState.consecutiveFailures}次, 剩余${retryState.nextRetryAtMs - now}ms），跳过"
@@ -132,7 +132,7 @@ class CollectorService(
             // 发一次注定失败的请求不如直接报"地址不合规"，让这一源在结论里显形
             val badAddress = com.redtv.tv.core.data.SourceSiteRules.addressRejectReason(site.apiUrl)
             if (badAddress != null) {
-                android.util.Log.w("CollectorService", "${site.name} 地址不合规，本轮跳过: ${com.redtv.tv.core.util.LogSafe.message(badAddress)}（地址 ${com.redtv.tv.core.util.LogSafe.url(site.apiUrl)}）")
+                RedLogger.w("CollectorService", "${site.name} 地址不合规，本轮跳过: ${com.redtv.tv.core.util.LogSafe.message(badAddress)}（地址 ${com.redtv.tv.core.util.LogSafe.url(site.apiUrl)}）")
                 pending = null
                 retryState.recordFailure(now, "bad_address")
                 done += SiteOutcome(siteId = site.id, name = site.name, failures = listOf(SiteFailure.BadAddress(badAddress)))
@@ -145,7 +145,7 @@ class CollectorService(
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e // 让路等待中被取消：断点已在上一段落盘，这一段的账不结，下一段从原断点重来
             } catch (e: Exception) {
-                android.util.Log.e("CollectorService", "${site.name} 采集异常中断: ${com.redtv.tv.core.util.LogSafe.message(e.message)}", e)
+                RedLogger.e("CollectorService", "${site.name} 采集异常中断: ${com.redtv.tv.core.util.LogSafe.message(e.message)}", e)
                 retryState.recordFailure(now, "exception")
                 done += (resumed?.outcome ?: SiteOutcome(siteId = site.id, name = site.name))
                     .merge(SiteOutcome(siteId = site.id, name = site.name, failures = listOf(SiteFailure.Unreachable(failureReason(e)))))
@@ -167,7 +167,7 @@ class CollectorService(
                 pending = PendingSite(site.id, cursor, outcome)
                 CollectScheduler.saveRound(context, RoundState(round.startedAt, done, pending))
                 // 段是主动收的，不是跑完了：结论行和时间戳都不落，剩下的交给下一段
-                android.util.Log.i(
+                RedLogger.i(
                     "CollectorService",
                     "${site.name} 用完本段预算（跑了 ${(android.os.SystemClock.elapsedRealtime() - segmentStartedAt) / 1000} 秒），" +
                         "断点记在 typeId=${cursor.typeId} 第 ${cursor.page} 页，剩下的由下一段续"
@@ -191,7 +191,7 @@ class CollectorService(
 
             pending = null
             done += outcome
-            android.util.Log.i(
+            RedLogger.i(
                 "CollectorService",
                 "${site.name} 完成: 扫描${outcome.scanned}, 新增${outcome.newVideos}, " +
                     "重复${outcome.duplicates}, 线路${outcome.newLines}, 拒绝${outcome.rejected}"
@@ -203,11 +203,11 @@ class CollectorService(
         clearRoundUnlessCancelled { CollectScheduler.clearRound(context) }
 
         // 结论行只在有问题时出现：全绿的轮次没必要每轮刷一句"没问题"
-        CollectOutcome.summary(done)?.let { android.util.Log.w("CollectorService", "本轮采集结果 → $it") }
+        CollectOutcome.summary(done)?.let { RedLogger.w("CollectorService", "本轮采集结果 → $it") }
         // 这一句是阶段二唯一的坏模型痕迹：出厂阈值下恒不出现，出现就说明闸在兜东西
-        CollectOutcome.quotaNote(overQuotaSoFar)?.let { android.util.Log.w("CollectorService", "本轮采集结果 → $it") }
+        CollectOutcome.quotaNote(overQuotaSoFar)?.let { RedLogger.w("CollectorService", "本轮采集结果 → $it") }
         val verdict = CollectOutcome.verdict(done)
-        android.util.Log.i(
+        RedLogger.i(
             "CollectorService",
             "全量采集完成[$verdict]: 总计扫描${done.sumOf { it.scanned }}, " +
                 "新增${done.sumOf { it.newVideos }}, 重复${done.sumOf { it.duplicates }}, " +
@@ -263,7 +263,7 @@ class CollectorService(
                     blockedSoFar = blockedSoFar
                 )
                 blockedSoFar >= quota -> {
-                    android.util.Log.w(
+                    RedLogger.w(
                         "CollectorService",
                         "《$title》判不符合但拦停配额已用满（$quota），照收"
                     )
@@ -334,13 +334,13 @@ class CollectorService(
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e // 取消不是"这一源采不到"：吞掉后本段会照常走完并清掉断点账本
         } catch (e: Exception) {
-            android.util.Log.e("CollectorService", "${site.name} 分类表拉不到: ${failureReason(e)}")
+            RedLogger.e("CollectorService", "${site.name} 分类表拉不到: ${failureReason(e)}")
             return SiteRun(SiteOutcome(siteId = site.id, name = site.name, failures = listOf(SiteFailure.Unreachable(failureReason(e)))), null)
         }
-        android.util.Log.d("CollectorService", "${site.name} 返回 ${types.size} 个分类")
+        RedLogger.d("CollectorService", "${site.name} 返回 ${types.size} 个分类")
 
         val typeIdsToFetch = CategoryScope.candidateTypes(types)
-        android.util.Log.d(
+        RedLogger.d(
             "CollectorService",
             "${site.name} 候选分类 $typeIdsToFetch（" +
                 typeIdsToFetch.joinToString(",") { id -> types.firstOrNull { it.id == id }?.name ?: "全站混排" } +
@@ -351,7 +351,7 @@ class CollectorService(
         // （源改了分类）就整个源从第 1 页重来——宁可重采一遍，也不能把没采的分类当成采过了
         var resumeIndex = typeIdsToFetch.indexOf(startCursor?.typeId ?: -1)
         if (startCursor != null && resumeIndex < 0) {
-            android.util.Log.i("CollectorService", "${site.name} 断点分类 typeId=${startCursor.typeId} 已不在分类表里，本源从第 1 页重采")
+            RedLogger.i("CollectorService", "${site.name} 断点分类 typeId=${startCursor.typeId} 已不在分类表里，本源从第 1 页重采")
             resumeIndex = -1
         }
 
@@ -366,7 +366,7 @@ class CollectorService(
             // 分类被源站改名挂到别的内容上了：旧水位线代表的是另一批片子，作废重铺
             val prev = stored?.takeUnless { Watermark.isStale(it, categoryName) }
             if (prev == null && stored != null) {
-                android.util.Log.i("CollectorService", "${site.name} typeId=$typeId 分类名已变（${stored.categoryName} → $categoryName），水位线作废重铺")
+                RedLogger.i("CollectorService", "${site.name} typeId=$typeId 分类名已变（${stored.categoryName} → $categoryName），水位线作废重铺")
             }
             // 铺过底的老分类只做增量：翻到见过的那条时间就收。没铺过底的整类铺到接口深度
             val needDeepPass = prev == null || !prev.deepDone
@@ -386,7 +386,7 @@ class CollectorService(
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e // 同上：一页被取消不等于"这一截内容缺了"
                 } catch (e: Exception) {
-                    android.util.Log.e("CollectorService", "${site.name} typeId=$typeId page=$page 请求失败: ${failureReason(e)}")
+                    RedLogger.e("CollectorService", "${site.name} typeId=$typeId page=$page 请求失败: ${failureReason(e)}")
                     // 一页拿不到就放弃这个分类剩下的所有页：这一截内容是缺的，得跟着结果报出去
                     failures += SiteFailure.Interrupted(typeId, page, failureReason(e))
                     break
@@ -399,7 +399,7 @@ class CollectorService(
                     pageCount = response.pageCount
                     if (response.pageCount < 0) pageCountUnknown = true
                     if (needDeepPass) {
-                        android.util.Log.i(
+                        RedLogger.i(
                             "CollectorService",
                             "${site.name} typeId=$typeId「$categoryName」铺底层：本轮最多 $depthLimit 页（源报共 $pageCount 页）"
                         )
@@ -414,7 +414,7 @@ class CollectorService(
                         bottomLaid = true
                         break
                     }
-                    android.util.Log.i("CollectorService", "${site.name} typeId=$typeId page=$page 返回空页，复核同一页")
+                    RedLogger.i("CollectorService", "${site.name} typeId=$typeId page=$page 返回空页，复核同一页")
                     delay(if (PlaybackGate.watching) policy.emptyPageRecheckWatchingMs else policy.emptyPageRecheckDelayMs)
                     continue
                 }
@@ -436,7 +436,7 @@ class CollectorService(
                 // 抬不起来（源不给条目时间）就判不了新内容：这类不按接口深度铺，回落到头部窗口
                 if (watermark.newestSeenMs == 0L && depthLimit > PageWindow.SITE_FEED_PAGES) {
                     depthLimit = PageWindow.headWindow(typeId, pageCount)
-                    android.util.Log.i(
+                    RedLogger.i(
                         "CollectorService",
                         "${site.name} typeId=$typeId「$categoryName」条目不带时间，水位线判不了新内容：窗口收回到 $depthLimit 页，不按源报的深度铺"
                     )
@@ -449,7 +449,7 @@ class CollectorService(
                     bottomLaid = true
                     // 收闸不能悄悄走：还有后续页没拿就是缺了一截，得跟着结果报出去
                     if (stoppedAtPage == null && PageWindow.hitCap(typeId, page - 1, pageCount)) {
-                        android.util.Log.w(
+                        RedLogger.w(
                             "CollectorService",
                             "${site.name} typeId=$typeId 第 ${page - 1} 页收闸（本轮上限 $depthLimit 页，源报共 $pageCount 页），剩下的没采"
                         )
@@ -511,7 +511,7 @@ class CollectorService(
         else "无(源不给条目时间)"
         // 日志措辞按这一趟干了什么分开:增量轮每轮都到这里,写"铺到底"会让人以为底层还在重铺
         val stage = if (needDeepPass) "铺到底,转增量档" else "增量到头"
-        android.util.Log.i("CollectorService", "${site.name} typeId=$typeId「$categoryName」$stage;水位线 $shown")
+        RedLogger.i("CollectorService", "${site.name} typeId=$typeId「$categoryName」$stage;水位线 $shown")
     }
 
     /**
@@ -524,7 +524,7 @@ class CollectorService(
     private suspend fun ingestItem(item: CmsVideoItem, site: SourceSiteEntity, scanned: Int): IngestOutcome {
         // 采样日志:每源前 N 个视频打印 playUrl 状态。地址只留主机,播放地址带鉴权参数
         if (scanned <= policy.sampleLogCount) {
-            android.util.Log.d(
+            RedLogger.d(
                 "CollectorService",
                 "样本视频: ${item.name} | playFrom=${item.playFrom.take(50)} | playUrl=${com.redtv.tv.core.util.LogSafe.url(item.playUrl)}"
             )
@@ -572,7 +572,7 @@ class CollectorService(
             return IngestOutcome(rejected = true)
         }
         if (!hasPlayableLine(item)) {
-            android.util.Log.i("CollectorService", "《${item.name}》(${item.year.ifBlank { "-" }}) 没有任何可用播放地址，不入库")
+            RedLogger.i("CollectorService", "《${item.name}》(${item.year.ifBlank { "-" }}) 没有任何可用播放地址，不入库")
             return IngestOutcome(rejected = true)
         }
 
@@ -610,7 +610,7 @@ class CollectorService(
         if (videoId <= 0) return IngestOutcome()
 
         if (status == 0) {
-            android.util.Log.i(
+            RedLogger.i(
                 "CollectorService",
                 "《${item.name}》(${item.year.ifBlank { "-" }}) 模型判不符合（符合度 ${"%.3f".format(gate.fit)}），拦停待审（本段第 $blockedSoFar 条）"
             )
@@ -640,7 +640,7 @@ class CollectorService(
         var lastError: Exception? = null
         for (attempt in 1..PageWindow.ATTEMPTS) {
             if (attempt > 1) {
-                android.util.Log.w("CollectorService", "$what 第 $attempt 次尝试（共 ${PageWindow.ATTEMPTS} 次）")
+                RedLogger.w("CollectorService", "$what 第 $attempt 次尝试（共 ${PageWindow.ATTEMPTS} 次）")
                 delay(PageWindow.backoffMs(attempt - 1))
             }
             PlaybackGate.awaitQuiet()

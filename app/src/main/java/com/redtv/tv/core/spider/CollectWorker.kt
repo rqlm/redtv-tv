@@ -10,6 +10,7 @@ import androidx.work.WorkerParameters
 import androidx.work.WorkerFactory
 import androidx.work.workDataOf
 import com.redtv.tv.core.util.NetworkMonitor
+import com.redtv.tv.core.util.RedLogger
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -22,7 +23,7 @@ class CollectWorker(
 
     override suspend fun doWork(): Result {
         if (!NetworkMonitor.currentOnline()) {
-            android.util.Log.i("CollectWorker", "当前无网络，稍后重试")
+            RedLogger.i("CollectWorker", "当前无网络，稍后重试")
             return Result.retry()
         }
         // 采集线程降到后台优先级，解码和 UI 线程抢 CPU 时永远让路。
@@ -39,7 +40,7 @@ class CollectWorker(
                 // 既不记时间戳（那等于对外宣称刚采过），也不 retry（那会把注定被拒的工单按退避一遍遍重排），
                 // 按失败收工——失败是终态，唯一工单的名字当场腾出来，用户处置后下一次播放稳定期自然会再排一张
                 result.error == CollectorService.ERR_RECOVERY_BLOCKED -> {
-                    android.util.Log.i("CollectWorker", "片库待用户处置，本次工单直接收工")
+                    RedLogger.i("CollectWorker", "片库待用户处置，本次工单直接收工")
                     Result.failure()
                 }
                 // 这一段只是用完预算，不是失败：断点已经落盘，下一段由 continuePausedRound 排上
@@ -47,10 +48,7 @@ class CollectWorker(
                 // 按成功记就是撒谎；返回 success 也不是"整轮采完了"，只是"这一段到此为止、接力棒已交出"
                 result.pausedCursor != null -> {
                     val cursor = result.pausedCursor
-                    android.util.Log.i(
-                        "CollectWorker",
-                        "本段采集用完预算，稍后从 typeId=${cursor.typeId} 第 ${cursor.page} 页接着跑"
-                    )
+                    RedLogger.i("CollectWorker", "本段采集用完预算，稍后从 typeId=${cursor.typeId} 第 ${cursor.page} 页接着跑")
                     CollectScheduler.continuePausedRound(applicationContext)
                     Result.success(result.outputData())
                 }
@@ -61,12 +59,12 @@ class CollectWorker(
                 }
                 // 所有源整源都没跑通：一个字节都没进库，重试才有意义
                 result.verdict == CollectVerdict.ALL_FAILED -> {
-                    android.util.Log.w("CollectWorker", "所有采集源都没跑通，稍后重试")
+                    RedLogger.w("CollectWorker", "所有采集源都没跑通，稍后重试")
                     Result.retry()
                 }
                 // 部分失败：已入库的部分是真的，所以仍报成功；但补采闸门按"没采干净"落，缺的那截半小时后再追
                 result.verdict == CollectVerdict.PARTIAL -> {
-                    android.util.Log.w("CollectWorker", "本轮采集只成了一半，不写完整成功的时间戳")
+                    RedLogger.w("CollectWorker", "本轮采集只成了一半，不写完整成功的时间戳")
                     CollectScheduler.onCollectFinished(applicationContext, partial = true)
                     Result.success(result.outputData())
                 }
@@ -78,7 +76,7 @@ class CollectWorker(
         } catch (e: CancellationException) {
             throw e // 工单被取消（如用户退到后台被系统停）：不是失败，交回 WorkManager 判定
         } catch (e: Exception) {
-            android.util.Log.e("CollectWorker", "采集异常，稍后重试", e)
+            RedLogger.e("CollectWorker", "采集异常，稍后重试", e)
             Result.retry()
         } finally {
             Process.setThreadPriority(previousPriority)
@@ -103,7 +101,7 @@ class BackfillWorker(
             val batch = service.runBatch()
             if (batch.deferred) {
                 // 写闸被采集占着：本批一片没动，退避重试即可，续排下一批会变成空转叠链
-                android.util.Log.i("BackfillWorker", "写闸忙，回填让路，稍后重试")
+                RedLogger.i("BackfillWorker", "写闸忙，回填让路，稍后重试")
                 return Result.retry()
             }
             if (!batch.done) {
@@ -118,7 +116,7 @@ class BackfillWorker(
         } catch (e: CancellationException) {
             throw e // 游标已在 runBatch 的 finally 里落盘，取消后下批从断点继续
         } catch (e: Exception) {
-            android.util.Log.e("BackfillWorker", "回填批次异常，稍后重试", e)
+            RedLogger.e("BackfillWorker", "回填批次异常，稍后重试", e)
             Result.retry()
         }
     }
@@ -191,7 +189,7 @@ class Mod1BackfillWorker(
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        android.util.Log.e("Mod1Backfill", "补判批次异常，稍后重试", e)
+        RedLogger.e("Mod1Backfill", "补判批次异常，稍后重试", e)
         Result.retry()
     }
 

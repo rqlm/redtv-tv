@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.withTransaction
 import com.redtv.tv.core.data.local.AppDatabase
 import com.redtv.tv.core.data.local.SourceSiteEntity
+import com.redtv.tv.core.util.RedLogger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -96,56 +97,56 @@ object DataInitializer {
      * 于是首页催重试用一条纯采集也救不回来——补种和补采必须各自能被这一函数重新触发。
      */
     suspend fun initialize(context: Context) = withContext(Dispatchers.IO) {
-        android.util.Log.i("DataInitializer", "开始数据初始化")
+        RedLogger.i("DataInitializer", "开始数据初始化")
         val db = AppDatabase.getDatabase(context)
         val existingSources = db.sourceSiteDao().getAllActive()
-        android.util.Log.d("DataInitializer", "现有活跃源数量: ${existingSources.size}")
+        RedLogger.d("DataInitializer", "现有活跃源数量: ${existingSources.size}")
 
         /* 判缺与补种同一事务：tb_source_site 没有唯一索引，读与写之间被设置页插一行就会补出重复地址 */
         db.withTransaction {
             val seeded = missingSources(db.sourceSiteDao().getAllApiUrls())
             if (seeded.isNotEmpty()) {
-                android.util.Log.i("DataInitializer", "补种内置源 ${seeded.size} 个: ${seeded.joinToString("、") { it.name }}")
+                RedLogger.i("DataInitializer", "补种内置源 ${seeded.size} 个: ${seeded.joinToString("、") { it.name }}")
                 db.sourceSiteDao().insertAll(seeded)
             }
         }
 
         val videoCount = db.videoDao().countActive()
         if (existingSources.isNotEmpty() && videoCount > 0) {
-            android.util.Log.i("DataInitializer", "数据库已有数据，跳过初始化")
+            RedLogger.i("DataInitializer", "数据库已有数据，跳过初始化")
             return@withContext
         }
 
         // 触发全量采集（首启、或片库为空待补）
-        android.util.Log.i("DataInitializer", "开始全量采集... 当前片库活片数: $videoCount")
+        RedLogger.i("DataInitializer", "开始全量采集... 当前片库活片数: $videoCount")
         val collector = com.redtv.tv.core.spider.CollectorService(context)
         val result = collector.collectAll()
 
         // 逐源异常在 collectAll 内部已吞掉，这里只看总账：error 非空说明这轮没成，别报"完成"骗自己
         when {
             // 首启装不进一段的预算：断点已落盘、下一段已排上，这里既不报"完成"也不报"失败"
-            result.pausedCursor != null -> android.util.Log.i(
+            result.pausedCursor != null -> RedLogger.i(
                 "DataInitializer",
                 "首次采集跑完一段就收了（${result.newVideos} 新视频, ${result.newLines} 新线路），剩下的由下一段从断点续采"
             )
-            result.error != null -> android.util.Log.w("DataInitializer", "首次采集未成功: ${result.error}")
+            result.error != null -> RedLogger.w("DataInitializer", "首次采集未成功: ${result.error}")
             // 部分源挂了就按部分源报：首启日志里写"完成"会把缺片库这件事藏到下一次人工排查
-            result.verdict == com.redtv.tv.core.spider.CollectVerdict.PARTIAL -> android.util.Log.w(
+            result.verdict == com.redtv.tv.core.spider.CollectVerdict.PARTIAL -> RedLogger.w(
                 "DataInitializer",
                 "首次采集只成了一半[${result.verdict}]: ${result.newVideos} 新视频, ${result.newLines} 新线路" +
                     (com.redtv.tv.core.spider.CollectOutcome.summary(result.siteOutcomes)?.let { " → $it" } ?: "")
             )
-            result.verdict == com.redtv.tv.core.spider.CollectVerdict.ALL_FAILED -> android.util.Log.w(
+            result.verdict == com.redtv.tv.core.spider.CollectVerdict.ALL_FAILED -> RedLogger.w(
                 "DataInitializer",
                 "首次采集所有源都没跑通，片库要靠首页重试补齐"
             )
-            else -> android.util.Log.i(
+            else -> RedLogger.i(
                 "DataInitializer",
                 "在线采集完成[${result.verdict}]: ${result.newVideos} 新视频, ${result.newLines} 新线路"
             )
         }
 
         // 验证数据是否真的插入
-        android.util.Log.i("DataInitializer", "当前数据库视频总数: ${db.videoDao().countActive()}")
+        RedLogger.i("DataInitializer", "当前数据库视频总数: ${db.videoDao().countActive()}")
     }
 }
