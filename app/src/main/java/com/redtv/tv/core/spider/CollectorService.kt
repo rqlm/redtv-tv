@@ -422,103 +422,11 @@ class CollectorService(
                 scanned += response.items.size
 
                 for (item in response.items) {
-                    // 采样日志：每源前 N 个视频打印 playUrl 状态。地址只留主机，播放地址带鉴权参数
-                    if (scanned <= policy.sampleLogCount) {
-                        android.util.Log.d(
-                            "CollectorService",
-                            "样本视频: ${item.name} | playFrom=${item.playFrom.take(50)} | playUrl=${com.redtv.tv.core.util.LogSafe.url(item.playUrl)}"
-                        )
-                    }
-
-                    val category = VideoNormalizer.classify(
-                        title = item.name,
-                        typeName = item.typeName,
-                        area = item.area,
-                        desc = item.desc
-                    )
-
-                    if (category == null) {
-                        rejected++
-                        continue
-                    }
-
-                    val dedupKey = VideoNormalizer.dedupKey(item.name, item.year)
-                    val episodeCount = maxEpisodeCount(item)
-                    val existing = db.videoDao().findByDedupKey(dedupKey)
-                        ?: db.videoDao().findDuplicate(
-                            item.name, VideoNormalizer.cleanYear(item.year), item.area, category, item.desc
-                        )
-
-                    if (existing != null) {
-                        if (existing.deleted == 1) {
-                            RedLogger.d(TAG, "视频 ${item.name} 已被清退，拒绝入库")
-                            rejected++
-                            continue
-                        }
-                        duplicates++
-                        val linesAdded = insertPlayLines(existing.id, site.id, item)
-                        newLines += linesAdded
-                    } else if (db.videoDao().rejectsMovieForm(item.name, episodeCount)) {
-                        RedLogger.d(TAG, "《${item.name}》剧集形态已在库，拒收电影形态")
-                        rejected++
-                    } else if (rejectsSingleEpisode(VideoNormalizer.cleanYear(item.year), episodeCount)) {
-                        RedLogger.i(TAG, "《${item.name}》(${item.year.ifBlank { "-" }}) 只有一集，不是电视剧，拒收")
-                        rejected++
-                    } else if (SynopsisGate.rejectsBlankSynopsis(item.desc)) {
-                        RedLogger.i(TAG, "《${item.name}》(${item.year.ifBlank { "-" }}) 简介为空，拒收")
-                        rejected++
-                    } else if (SynopsisGate.rejects(context, item.name, item.desc)) {
-                        RedLogger.i(TAG, "《${item.name}》简介与片单同名条目零重合，判同名异物拒收")
-                        rejected++
-                    } else if (!hasPlayableLine(item)) {
-                        android.util.Log.i("CollectorService", "《${item.name}》(${item.year.ifBlank { "-" }}) 没有任何可用播放地址，不入库")
-                        rejected++
-                    } else {
-                        // 新模型说了算：三态随 status 一起落库（旧 n-gram 通道永不拦停）。
-                        // 简介必须一起给：这一版模型的判据以简介为主（`item.desc` 可为 null，
-                        // 所以 orEmpty 兜一下——空简介自动退回题名通道）
-                        val gate = decideStatus(
-                            item.name,
-                            item.desc.orEmpty(),
-                            FilterModelSource.mod1(context),
-                            FilterModelSource.model(context),
-                            blockedSoFar
-                        )
-                        val status = gate.status
-                        blockedSoFar = gate.blockedSoFar
-                        if (gate.overQuota) overQuotaSoFar++
-                        val videoId = db.videoDao().insert(
-                            VideoEntity(
-                                title = item.name,
-                                year = VideoNormalizer.cleanYear(item.year),
-                                area = item.area.takeIf { it.isNotBlank() },
-                                category = category,
-                                coverUrl = item.pic.takeIf { it.isNotBlank() },
-                                description = item.desc,
-                                dedupKey = dedupKey,
-                                remoteVodId = item.vodId,
-                                sourceSiteId = site.id,
-                                typeName = item.categoryName,
-                                redTheme = 1,
-                                status = status,
-                                mod1State = gate.mod1State,
-                            )
-                        )
-
-                        if (videoId > 0) {
-                            if (status == 0) {
-                                android.util.Log.i(
-                                    "CollectorService",
-                                    "《${item.name}》(${item.year.ifBlank { "-" }}) 模型判不符合（符合度 ${"%.3f".format(gate.fit)}），拦停待审（本段第 $blockedSoFar 条）"
-                                )
-                            } else {
-                                newVideos++
-                            }
-                            // 拦停行照常留线路：放行才立刻能播（T8 实测过的前提，不是可选项）
-                            val linesAdded = insertPlayLines(videoId, site.id, item)
-                            newLines += linesAdded
-                        }
-                    }
+                    val r = ingestItem(item, site, scanned)
+                    if (r.rejected) rejected++
+                    if (r.duplicate) duplicates++
+                    if (r.newVideo) newVideos++
+                    if (r.linesAdded > 0) newLines += r.linesAdded
                 }
 
                 val decision = Watermark.decide(response.items.map { it.updatedAt }, watermark.newestSeenMs)
@@ -605,6 +513,122 @@ class CollectorService(
         val stage = if (needDeepPass) "铺到底,转增量档" else "增量到头"
         android.util.Log.i("CollectorService", "${site.name} typeId=$typeId「$categoryName」$stage;水位线 $shown")
     }
+
+    /**
+     * 单条输入的入库决策:采样→分类→判重/拒收链→(新条目)→模型 gate→入库+线路。
+     * 抽自 collectFromSite 主干。成员 [blockedSoFar]/[overQuotaSoFar] 在方法内逐条递进——
+     * 原循环里每条 item 结束（含拒收分支）后即更新计数,行为从外部看不可区分;
+     * 采集计数器 rejected/duplicates/newVideos 经 [IngestOutcome] 回传后由调用方累加,
+     * 取值不与原"逐条在循环内累加"的顺序冲突。
+     */
+    private suspend fun ingestItem(item: CmsVideoItem, site: SourceSiteEntity, scanned: Int): IngestOutcome {
+        // 采样日志:每源前 N 个视频打印 playUrl 状态。地址只留主机,播放地址带鉴权参数
+        if (scanned <= policy.sampleLogCount) {
+            android.util.Log.d(
+                "CollectorService",
+                "样本视频: ${item.name} | playFrom=${item.playFrom.take(50)} | playUrl=${com.redtv.tv.core.util.LogSafe.url(item.playUrl)}"
+            )
+        }
+
+        val category = VideoNormalizer.classify(
+            title = item.name,
+            typeName = item.typeName,
+            area = item.area,
+            desc = item.desc
+        )
+
+        if (category == null) return IngestOutcome(rejected = true)
+
+        val dedupKey = VideoNormalizer.dedupKey(item.name, item.year)
+        val episodeCount = maxEpisodeCount(item)
+        val existing = db.videoDao().findByDedupKey(dedupKey)
+            ?: db.videoDao().findDuplicate(
+                item.name, VideoNormalizer.cleanYear(item.year), item.area, category, item.desc
+            )
+
+        if (existing != null) {
+            if (existing.deleted == 1) {
+                RedLogger.d(TAG, "视频 ${item.name} 已被清退，拒绝入库")
+                return IngestOutcome(rejected = true)
+            }
+            val linesAdded = insertPlayLines(existing.id, site.id, item)
+            return IngestOutcome(duplicate = true, linesAdded = linesAdded)
+        }
+
+        if (db.videoDao().rejectsMovieForm(item.name, episodeCount)) {
+            RedLogger.d(TAG, "《${item.name}》剧集形态已在库，拒收电影形态")
+            return IngestOutcome(rejected = true)
+        }
+        if (rejectsSingleEpisode(VideoNormalizer.cleanYear(item.year), episodeCount)) {
+            RedLogger.i(TAG, "《${item.name}》(${item.year.ifBlank { "-" }}) 只有一集，不是电视剧，拒收")
+            return IngestOutcome(rejected = true)
+        }
+        if (SynopsisGate.rejectsBlankSynopsis(item.desc)) {
+            RedLogger.i(TAG, "《${item.name}》(${item.year.ifBlank { "-" }}) 简介为空，拒收")
+            return IngestOutcome(rejected = true)
+        }
+        if (SynopsisGate.rejects(context, item.name, item.desc)) {
+            RedLogger.i(TAG, "《${item.name}》简介与片单同名条目零重合，判同名异物拒收")
+            return IngestOutcome(rejected = true)
+        }
+        if (!hasPlayableLine(item)) {
+            android.util.Log.i("CollectorService", "《${item.name}》(${item.year.ifBlank { "-" }}) 没有任何可用播放地址，不入库")
+            return IngestOutcome(rejected = true)
+        }
+
+        // 新模型说了算：三态随 status 一起落库（旧 n-gram 通道永不拦停）。
+        // 简介必须一起给：这一版模型的判据以简介为主（`item.desc` 可为 null，
+        // 所以 orEmpty 兜一下——空简介自动退回题名通道）
+        val gate = decideStatus(
+            item.name,
+            item.desc.orEmpty(),
+            FilterModelSource.mod1(context),
+            FilterModelSource.model(context),
+            blockedSoFar
+        )
+        val status = gate.status
+        blockedSoFar = gate.blockedSoFar
+        if (gate.overQuota) overQuotaSoFar++
+        val videoId = db.videoDao().insert(
+            VideoEntity(
+                title = item.name,
+                year = VideoNormalizer.cleanYear(item.year),
+                area = item.area.takeIf { it.isNotBlank() },
+                category = category,
+                coverUrl = item.pic.takeIf { it.isNotBlank() },
+                description = item.desc,
+                dedupKey = dedupKey,
+                remoteVodId = item.vodId,
+                sourceSiteId = site.id,
+                typeName = item.categoryName,
+                redTheme = 1,
+                status = status,
+                mod1State = gate.mod1State,
+            )
+        )
+
+        if (videoId <= 0) return IngestOutcome()
+
+        if (status == 0) {
+            android.util.Log.i(
+                "CollectorService",
+                "《${item.name}》(${item.year.ifBlank { "-" }}) 模型判不符合（符合度 ${"%.3f".format(gate.fit)}），拦停待审（本段第 $blockedSoFar 条）"
+            )
+            // 拦停行照常留线路：放行才立刻能播（T8 实测过的前提，不是可选项）
+            val linesAdded = insertPlayLines(videoId, site.id, item)
+            return IngestOutcome(linesAdded = linesAdded)
+        }
+        val linesAdded = insertPlayLines(videoId, site.id, item)
+        return IngestOutcome(newVideo = true, linesAdded = linesAdded)
+    }
+
+    /** 单条输入的入库结果：三个采集计数（rejected/duplicates/newVideos）+新增线路数 */
+    private data class IngestOutcome(
+        val rejected: Boolean = false,
+        val duplicate: Boolean = false,
+        val newVideo: Boolean = false,
+        val linesAdded: Int = 0,
+    )
 
     /**
      * 一次 CMS 读请求的有界重试。重试前都要再过一次看片闸：用户正在看片时，
