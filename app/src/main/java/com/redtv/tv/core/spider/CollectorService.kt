@@ -328,9 +328,7 @@ class CollectorService(
         var noItemTime = false
         var pausedCursor: CollectCursor? = null
 
-        // 先获取分类表，确定红色分类的 typeId
-        android.util.Log.d("CollectorService", "获取 ${site.name} 分类列表...")
-        // 分类表是这个源的入口：拉不到就一片都采不到，必须记成"整源失败"而不是悄悄返回零
+        // ---- 入口阶段:拉分类、定断点、读水位线。纯输入处理,不碰任何采集计数器 ----
         val types = try {
             retryFetch("${site.name} 分类表") { fetcher.categories(site.apiUrl) }
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -565,16 +563,7 @@ class CollectorService(
             }
 
             if (bottomLaid) {
-                // deepDone 强制置真：走到这里就是"这一类本轮铺到了本轮打算铺的最深处"，
-                // 下一轮只做增量。中途收段/请求失败都不会到这里
-                db.sourceCursorDao().upsert(watermark.copy(deepDone = true).toCursorEntity())
-                val shown = if (watermark.newestSeenMs > 0L)
-                    java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.ROOT)
-                        .format(java.util.Date(watermark.newestSeenMs))
-                else "无（源不给条目时间）"
-                // 日志措辞按这一趟干了什么分开：增量轮每轮都到这里，写"铺到底"会让人以为底层还在重铺
-                val stage = if (needDeepPass) "铺到底，转增量档" else "增量到头"
-                android.util.Log.i("CollectorService", "${site.name} typeId=$typeId「$categoryName」$stage；水位线 $shown")
+                finishCategory(site, typeId, categoryName, watermark, needDeepPass)
             }
         }
 
@@ -594,6 +583,27 @@ class CollectorService(
             ),
             pausedCursor
         )
+    }
+
+    /** 分类收尾:铺到底后写回 deepDone=true 的水位线并打日志。抽自 collectFromSite 主干——
+     *  只读入参、写 db + 日志,不碰采集计数器,迭代为纯副作用,可独立验证。db 写是 suspend,故本方法带 suspend。 */
+    private suspend fun finishCategory(
+        site: SourceSiteEntity,
+        typeId: Int,
+        categoryName: String,
+        watermark: Watermark,
+        needDeepPass: Boolean
+    ) {
+        // deepDone 强制置真:走到这里就是"这一类本轮铺到了本轮打算铺的最深处",
+        // 下一轮只做增量。中途收段/请求失败都不会到这里
+        db.sourceCursorDao().upsert(watermark.copy(deepDone = true).toCursorEntity())
+        val shown = if (watermark.newestSeenMs > 0L)
+            java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.ROOT)
+                .format(java.util.Date(watermark.newestSeenMs))
+        else "无(源不给条目时间)"
+        // 日志措辞按这一趟干了什么分开:增量轮每轮都到这里,写"铺到底"会让人以为底层还在重铺
+        val stage = if (needDeepPass) "铺到底,转增量档" else "增量到头"
+        android.util.Log.i("CollectorService", "${site.name} typeId=$typeId「$categoryName」$stage;水位线 $shown")
     }
 
     /**
