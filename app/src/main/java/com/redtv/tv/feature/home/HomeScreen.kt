@@ -46,6 +46,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -223,8 +224,8 @@ fun HomeScreen(
     // 这里另记一份"离开时那一页"，重挂时按它贴回去（设备轮第 4 项没触发就是白备，不作为失败）
     var lastBannerPage by remember { mutableStateOf(0) }
     // 两条横向行的滚动位：最新入库 / 继续观看
-    val latestHScroll = remember { ScrollState(0) }
-    val resumeHScroll = remember { ScrollState(0) }
+    val latestHScroll = rememberSaveable("latestHScroll", saver = HorizontalScrollSaver) { ScrollState(0) }
+    val resumeHScroll = rememberSaveable("resumeHScroll", saver = HorizontalScrollSaver) { ScrollState(0) }
 
     // 记录"离开时那一页"要在组合期之外读页码：LaunchedEffect 的键是组合期状态读取，
     // 会让本层订阅页码变化、轮播每 5 秒就把整页重组一遍
@@ -943,15 +944,8 @@ private fun FeaturedBanner(
                             .fillMaxHeight()
                             .clickable { onVideoClick(video.id) }
                     ) {
-                        // 竖版海报直接 Crop 会被裁成中间一条；改为暗化 Crop 铺底 + Fit 完整海报居中
-                        AsyncImage(
-                            model = video.coverUrl,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .alpha(0.2f)
-                        )
+                        // 竖版海报直接 Crop 会被裁成中间一条；改用单图 Fit 完整居中 + 黑边/渐变，
+                        // 不再用暗化 Crop 铺底 + Fit 双层叠加——同一 coverUrl 解码两次、双份 bitmap 是浪费
                         AsyncImage(
                             model = video.coverUrl,
                             contentDescription = video.title,
@@ -1019,6 +1013,12 @@ private fun FeaturedBanner(
 
 /** 继续观看一格的卡间距：Row 的 spacedBy 与报给调用方的步长换算共用这一个数，别写两遍 */
 private val ResumeCardSpacing = 16.dp
+
+/** 横向滚动位的可保存容器：ScrollState 本身不参与 Saveable，但它持有一个 value 可以直接存下来 */
+private val HorizontalScrollSaver = Saver<ScrollState, Int>(
+    save = { it.value },
+    restore = { ScrollState(it) }
+)
 
 @Composable
 private fun ContinueWatchRow(

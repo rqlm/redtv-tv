@@ -46,7 +46,7 @@ class CollectorServiceCensusOrderTest {
         val census = mockk<CertCensus>(relaxed = true)
         val fetcher = mockk<CmsFetcher>()
 
-        val result = CollectorService(context(), fetcher, census) { database }.collectAll()
+        val result = CollectorService(context(), fetcher, census, databaseProvider = { database }).collectAll()
 
         coVerifyOrder {
             siteDao.getAllActive()

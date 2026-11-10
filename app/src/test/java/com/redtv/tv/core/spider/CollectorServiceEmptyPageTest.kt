@@ -32,7 +32,7 @@ class CollectorServiceEmptyPageTest {
         coEvery { cursorDao.getAll() } returns emptyList()
         val database = mockk<AppDatabase>()
         every { database.sourceCursorDao() } returns cursorDao
-        val service = CollectorService(mockk<Context>(relaxed = true), fetcher) { database }
+        val service = CollectorService(mockk<Context>(relaxed = true), fetcher, databaseProvider = { database })
 
         val run = service.collectFromSite(site, null) { false }
 

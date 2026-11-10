@@ -140,6 +140,41 @@ class PlayerViewModelTest {
         coVerify(exactly = 2) { repo.requestPlay(any(), any(), any()) }
     }
 
+    /** 中7: 播放地址协议校验——CMS 下发明文 http:// 时拒绝直连并切换到下一线路 */
+    @Test
+    fun `明文http播放地址被拒不落流并切到下一线路`() = runTest(testDispatcher) {
+        coEvery { repo.requestPlay(100, 1, "1#线路A") } returns Result.success(playInfo("http://plain/1.m3u8", "1#线路A"))
+        coEvery { repo.requestPlay(100, 1, "2#线路B") } returns Result.success(playInfo("https://b/1.m3u8", "2#线路B"))
+        coEvery { repo.reportLineFail(any(), any()) } returns Result.success(Unit)
+
+        val vm = newVm(lineKey = "1#线路A")
+        advanceUntilIdle()
+
+        val s = vm.uiState.value
+        // 线路A 明文被拒、切到线路B，最终落线路B 的 https，不落明文流
+        assertEquals("https://b/1.m3u8", s.streamUrl)
+        assertEquals("2#线路B", s.lineKey)
+        assertTrue(s.isLoading.not())
+    }
+
+    /** 中7: 所有线路都下发明文 http 时全部判死，报错不再循环 */
+    @Test
+    fun `所有线路都下发明文http时报错不再循环`() = runTest(testDispatcher) {
+        coEvery { repo.requestPlay(100, 1, "1#线路A") } returns Result.success(playInfo("http://a/1.m3u8", "1#线路A"))
+        coEvery { repo.requestPlay(100, 1, "2#线路B") } returns Result.success(playInfo("http://b/1.m3u8", "2#线路B"))
+        coEvery { repo.reportLineFail(any(), any()) } returns Result.success(Unit)
+
+        val vm = newVm(lineKey = "1#线路A")
+        advanceUntilIdle()
+
+        val s = vm.uiState.value
+        assertNull(s.streamUrl)
+        assertEquals("明文播放被拒绝,不应落任何流", allLinesDeadMsg, s.errorMessage)
+        assertTrue(s.videoGone.not())
+        assertTrue(!s.isLoading)
+        coVerify(exactly = 2) { repo.requestPlay(any(), any(), any()) }
+    }
+
     @Test
     fun `条目下架时报下架状态且不再发牌`() = runTest(testDispatcher) {
         coEvery { repo.getDetail(100) } returns Result.failure(VideoGoneException(100))

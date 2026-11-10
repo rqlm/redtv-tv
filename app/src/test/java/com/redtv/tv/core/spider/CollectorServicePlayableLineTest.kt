@@ -106,7 +106,7 @@ class CollectorServicePlayableLineTest {
     }
 
     private fun service(fetcher: CmsFetcher, database: AppDatabase) =
-        CollectorService(contextWithModel(), fetcher) { database }
+        CollectorService(contextWithModel(), fetcher, databaseProvider = { database })
 
     @Test
     fun `新条目没有可用播放地址时不入库`() = runTest {

@@ -25,7 +25,9 @@ class CollectorService(
     /** 证书普查注入口：生产按需现建。**必须放在 databaseProvider 之前**，否则调用方的尾随 lambda 会绑到这里 */
     private val certCensus: CertCensus? = null,
     /** 单测注入口：生产恒走 [AppDatabase.getDatabase] */
-    private val databaseProvider: () -> AppDatabase = { AppDatabase.getDatabase(context) }
+    private val databaseProvider: () -> AppDatabase = { AppDatabase.getDatabase(context) },
+    /** 采集节奏策略：空页复核/页间延迟/采样条数/源站退避的字面量原先散落在此类，现收敛到 [CollectorPolicy.DEFAULT] */
+    private val policy: CollectorPolicy = CollectorPolicy.DEFAULT,
 ) {
     private val db by lazy { databaseProvider() }
 
@@ -111,7 +113,12 @@ class CollectorService(
             if (site.id in bankedSiteIds) continue
 
             // 源站冷却（远端引入）：连续失败过的源站按指数退避跳过，别每段都撞同一堵墙
-            val retryState = retryStateBySite.getOrPut(site.id) { SiteRetryState() }
+            val retryState = retryStateBySite.getOrPut(site.id) {
+                SiteRetryState(
+                    backoffBaseMs = policy.siteFailBackoffBaseMs,
+                    backoffMaxMs = policy.siteFailBackoffMaxMs
+                )
+            }
             if (retryState.nextRetryAtMs > now) {
                 android.util.Log.i(
                     "CollectorService",
@@ -410,15 +417,15 @@ class CollectorService(
                         break
                     }
                     android.util.Log.i("CollectorService", "${site.name} typeId=$typeId page=$page 返回空页，复核同一页")
-                    delay(if (PlaybackGate.watching) 1_500 else 500)
+                    delay(if (PlaybackGate.watching) policy.emptyPageRecheckWatchingMs else policy.emptyPageRecheckDelayMs)
                     continue
                 }
                 emptyPage.onItems()
                 scanned += response.items.size
 
                 for (item in response.items) {
-                    // 采样日志：每源前3个视频打印 playUrl 状态。地址只留主机，播放地址带鉴权参数
-                    if (scanned <= 3) {
+                    // 采样日志：每源前 N 个视频打印 playUrl 状态。地址只留主机，播放地址带鉴权参数
+                    if (scanned <= policy.sampleLogCount) {
                         android.util.Log.d(
                             "CollectorService",
                             "样本视频: ${item.name} | playFrom=${item.playFrom.take(50)} | playUrl=${com.redtv.tv.core.util.LogSafe.url(item.playUrl)}"
@@ -530,7 +537,7 @@ class CollectorService(
                 }
 
                 page++
-                if (PlaybackGate.watching) delay(1_500) else if (page % 10 == 0) delay(500)
+                if (PlaybackGate.watching) delay(policy.pageIntervalWatchingMs) else if (page % policy.pageIntervalEveryNPages == 0) delay(policy.pageIntervalDelayMs)
 
                 if (page > depthLimit) {
                     bottomLaid = true
@@ -688,12 +695,14 @@ class CollectorService(
     private data class SiteRetryState(
         var consecutiveFailures: Int = 0,
         var nextRetryAtMs: Long = 0L,
-        var lastFailureType: String? = null
+        var lastFailureType: String? = null,
+        private val backoffBaseMs: Long,
+        private val backoffMaxMs: Long,
     ) {
         fun recordFailure(now: Long, failureType: String) {
             consecutiveFailures += 1
             lastFailureType = failureType
-            val backoffMs = minOf(30_000L * consecutiveFailures, 60 * 60 * 1000L)
+            val backoffMs = minOf(backoffBaseMs * consecutiveFailures, backoffMaxMs)
             nextRetryAtMs = now + backoffMs
         }
 

@@ -10,6 +10,7 @@ import com.redtv.tv.ServiceLocator
 import com.redtv.tv.core.data.LocalRepository
 import com.redtv.tv.core.data.VideoGoneException
 import com.redtv.tv.core.util.ErrorClassifier
+import com.redtv.tv.core.util.LogSafe
 import com.redtv.tv.core.util.NetworkMonitor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -26,7 +27,8 @@ class PlayerViewModel(
     episodeIndex: Int,
     resumeSec: Int,
     lineKey: String?,
-    private val clock: () -> Long = { SystemClock.elapsedRealtime() }
+    private val clock: () -> Long = { SystemClock.elapsedRealtime() },
+    private val policy: PlayerPolicy = PlayerPolicy.DEFAULT,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -48,13 +50,8 @@ class PlayerViewModel(
     private val lineFailCooldownUntilMs = mutableMapOf<String, Long>()
     /** 最近一次向后端降权上报的时间，避免同一线路失败刷屏连打 */
     private val lastLineFailAtMs = mutableMapOf<String, Long>()
-    /** 同一线路降权上报的节流窗（毫秒），与 LocalRepository 内 reportLineFail 的时间窗配套 */
-    private val lineFailReportCooldownMs = 30_000L
-    /** 线路退避基数：第一次失效冷却 30 秒，失败次数递增后指数上升 */
-    private val lineFailBackoffBaseMs = 30_000L
-    /** 线路退避上限：单线路封顶 5 分钟 */
-    private val lineFailBackoffMaxMs = 300_000L
-
+    // 退避/冷却/上报节流的字面量原先散落为私有字段，现收敛到 policy（见 PlayerPolicy.DEFAULT），
+    // 默认值与线上无差异，仅在需要差异化配置时由调用方注入。
     /** 详情是否读到过：false 时 play() 要先补读一次，否则错误页【重试】永远对着空线路发牌 */
     private var detailLoaded = false
 
@@ -272,6 +269,15 @@ class PlayerViewModel(
             )
                 .onSuccess { playInfo ->
                     if (epoch != playRequestEpoch) return@onSuccess
+                    // 中7: 播放地址协议校验——CMS 下发的播放地址若为明文 http://,
+                    // 拒绝直连(明文通道,内容能看到也记不实),不写 streamUrl、按换线处理;
+                    // 日志走 LogSafe.url 只留主机,不落明文。
+                    if (playInfo.playUrl.startsWith("http://")) {
+                        Log.w(TAG, "播放地址明文 http:// 被拒: ${LogSafe.url(playInfo.playUrl)} 线路=${_uiState.value.lineKey}")
+                        _uiState.update { it.copy(isLoading = false, streamUrl = null) }
+                        switchToNextLine(episodeIndex, resumeSec)
+                        return@onSuccess
+                    }
                     // 直连上游播放地址，无 token/stream 代理层
                     // 这条线路真的播通了：清掉它此前留下的退避/冷却记录，下次还可能选到它
                     val routedLine = _uiState.value.lineKey
@@ -344,10 +350,10 @@ class PlayerViewModel(
         return true
     }
 
-    /** 线路失败退避：第一次失效冷却 [lineFailBackoffBaseMs]（30s），之后指数加倍、封顶 [lineFailBackoffMaxMs]（5 分钟） */
+    /** 线路失败退避：第一次失效冷却 [PlayerPolicy.lineFailBackoffBaseMs]（30s），之后指数加倍、封顶 [PlayerPolicy.lineFailBackoffMaxMs]（5 分钟） */
     private fun computeLineBackoffMs(failCount: Int): Long {
-        val exponential = lineFailBackoffBaseMs * (1L shl ((failCount - 1).coerceAtMost(4)))
-        return exponential.coerceAtMost(lineFailBackoffMaxMs)
+        val exponential = policy.lineFailBackoffBaseMs * (1L shl ((failCount - 1).coerceAtMost(4)))
+        return exponential.coerceAtMost(policy.lineFailBackoffMaxMs)
     }
 
     private fun isLineInCooldown(lineKey: String, now: Long): Boolean {
@@ -366,7 +372,7 @@ class PlayerViewModel(
     /** 同一线路失败降权上报节流：一分钟内最多报一次后端 */
     private fun reportLineFailIfNeeded(lineKey: String, now: Long, certRejected: Boolean = false) {
         val lastAt = lastLineFailAtMs[lineKey]
-        if (lastAt == null || now - lastAt >= lineFailReportCooldownMs) {
+        if (lastAt == null || now - lastAt >= policy.lineFailReportCooldownMs) {
             reportScope.launch { repository.reportLineFail(_uiState.value.videoId, lineKey, certRejected) }
             lastLineFailAtMs[lineKey] = now
         }
