@@ -1,5 +1,6 @@
 package com.redtv.tv.core.spider
 
+import com.redtv.tv.core.common.VideoNormalizer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

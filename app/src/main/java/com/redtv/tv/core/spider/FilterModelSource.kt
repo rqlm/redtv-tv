@@ -3,6 +3,10 @@ package com.redtv.tv.core.spider
 import android.content.Context
 import android.util.Log
 import com.redtv.tv.BuildConfig
+import com.redtv.tv.core.common.FilterFeatures
+import com.redtv.tv.core.common.FilterModel
+import com.redtv.tv.core.common.Mod1Scorer
+import com.redtv.tv.core.common.Mod1Text
 
 /**
  * 随包模型的唯一读取口：读一次常驻内存，读不到/读坏就当没装（[FilterModel.EMPTY]），

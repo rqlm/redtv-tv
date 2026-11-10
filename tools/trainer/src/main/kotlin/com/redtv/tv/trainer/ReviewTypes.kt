@@ -1,7 +1,7 @@
 package com.redtv.tv.trainer
 
-import com.redtv.tv.core.spider.FilterChannel
-import com.redtv.tv.core.spider.VideoNormalizer
+import com.redtv.tv.core.common.FilterChannel
+import com.redtv.tv.core.common.VideoNormalizer
 
 /**
  * 台账与派生表共用的折叠键：归一化题名 + 清洗后年份。

@@ -1,7 +1,7 @@
 package com.redtv.tv.trainer
 
 import com.github.houbb.opencc4j.util.ZhConverterUtil
-import com.redtv.tv.core.spider.VideoNormalizer
+import com.redtv.tv.core.common.VideoNormalizer
 import java.io.File
 
 /**

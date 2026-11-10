@@ -1,4 +1,4 @@
-package com.redtv.tv.core.spider
+package com.redtv.tv.core.common
 
 import kotlin.math.exp
 

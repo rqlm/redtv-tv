@@ -1,6 +1,6 @@
 package com.redtv.tv.trainer
 
-import com.redtv.tv.core.spider.FilterModel
+import com.redtv.tv.core.common.FilterModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

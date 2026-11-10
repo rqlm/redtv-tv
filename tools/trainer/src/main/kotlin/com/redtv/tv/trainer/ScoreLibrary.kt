@@ -1,8 +1,8 @@
 package com.redtv.tv.trainer
 
-import com.redtv.tv.core.spider.FilterModel
-import com.redtv.tv.core.spider.FilterRouter
-import com.redtv.tv.core.spider.Mod1Text
+import com.redtv.tv.core.common.FilterModel
+import com.redtv.tv.core.common.FilterRouter
+import com.redtv.tv.core.common.Mod1Text
 import java.io.File
 import java.util.Locale
 

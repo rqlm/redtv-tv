@@ -1,11 +1,14 @@
 package com.redtv.tv.core.spider
 
+import com.redtv.tv.core.common.FilterChannel
+import com.redtv.tv.core.common.FilterInput
+import com.redtv.tv.core.common.FilterModel
+import java.io.File
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
-import java.util.Locale
 
 /**
  * 旧模型（v1，无 `d:` 权重）在双通道推理侧的回归夹具。

@@ -1,5 +1,7 @@
 package com.redtv.tv.core.spider
 
+import com.redtv.tv.core.common.FilterInput
+import com.redtv.tv.core.common.VideoNormalizer
 import java.io.File
 import java.security.MessageDigest
 import java.sql.DriverManager

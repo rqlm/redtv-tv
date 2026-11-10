@@ -5,10 +5,10 @@ import android.util.Log
 import androidx.room.withTransaction
 import com.redtv.tv.core.data.local.AppDatabase
 import com.redtv.tv.core.data.local.TitleYear
-import com.redtv.tv.core.spider.EpisodeNaming
-import com.redtv.tv.core.spider.SINGLE_EPISODE_EXEMPT_YEAR
+import com.redtv.tv.core.common.EpisodeNaming
+import com.redtv.tv.core.common.SINGLE_EPISODE_EXEMPT_YEAR
 import com.redtv.tv.core.spider.SynopsisGate
-import com.redtv.tv.core.spider.VideoNormalizer
+import com.redtv.tv.core.common.VideoNormalizer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 

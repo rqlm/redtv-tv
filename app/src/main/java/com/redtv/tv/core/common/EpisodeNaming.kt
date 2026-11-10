@@ -1,4 +1,4 @@
-package com.redtv.tv.core.spider
+package com.redtv.tv.core.common
 
 /**
  * 集名口径：火狐系源把 20 集压成一行卖（"第21-40集""第61-80集完结"），

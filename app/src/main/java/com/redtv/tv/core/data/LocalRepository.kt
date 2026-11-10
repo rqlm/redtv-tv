@@ -11,7 +11,7 @@ import com.redtv.tv.core.data.local.ReviewRow
 import com.redtv.tv.core.data.local.VideoBriefRow
 import com.redtv.tv.core.spider.DoubanDoulist
 import com.redtv.tv.core.spider.FilterModelSource
-import com.redtv.tv.core.spider.FilterRouter
+import com.redtv.tv.core.common.FilterRouter
 import com.redtv.tv.core.spider.SynopsisGate
 import java.io.File
 import kotlinx.coroutines.CancellationException

@@ -1,5 +1,6 @@
 package com.redtv.tv.core.spider
 
+import com.redtv.tv.core.common.Mod1Text
 import java.text.Normalizer
 
 /**

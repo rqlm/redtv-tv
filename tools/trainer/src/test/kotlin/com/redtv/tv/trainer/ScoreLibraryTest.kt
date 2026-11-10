@@ -1,7 +1,7 @@
 package com.redtv.tv.trainer
 
-import com.redtv.tv.core.spider.FilterModel
-import com.redtv.tv.core.spider.Mod1Scorer
+import com.redtv.tv.core.common.FilterModel
+import com.redtv.tv.core.common.Mod1Scorer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals

@@ -1,5 +1,6 @@
 package com.redtv.tv.core.spider
 
+import com.redtv.tv.core.common.SpiderWriteGate
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test

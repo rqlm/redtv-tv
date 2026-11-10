@@ -4,6 +4,9 @@ import android.content.Context
 import android.util.Log
 import com.redtv.tv.core.data.local.AppDatabase
 import com.redtv.tv.core.data.local.SourceSiteEntity
+import com.redtv.tv.core.common.SpiderWriteGate
+import com.redtv.tv.core.common.VideoNormalizer
+import com.redtv.tv.core.common.rejectsSingleEpisode
 import com.redtv.tv.core.data.local.VideoEntity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers

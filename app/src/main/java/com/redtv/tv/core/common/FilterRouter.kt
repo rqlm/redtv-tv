@@ -1,4 +1,4 @@
-package com.redtv.tv.core.spider
+package com.redtv.tv.core.common
 
 /**
  * 一次入库判定：三态（写库）、status（可见性）、符合度（页面）、以及旧通道的解释性证据。

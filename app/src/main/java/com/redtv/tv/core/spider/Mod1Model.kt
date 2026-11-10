@@ -3,15 +3,9 @@ package com.redtv.tv.core.spider
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
+import com.redtv.tv.core.common.Mod1Scorer
+import com.redtv.tv.core.common.Mod1Text
 import java.nio.LongBuffer
-
-/**
- * 「符合度」打分器。返回 null 表示**这一次算不了**（不是 0 分）：
- * 调用方据此回落旧 n-gram，页面不挂角标，绝不把"算不出"伪装成"算了一半像红"。
- */
-fun interface Mod1Scorer {
-    fun fit(cleanText: String): Double?
-}
 
 /**
  * ONNX 推理本体：会话在**构造时**创建（不是懒建），进程内单例由 [FilterModelSource] 持有（B6），

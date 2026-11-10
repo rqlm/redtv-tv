@@ -1,7 +1,7 @@
 package com.redtv.tv.trainer
 
-import com.redtv.tv.core.spider.FilterInput
-import com.redtv.tv.core.spider.FilterModel
+import com.redtv.tv.core.common.FilterInput
+import com.redtv.tv.core.common.FilterModel
 
 /**
  * 吸收门（spec §8）：重训之后，本批"不留"里还有没有模型压根没学的。

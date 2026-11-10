@@ -1,7 +1,7 @@
 package com.redtv.tv.feature.settings
 
 import com.redtv.tv.core.data.ReviewItemDto
-import com.redtv.tv.core.spider.FilterModel
+import com.redtv.tv.core.common.FilterModel
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

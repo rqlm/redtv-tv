@@ -1,5 +1,10 @@
 package com.redtv.tv.core.spider
 
+import com.redtv.tv.core.common.FilterChannel
+import com.redtv.tv.core.common.FilterModel
+import com.redtv.tv.core.common.FilterRouter
+import com.redtv.tv.core.common.Mod1Scorer
+import com.redtv.tv.core.common.Verdict
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

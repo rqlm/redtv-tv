@@ -1,6 +1,6 @@
 package com.redtv.tv.trainer
 
-import com.redtv.tv.core.spider.VideoNormalizer
+import com.redtv.tv.core.common.VideoNormalizer
 import java.io.File
 import java.sql.Connection
 import java.sql.DriverManager

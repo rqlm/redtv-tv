@@ -1,6 +1,6 @@
 package com.redtv.tv.trainer
 
-import com.redtv.tv.core.spider.VideoNormalizer
+import com.redtv.tv.core.common.VideoNormalizer
 
 /**
  * 派生表 `app/src/main/assets/review_purges.tsv`（spec §7.1/§10.2）。

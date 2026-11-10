@@ -5,7 +5,7 @@ import com.redtv.tv.core.data.BlockedPageDto
 import com.redtv.tv.core.data.LocalRepository
 import com.redtv.tv.core.data.ReviewItemDto
 import com.redtv.tv.core.data.ReviewQueueDto
-import com.redtv.tv.core.spider.FilterRouter
+import com.redtv.tv.core.common.FilterRouter
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk

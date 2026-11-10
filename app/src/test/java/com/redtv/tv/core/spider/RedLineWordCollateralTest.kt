@@ -1,12 +1,13 @@
 package com.redtv.tv.core.spider
 
+import com.redtv.tv.core.common.VideoNormalizer
+import java.io.File
+import java.sql.DriverManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
-import java.io.File
-import java.sql.DriverManager
 
 /**
  * 词表连坐核查：往排除词表里加一个词，真正的代价不是"拦住了谁"，而是

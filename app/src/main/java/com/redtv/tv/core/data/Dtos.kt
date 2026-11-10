@@ -1,9 +1,9 @@
 package com.redtv.tv.core.data
 
-import com.redtv.tv.core.spider.FilterModel
-import com.redtv.tv.core.spider.FilterRouter
-import com.redtv.tv.core.spider.Verdict
-import com.redtv.tv.core.spider.VideoNormalizer
+import com.redtv.tv.core.common.FilterModel
+import com.redtv.tv.core.common.FilterRouter
+import com.redtv.tv.core.common.Verdict
+import com.redtv.tv.core.common.VideoNormalizer
 
 /**
  * UI 层通用的数据传输对象（Room ↔ UI 映射）

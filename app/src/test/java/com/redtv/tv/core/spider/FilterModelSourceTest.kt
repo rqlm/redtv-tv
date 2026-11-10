@@ -3,17 +3,18 @@ package com.redtv.tv.core.spider
 import android.content.Context
 import android.content.res.AssetManager
 import android.util.Log
+import com.redtv.tv.core.common.FilterModel
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkAll
+import java.io.ByteArrayInputStream
+import java.io.FileNotFoundException
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import java.io.ByteArrayInputStream
-import java.io.FileNotFoundException
 
 /**
  * 读取口的日志诚实度：`Log.i("过滤模型就位")` 只能真的用在「模型长出来了」的时候。

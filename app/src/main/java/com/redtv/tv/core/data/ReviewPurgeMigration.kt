@@ -4,7 +4,7 @@ import android.content.Context
 import android.util.Log
 import androidx.room.withTransaction
 import com.redtv.tv.core.data.local.AppDatabase
-import com.redtv.tv.core.spider.VideoNormalizer
+import com.redtv.tv.core.common.VideoNormalizer
 import java.security.MessageDigest
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers

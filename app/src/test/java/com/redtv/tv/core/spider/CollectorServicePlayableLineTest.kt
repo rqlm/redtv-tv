@@ -2,6 +2,7 @@ package com.redtv.tv.core.spider
 
 import android.content.Context
 import android.content.res.AssetManager
+import com.redtv.tv.core.common.FilterModel
 import com.redtv.tv.core.data.local.AppDatabase
 import com.redtv.tv.core.data.local.PlayLineDao
 import com.redtv.tv.core.data.local.SourceCursorDao
@@ -11,13 +12,13 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import java.io.ByteArrayInputStream
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.ByteArrayInputStream
 
 /**
  * 空壳条目（视频行进去了、线路一条没有）在片库里只剩一张点开就报错的封面。

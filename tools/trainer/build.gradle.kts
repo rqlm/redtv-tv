@@ -15,13 +15,14 @@ configure<KotlinJvmProjectExtension> {
             // 否则 main 会静默跳过该文件、未过滤的 test 源集却报未解析引用，把排查指向错文件。
             kotlin.srcDir("../../app/src/main/java")
             kotlin.include(
-                "com/redtv/tv/core/spider/VideoNormalizer.kt",
-                "com/redtv/tv/core/spider/FilterFeatures.kt",
-                "com/redtv/tv/core/spider/FilterModel.kt",
-                "com/redtv/tv/core/spider/Mod1Text.kt",
+                "com/redtv/tv/core/common/VideoNormalizer.kt",
+                "com/redtv/tv/core/common/FilterFeatures.kt",
+                "com/redtv/tv/core/common/FilterModel.kt",
+                "com/redtv/tv/core/common/Mod1Text.kt",
                 "com/redtv/tv/core/spider/BertTokenizer.kt",
                 "com/redtv/tv/core/spider/Mod1Model.kt",
-                "com/redtv/tv/core/spider/FilterRouter.kt",
+                "com/redtv/tv/core/common/FilterRouter.kt",
+                "com/redtv/tv/core/common/Mod1Scorer.kt",
                 "com/redtv/tv/trainer/**"
             )
         }

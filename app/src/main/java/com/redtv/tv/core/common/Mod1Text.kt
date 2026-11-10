@@ -1,4 +1,4 @@
-package com.redtv.tv.core.spider
+package com.redtv.tv.core.common
 
 /**
  * 新模型的文本入口：384 字截断、不剥片名。

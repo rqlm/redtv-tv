@@ -1,4 +1,4 @@
-package com.redtv.tv.core.spider
+package com.redtv.tv.core.common
 
 /**
  * 模型特征域：两个命名空间，同一套 2/3/4 字连续片段。

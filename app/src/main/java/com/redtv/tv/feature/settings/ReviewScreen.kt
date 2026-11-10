@@ -15,7 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.redtv.tv.core.data.BlockedItemDto
 import com.redtv.tv.core.data.ReviewItemDto
-import com.redtv.tv.core.spider.FilterRouter
+import com.redtv.tv.core.common.FilterRouter
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -205,14 +205,14 @@ internal fun evidenceText(item: ReviewItemDto): String {
 
 /**
  * 「疑似非红」/「模型判…」角标，两条通道各说一句、各挂各的：
- * - 新通道（`notRedReasonSource == [com.redtv.tv.core.spider.FilterRouter.MODEL_SOURCE]`）：
+ * - 新通道（`notRedReasonSource == [com.redtv.tv.core.common.FilterRouter.MODEL_SOURCE]`）：
  *   **只要算过就挂**，文案是「模型判三态 · 符合度 N%」。它不产出片段证据（`notRedReason` 恒空），
  *   所以这一句绝不写「某某片段」——那等于让人去核对一段根本不存在的原文；
  * - 旧 n-gram 通道：**算过且命中了至少一个特征**（`notRedReason` 非空）才挂，文案仍是
  *   「疑似非红 N% · 来路里的「片段」」。N 是非红置信度，由 `100 - 符合度` 还原
  *   （DTO 里存的 `redFit` 是符合度，见 [com.redtv.tv.core.data.ReviewItemDto.redFit]）。
  *   没命中就不挂——一屏 50% 的角标等于没有角标，只会让人以为模型在瞎说。
- * - 没算（[com.redtv.tv.core.spider.FilterModel.UNSCORED]）两条都不挂。
+ * - 没算（[com.redtv.tv.core.common.FilterModel.UNSCORED]）两条都不挂。
  *
  * 旧通道那半句必须写明证据是从哪儿来的（[com.redtv.tv.core.data.ReviewItemDto.notRedReasonSource]）：
  * 这一版模型的判据是简介，题名只在简介不足时兜底。同一个 91% 挂在「简介里的」和挂在

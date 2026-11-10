@@ -1,6 +1,6 @@
 package com.redtv.tv.trainer
 
-import com.redtv.tv.core.spider.FilterRouter
+import com.redtv.tv.core.common.FilterRouter
 
 /** 入队判据与排序（spec §7.2/§7.3） */
 object ReviewQueue {

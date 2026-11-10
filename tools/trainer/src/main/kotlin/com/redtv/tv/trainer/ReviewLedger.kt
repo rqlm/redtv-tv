@@ -1,6 +1,6 @@
 package com.redtv.tv.trainer
 
-import com.redtv.tv.core.spider.VideoNormalizer
+import com.redtv.tv.core.common.VideoNormalizer
 
 /**
  * 台账 `labels.tsv` 的一行。列序沿用现有文件：`pool id title year synmatch verdict note labeled_at`。

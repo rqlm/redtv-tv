@@ -1,8 +1,8 @@
 package com.redtv.tv.trainer
 
-import com.redtv.tv.core.spider.FilterChannel
-import com.redtv.tv.core.spider.VideoNormalizer
-import com.redtv.tv.core.spider.Verdict as RouterVerdict
+import com.redtv.tv.core.common.FilterChannel
+import com.redtv.tv.core.common.VideoNormalizer
+import com.redtv.tv.core.common.Verdict as RouterVerdict
 
 /** 六个键位（spec §8.3）：verdict=null 的那条是跳过，不写台账 */
 enum class Action(val key: String, val verdict: Verdict?) {

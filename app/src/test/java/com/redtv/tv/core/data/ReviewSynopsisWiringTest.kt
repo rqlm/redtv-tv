@@ -1,11 +1,11 @@
 package com.redtv.tv.core.data
 
-import com.redtv.tv.core.spider.FilterChannel
-import com.redtv.tv.core.spider.FilterFeatures
-import com.redtv.tv.core.spider.FilterInput
-import com.redtv.tv.core.spider.FilterModel
-import com.redtv.tv.core.spider.FilterRouter
-import com.redtv.tv.core.spider.Mod1Text
+import com.redtv.tv.core.common.FilterChannel
+import com.redtv.tv.core.common.FilterFeatures
+import com.redtv.tv.core.common.FilterInput
+import com.redtv.tv.core.common.FilterModel
+import com.redtv.tv.core.common.FilterRouter
+import com.redtv.tv.core.common.Mod1Text
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals

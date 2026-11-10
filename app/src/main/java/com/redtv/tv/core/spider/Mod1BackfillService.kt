@@ -3,6 +3,8 @@ package com.redtv.tv.core.spider
 import android.content.Context
 import android.util.Log
 import androidx.room.withTransaction
+import com.redtv.tv.core.common.FilterRouter
+import com.redtv.tv.core.common.SpiderWriteGate
 import com.redtv.tv.core.data.local.AppDatabase
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers

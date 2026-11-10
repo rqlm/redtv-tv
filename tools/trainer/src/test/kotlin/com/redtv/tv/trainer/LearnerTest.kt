@@ -1,8 +1,8 @@
 package com.redtv.tv.trainer
 
-import com.redtv.tv.core.spider.FilterChannel
-import com.redtv.tv.core.spider.FilterInput
-import com.redtv.tv.core.spider.FilterModel
+import com.redtv.tv.core.common.FilterChannel
+import com.redtv.tv.core.common.FilterInput
+import com.redtv.tv.core.common.FilterModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull

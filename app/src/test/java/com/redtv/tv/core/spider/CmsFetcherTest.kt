@@ -1,9 +1,11 @@
 package com.redtv.tv.core.spider
 
+import com.redtv.tv.core.common.VideoNormalizer
 import com.redtv.tv.core.util.HttpClient
 import io.mockk.every
 import io.mockk.mockkObject
 import io.mockk.unmockkAll
+import java.io.IOException
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Protocol
@@ -17,7 +19,6 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import java.io.IOException
 
 /**
  * CMS 响应解析层：HttpClient 出口被桩化，无真实网络。

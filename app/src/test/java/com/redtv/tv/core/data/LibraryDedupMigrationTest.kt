@@ -2,7 +2,7 @@ package com.redtv.tv.core.data
 
 import com.redtv.tv.core.data.local.DedupVideoRow
 import com.redtv.tv.core.data.local.VideoLineStat
-import com.redtv.tv.core.spider.VideoNormalizer
+import com.redtv.tv.core.common.VideoNormalizer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

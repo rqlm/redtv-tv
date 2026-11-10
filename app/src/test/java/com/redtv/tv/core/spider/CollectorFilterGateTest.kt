@@ -1,10 +1,13 @@
 package com.redtv.tv.core.spider
 
+import com.redtv.tv.core.common.FilterModel
+import com.redtv.tv.core.common.FilterRouter
+import com.redtv.tv.core.common.Mod1Scorer
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * 入库口的状态判定只剩这一格纯逻辑，所以能钉死三态的每一种落点：

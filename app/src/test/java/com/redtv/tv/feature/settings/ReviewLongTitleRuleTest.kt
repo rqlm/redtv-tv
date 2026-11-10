@@ -1,7 +1,7 @@
 package com.redtv.tv.feature.settings
 
 import com.redtv.tv.core.data.ReviewItemDto
-import com.redtv.tv.core.spider.VideoNormalizer
+import com.redtv.tv.core.common.VideoNormalizer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

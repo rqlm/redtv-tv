@@ -2,6 +2,7 @@ package com.redtv.tv.core.spider
 
 import android.content.Context
 import android.util.Log
+import com.redtv.tv.core.common.VideoNormalizer
 
 /**
  * 豆瓣双片单索引（片名 → 片单里出现过的年份集合）。

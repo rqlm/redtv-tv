@@ -1,6 +1,7 @@
 package com.redtv.tv.core.spider
 
 import android.content.Context
+import com.redtv.tv.core.common.rejectsSingleEpisode
 import com.redtv.tv.core.data.local.VideoDao
 import io.mockk.coEvery
 import io.mockk.coVerify

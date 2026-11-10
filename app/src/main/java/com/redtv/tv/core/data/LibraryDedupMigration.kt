@@ -6,7 +6,7 @@ import androidx.room.withTransaction
 import com.redtv.tv.core.data.local.AppDatabase
 import com.redtv.tv.core.data.local.DedupVideoRow
 import com.redtv.tv.core.data.local.VideoLineStat
-import com.redtv.tv.core.spider.VideoNormalizer
+import com.redtv.tv.core.common.VideoNormalizer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 

@@ -12,7 +12,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.redtv.tv.DeviceId
 import com.redtv.tv.core.data.LibraryBackupGate.RestoreVerdict
 import com.redtv.tv.core.data.local.AppDatabase
-import com.redtv.tv.core.spider.SpiderWriteGate
+import com.redtv.tv.core.common.SpiderWriteGate
 import java.io.File
 import java.io.IOException
 import java.text.SimpleDateFormat

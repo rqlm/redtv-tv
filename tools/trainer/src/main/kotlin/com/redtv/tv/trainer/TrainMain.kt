@@ -1,9 +1,9 @@
 package com.redtv.tv.trainer
 
-import com.redtv.tv.core.spider.FilterChannel
-import com.redtv.tv.core.spider.FilterFeatures
-import com.redtv.tv.core.spider.FilterInput
-import com.redtv.tv.core.spider.FilterModel
+import com.redtv.tv.core.common.FilterChannel
+import com.redtv.tv.core.common.FilterFeatures
+import com.redtv.tv.core.common.FilterInput
+import com.redtv.tv.core.common.FilterModel
 import java.io.File
 import java.util.Locale
 
