@@ -204,46 +204,10 @@ fun HomeScreen(
         LazyListState(firstVisibleItemIndex = 0, firstVisibleItemScrollOffset = 0)
     }
     val homeScope = rememberCoroutineScope()
-    // ---- Lazy 化后必须提升到本层的三件状态（滚出视口的 item 会被卸载，组件内 remember 随之复位）----
-    // 轮播页码：今天整页一直组合，页码天然保留；Lazy 化后轮播项会被摘掉，state 不提上来就每次回顶都回第 0 页。
-    // 载体是 ScrollState 而不是 HorizontalPager 的 PagerState：foundation 1.6.1 把 HorizontalPager 塞进
-    // LazyColumn item，DPAD 焦点搜索会遍历到它已回收的分页节点，雷电(Android 9) 上「下8上8」连翻 4/4 崩
-    // `LayoutCoordinate operations are only valid when isAttached is true`；摘掉轮播显式边、摘掉整套抢焦/
-    // 恢复机制都照崩（DIAG-A/AB），把轮播换成非懒的 Row+horizontalScroll 后 4/4 活（DIAG-C）
-    val bannerScroll = rememberSaveable(saver = ScrollState.Saver) { ScrollState(0) }
-    // 一页的宽度（px），由轮播量完报上来；没量到之前不翻页，也不按页码贴位
-    var bannerPageWidth by remember { mutableIntStateOf(0) }
-    // 轮播焦点态：自动轮换要跟着焦点停/走，焦点态留在 FeaturedBanner 内部就一起被复位
-    var bannerFocused by remember { mutableStateOf(false) }
-    // 轮播项当前是否挂在 LazyColumn 里：item 被回收后本层 state 仍活着，但没有布局在跑，
-    // 继续推页码等于往一个没有消费方的 state 里写，还会把随后那条"离开时那一页"的兜底记录一起污染，
-    // 用户回到轮播看到的就不是离开前那一页（旧载体 HorizontalPager 时代这种写更危险：把 offsetFraction
-    // 推出合法范围，重组时构造节点直接 FATAL，实测雷电复现于构造期、runCatching 救不了）
-    var bannerMounted by remember { mutableStateOf(false) }
-    // 兜底：卸载重挂后滚动位能否自持，跨 foundation 版本表现不一致，不能假定一定保住。
-    // 这里另记一份"离开时那一页"，重挂时按它贴回去（设备轮第 4 项没触发就是白备，不作为失败）
-    var lastBannerPage by remember { mutableStateOf(0) }
-    // 两条横向行的滚动位：最新入库 / 继续观看
+    // ---- 横向滚动位：滚出视口的 item 会被卸载，组件内 remember 随之复位，所以留在本层 ----
+    // 轮播位随轮播职责下沉到 HomeBannerSection（见其 KDoc）；这里留下两条横向行的滚动位
     val latestHScroll = rememberSaveable("latestHScroll", saver = HorizontalScrollSaver) { ScrollState(0) }
     val resumeHScroll = rememberSaveable("resumeHScroll", saver = HorizontalScrollSaver) { ScrollState(0) }
-
-    // 记录"离开时那一页"要在组合期之外读页码：LaunchedEffect 的键是组合期状态读取，
-    // 会让本层订阅页码变化、轮播每 5 秒就把整页重组一遍
-    LaunchedEffect(bannerScroll, bannerPageWidth) {
-        snapshotFlow { if (bannerPageWidth > 0) bannerScroll.value / bannerPageWidth else 0 }
-            .collect { lastBannerPage = it }
-    }
-    // 焦点未落在轮播上时 5 秒自动轮换（对齐主流TV端banner行为）。效果跟着滚动位一起上移，
-    // 否则轮播项一被卸载计时就断，深翻再回顶等于重新开始 5 秒
-    LaunchedEffect(state.featured.size, bannerFocused, bannerMounted, bannerPageWidth) {
-        val width = bannerPageWidth
-        while (isActive && bannerMounted && !bannerFocused && width > 0) {
-            delay(5_000)
-            // 页数现读并在取模前复查：delay 期间静默刷新可能把 featured 清空，%0 会抛 ArithmeticException
-            val pages = state.featured.size
-            if (pages > 1) bannerScroll.animateScrollTo((((bannerScroll.value / width) + 1) % pages) * width)
-        }
-    }
     LaunchedEffect(state.continueWatch.size, windowFocused) {
         if (coldStartCandidate && !viewModel.resumeFocusDone && state.continueWatch.isNotEmpty()) {
             // 高亮先亮起来，抢焦循环在后台跑：触摸模式下这棵焦点树可以整棵不响应（实测 30 次全部
@@ -629,24 +593,11 @@ fun HomeScreen(
                     }
 
                     item(key = "banner") {
-                        // 挂载态由 item 自己报：上面那条轮换循环只有在这里为 true 时才允许写滚动位
-                        DisposableEffect(Unit) {
-                            bannerMounted = true
-                            onDispose { bannerMounted = false }
-                        }
-                        // 兜底：轮播项重新进入组合时若页码和记录不一致，按记录那页贴回去（T3 记的 lastBannerPage）
-                        LaunchedEffect(bannerScroll, bannerPageWidth) {
-                            val width = bannerPageWidth
-                            val page = lastBannerPage
-                            if (width > 0 && bannerScroll.value != page * width) bannerScroll.scrollTo(page * width)
-                        }
-                        FeaturedBanner(
+                        // 轮播的滚动位/页宽/焦点态/挂载态/离开页码 + 自动轮换与恢复贴位两条副作用
+                        // 已随轮播职责整体下沉到 HomeBannerSection 的 remember，这里只做接线
+                        HomeBannerSection(
                             videos = state.featured,
                             onVideoClick = onVideoClick,
-                            hScroll = bannerScroll,
-                            onPageWidth = { bannerPageWidth = it },
-                            focused = bannerFocused,
-                            onFocusChange = { bannerFocused = it },
                             bannerFocusMod = focusMod("banner"),
                             modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp)
                         )
@@ -1009,6 +960,72 @@ private fun FeaturedBanner(
             }
         }
     }
+}
+
+/**
+ * 轮播横幅分区：把原先塞在主组合里的轮播状态与副作用——滚动位、页宽、焦点态、挂载态、离开页码记录，
+ * 以及「记页码」「5 秒自动轮换」「重挂贴位」三条副作用——整体归于本子组件自己的 remember。
+ *
+ * 这些状态只被轮播分区读写（grep 全命中均在其自身区间），下沉不打断全局焦点引擎：
+ * 焦点经 `bannerFocusMod` 从调用方透传进来，本组件不持有焦点恢复状态，行为与改前一致。
+ */
+@Composable
+private fun HomeBannerSection(
+    videos: List<VideoBriefDto>,
+    onVideoClick: (Long) -> Unit,
+    bannerFocusMod: Modifier,
+    modifier: Modifier = Modifier,
+) {
+    val bannerScroll = rememberSaveable(saver = ScrollState.Saver) { ScrollState(0) }
+    // 一页的宽度（px），由轮播量完报上来；没量到之前不翻页，也不按页码贴位
+    var bannerPageWidth by remember { mutableIntStateOf(0) }
+    // 轮播焦点态：自动轮换要跟着焦点停/走，焦点态留在 FeaturedBanner 内部就一起被复位
+    var bannerFocused by remember { mutableStateOf(false) }
+    // 轮播项当前是否挂在 LazyColumn 里：item 被回收后本层 state 仍活着，但没有布局在跑，
+    // 继续推页码等于往一个没有消费方的 state 里写，还会把随后那条「离开时那一页」的兜底记录一起污染
+    var bannerMounted by remember { mutableStateOf(false) }
+    // 兜底：卸载重挂后滚动位能否自持，跨 foundation 版本表现不一致，不能假定一定保住。
+    // 这里另记一份「离开时那一页」，重挂时按它贴回去（设备轮第 4 项没触发就是白备，不作为失败）
+    var lastBannerPage by remember { mutableStateOf(0) }
+
+    // 挂载态由本分区自己报：轮换循环只有在这里为 true 时才允许写滚动位
+    DisposableEffect(Unit) {
+        bannerMounted = true
+        onDispose { bannerMounted = false }
+    }
+    // 记录「离开时那一页」要在组合期之外读页码：LaunchedEffect 的键是组合期状态读取，
+    // 会让本层订阅页码变化、轮播每 5 秒就把整页重组一遍
+    LaunchedEffect(bannerScroll, bannerPageWidth) {
+        snapshotFlow { if (bannerPageWidth > 0) bannerScroll.value / bannerPageWidth else 0 }
+            .collect { lastBannerPage = it }
+    }
+    // 焦点未落在轮播上时 5 秒自动轮换（对齐主流TV端banner行为）。效果跟着滚动位一起上移，
+    // 否则轮播项一被卸载计时就断，深翻再回顶等于重新开始 5 秒
+    LaunchedEffect(videos.size, bannerFocused, bannerMounted, bannerPageWidth) {
+        val width = bannerPageWidth
+        while (isActive && bannerMounted && !bannerFocused && width > 0) {
+            delay(5_000)
+            // 页数现读并在取模前复查：delay 期间静默刷新可能把 featured 清空，%0 会抛 ArithmeticException
+            val pages = videos.size
+            if (pages > 1) bannerScroll.animateScrollTo((((bannerScroll.value / width) + 1) % pages) * width)
+        }
+    }
+    // 兜底：轮播项重新进入组合时若页码和记录不一致，按记录那页贴回去（T3 记的 lastBannerPage）
+    LaunchedEffect(bannerScroll, bannerPageWidth) {
+        val width = bannerPageWidth
+        val page = lastBannerPage
+        if (width > 0 && bannerScroll.value != page * width) bannerScroll.scrollTo(page * width)
+    }
+    FeaturedBanner(
+        videos = videos,
+        onVideoClick = onVideoClick,
+        hScroll = bannerScroll,
+        onPageWidth = { bannerPageWidth = it },
+        focused = bannerFocused,
+        onFocusChange = { bannerFocused = it },
+        bannerFocusMod = bannerFocusMod,
+        modifier = modifier
+    )
 }
 
 /** 继续观看一格的卡间距：Row 的 spacedBy 与报给调用方的步长换算共用这一个数，别写两遍 */
