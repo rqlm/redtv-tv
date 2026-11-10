@@ -205,8 +205,7 @@ fun HomeScreen(
     }
     val homeScope = rememberCoroutineScope()
     // ---- 横向滚动位：滚出视口的 item 会被卸载，组件内 remember 随之复位，所以留在本层 ----
-    // 轮播位随轮播职责下沉到 HomeBannerSection（见其 KDoc）；这里留下两条横向行的滚动位
-    val latestHScroll = rememberSaveable("latestHScroll", saver = HorizontalScrollSaver) { ScrollState(0) }
+    // 轮播位随轮播职责下沉到 HomeBannerSection（见其 KDoc）；继续观看行的滚动位因回顶按钮也读它、留在本层
     val resumeHScroll = rememberSaveable("resumeHScroll", saver = HorizontalScrollSaver) { ScrollState(0) }
     LaunchedEffect(state.continueWatch.size, windowFocused) {
         if (coldStartCandidate && !viewModel.resumeFocusDone && state.continueWatch.isNotEmpty()) {
@@ -625,16 +624,12 @@ fun HomeScreen(
                     }
 
                     item(key = HomeRowCenter.ITEM_LATEST) {
-                        SectionRow(
-                            title = "最新入库",
+                        HomeLatestSection(
                             videos = state.latest,
-                            onVideoClick = { onVideoClick(it.id) },
-                            cardModifier = { focusMod(HomeRailFocus.LATEST_PREFIX + it.id) },
-                            firstCardModifier = Modifier.focusRequester(latestFirstFocusRequester),
-                            hScrollState = latestHScroll,
-                            // 项1：首页三栏按页取消金色焦点环，缩放+白底标题条仍作焦点线索
-                            focusRing = false,
-                            modifier = railDownMod
+                            onVideoClick = onVideoClick,
+                            focusMod = focusMod,
+                            latestFirstFocusRequester = latestFirstFocusRequester,
+                            railDownMod = railDownMod,
                         )
                     }
 
@@ -1025,6 +1020,32 @@ private fun HomeBannerSection(
         onFocusChange = { bannerFocused = it },
         bannerFocusMod = bannerFocusMod,
         modifier = modifier
+    )
+}
+
+/**
+ * 「最新入库」栏目分区。整栏的横向滚动位只在本分区读写，下沉为本组件自己的 remember；
+ * 与首页全局焦点引擎无耦合——分配焦点仍经 [focusMod] 与 [latestFirstFocusRequester] 从调用方透传。
+ */
+@Composable
+private fun HomeLatestSection(
+    videos: List<VideoBriefDto>,
+    onVideoClick: (Long) -> Unit,
+    focusMod: (String) -> Modifier,
+    latestFirstFocusRequester: FocusRequester,
+    railDownMod: Modifier,
+) {
+    val latestHScroll = rememberSaveable("latestHScroll", saver = HorizontalScrollSaver) { ScrollState(0) }
+    SectionRow(
+        title = "最新入库",
+        videos = videos,
+        onVideoClick = { onVideoClick(it.id) },
+        cardModifier = { focusMod(HomeRailFocus.LATEST_PREFIX + it.id) },
+        firstCardModifier = Modifier.focusRequester(latestFirstFocusRequester),
+        hScrollState = latestHScroll,
+        // 项1：首页三栏按页取消金色焦点环，缩放+白底标题条仍作焦点线索
+        focusRing = false,
+        modifier = railDownMod,
     )
 }
 
