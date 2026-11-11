@@ -1,7 +1,7 @@
 package com.redtv.tv.feature.detail
 
 import com.redtv.tv.MainDispatcherRule
-import com.redtv.tv.ServiceLocator
+import com.redtv.tv.core.di.AppNoticer
 import com.redtv.tv.core.data.EpisodeDto
 import com.redtv.tv.core.data.LineCandidateDto
 import com.redtv.tv.core.data.LineDto
@@ -14,6 +14,7 @@ import com.redtv.tv.core.player.SpeedSample
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -51,6 +52,9 @@ class DetailViewModelTest {
 
     /** 测速器逐个用例自带，默认不进测速分支 */
     private val tester = mockk<LineSpeedTester>()
+
+    /** 下架提示走注入的 AppNoticer，不碰全局 ServiceLocator（M2 消全局态）。relaxed：未 stub 的成员返回默认值 */
+    private val noticed = mockk<AppNoticer>(relaxed = true)
 
     @Before
     fun setup() {
@@ -269,11 +273,10 @@ class DetailViewModelTest {
 
     @Test
     fun `条目下架时转成下架状态而非死路报错`() = runTest(testDispatcher) {
-        ServiceLocator.consumeVideoGoneNotice()
         coEvery { repo.getDetail(7) } returns Result.failure(VideoGoneException(7))
         coEvery { repo.getTitle(7) } returns "潜伏"
 
-        val vm = DetailViewModel(repo, 7)
+        val vm = DetailViewModel(repo, 7, noticed = noticed)
         advanceUntilIdle()
 
         val s = vm.uiState.value
@@ -282,22 +285,21 @@ class DetailViewModelTest {
         assertTrue(s.isLoading.not())
         // 墓碑是永久的，不能再走 errorMessage：那条UI摆的是"重新加载"按钮，按下去永远不可能成功
         assertNull(s.errorMessage)
-        assertEquals("潜伏", ServiceLocator.videoGoneNotice.value)
+        verify { noticed.notifyVideoGone("潜伏") }
     }
 
     @Test
     fun `下架条目查不到片名时仍标为下架`() = runTest(testDispatcher) {
-        ServiceLocator.consumeVideoGoneNotice()
         coEvery { repo.getDetail(7) } returns Result.failure(VideoGoneException(7))
         coEvery { repo.getTitle(7) } returns null
 
-        val vm = DetailViewModel(repo, 7)
+        val vm = DetailViewModel(repo, 7, noticed = noticed)
         advanceUntilIdle()
 
         assertTrue(vm.uiState.value.videoGone)
         assertNull(vm.uiState.value.goneTitle)
         // 空串是"没片名也要给个说法"，与 null（无提示）区分开
-        assertEquals("", ServiceLocator.videoGoneNotice.value)
+        verify { noticed.notifyVideoGone(null) }
     }
 
     @Test

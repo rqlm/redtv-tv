@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.redtv.tv.ServiceLocator
+import com.redtv.tv.core.di.AppNoticer
 import com.redtv.tv.core.data.LocalRepository
 import com.redtv.tv.core.data.VideoGoneException
 import com.redtv.tv.core.util.ErrorClassifier
@@ -29,6 +30,7 @@ class PlayerViewModel(
     lineKey: String?,
     private val clock: () -> Long = { SystemClock.elapsedRealtime() },
     private val policy: PlayerPolicy = PlayerPolicy.DEFAULT,
+    private val noticed: AppNoticer = ServiceLocator,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -90,7 +92,7 @@ class PlayerViewModel(
                     failureState = PlayerFailureState.VIDEO_GONE
                 )
             }
-            ServiceLocator.notifyVideoGone(title)
+            noticed.notifyVideoGone(title)
             return false
         }
         val detail = result.getOrNull()

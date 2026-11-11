@@ -1,6 +1,6 @@
 ﻿package com.redtv.tv.feature.player
 
-import com.redtv.tv.ServiceLocator
+import com.redtv.tv.core.di.AppNoticer
 import com.redtv.tv.core.data.EpisodeDto
 import com.redtv.tv.core.data.LineDto
 import com.redtv.tv.core.data.LocalRepository
@@ -41,6 +41,9 @@ class PlayerViewModelTest {
 
     private val repo = mockk<LocalRepository>()
 
+    /** 下架提示走注入的 AppNoticer，不碰全局 ServiceLocator（M2 消全局态）。relaxed：未 stub 的成员返回默认值 */
+    private val noticed = mockk<AppNoticer>(relaxed = true)
+
     private val eps1 = listOf(EpisodeDto(1, "第1集"), EpisodeDto(2, "第2集"))
     private val lineA = LineDto("1#线路A", "线路A", 10, eps1)
     private val lineB = LineDto("2#线路B", "线路B", 5, eps1)
@@ -75,12 +78,12 @@ class PlayerViewModelTest {
     }
 
     private fun newVm(lineKey: String? = null, resumeSec: Int = 0, episodeIndex: Int = 1) =
-        PlayerViewModel(repo, videoId = 100, episodeIndex = episodeIndex, resumeSec = resumeSec, lineKey = lineKey)
+        PlayerViewModel(repo, videoId = 100, episodeIndex = episodeIndex, resumeSec = resumeSec, lineKey = lineKey, noticed = noticed)
 
     /** 起播预算必须用注入时钟：`app/build.gradle.kts:99` 开了 isReturnDefaultValues，
      *  JVM 里 SystemClock.elapsedRealtime() 恒返回 0——拿默认时钟的话这两个用例是假绿 */
     private fun newVmTimed(clock: () -> Long) =
-        PlayerViewModel(repo, videoId = 100, episodeIndex = 1, resumeSec = 0, lineKey = null, clock = clock)
+        PlayerViewModel(repo, videoId = 100, episodeIndex = 1, resumeSec = 0, lineKey = null, clock = clock, noticed = noticed)
 
     @Test
     fun `起播优先使用上次记忆线路并发牌成功`() = runTest(testDispatcher) {
@@ -179,7 +182,6 @@ class PlayerViewModelTest {
     fun `条目下架时报下架状态且不再发牌`() = runTest(testDispatcher) {
         coEvery { repo.getDetail(100) } returns Result.failure(VideoGoneException(100))
         coEvery { repo.getTitle(100) } returns "亮剑"
-        ServiceLocator.consumeVideoGoneNotice()
 
         val vm = newVm()
         advanceUntilIdle()
@@ -191,7 +193,7 @@ class PlayerViewModelTest {
         assertTrue(!s.isLoading)
         // 下架条目逐条试线必然全败，一次都不该发牌
         coVerify(exactly = 0) { repo.requestPlay(any(), any(), any()) }
-        assertEquals("亮剑", ServiceLocator.videoGoneNotice.value)
+        verify { noticed.notifyVideoGone("亮剑") }
     }
 
     /**

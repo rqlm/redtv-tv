@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.redtv.tv.ServiceLocator
+import com.redtv.tv.core.di.AppNoticer
 import com.redtv.tv.core.data.BlockedItemDto
 import com.redtv.tv.core.data.BlockedPageDto
 import com.redtv.tv.core.data.LocalRepository
@@ -45,7 +46,7 @@ data class ReviewUiState(
  * 采后复查（REVIEW-TOOL）：自动采集会往片库里长片子，而发到老人手里的电视现场没人做红线复查，
  * 所以"逐条看一眼、该退的一键退掉"必须能在电视上做，而不是只能靠我们连 adb 拉库。
  */
-class ReviewViewModel(private val repository: LocalRepository) : ViewModel() {
+class ReviewViewModel(private val repository: LocalRepository, private val noticed: AppNoticer = ServiceLocator) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ReviewUiState())
     val uiState: StateFlow<ReviewUiState> = _uiState.asStateFlow()

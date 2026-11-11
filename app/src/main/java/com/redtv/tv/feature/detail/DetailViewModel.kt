@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.redtv.tv.ServiceLocator
+import com.redtv.tv.core.di.AppNoticer
 import com.redtv.tv.core.data.LocalRepository
 import com.redtv.tv.core.data.VideoDetailDto
 import com.redtv.tv.core.data.VideoGoneException
@@ -22,7 +23,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 class DetailViewModel(
     private val repository: LocalRepository,
     private val videoId: Long,
-    private val speedTester: LineSpeedTester = LineSpeedTester()
+    private val speedTester: LineSpeedTester = LineSpeedTester(),
+    private val noticed: AppNoticer = ServiceLocator
 ) : ViewModel() {
 
     private val _uiState: MutableStateFlow<DetailUiState> = MutableStateFlow(DetailUiState(isLoading = true))
@@ -66,7 +68,7 @@ class DetailViewModel(
                         viewModelScope.launch {
                             val title = repository.getTitle(videoId)
                             _uiState.update { it.copy(isLoading = false, videoGone = true, goneTitle = title) }
-                            ServiceLocator.notifyVideoGone(title)
+                            noticed.notifyVideoGone(title)
                         }
                     } else {
                         _uiState.update { it.copy(isLoading = false, errorMessage = e.message ?: "加载失败") }

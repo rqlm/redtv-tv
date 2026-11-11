@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.redtv.tv.ServiceLocator
+import com.redtv.tv.core.di.AppNoticer
 import com.redtv.tv.core.data.LibraryBackup
 import com.redtv.tv.core.data.LibraryBackupGate
 import com.redtv.tv.core.data.LocalRepository
@@ -62,7 +63,8 @@ data class SettingsUiState(
 
 class SettingsViewModel(
     private val repository: LocalRepository,
-    private val backup: LibraryBackup
+    private val backup: LibraryBackup,
+    private val noticed: AppNoticer = ServiceLocator
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState())
@@ -75,7 +77,7 @@ class SettingsViewModel(
         // 左列那一格"片库重建待处置"的角标不能等 loadBackup()：这一组恰恰要靠角标才找得到，
         // 等进了组才亮，等于让老人在"该去哪儿处置"面前先摸一次黑。流的值开机就定好了，读它不碰磁盘。
         _uiState.update {
-            it.copy(backup = it.backup.copy(recoveryNotice = ServiceLocator.libraryRecoveryNotice.value))
+            it.copy(backup = it.backup.copy(recoveryNotice = noticed.libraryRecoveryNotice.value))
         }
         loadAll()
     }
@@ -167,7 +169,7 @@ class SettingsViewModel(
      * 而这条账一直挂着也只是让首页多一条他划不掉的横幅，越挂越容易被当成背景噪声忽略掉。
      */
     fun acknowledgeRecovery() {
-        ServiceLocator.acknowledgeLibraryRecovery()
+        noticed.acknowledgeLibraryRecovery()
         _uiState.update {
             it.copy(
                 backup = it.backup.copy(recoveryNotice = null),

@@ -2,6 +2,7 @@ package com.redtv.tv
 
 import android.content.Context
 import android.util.Log
+import com.redtv.tv.core.di.AppNoticer
 import com.redtv.tv.core.data.CatalogMigrations
 import com.redtv.tv.core.data.DataInitializer
 import com.redtv.tv.core.data.LibraryBackup
@@ -24,7 +25,7 @@ import kotlinx.coroutines.launch
 import com.redtv.tv.core.util.PerfLog
 
 /** 手工依赖注入（PoC 单模块，够用） */
-object ServiceLocator {
+object ServiceLocator : AppNoticer {
 
     private const val TAG = "ServiceLocator"
 
@@ -46,19 +47,19 @@ object ServiceLocator {
     // 开机七阶段跑完即置真。首启等待靠它立刻醒，不必等满一个轮询间隔；
     // 只表达"迁移链跑完了"，不表达片库已就绪——首启断网时跑完也是空的
     private val _libraryReady = MutableStateFlow(false)
-    val libraryReady: StateFlow<Boolean> = _libraryReady.asStateFlow()
+    override val libraryReady: StateFlow<Boolean> = _libraryReady.asStateFlow()
 
     // 下架条目提示（片名，可为空）：详情页/播放器发现条目已被清退时写入，首页提示条消费后置空。
     // 放进程级而不是导航参数，是因为"退回首页"这条路不带自定义参数；null 表示"没有待显示的提示"
     private val _videoGoneNotice = MutableStateFlow<String?>(null)
-    val videoGoneNotice: StateFlow<String?> = _videoGoneNotice.asStateFlow()
+    override val videoGoneNotice: StateFlow<String?> = _videoGoneNotice.asStateFlow()
 
     /** 空串是"查不到片名也要给个说法"的合法提示，不能和 null（无提示）混为一谈 */
-    fun notifyVideoGone(title: String?) {
+    override fun notifyVideoGone(title: String?) {
         _videoGoneNotice.value = title ?: ""
     }
 
-    fun consumeVideoGoneNotice() {
+    override fun consumeVideoGoneNotice() {
         _videoGoneNotice.value = null
     }
 
@@ -70,10 +71,10 @@ object ServiceLocator {
      * 而处置完（[acknowledgeLibraryRecovery]）必须当场让横幅消失，靠流推下去比等页面下次刷新可靠。
      */
     private val _libraryRecoveryNotice = MutableStateFlow<String?>(null)
-    val libraryRecoveryNotice: StateFlow<String?> = _libraryRecoveryNotice.asStateFlow()
+    override val libraryRecoveryNotice: StateFlow<String?> = _libraryRecoveryNotice.asStateFlow()
 
     /** 用户认领了这次重建（或成功从备份换回了库）：横幅消失，采集解禁 */
-    fun acknowledgeLibraryRecovery() {
+    override fun acknowledgeLibraryRecovery() {
         LibraryRecovery.acknowledge(appContext)
         _libraryRecoveryNotice.value = null
     }
@@ -155,5 +156,5 @@ object ServiceLocator {
      * 而 [DataInitializer] 会在这个条件下补种默认源再采；各迁移靠自己的 marker 判要不要再动。
      * 链还在跑时本次触发直接丢弃，所以首页 5s 一次的催不会堆成并发的五条采集。
      */
-    fun retryInitialize() = runAllStages()
+    override fun retryInitialize() = runAllStages()
 }

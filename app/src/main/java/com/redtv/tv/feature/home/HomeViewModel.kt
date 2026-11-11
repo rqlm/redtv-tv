@@ -10,6 +10,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.paging.PagingData
 import com.redtv.tv.ServiceLocator
+import com.redtv.tv.core.di.AppNoticer
 import com.redtv.tv.core.data.LibraryReadiness
 import com.redtv.tv.core.data.LocalRepository
 import com.redtv.tv.core.data.VideoBriefDto
@@ -30,7 +31,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import com.redtv.tv.core.util.PerfLog
 
-class HomeViewModel(private val repository: LocalRepository) : ViewModel() {    // 冷启动自动聚焦"继续观看"只做一次；标记放 ViewModel 层，返回首页/热恢复不重触发，进程死亡自然重置
+class HomeViewModel(private val repository: LocalRepository, private val noticed: AppNoticer = ServiceLocator) : ViewModel() {    // 冷启动自动聚焦"继续观看"只做一次；标记放 ViewModel 层，返回首页/热恢复不重触发，进程死亡自然重置
     var resumeFocusDone = false
 
     // 冷启动那次 ON_RESUME 由 loadHome 负责，只跳过一次静默刷新。
@@ -98,7 +99,7 @@ class HomeViewModel(private val repository: LocalRepository) : ViewModel() {    
         }
         // 下架提示条：详情页/播放器退回时带来的片名在这里落成文案，由 UI 到时 clearNotice
         viewModelScope.launch {
-            ServiceLocator.videoGoneNotice.collect { title ->
+            noticed.videoGoneNotice.collect { title ->
                 val text = title?.let { ErrorClassifier.goneNotice(it, "，已为你返回首页") }
                 _uiState.update { it.copy(notice = text) }
             }
@@ -107,7 +108,7 @@ class HomeViewModel(private val repository: LocalRepository) : ViewModel() {    
         // 而"进度没保住、可以去设置里找回"这件事不能因为老人按了一下遥控器就消失。
         // StateFlow collect 先到当前值（开机时挂横幅），处置完再推 null（当场收掉），不需要额外刷新时机
         viewModelScope.launch {
-            ServiceLocator.libraryRecoveryNotice.collect { text ->
+            noticed.libraryRecoveryNotice.collect { text ->
                 _uiState.update { it.copy(libraryRecovery = text) }
             }
         }
@@ -115,7 +116,7 @@ class HomeViewModel(private val repository: LocalRepository) : ViewModel() {    
 
     fun clearNotice() {
         _uiState.update { it.copy(notice = null) }
-        ServiceLocator.consumeVideoGoneNotice()
+        noticed.consumeVideoGoneNotice()
     }
 
     /** 首启等待片库就绪：迁移链一完成立刻醒；断网时退回 5s 节拍重触发整条初始化链（首启断网失败原本无重试通道） */
@@ -129,11 +130,11 @@ class HomeViewModel(private val repository: LocalRepository) : ViewModel() {    
                     attempt++
                     if (!ready) {
                         // 信号只消费一次：迁移链跑完但首采失败时，后续仍按 5s 节拍重试，不会空转
-                        ready = withTimeoutOrNull(INIT_POLL_MS) { ServiceLocator.libraryReady.first { it } } != null
+                        ready = withTimeoutOrNull(INIT_POLL_MS) { noticed.libraryReady.first { it } } != null
                     } else {
                         delay(INIT_POLL_MS)
                     }
-                    if (NetworkMonitor.currentOnline()) ServiceLocator.retryInitialize()
+                    if (NetworkMonitor.currentOnline()) noticed.retryInitialize()
                 }
                 if (!repository.isInitialized()) {
                     _uiState.update {
@@ -165,7 +166,7 @@ class HomeViewModel(private val repository: LocalRepository) : ViewModel() {    
                 // 补拉必须封顶（旧代码是无超时的 first）：迁移永不到达时那个协程就永久挂着，
                 // 首页于是长期停在"含未清退条目"的那一份库上——比多转两秒严重得多。
                 val caughtUp = withTimeoutOrNull(LibraryReadiness.POST_GATE_AWAIT_MS) {
-                    ServiceLocator.libraryReady.first { it }
+                    noticed.libraryReady.first { it }
                 } != null
                 if (!caughtUp) {
                     Log.w(TAG, "迁移链在补拉封顶（${LibraryReadiness.POST_GATE_AWAIT_MS}ms）内仍未收尾，本轮不再等待；后续由静默刷新纠正")
@@ -182,7 +183,7 @@ class HomeViewModel(private val repository: LocalRepository) : ViewModel() {    
      */
     private suspend fun awaitLibraryReady(): Boolean =
         ServiceLocator.libraryReady.value ||
-            withTimeoutOrNull(LibraryReadiness.FIRST_LAUNCH_GATE_MS) { ServiceLocator.libraryReady.first { it } } != null
+            withTimeoutOrNull(LibraryReadiness.FIRST_LAUNCH_GATE_MS) { noticed.libraryReady.first { it } } != null
 
     /** 错误页重试：片库仍为空则回到等待初始化流程，否则正常加载 */
     fun retryLoad() {

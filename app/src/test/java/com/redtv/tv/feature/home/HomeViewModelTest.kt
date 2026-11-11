@@ -1,6 +1,6 @@
 package com.redtv.tv.feature.home
 
-import com.redtv.tv.ServiceLocator
+import com.redtv.tv.core.di.AppNoticer
 import com.redtv.tv.core.data.HomeScreenDto
 import com.redtv.tv.core.data.LibraryReadiness
 import com.redtv.tv.core.data.LocalRepository
@@ -16,6 +16,7 @@ import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.Runs
 import io.mockk.unmockkObject
+import io.mockk.verify
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -50,6 +51,9 @@ class HomeViewModelTest {
     // 默认"迁移链已跑完"：绝大多数用例只关心渲染，不该被首帧门禁拖住
     private val libraryReadyFlow = MutableStateFlow(true)
     private val goneNoticeFlow = MutableStateFlow<String?>(null)
+    private val recoveryNoticeFlow = MutableStateFlow<String?>(null)
+    /** 首页三类提示走注入的 AppNoticer，不碰全局 ServiceLocator（M2 消全局态）。relaxed：未 stub 的成员返回默认值 */
+    private val noticed = mockk<AppNoticer>(relaxed = true)
 
     private val featured = listOf(VideoBriefDto(id = 1, title = "亮剑", category = "抗战"))
     // 「全部影视」在 DTO 里只剩目录 id，卡面由分页窗口按下标回表取——测试里就用 featured 那条的 id
@@ -66,11 +70,11 @@ class HomeViewModelTest {
         mockkObject(NetworkMonitor)
         every { NetworkMonitor.isOnline } returns onlineFlow
         every { NetworkMonitor.currentOnline() } returns true
-        mockkObject(ServiceLocator)
-        every { ServiceLocator.retryInitialize() } just Runs
-        every { ServiceLocator.libraryReady } returns libraryReadyFlow
-        every { ServiceLocator.videoGoneNotice } returns goneNoticeFlow
-        every { ServiceLocator.consumeVideoGoneNotice() } answers { goneNoticeFlow.value = null }
+        every { noticed.retryInitialize() } just Runs
+        every { noticed.libraryReady } returns libraryReadyFlow
+        every { noticed.videoGoneNotice } returns goneNoticeFlow
+        every { noticed.libraryRecoveryNotice } returns recoveryNoticeFlow
+        every { noticed.consumeVideoGoneNotice() } answers { goneNoticeFlow.value = null }
         every { repo.getContinueWatchFlow() } returns emptyFlow()
         coEvery { repo.isInitialized() } returns true
         coEvery { repo.getHomeScreen() } returns Result.success(screenDto)
@@ -79,12 +83,11 @@ class HomeViewModelTest {
     @After
     fun tearDown() {
         unmockkObject(NetworkMonitor)
-        unmockkObject(ServiceLocator)
     }
 
     @Test
     fun `初始化完成即渲染首页内容`() = runTest(testDispatcher) {
-        val vm = HomeViewModel(repo)
+        val vm = HomeViewModel(repo, noticed = noticed)
         advanceUntilIdle()
 
         val s = vm.uiState.value
@@ -97,7 +100,7 @@ class HomeViewModelTest {
 
     @Test
     fun `分页流是属性不是每次现算`() = runTest(testDispatcher) {
-        val vm = HomeViewModel(repo)
+        val vm = HomeViewModel(repo, noticed = noticed)
         // collectAsLazyPagingItems 内部是 remember(this)，以 flow 实例为键。
         // 写成每次重组现算的表达式 → 每次重组都换新实例 → Paging 的内存缓存被打掉，
         // 表现为回前台后滚动位置被拉回第 0 页（风险表 R2）
@@ -109,7 +112,7 @@ class HomeViewModelTest {
     // 否则一次重组就复位）、且不被回前台静默刷新吃掉。设备轮量的是焦点真落没落，这里钉的是键存没存。
     @Test
     fun `lastFocusedKey 随 ViewModel 跨刷新存活`() = runTest(testDispatcher) {
-        val vm = HomeViewModel(repo)
+        val vm = HomeViewModel(repo, noticed = noticed)
         advanceUntilIdle()
         assertNull(vm.lastFocusedKey)          // 冷启动进门时还没聚焦过任何卡
         vm.lastFocusedKey = "grid-7"           // 用户聚焦某一格
@@ -122,7 +125,7 @@ class HomeViewModelTest {
     fun `首页加载失败显示异常信息`() = runTest(testDispatcher) {
         coEvery { repo.getHomeScreen() } returns Result.failure(Exception("db locked"))
 
-        val vm = HomeViewModel(repo)
+        val vm = HomeViewModel(repo, noticed = noticed)
         advanceUntilIdle()
 
         assertEquals("db locked", vm.uiState.value.errorMessage)
@@ -131,7 +134,7 @@ class HomeViewModelTest {
 
     @Test
     fun `断网事件实时翻转 isOnline 状态`() = runTest(testDispatcher) {
-        val vm = HomeViewModel(repo)
+        val vm = HomeViewModel(repo, noticed = noticed)
         advanceUntilIdle()
         assertTrue(vm.uiState.value.isOnline)
 
@@ -149,26 +152,26 @@ class HomeViewModelTest {
         var checks = 0
         coEvery { repo.isInitialized() } answers { checks++ >= 2 }
 
-        val vm = HomeViewModel(repo)
+        val vm = HomeViewModel(repo, noticed = noticed)
         advanceUntilIdle()
 
         // 第3次起 isInitialized 为真：初始化页退出并成功渲染
         assertFalse(vm.uiState.value.isInitializing)
         assertEquals(featured, vm.uiState.value.featured)
-        coVerify(atLeast = 1) { ServiceLocator.retryInitialize() }
+        verify(atLeast = 1) { noticed.retryInitialize() }
     }
 
     @Test
     fun `初始化超时且在线时报初始化未完成文案`() = runTest(testDispatcher) {
         coEvery { repo.isInitialized() } returns false
 
-        val vm = HomeViewModel(repo)
+        val vm = HomeViewModel(repo, noticed = noticed)
         advanceUntilIdle()
 
         val s = vm.uiState.value
         assertFalse(s.isInitializing)
         assertEquals("数据初始化未完成，请检查网络后重试", s.errorMessage)
-        coVerify(exactly = 60) { ServiceLocator.retryInitialize() }
+        verify(exactly = 60) { noticed.retryInitialize() }
         coVerify(exactly = 0) { repo.getHomeScreen() }
     }
 
@@ -177,18 +180,18 @@ class HomeViewModelTest {
         coEvery { repo.isInitialized() } returns false
         every { NetworkMonitor.currentOnline() } returns false
 
-        val vm = HomeViewModel(repo)
+        val vm = HomeViewModel(repo, noticed = noticed)
         advanceUntilIdle()
 
         assertEquals(ErrorClassifier.OFFLINE_MSG, vm.uiState.value.errorMessage)
         // 断网期间不重触发初始化（避免必然失败的空转）
-        coVerify(exactly = 0) { ServiceLocator.retryInitialize() }
+        verify(exactly = 0) { noticed.retryInitialize() }
     }
 
     @Test
     fun `错误页重试回到正常加载`() = runTest(testDispatcher) {
         coEvery { repo.getHomeScreen() } returns Result.failure(Exception("boom"))
-        val vm = HomeViewModel(repo)
+        val vm = HomeViewModel(repo, noticed = noticed)
         advanceUntilIdle()
         assertNotNull(vm.uiState.value.errorMessage)
 
@@ -202,7 +205,7 @@ class HomeViewModelTest {
 
     @Test
     fun `回前台静默刷新替换全部影视`() = runTest(testDispatcher) {
-        val vm = HomeViewModel(repo)
+        val vm = HomeViewModel(repo, noticed = noticed)
         advanceUntilIdle()
 
         val newer = listOf(VideoBriefDto(id = 2, title = "上甘岭", category = "抗美援朝"))
@@ -220,7 +223,7 @@ class HomeViewModelTest {
     fun `静默刷新不用旧快照压掉常驻Flow的续播卡片`() = runTest(testDispatcher) {
         val flow = MutableStateFlow<List<ProgressItemDto>>(emptyList())
         every { repo.getContinueWatchFlow() } returns flow
-        val vm = HomeViewModel(repo)
+        val vm = HomeViewModel(repo, noticed = noticed)
         advanceUntilIdle()
 
         val item = ProgressItemDto(videoId = 9, title = "和平年代", episodeIndex = 3)
@@ -245,7 +248,7 @@ class HomeViewModelTest {
         // getHomeScreen 也返回空进度，排除初始渲染干扰，专测 Flow 驱动刷新
         coEvery { repo.getHomeScreen() } returns Result.success(HomeScreenDto(featured = featured))
 
-        val vm = HomeViewModel(repo)
+        val vm = HomeViewModel(repo, noticed = noticed)
         advanceUntilIdle()
         assertTrue(vm.uiState.value.continueWatch.isEmpty())
 
@@ -267,7 +270,7 @@ class HomeViewModelTest {
             listOf(broken, MutableStateFlow(listOf(item)))
         coEvery { repo.getHomeScreen() } returns Result.success(HomeScreenDto(featured = featured))
 
-        val vm = HomeViewModel(repo)
+        val vm = HomeViewModel(repo, noticed = noticed)
         advanceUntilIdle()
 
         // 一次库异常就把列表永久冻住＝用户看到的"看了不进历史记录"，断流必须自己接回来
@@ -277,7 +280,7 @@ class HomeViewModelTest {
     @Test
     fun `迁移未收尾时首页不开帧 免得点到刚被清退的卡片`() = runTest(testDispatcher) {
         libraryReadyFlow.value = false
-        val vm = HomeViewModel(repo)
+        val vm = HomeViewModel(repo, noticed = noticed)
         advanceTimeBy(6_000)
         runCurrent()
 
@@ -294,7 +297,7 @@ class HomeViewModelTest {
     @Test
     fun `迁移迟迟不就绪时超时放行 就绪后再补拉一次`() = runTest(testDispatcher) {
         libraryReadyFlow.value = false
-        val vm = HomeViewModel(repo)
+        val vm = HomeViewModel(repo, noticed = noticed)
         // 只走满门禁：直接 advanceUntilIdle 会连补拉的封顶一起烧掉，这条要验的是“就绪到了就补拉”
         advanceTimeBy(LibraryReadiness.FIRST_LAUNCH_GATE_MS)
         runCurrent()
@@ -321,7 +324,7 @@ class HomeViewModelTest {
     @Test
     fun `迁移永不到达时补拉按封顶收手不留无限挂起`() = runTest(testDispatcher) {
         libraryReadyFlow.value = false
-        val vm = HomeViewModel(repo)
+        val vm = HomeViewModel(repo, noticed = noticed)
         advanceUntilIdle()   // 虚拟时间：走满门禁 + 走满补拉封顶
 
         // 恰好两次：门禁放行刷一次，封顶后再刷一次，到此为止。没有第三次 = 协程已收手，不是挂在 first 上
@@ -340,7 +343,7 @@ class HomeViewModelTest {
 
     @Test
     fun `下架提示落成文案 消费后不再重现`() = runTest(testDispatcher) {
-        val vm = HomeViewModel(repo)
+        val vm = HomeViewModel(repo, noticed = noticed)
         advanceUntilIdle()
         assertNull(vm.uiState.value.notice)
 
@@ -357,7 +360,7 @@ class HomeViewModelTest {
 
     @Test
     fun `查不到片名时提示条也要说清去向`() = runTest(testDispatcher) {
-        val vm = HomeViewModel(repo)
+        val vm = HomeViewModel(repo, noticed = noticed)
         advanceUntilIdle()
 
         goneNoticeFlow.value = ""
@@ -380,7 +383,7 @@ class HomeViewModelTest {
             Result.success(screenDto)
         }
 
-        val vm = HomeViewModel(repo)
+        val vm = HomeViewModel(repo, noticed = noticed)
         advanceUntilIdle()
         active = 0
         maxActive = 0
@@ -397,7 +400,7 @@ class HomeViewModelTest {
     @Test
     fun `loadHome 写入 continueWatch`() = runTest(testDispatcher) {
         coEvery { repo.getHomeScreen() } returns Result.success(HomeScreenDto(featured = featured))
-        val vm = HomeViewModel(repo)
+        val vm = HomeViewModel(repo, noticed = noticed)
         advanceUntilIdle()
         assertTrue(vm.uiState.value.continueWatch.isEmpty())
 
@@ -411,7 +414,7 @@ class HomeViewModelTest {
 
     @Test
     fun `quietRefresh 不写 continueWatch 免得旧快照压掉常驻Flow的结果`() = runTest(testDispatcher) {
-        val vm = HomeViewModel(repo)
+        val vm = HomeViewModel(repo, noticed = noticed)
         advanceUntilIdle()
         assertEquals(screenDto.continueWatch, vm.uiState.value.continueWatch)
 
@@ -427,7 +430,7 @@ class HomeViewModelTest {
 
     @Test
     fun `静默刷新失败保留当前画面 不弹错误页`() = runTest(testDispatcher) {
-        val vm = HomeViewModel(repo)
+        val vm = HomeViewModel(repo, noticed = noticed)
         advanceUntilIdle()
 
         coEvery { repo.getHomeScreen() } returns Result.failure(Exception("db locked"))
