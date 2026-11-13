@@ -173,8 +173,10 @@ class CollectorService(
             if (cursor != null) {
                 pending = PendingSite(site.id, cursor, outcome)
                 CollectScheduler.saveRound(context, RoundState(round.startedAt, done, pending))
-                // 段是主动收的，不是跑完了：结论行和时间戳都不落，剩下的交给下一段
-                RedLogger.i(
+                // 段是主动收的，不是跑完了：结论行和时间戳都不落，剩下的交给下一段。
+                // 走 PerfLog 而不是 RedLogger.i：这是 release 设备轮唯一的"断点落在哪"锚点，
+                // I 级会被 R8 剥掉（M8 真机轮就是因为这条看不见，只能靠 DB 判读）
+                com.redtv.tv.core.util.PerfLog.i(
                     "CollectorService",
                     "${site.name} 用完本段预算（跑了 ${(android.os.SystemClock.elapsedRealtime() - segmentStartedAt) / 1000} 秒），" +
                         "断点记在 typeId=${cursor.typeId} 第 ${cursor.page} 页，剩下的由下一段续"
@@ -214,7 +216,8 @@ class CollectorService(
         // 这一句是阶段二唯一的坏模型痕迹：出厂阈值下恒不出现，出现就说明闸在兜东西
         CollectOutcome.quotaNote(overQuotaSoFar)?.let { RedLogger.w("CollectorService", "本轮采集结果 → $it") }
         val verdict = CollectOutcome.verdict(done)
-        RedLogger.i(
+        // 同上：整轮结项只有这一行，走 PerfLog 才能进 release 的 logcat
+        com.redtv.tv.core.util.PerfLog.i(
             "CollectorService",
             "全量采集完成[$verdict]: 总计扫描${done.sumOf { it.scanned }}, " +
                 "新增${done.sumOf { it.newVideos }}, 重复${done.sumOf { it.duplicates }}, " +
