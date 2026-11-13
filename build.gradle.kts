@@ -3,12 +3,18 @@
 buildscript {
     // 此块没写 repositories{}：classpath 依赖实际靠 settings 的 pluginManagement.repositories
     // 兜底解析（离线可用，但来源是隐式的——别当成漏配仓库）。
+    // R5 起版本统一从 libs.versions.kotlin 对账（与 plugins 块同源，避免一处改一处漏）。
     dependencies {
-        classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:1.9.22")
+        classpath(libs.kotlin.gradle.plugin)
+        // L4 阶段 B：离线仓里没有 com.android.library 的 plugin marker（apply false 也要解析它），
+        // :core:util 走本 classpath 按 id 应用——AGP 本体已随 app 的 application marker 缓存，同源同版本
+        classpath("com.android.tools.build:gradle:" + libs.versions.agp.get())
+        // L4 阶段 C：:core:data 要做 Room 的 KSP 处理，ksp 插件也按 id 应用（本体已随 app 构建缓存）
+        classpath("com.google.devtools.ksp:symbol-processing-gradle-plugin:" + libs.versions.ksp.get())
     }
 }
 
 plugins {
-    id("com.android.application") version "8.2.2" apply false
-    id("org.jetbrains.kotlin.android") version "1.9.22" apply false
+    alias(libs.plugins.android.application) apply false
+    alias(libs.plugins.kotlin.android) apply false
 }

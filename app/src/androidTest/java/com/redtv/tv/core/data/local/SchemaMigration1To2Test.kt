@@ -41,7 +41,7 @@ class SchemaMigration1To2Test {
             AppDatabase::class.java,
             file.absolutePath
         )
-            .addMigrations(AppMigrations.V1_TO_V2, AppMigrations.V2_TO_V3)
+            .addMigrations(AppMigrations.V1_TO_V2, AppMigrations.V2_TO_V3, AppMigrations.V3_TO_V4)
             .build()
 
         try {
@@ -87,7 +87,7 @@ class SchemaMigration1To2Test {
             AppDatabase::class.java,
             file.absolutePath
         )
-            .addMigrations(AppMigrations.V1_TO_V2, AppMigrations.V2_TO_V3)
+            .addMigrations(AppMigrations.V1_TO_V2, AppMigrations.V2_TO_V3, AppMigrations.V3_TO_V4)
             .build()
         try {
             assertEquals("亮剑", db.videoDao().getById(1L)?.title)

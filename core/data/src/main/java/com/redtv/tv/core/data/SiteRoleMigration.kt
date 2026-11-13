@@ -1,0 +1,77 @@
+package com.redtv.tv.core.data
+
+import android.content.Context
+import android.util.Log
+import androidx.room.withTransaction
+import com.redtv.tv.core.data.local.AppDatabase
+import com.redtv.tv.core.data.local.SourceSiteEntity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/**
+ * 开机一次性标定内置源的主/备角色：SRC-6 按 SRC-5 四维重排裁定——
+ * 同内容圈只留一个主源（极速/暴风/樱花），其余 16 站标 role=1（备用源）。
+ *
+ * 备用源的线路只在这部片没有任何主源线路时才顶上（两段排序在 PlayLineDao.getCandidates），
+ * 采集完全不受影响：19 站照采，标备只让线路排序让位，不改采不采。
+ *
+ * 老设备的源行在 SRC-7b 补种时就全种上了（role 全 0），名册后来改 role 不会回灌到库，
+ * 只能靠这里按地址补标。按地址匹配（trim+小写归一，与补种判缺同口径），不认 id；
+ * 匹配不到的行（用户改过地址的）保持原样，宁可不动也不误标。
+ */
+object SiteRoleMigration {
+
+    private const val TAG = "SiteRole"
+    private const val PREFS = "site_role"
+    private const val KEY_DONE = "role_version"
+
+    /** 口径变了就 +1，让已经标过的设备再来一轮（重跑幂等：标成同样的值不产生副作用） */
+    private const val VERSION = 1
+
+    /**
+     * 16 站备源（名册其余 3 站=主源）。从 [BuiltinSources.BUILTIN_SOURCES] 派生，
+     * 与 [DataInitializer.DEFAULT_SOURCES] 同源，单一常量源在 [BuiltinSources]。
+     * 手抄防错由 SiteRoleMigrationTest 与名册交叉钉住。
+     */
+    internal val BACKUP_URLS: List<String> = BuiltinSources.BUILTIN_SOURCES
+        .filter { it.role == 1 }
+        .map { it.apiUrl }
+
+    /** 归一后的备源地址集合：trim+小写，与补种判缺（DataInitializer.missingSources）同口径 */
+    private val BACKUP_TARGETS: Set<String> = BACKUP_URLS.mapTo(HashSet()) { it.trim().lowercase() }
+
+    /**
+     * 选出要标 role=1 的行：地址归一命中备源、且还没标过的。
+     * 用户自建源（不在名册）、主源、已标行都不动——宁可不动也不误标。
+     */
+    internal fun selectBackupIds(rows: List<SourceSiteEntity>): List<Long> =
+        rows.filter { it.apiUrl.trim().lowercase() in BACKUP_TARGETS && it.role != 1 }.map { it.id }
+
+    private val marker = VersionMarker(PREFS, KEY_DONE, VERSION)
+
+    suspend fun runIfNeeded(context: Context) {
+        if (marker.isDone(context)) return
+        val updated = runCatching {
+            withContext(Dispatchers.IO) { applyRoles(AppDatabase.getDatabase(context)) }
+        }.onFailure { Log.e(TAG, "站点角色标定失败，下次开机重试: ${it.message}", it) }.getOrNull() ?: return
+        marker.markDone(context)
+        Log.i(TAG, "站点角色标定完成：$updated 行标为备用源（名册共 ${BACKUP_URLS.size} 站）")
+    }
+
+    /** 抹掉记号，让下一次开机在这份库上重跑一遍（从 U 盘恢复片库时用） */
+    fun resetMarker(context: Context) = marker.reset(context)
+
+    /**
+     * 把备源地址在库里对应的行标成 role=1，返回实际改动的行数。
+     * 库里没有的地址（用户改过/删过的）自然跳过；已停用的行也一起标——
+     * 停用行不参与播放，标了无副作用，将来用户重新启用时角色已经是对的。
+     */
+    suspend fun applyRoles(db: AppDatabase): Int {
+        var updated = 0
+        db.withTransaction {
+            val ids = selectBackupIds(db.sourceSiteDao().getAll())
+            if (ids.isNotEmpty()) updated = db.sourceSiteDao().markAsBackup(ids)
+        }
+        return updated
+    }
+}

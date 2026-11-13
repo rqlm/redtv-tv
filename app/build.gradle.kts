@@ -7,13 +7,6 @@ import java.util.zip.GZIPOutputStream
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
-    id("com.google.devtools.ksp") version "1.9.22-1.0.17"
-}
-
-// exportSchema = true 要有落盘目录才出得来 JSON。app/schemas/ 随源码入库：
-// 它是将来写 Migration 时的对账依据（改一次表结构就得有一份新旧 schema 可比）。
-ksp {
-    arg("room.schemaLocation", "$projectDir/schemas")
 }
 
 // release 用正式密钥签（2026-10-09 裁定）。密钥库和口令都不入库，口令由构建机自持，
@@ -68,8 +61,7 @@ android {
             ndk { abiFilters += "x86_64" }
         }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        val mod1Onnx = (project.findProperty("mod1.onnx") as String?)?.toBoolean() ?: true
-        buildConfigField("boolean", "MOD1_ENABLED", mod1Onnx.toString())
+        // MOD1_ENABLED 随采集器归属 :core:spider（见该模块 build.gradle.kts），app 侧不再重复声明
     }
 
     if (signingProps.isNotEmpty()) {
@@ -113,7 +105,7 @@ android {
         unitTests.isReturnDefaultValues = true
     }
     composeOptions {
-        kotlinCompilerExtensionVersion = "1.5.8"
+        kotlinCompilerExtensionVersion = libs.versions.composeCompiler.get()
     }
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -124,60 +116,75 @@ android {
 }
 
 dependencies {
-    val composeBom = platform("androidx.compose:compose-bom:2024.02.00")
-    implementation(composeBom)
+    // L4 阶段 A：纯 JVM 公共层（判据/归一/过滤模型/写闸）拆入 :core:common，包名不变；
+    // opencc4j 经该模块 api 暴露，SynopsisGate 等直接引用方传递可见
+    implementation(project(":core:common"))
+    // L4 阶段 B：网络/日志基础层拆入 :core:util，包名不变；OkHttp/coroutines 经其 api 传递可见
+    implementation(project(":core:util"))
+    // L4 阶段 C：数据层拆入 :core:data，包名不变；Room 经其 api 传递可见（androidTest 直接用实体/DAO）
+    implementation(project(":core:data"))
+    // L4 阶段 D：采集器拆入 :core:spider，包名不变；WorkManager/ONNX 经其实现依赖传递到运行时
+    implementation(project(":core:spider"))
+
+    implementation(platform(libs.androidx.compose.bom))
     // 全项目无 @Preview：ui-tooling-preview 会被打进 release 包，ui-tooling 只在 debug 生效，
     // 两个都是空挂依赖。LocalLifecycleOwner 走 androidx.compose.ui.platform，不靠 lifecycle-runtime-compose。
-    implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.foundation:foundation")
-    implementation("androidx.compose.material3:material3")
+    implementation(libs.androidx.compose.ui)
+    implementation(libs.androidx.compose.foundation)
+    implementation(libs.androidx.compose.material3)
 
-    implementation("androidx.activity:activity-compose:1.8.2")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.7.0")
-    implementation("androidx.navigation:navigation-compose:2.7.7")
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.navigation.compose)
 
-    implementation("io.coil-kt:coil-compose:2.4.0")
+    implementation(libs.io.coil.kt.coil.compose)
 
     // 首页「全部影视」目录分页：只取 runtime + compose，不加 room-paging
     // （目录的序/滤/计数由全量 id 列表权威决定，PagingSource 只按窗口回表取卡面，
     //   不需要 PagingSource.Factory / invalidate 那一套，见 docs/superpowers/specs/2026-10-22-home-catalog-paging-design.md §4）
-    implementation("androidx.paging:paging-runtime-ktx:3.2.1")
-    implementation("androidx.paging:paging-compose:3.2.1")
+    implementation(libs.androidx.paging.runtime.ktx)
+    implementation(libs.androidx.paging.compose)
 
-    implementation("androidx.media3:media3-exoplayer:1.2.1")
-    implementation("androidx.media3:media3-exoplayer-hls:1.2.1")
-    implementation("androidx.media3:media3-ui:1.2.1")
+    implementation(libs.androidx.media3.exoplayer)
+    implementation(libs.androidx.media3.exoplayer.hls)
+    implementation(libs.androidx.media3.ui)
 
-    // Room database
-    val roomVersion = "2.6.1"
-    implementation("androidx.room:room-runtime:$roomVersion")
-    implementation("androidx.room:room-ktx:$roomVersion")
-    ksp("androidx.room:room-compiler:$roomVersion")
+    // Room 已随 :core:data 拆出（runtime/ktx 经其 api 传递可见），app 不再直接声明与处理
 
     // OkHttp for CMS fetching
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.2")
+    implementation(libs.com.squareup.okhttp3.okhttp)
+    implementation(libs.org.jetbrains.kotlinx.kotlinx.serialization.json)
 
     // WorkManager for scheduled tasks
-    implementation("androidx.work:work-runtime-ktx:2.9.0")
+    implementation(libs.androidx.work.runtime.ktx)
 
     // opencc4j for traditional-simplified conversion
-    implementation("com.github.houbb:opencc4j:1.8.0")
+    implementation(libs.com.github.houbb.opencc4j)
 
-    // ONNX Runtime：full 包（mobile 包 op 集不确定，省的体积不值得），1.20.0 起 minSdk 21 可用
-    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
+    // ONNX Runtime 随 MOD-1 推理一起归属 :core:spider，app 运行期经该模块传递获得原生库
 
     // JVM 单元测试（不参与打包，零 APK 体积影响）
-    testImplementation("junit:junit:4.13.2")
-    testImplementation("io.mockk:mockk:1.13.13")
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
+    testImplementation(libs.junit.junit)
+    testImplementation(libs.io.mockk.mockk)
+    testImplementation(libs.org.jetbrains.kotlinx.kotlinx.coroutines.test)
     // 词表连坐核查要直接读预置片库（RedLineWordCollateralTest），Room 在 JVM 侧没有可用驱动
-    testImplementation("org.xerial:sqlite-jdbc:3.41.2.2")
+    testImplementation(libs.org.xerial.sqlite.jdbc)
 
     // Instrumentation 测试（仅 androidTest APK，不影响发布包）：Room 真实 SQL
-    androidTestImplementation("androidx.test.ext:junit:1.1.5")
-    androidTestImplementation("androidx.test:runner:1.5.2")
-    androidTestImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.org.jetbrains.kotlinx.kotlinx.coroutines.test)
+
+    // Compose UI 测试（M3）：首页滚动/设置交互离线驱动。
+    // androidTest 不继承 implementation 的 BOM，ui-test 版本由 compose-bom 管，需在此补 platform
+    androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    androidTestImplementation(libs.androidx.test.core)
+    // UI 测试桩 ViewModel 依赖（LocalRepository 是 class，必须 mock）
+    androidTestImplementation(libs.io.mockk.mockk)
+    // ui-test-manifest 提供测试用 Activity，仅 debug 生效，不进 release
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
 
 /**

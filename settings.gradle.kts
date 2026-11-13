@@ -38,5 +38,13 @@ if (buildJvmMajor != 17) {
 
 rootProject.name = "redtv-tv"
 include(":app")
+// L4 采集器子模块化 · 阶段 A：纯 JVM 公共层（零 Android 依赖），data/spider/app 共用
+include(":core:common")
+// L4 阶段 B：网络/日志基础层（HttpClient/NetworkMonitor/CertTrust/RedLogger/LogSafe/PerfLog/ErrorClassifier）
+include(":core:util")
+// L4 阶段 C：数据层（Room 实体/DAO/迁移/本地仓库/备份）
+include(":core:data")
+// L4 阶段 D：采集器（抓取/解析/回填/Worker），单向依赖 :core:data 的端口
+include(":core:spider")
 // 训练器只在电脑上跑，不参与打包
 include(":tools:trainer")

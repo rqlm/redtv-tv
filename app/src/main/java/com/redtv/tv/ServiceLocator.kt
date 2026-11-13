@@ -10,7 +10,12 @@ import com.redtv.tv.core.data.LibraryIntegrity
 import com.redtv.tv.core.data.LibraryReadiness
 import com.redtv.tv.core.data.LibraryRecovery
 import com.redtv.tv.core.data.LocalRepository
+import com.redtv.tv.core.data.SpiderPorts
 import com.redtv.tv.core.spider.CollectScheduler
+import com.redtv.tv.core.spider.DoubanDoulist
+import com.redtv.tv.core.spider.FilterModelSource
+import com.redtv.tv.core.spider.SpiderCollector
+import com.redtv.tv.core.spider.SynopsisGate
 import com.redtv.tv.core.util.NetworkMonitor
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
@@ -82,6 +87,10 @@ object ServiceLocator : AppNoticer {
     private lateinit var appContext: Context
 
     fun init(context: Context) {
+        // M6 接口反转的装配点：数据层（LocalRepository/迁移链/DataInitializer）经 SpiderPorts
+        // 取采集侧能力，实现留在 core.spider，依赖方向不再倒挂。必须第一件事装好——
+        // runAllStages 与各读路径都从这条链上取端口（RedtvApp.onCreate 保证先于一切业务入口）
+        SpiderPorts.install(SynopsisGate, DoubanDoulist, FilterModelSource, SpiderCollector)
         NetworkMonitor.init(context.applicationContext)
         appContext = context.applicationContext
         backup = LibraryBackup(appContext)

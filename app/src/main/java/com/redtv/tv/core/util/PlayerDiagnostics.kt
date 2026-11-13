@@ -20,7 +20,7 @@ object PlayerDiagnostics {
             .asReversed()
             .filter { line -> KEYWORDS.any { keyword -> line.contains(keyword) } }
             .take(limit)
-            .map { compact(it) }
+            .map { compact(LogSafe.message(it)) }
 
         return when {
             matches.isEmpty() -> "最近没有播放稳定性事件。"

@@ -53,7 +53,10 @@ class PerfLogTest {
     fun `PerfLog 不许经过 v 与 d 与 i 这三个会被剥掉的入口`() {
         // 判据取符号而非行号：加一行注释就会让固定窗口脆断
         val text = listOf(File("src/main/java/com/redtv/tv/core/util/PerfLog.kt"),
-            File("app/src/main/java/com/redtv/tv/core/util/PerfLog.kt"))
+            File("app/src/main/java/com/redtv/tv/core/util/PerfLog.kt"),
+            // L4 阶段 B：PerfLog.kt 已 git mv 至 :core:util，从 app 跑工作目录是 app/，从仓库根跑是根
+            File("../core/util/src/main/java/com/redtv/tv/core/util/PerfLog.kt"),
+            File("core/util/src/main/java/com/redtv/tv/core/util/PerfLog.kt"))
             .firstOrNull { it.isFile }
             ?.readText(Charsets.UTF_8)
             ?: error("找不到 PerfLog.kt，测试须从模块根或仓库根跑")

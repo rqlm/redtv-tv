@@ -575,6 +575,8 @@ private fun BackupPanel(
             detail = state.exportVolume?.let { "${it.label}：${it.dir.path}" } ?: "正在找能写入的位置…"
         )
     }
+    // 备份是整库明文拷贝（L6 评估结论：数据敏感度低，不做加密，但必须把这件事说在按下之前）
+    SettingHint("备份文件没有加密，里面就是完整的片库和观看记录；U 盘请自己收好，别长期插在公共设备上。")
     SettingGroup {
         SettingActionRow(text = if (state.busy) "正在写入…" else "现在导出", onClick = onExport)
     }

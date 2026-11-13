@@ -34,6 +34,26 @@ class DatabaseCallSiteGuardTest {
     private val tvRoot: File = File(appMain, "java/com/redtv/tv")
 
     /**
+     * L4 阶段 C/D：数据层与采集器源码已拆到 :core:data / :core:spider，取库调用点仍要按「全仓」
+     * 一处不漏地审——各模块各扫一遍，rel 前缀各自还原成 core/data/… 与 core/spider/…，下面的已审清单不用重写。
+     */
+    private val dataRoot: File =
+        File(
+            listOf(File("../core/data/src/main"), File("core/data/src/main"))
+                .firstOrNull { it.isDirectory }
+                ?: error("找不到 core/data 的 src/main，测试须从 app 模块根或仓库根跑"),
+            "java/com/redtv/tv"
+        )
+
+    private val spiderRoot: File =
+        File(
+            listOf(File("../core/spider/src/main"), File("core/spider/src/main"))
+                .firstOrNull { it.isDirectory }
+                ?: error("找不到 core/spider 的 src/main，测试须从 app 模块根或仓库根跑"),
+            "java/com/redtv/tv"
+        )
+
+    /**
      * 抽取器：只认 `AppDatabase.getDatabase(` 这一形态。
      * 它不会误吞：定义 `fun getDatabase(` 无 `AppDatabase.` 前缀；文档引用 `[AppDatabase.getDatabase]` 无左括号；
      * `getDatabasePath(` / `AppDatabase.getDatabasePath(` 在 getDatabase 后紧跟字母而非左括号。
@@ -42,10 +62,16 @@ class DatabaseCallSiteGuardTest {
 
     private fun countCalls(text: String): Int = callSite.findAll(text).count()
 
-    private fun mainSources(): List<File> =
-        tvRoot.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+    private fun mainSources(): List<File> {
+        fun kt(root: File) = root.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+        return kt(tvRoot) + kt(dataRoot) + kt(spiderRoot)
+    }
 
-    private fun rel(f: File): String = f.relativeTo(tvRoot).invariantSeparatorsPath
+    private fun rel(f: File): String = when {
+        f.startsWith(dataRoot) -> f.relativeTo(dataRoot).invariantSeparatorsPath
+        f.startsWith(spiderRoot) -> f.relativeTo(spiderRoot).invariantSeparatorsPath
+        else -> f.relativeTo(tvRoot).invariantSeparatorsPath
+    }
 
     /**
      * 已审取库清单（relpath → 出现次数）。IO 归类是人工核对写死的：

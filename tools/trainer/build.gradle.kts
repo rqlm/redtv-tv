@@ -14,6 +14,12 @@ configure<KotlinJvmProjectExtension> {
             // 将来新增任何非 com/redtv/tv/trainer 包的 main 源，都必须同步加进下面白名单：
             // 否则 main 会静默跳过该文件、未过滤的 test 源集却报未解析引用，把排查指向错文件。
             kotlin.srcDir("../../app/src/main/java")
+            // L4 阶段 A：core.common 拆到 :core:common 后包目录结构原样保留，
+            // include 模式相对各 srcDir 求值，下面的 com/redtv/tv/core/common/… 条目不用改
+            kotlin.srcDir("../../core/common/src/main/kotlin")
+            // L4 阶段 D：BertTokenizer/Mod1Model 随采集器拆到 :core:spider，包目录结构原样保留，
+            // 下面的 com/redtv/tv/core/spider/… 白名单条目不用改
+            kotlin.srcDir("../../core/spider/src/main/java")
             kotlin.include(
                 "com/redtv/tv/core/common/VideoNormalizer.kt",
                 "com/redtv/tv/core/common/FilterFeatures.kt",

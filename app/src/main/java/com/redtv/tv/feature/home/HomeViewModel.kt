@@ -13,6 +13,7 @@ import com.redtv.tv.ServiceLocator
 import com.redtv.tv.core.di.AppNoticer
 import com.redtv.tv.core.data.LibraryReadiness
 import com.redtv.tv.core.data.LocalRepository
+import com.redtv.tv.core.data.ProgressItemDto
 import com.redtv.tv.core.data.VideoBriefDto
 import com.redtv.tv.core.util.ErrorClassifier
 import com.redtv.tv.core.util.NetworkMonitor
@@ -21,9 +22,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -49,8 +53,47 @@ class HomeViewModel(private val repository: LocalRepository, private val noticed
     // 保证"开机→按确定→接着看"这条链在焦点落不上来的机器上必然通
     var coldStartHighlight by mutableStateOf(false)
 
-    private val _uiState: MutableStateFlow<HomeUiState> = MutableStateFlow(HomeUiState(isLoading = true))
-    val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
+    // ---- 子状态流：按变化频率与耦合度拆为五条，组合流 uiState 供测试与快照读取兼容 ----
+    // 加载/初始化/错误：变化最频繁，与内容数据无耦合
+    private val _loadingState = MutableStateFlow(HomeLoadingState(isLoading = true))
+    val loadingState: StateFlow<HomeLoadingState> = _loadingState.asStateFlow()
+
+    // 在线状态：断网时翻转，独立一条
+    private val _onlineState = MutableStateFlow(true)
+    val onlineState: StateFlow<Boolean> = _onlineState.asStateFlow()
+
+    // 内容数据：轮播/最新入库/全部影视目录
+    private val _contentState = MutableStateFlow(HomeContentState())
+    val contentState: StateFlow<HomeContentState> = _contentState.asStateFlow()
+
+    // 继续观看：常驻 Flow 实时刷新，独立一条避免内容刷新带动
+    private val _continueWatchState = MutableStateFlow(emptyList<ProgressItemDto>())
+    val continueWatchState: StateFlow<List<ProgressItemDto>> = _continueWatchState.asStateFlow()
+
+    // 提示条与片库重建横幅
+    private val _noticeState = MutableStateFlow(HomeNoticeState())
+    val noticeState: StateFlow<HomeNoticeState> = _noticeState.asStateFlow()
+
+    /**
+     * 组合流：由五条子流 combine 而成，供测试（vm.uiState.value.xxx）与快照读取（viewModel.uiState.value）兼容。
+     * 初始值与原 HomeUiState(isLoading = true) 等价。
+     */
+    val uiState: StateFlow<HomeUiState> = combine(
+        _loadingState, _onlineState, _contentState, _continueWatchState, _noticeState
+    ) { loading, online, content, continueWatch, notice ->
+        HomeUiState(
+            isLoading = loading.isLoading,
+            isInitializing = loading.isInitializing,
+            isOnline = online,
+            featured = content.featured,
+            latest = content.latest,
+            catalogIds = content.catalogIds,
+            continueWatch = continueWatch,
+            errorMessage = loading.errorMessage,
+            notice = notice.notice,
+            libraryRecovery = notice.libraryRecovery
+        )
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, HomeUiState(isLoading = true))
 
     // 片库刷新写回的串行闸：见 refreshCatalog 的 KDoc
     private val catalogRefreshMutex = Mutex()
@@ -81,7 +124,7 @@ class HomeViewModel(private val repository: LocalRepository, private val noticed
             while (isActive) {
                 try {
                     repository.getContinueWatchFlow().collect { list ->
-                        _uiState.update { it.copy(continueWatch = list) }
+                        _continueWatchState.value = list
                     }
                     return@launch
                 } catch (e: CancellationException) {
@@ -94,14 +137,14 @@ class HomeViewModel(private val repository: LocalRepository, private val noticed
         }
         viewModelScope.launch {
             NetworkMonitor.isOnline.collect { online ->
-                _uiState.update { it.copy(isOnline = online) }
+                _onlineState.value = online
             }
         }
         // 下架提示条：详情页/播放器退回时带来的片名在这里落成文案，由 UI 到时 clearNotice
         viewModelScope.launch {
             noticed.videoGoneNotice.collect { title ->
                 val text = title?.let { ErrorClassifier.goneNotice(it, "，已为你返回首页") }
-                _uiState.update { it.copy(notice = text) }
+                _noticeState.update { it.copy(notice = text) }
             }
         }
         // 片库重建横幅：常驻提示，不进上面那条一次性 notice——notice 会被 clearNotice 吃掉，
@@ -109,13 +152,13 @@ class HomeViewModel(private val repository: LocalRepository, private val noticed
         // StateFlow collect 先到当前值（开机时挂横幅），处置完再推 null（当场收掉），不需要额外刷新时机
         viewModelScope.launch {
             noticed.libraryRecoveryNotice.collect { text ->
-                _uiState.update { it.copy(libraryRecovery = text) }
+                _noticeState.update { it.copy(libraryRecovery = text) }
             }
         }
     }
 
     fun clearNotice() {
-        _uiState.update { it.copy(notice = null) }
+        _noticeState.update { it.copy(notice = null) }
         noticed.consumeVideoGoneNotice()
     }
 
@@ -123,7 +166,7 @@ class HomeViewModel(private val repository: LocalRepository, private val noticed
     private fun checkInitialization() {
         viewModelScope.launch {
             if (!repository.isInitialized()) {
-                _uiState.update { it.copy(isLoading = false, isInitializing = true, errorMessage = null) }
+                _loadingState.update { it.copy(isLoading = false, isInitializing = true, errorMessage = null) }
                 var attempt = 0
                 var ready = false
                 while (attempt < INIT_MAX_ATTEMPTS && !repository.isInitialized()) {
@@ -137,7 +180,7 @@ class HomeViewModel(private val repository: LocalRepository, private val noticed
                     if (NetworkMonitor.currentOnline()) noticed.retryInitialize()
                 }
                 if (!repository.isInitialized()) {
-                    _uiState.update {
+                    _loadingState.update {
                         it.copy(
                             isInitializing = false,
                             errorMessage = ErrorClassifier.classify(
@@ -215,22 +258,17 @@ class HomeViewModel(private val repository: LocalRepository, private val noticed
      */
     private suspend fun refreshCatalog(showLoading: Boolean) {
         if (showLoading) {
-            _uiState.update { it.copy(isLoading = true, isInitializing = false, errorMessage = null) }
+            _loadingState.update { it.copy(isLoading = true, isInitializing = false, errorMessage = null) }
         }
         catalogRefreshMutex.withLock {
             // 本地数据库无缓存概念，直接查询
             val startedAt = android.os.SystemClock.elapsedRealtime()
 
             repository.getHomeScreen().onSuccess { data ->
-                _uiState.update { old ->
-                    old.copy(
-                        featured = data.featured,
-                        latest = data.latest,
-                        catalogIds = data.catalogIds,
-                        isLoading = if (showLoading) false else old.isLoading,
-                        continueWatch = if (showLoading) data.continueWatch else old.continueWatch,
-                        errorMessage = if (showLoading) null else old.errorMessage
-                    )
+                _contentState.update { it.copy(featured = data.featured, latest = data.latest, catalogIds = data.catalogIds) }
+                if (showLoading) {
+                    _loadingState.update { it.copy(isLoading = false, errorMessage = null) }
+                    _continueWatchState.value = data.continueWatch
                 }
                 // 目录键单独喂给分页流：整份换新 id 才会触发重建，id 没变时 distinctUntilChanged 把流按住
                 _catalogIds.value = data.catalogIds
@@ -239,7 +277,7 @@ class HomeViewModel(private val repository: LocalRepository, private val noticed
                 }
             }.onFailure { e ->
                 if (showLoading) {
-                    _uiState.update { it.copy(isLoading = false, errorMessage = e.message ?: "加载失败") }
+                    _loadingState.update { it.copy(isLoading = false, errorMessage = e.message ?: "加载失败") }
                 } else {
                     Log.w(TAG, "静默刷新失败，保留当前片库画面", e)
                 }

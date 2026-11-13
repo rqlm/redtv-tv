@@ -36,6 +36,17 @@ class ReleaseLogHygieneGuardTest {
         .firstOrNull { it.isDirectory }
         ?: error("找不到 app 的 src/main，测试须从模块根或仓库根跑")
 
+    // L4 阶段 C：数据层源码已拆到 :core:data。下面的已审清单仍按 core/data/… 书写，
+    // 这里按同一个 rel 在两个模块根上各找一次。
+    private val dataMain: File = listOf(File("../core/data/src/main"), File("core/data/src/main"))
+        .firstOrNull { it.isDirectory }
+        ?: error("找不到 core/data 的 src/main，测试须从模块根或仓库根跑")
+
+    // L4 阶段 D：采集器源码同样已拆出
+    private val spiderMain: File = listOf(File("../core/spider/src/main"), File("core/spider/src/main"))
+        .firstOrNull { it.isDirectory }
+        ?: error("找不到 core/spider 的 src/main，测试须从模块根或仓库根跑")
+
     private val proguard: File = fileAt("proguard-rules.pro", "app/proguard-rules.pro")
     private val appBuild: File = fileAt("build.gradle.kts", "app/build.gradle.kts")
     private val gitignore: File = fileAt("../.gitignore", ".gitignore")
@@ -43,7 +54,11 @@ class ReleaseLogHygieneGuardTest {
     private val hookScript: File = fileAt("../tools/git-hooks/pre-commit", "tools/git-hooks/pre-commit")
 
     private fun src(rel: String): String =
-        File(appMain, "java/com/redtv/tv/$rel").readText(Charsets.UTF_8)
+        listOf(appMain, dataMain, spiderMain)
+            .map { File(it, "java/com/redtv/tv/$rel") }
+            .firstOrNull { it.isFile }
+            ?.readText(Charsets.UTF_8)
+            ?: error("找不到 $rel（app、core/data、core/spider 三个模块根都试过）")
 
     // ---- 方向 1：非关键日志必须被 R8 摘掉 ----
 

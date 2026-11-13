@@ -41,6 +41,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -140,7 +141,11 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     viewModel: HomeViewModel = viewModel(factory = HomeViewModel.Factory)
 ) {
-    val state by viewModel.uiState.collectAsState()
+    val loadingState by viewModel.loadingState.collectAsStateWithLifecycle()
+    val isOnline by viewModel.onlineState.collectAsStateWithLifecycle()
+    val contentState by viewModel.contentState.collectAsStateWithLifecycle()
+    val continueWatchState by viewModel.continueWatchState.collectAsStateWithLifecycle()
+    val noticeState by viewModel.noticeState.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
     // 「全部影视」的卡面按窗口取。这一句要留在外层、不能塞进 else 分支：
     // collectAsLazyPagingItems 里是 remember(this)，条件调用会让它在加载态/错误态与正常态之间来回重建。
@@ -210,8 +215,8 @@ fun HomeScreen(
     // ---- 横向滚动位：滚出视口的 item 会被卸载，组件内 remember 随之复位，所以留在本层 ----
     // 轮播位随轮播职责下沉到 HomeBannerSection（见其 KDoc）；继续观看行的滚动位因回顶按钮也读它、留在本层
     val resumeHScroll = rememberSaveable("resumeHScroll", saver = HorizontalScrollSaver) { ScrollState(0) }
-    LaunchedEffect(state.continueWatch.size, windowFocused) {
-        if (coldStartCandidate && !viewModel.resumeFocusDone && state.continueWatch.isNotEmpty()) {
+    LaunchedEffect(continueWatchState.size, windowFocused) {
+        if (coldStartCandidate && !viewModel.resumeFocusDone && continueWatchState.isNotEmpty()) {
             // 高亮先亮起来，抢焦循环在后台跑：触摸模式下这棵焦点树可以整棵不响应（实测 30 次全部
             // req=ok 却零个节点报到 hasFocus），循环要跑满 ≈19 秒才认输。老人一进首页要看的就这一圈框，
             // 不该为它等 19 秒；焦点真落上来时 onFocusEvent 会把它交棒给真焦点
@@ -288,7 +293,7 @@ fun HomeScreen(
 
     // 焦点落不上来的那一段：把【确定】直接接成"续播最近一部"。挂在这里而不是卡片上的 clickable，是因为
     // 触摸模式下卡片收不到任何按键，只有 Activity 的按键入口还一定工作
-    val resumeFirst = state.continueWatch.firstOrNull()
+    val resumeFirst = continueWatchState.firstOrNull()
     DisposableEffect(viewModel.coldStartHighlight, resumeFirst?.videoId) {
         val first = resumeFirst
         ColdStartResume.action =
@@ -399,8 +404,8 @@ fun HomeScreen(
         )
     }
     // 提示条到点自己消失（下架提示由详情页/播放器退回时点亮，断网提示不走这条——它由网络状态决定去留）
-    LaunchedEffect(state.notice) {
-        if (state.notice != null) {
+    LaunchedEffect(noticeState.notice) {
+        if (noticeState.notice != null) {
             delay(NOTICE_AUTO_DISMISS_MS)
             viewModel.clearNotice()
         }
@@ -515,44 +520,20 @@ fun HomeScreen(
     Box(modifier = Modifier.fillMaxSize()) {
         // 一键回顶：轮播那一格完全滚出视口才出现（贴顶时按它没有意义，还白占一个焦点位）。
         // 断网提示条占掉第 0 格、轮播右移到第 2 格，阈值必须跟着移，否则断网态刚动就冒按钮
-        val bannerItemSlot = if (state.isOnline) BACK_TO_TOP_AFTER_ITEMS else BACK_TO_TOP_AFTER_ITEMS + 1
+        val bannerItemSlot = if (isOnline) BACK_TO_TOP_AFTER_ITEMS else BACK_TO_TOP_AFTER_ITEMS + 1
         val showBackToTop by remember(bannerItemSlot) {
             derivedStateOf { homeListState.firstVisibleItemIndex > bannerItemSlot }
         }
         when {
-            state.isInitializing -> Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-                modifier = Modifier.fillMaxSize()
-            ) {
-                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                Text(
-                    text = "正在初始化片库...",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.padding(top = 16.dp)
-                )
-                Text(
-                    text = if (state.isOnline) "首次启动需要采集数据，请稍候"
-                    else "网络未连接，连网后将自动继续采集",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp)
-                )
-            }
-
-            state.isLoading -> CircularProgressIndicator(
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.align(Alignment.Center)
-            )
-
-            state.errorMessage != null -> ErrorHint(
-                message = state.errorMessage ?: "加载失败",
+            loadingState.isInitializing -> HomeInitializingView(isOnline)
+            loadingState.isLoading -> HomeLoadingView()
+            loadingState.errorMessage != null -> HomeErrorView(
+                message = loadingState.errorMessage ?: "加载失败",
                 onRetry = viewModel::retryLoad
             )
 
             else -> {
-                val rowCount = HomeGrid.gridRowCount(state.catalogIds.size)
+                val rowCount = HomeGrid.gridRowCount(contentState.catalogIds.size)
                 // 整页一个 LazyColumn：组合数与片库大小彻底解耦（改造前 876 部全组合＝55.5MB 底座）。
                 // 横向 24dp 仍由各 item 自带（contentPadding 只给底部，否则和区块自带的 24dp 叠成双重缩进）
                 LazyColumn(
@@ -561,7 +542,7 @@ fun HomeScreen(
                     modifier = Modifier.fillMaxSize()
                 ) {
                     // 断网只影响海报与播放，本地片库照常浏览：顶部提示条告知，不拦路
-                    if (!state.isOnline) {
+                    if (!isOnline) {
                         item(key = "offlineNotice") {
                             NoticeBanner(
                                 text = "网络已断开，海报与播放暂不可用，影视列表仍可正常浏览",
@@ -598,17 +579,17 @@ fun HomeScreen(
                         // 轮播的滚动位/页宽/焦点态/挂载态/离开页码 + 自动轮换与恢复贴位两条副作用
                         // 已随轮播职责整体下沉到 HomeBannerSection 的 remember，这里只做接线
                         HomeBannerSection(
-                            videos = state.featured,
+                            videos = contentState.featured,
                             onVideoClick = onVideoClick,
                             bannerFocusMod = focusMod("banner"),
                             modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp)
                         )
                     }
 
-                    if (state.continueWatch.isNotEmpty()) {
+                    if (continueWatchState.isNotEmpty()) {
                         item(key = HomeRowCenter.ITEM_CONTINUE_WATCH) {
                             ContinueWatchRow(
-                                items = state.continueWatch,
+                                items = continueWatchState,
                                 onResume = onResumeWatch,
                                 // 每张卡各备一个请求器：回顶那一下要按横向滚动位挑「当前完整可见那张」（#361）。
                                 // 第 0 张仍交回 resumeFocusRequester，冷启动那条分支一个字不动
@@ -628,7 +609,7 @@ fun HomeScreen(
 
                     item(key = HomeRowCenter.ITEM_LATEST) {
                         HomeLatestSection(
-                            videos = state.latest,
+                            videos = contentState.latest,
                             onVideoClick = onVideoClick,
                             focusMod = focusMod,
                             latestFirstFocusRequester = latestFirstFocusRequester,
@@ -636,13 +617,13 @@ fun HomeScreen(
                         )
                     }
 
-                    if (state.catalogIds.isNotEmpty()) {
+                    if (contentState.catalogIds.isNotEmpty()) {
                         // 逐像素对齐改造前：AllVideosGrid 外层 padding(horizontal=24, vertical=24)
                         // + 标题自身 padding(top=20, bottom=8) ⇒ 标题上边距 24+20=44，标题到第一行 8，
                         // 最后一行到下边距 24；行与行之间原来靠 spacedBy(16)，现在逐行自己补
                         item(key = "gridTitle") {
                             Text(
-                                text = "全部影视 (${state.catalogIds.size}部)",
+                                text = "全部影视 (${contentState.catalogIds.size}部)",
                                 style = MaterialTheme.typography.headlineSmall,
                                 color = MaterialTheme.colorScheme.onBackground,
                                 modifier = Modifier
@@ -660,7 +641,7 @@ fun HomeScreen(
                             // 这一行的格子：id 来自全量目录（序/滤/计数都由它权威决定），卡面按全局下标
                             // 从分页数据里现取。取到占位（还没加载）也照样顶上这一格——行高与列位不变，
                             // 下一帧卡面到位即换，用户看到的只是那一格先露一帧灰底（O2 裁定）
-                            val cards = HomeGrid.rowSlice(state.catalogIds, rowIndex).mapIndexed { column, id ->
+                            val cards = HomeGrid.rowSlice(contentState.catalogIds, rowIndex).mapIndexed { column, id ->
                                 catalogItems[HomeGrid.cardIndex(rowIndex, column)]
                                     ?: VideoBriefDto.placeholder(id)
                             }
@@ -695,22 +676,7 @@ fun HomeScreen(
         // 提示条浮在首页顶部而不是随列表滚走：退回首页时焦点会恢复到上次那张卡片并把页面滚下去，
         // 跟着滚走的提示条等于没提示，用户只会以为 App 莫名其妙回了首页
         // 两条叠着一列：片库重建那条常驻、下架那条会被消费掉，谁在都不会让另一条挪位
-        Column(modifier = Modifier.align(Alignment.TopCenter)) {
-            state.libraryRecovery?.let { text ->
-                NoticeBanner(
-                    text = text,
-                    modifier = Modifier.padding(start = 24.dp, end = 160.dp, top = 12.dp, bottom = 0.dp)
-                )
-            }
-            state.notice?.let { text ->
-                NoticeBanner(
-                    text = text,
-                    modifier = Modifier
-                        // 右侧留出设置按钮的位子，两条都贴顶就会叠在一起
-                        .padding(start = 24.dp, end = 160.dp, top = 12.dp, bottom = 12.dp)
-                )
-            }
-        }
+        HomeNoticeOverlay(noticeState, Modifier.align(Alignment.TopCenter))
 
         // 右下角悬浮，避开顶部提示条；回顶后焦点交回续播第一张卡，别让它落在即将消失的按钮上
         // 悬浮件不在几何搜索候选里，进出都只能自己接：入口由每行最后一张卡的 right 边挂，出口见下面 onPreviewKeyEvent
@@ -1202,6 +1168,69 @@ private fun NoticeBanner(text: String, modifier: Modifier = Modifier) {
                 text = text,
                 style = MaterialTheme.typography.bodyMedium,
                 color = Color(0xFFE6A23C)
+            )
+        }
+    }
+}
+
+/** 首次启动采集中：整页居中，含进度指示与上下文文案（断网时提示连网后自动继续） */
+@Composable
+private fun HomeInitializingView(isOnline: Boolean) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = Modifier.fillMaxSize()
+    ) {
+        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+        Text(
+            text = "正在初始化片库...",
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.padding(top = 16.dp)
+        )
+        Text(
+            text = if (isOnline) "首次启动需要采集数据，请稍候"
+            else "网络未连接，连网后将自动继续采集",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 8.dp)
+        )
+    }
+}
+
+/** 加载中：仅一个居中进度指示器 */
+@Composable
+private fun HomeLoadingView() {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+    }
+}
+
+/** 加载失败：错误文案 + 重试按钮 */
+@Composable
+private fun HomeErrorView(message: String, onRetry: () -> Unit) {
+    ErrorHint(message = message, onRetry = onRetry)
+}
+
+/**
+ * 浮动提示条覆盖层：贴顶居中，不随列表滚动。
+ * 片库重建（常驻）与下架（一次性）两条叠在同一列，谁在都不会让另一条挪位。
+ */
+@Composable
+private fun HomeNoticeOverlay(state: HomeNoticeState, modifier: Modifier) {
+    Column(modifier = modifier) {
+        state.libraryRecovery?.let { text ->
+            NoticeBanner(
+                text = text,
+                modifier = Modifier.padding(start = 24.dp, end = 160.dp, top = 12.dp, bottom = 0.dp)
+            )
+        }
+        state.notice?.let { text ->
+            NoticeBanner(
+                text = text,
+                modifier = Modifier
+                    // 右侧留出设置按钮的位子，两条都贴顶就会叠在一起
+                    .padding(start = 24.dp, end = 160.dp, top = 12.dp, bottom = 12.dp)
             )
         }
     }

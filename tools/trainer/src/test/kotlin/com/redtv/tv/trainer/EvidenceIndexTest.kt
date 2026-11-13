@@ -67,7 +67,7 @@ class EvidenceIndexTest {
     @Test
     fun `归一口径与 app 侧 SynopsisGate 逐字同源`() {
         // 漂了就会出现"电脑按一种键查证据、盒子按另一种键"，两份索引静默错开
-        val app = trainerRepoFile("app/src/main/java/com/redtv/tv/core/spider/SynopsisGate.kt").readText()
+        val app = trainerRepoFile("core/spider/src/main/java/com/redtv/tv/core/spider/SynopsisGate.kt").readText()
         val ours = trainerRepoFile(
             "tools/trainer/src/main/kotlin/com/redtv/tv/trainer/ReviewEvidence.kt"
         ).readText()

@@ -43,13 +43,19 @@ class PlayerViewModel(
     )
     val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
 
-    /** 本集内已确认不可播的线路，自动换源时跳过 */
-    private val failedLines = mutableSetOf<String>()
+    /**
+     * 单条线路的失败记录：判死 + 失败计数 + 退避冷却截止。三格原本各存一份，
+     * prune 要手工对账三个容器，极易出现"判死表里有、冷却表里没有"的错配；
+     * 合并为一条记录后状态同源，换线/重试时整体 clear 即复位。
+     */
+    private data class LineFailure(
+        val count: Int,
+        val cooldownUntilMs: Long,
+    )
 
-    /** 线路失败计数：换线/重试后重置，指数退避冷却用 */
-    private val lineFailCounts = mutableMapOf<String, Int>()
-    /** 线路判死后这条线路的冷却上限（elapsedRealtime），冷却期内不可再被自动换系选中 */
-    private val lineFailCooldownUntilMs = mutableMapOf<String, Long>()
+    /** 本集内已判死或处于退避冷却的线路，key=lineKey（判死表与冷却表 key 集合恒等） */
+    private val lineFailures = mutableMapOf<String, LineFailure>()
+
     /** 最近一次向后端降权上报的时间，避免同一线路失败刷屏连打 */
     private val lastLineFailAtMs = mutableMapOf<String, Long>()
     // 退避/冷却/上报节流的字面量原先散落为私有字段，现收敛到 policy（见 PlayerPolicy.DEFAULT），
@@ -148,9 +154,7 @@ class PlayerViewModel(
 
     /** 用户主动起播/切集/重试：失败线路记录清零，每条线路都再给一次机会 */
     fun play(episodeIndex: Int, resumeSec: Int = 0) {
-        failedLines.clear()
-        lineFailCounts.clear()
-        lineFailCooldownUntilMs.clear()
+        lineFailures.clear()
         lastLineFailAtMs.clear()
         if (!detailLoaded) {
             // 错误页【重试】与遥控器【确定】的唯一入口：详情从没读到过就先重读一次
@@ -284,10 +288,8 @@ class PlayerViewModel(
                     // 这条线路真的播通了：清掉它此前留下的退避/冷却记录，下次还可能选到它
                     val routedLine = _uiState.value.lineKey
                     if (routedLine != null) {
-                        lineFailCounts.remove(routedLine)
-                        lineFailCooldownUntilMs.remove(routedLine)
+                        lineFailures.remove(routedLine)
                         lastLineFailAtMs.remove(routedLine)
-                        failedLines.remove(routedLine)
                     }
                     _uiState.update {
                         it.copy(streamUrl = playInfo.playUrl, isLoading = false, resumeSec = resumeSec)
@@ -310,16 +312,15 @@ class PlayerViewModel(
         val now = System.currentTimeMillis()
         pruneExpiredLineCooldown(now)
         if (failed != null) {
-            failedLines += failed
             // 远端线路退避：失败次数递增 -> 指数冷却窗（封顶 5 分钟），冷却期内不自动再选这条线
-            val failCount = (lineFailCounts[failed] ?: 0) + 1
-            lineFailCounts[failed] = failCount
+            val failCount = (lineFailures[failed]?.count ?: 0) + 1
             val backoff = computeLineBackoffMs(failCount)
-            lineFailCooldownUntilMs[failed] = now + backoff
+            lineFailures[failed] = LineFailure(failCount, now + backoff)
             Log.w(TAG, "线路进入退避加速冷却: $failed 已失败${failCount}次 冷却${backoff / 1000}秒")
             reportLineFailIfNeeded(failed, now, certRejected)
         }
-        val candidates = s.lines.filter { it.lineKey !in failedLines && !isLineInCooldown(it.lineKey, now) }
+        // 判死表与冷却表 key 集合恒等：一条记录同时表达"已判死"与"冷却中"，未记录即可选
+        val candidates = s.lines.filter { lineFailures[it.lineKey] == null }
         val next = candidates.firstOrNull { line ->
             line.episodes.any { it.episodeIndex == episodeIndex }
         }
@@ -332,7 +333,7 @@ class PlayerViewModel(
             } else {
                 "本集暂无其他线路可播，请按返回键返回选集"
             }
-            Log.w(TAG, "换线终止: 集=$episodeIndex 候选线路=${candidates.size} 已判死=${failedLines.size} 文案=$fallback")
+            Log.w(TAG, "换线终止: 集=$episodeIndex 候选线路=${candidates.size} 已判死=${lineFailures.size} 文案=$fallback")
             abandonWith(null, fallback, noPlayableLine = allDead, failure = if (allDead) PlayerFailureState.ALL_LINES_FAILED else null)
             return false
         }
@@ -358,16 +359,10 @@ class PlayerViewModel(
         return exponential.coerceAtMost(policy.lineFailBackoffMaxMs)
     }
 
-    private fun isLineInCooldown(lineKey: String, now: Long): Boolean {
-        val until = lineFailCooldownUntilMs[lineKey] ?: return false
-        return now < until
-    }
-
     private fun pruneExpiredLineCooldown(now: Long) {
-        val expired = lineFailCooldownUntilMs.filterValues { it <= now }.keys
+        val expired = lineFailures.filterValues { it.cooldownUntilMs <= now }.keys
         for (lineKey in expired) {
-            lineFailCooldownUntilMs.remove(lineKey)
-            failedLines.remove(lineKey)
+            lineFailures.remove(lineKey)
         }
     }
 
