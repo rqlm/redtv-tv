@@ -110,6 +110,12 @@ android {
     }
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        // JUnit5 的多个 jar 各自带一份 META-INF/LICENSE.md，androidTest 合并 Java 资源时冲突：
+        // 2 files found with path 'META-INF/LICENSE.md'（实测会直接让 connectedDebugAndroidTest 起不来）。
+        // 测试资源里的许可文本不参与运行，排除后取第一份即可。
+        resources.excludes += "/META-INF/LICENSE.md"
+        // 同一批 JUnit5 依赖还各带一份 META-INF/LICENSE-notice.md（实测 6 份）
+        resources.excludes += "/META-INF/LICENSE-notice.md"
         // opencc4j 的 toSimple 只用 STPhrases/STCharacters（JVM 实测剔除后转换结果一致），这两个高频词典不参与转换
         resources.excludes += "nlp/word_freq_dict.txt"
         resources.excludes += "nlp/chinese_ts_char.txt"
@@ -182,8 +188,9 @@ dependencies {
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.test.core)
-    // UI 测试桩 ViewModel 依赖（LocalRepository 是 class，必须 mock）
-    androidTestImplementation(libs.io.mockk.mockk)
+    // UI 测试用真实仓库 + FakeAppNoticer 驱动，不再声明 mockk：
+    // 设备端 mockk 需自附加 JVMTI agent，emulator-5554 实测报
+    // IOException: Native-bridge agents unsupported: libmockkjvmtiagent.so
     // ui-test-manifest 提供测试用 Activity，仅 debug 生效，不进 release
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 }

@@ -1,28 +1,31 @@
 package com.redtv.tv.feature.home
 
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.redtv.tv.core.data.HomeScreenDto
 import com.redtv.tv.core.data.LocalRepository
-import com.redtv.tv.core.di.AppNoticer
-import io.mockk.coEvery
-import io.mockk.every
-import io.mockk.mockk
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.flowOf
+import com.redtv.tv.core.di.FakeAppNoticer
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * M3：首页渲染回归。
+ * 首页渲染 / 滚动 / 焦点回归。
  *
- * 离线驱动：不依赖真实网络与真实片库。LocalRepository 是 class，用 mockk(relaxed) 桩；
- * AppNoticer 是接口，桩 libraryReady=true 让迁移门禁立即放行，首页进入内容态。
- * 验证首页进入内容态后渲染"全部影视"表头，不崩溃。
+ * 用设备上真实的一份库（Room `createFromAsset` 预置片库）驱动，不再 mock 仓库：
+ * mockk 的设备端实现要自附加 JVMTI agent，本机 emulator-5554 实测
+ * `Native-bridge agents unsupported: libmockkjvmtiagent.so`，整个测试类初始化即失败。
+ * 预置库让"有片可滚"成为确定性前提，读路径也不写库，测试之间互不影响。
  */
 @RunWith(AndroidJUnit4::class)
 class HomeScreenComposeTest {
@@ -30,37 +33,104 @@ class HomeScreenComposeTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private fun buildViewModel(): HomeViewModel {
-        val repo = mockk<LocalRepository>(relaxed = true)
-        // 跳过首启初始化重试循环，直接进内容态
-        coEvery { repo.isInitialized() } returns true
-        coEvery { repo.getHomeScreen() } returns Result.success(
-            HomeScreenDto(catalogIds = listOf(1L, 2L, 3L))
+    private fun buildViewModel(): HomeViewModel =
+        HomeViewModel(
+            LocalRepository(ApplicationProvider.getApplicationContext()),
+            FakeAppNoticer(ready = true)
         )
-        every { repo.getContinueWatchFlow() } returns flowOf(emptyList())
-        coEvery { repo.catalogCards(any()) } returns emptyList()
 
-        val noticed = mockk<AppNoticer>(relaxed = true)
-        every { noticed.libraryReady } returns MutableStateFlow(true)
-
-        return HomeViewModel(repo, noticed)
-    }
-
-    @Test
-    fun homeScreen_rendersCatalogHeaderAndScrollsWithoutCrash() {
+    private fun setHomeScreen(viewModel: HomeViewModel, onOpenSettings: () -> Unit = {}) {
         composeRule.setContent {
             HomeScreen(
                 onVideoClick = {},
                 onResumeWatch = { _, _, _ -> },
-                onOpenSettings = {},
-                viewModel = buildViewModel()
+                onOpenSettings = onOpenSettings,
+                viewModel = viewModel
             )
         }
+    }
 
-        // 等待首页进入内容态，渲染"全部影视"表头
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithText("全部影视", substring = true).fetchSemanticsNodes().isNotEmpty()
+    /**
+     * 等首页离开加载态并渲染出页头（设置入口与标题同格）。
+     *
+     * 注意不能等「全部影视」：它是网格分区标题，在平板竖屏下位于轮播 + 两条横向栏之后，
+     * 首帧不在视口内（LazyColumn 不组合屏外 item），等它只会超时。页头才是首帧可见的稳定锚点。
+     */
+    private fun awaitHomeReady(viewModel: HomeViewModel) {
+        composeRule.waitUntil(timeoutMillis = 60_000) {
+            viewModel.loadingState.value.isLoading.not() ||
+                viewModel.uiState.value.errorMessage != null
         }
-        composeRule.onNodeWithText("全部影视", substring = true).assertIsDisplayed()
+        composeRule.waitUntil(timeoutMillis = 30_000) {
+            composeRule.onAllNodesWithText("设置").fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
+    fun homeScreen_rendersHeaderWithoutCrash() {
+        val viewModel = buildViewModel()
+        setHomeScreen(viewModel)
+
+        awaitHomeReady(viewModel)
+        composeRule.onNodeWithText("设置").assertIsDisplayed()
+    }
+
+    /** 滚动用例 1：滚到网格深处后页头被回收，再滚回顶部能重新组合（拆行后虚拟化仍生效） */
+    @Test
+    fun homeScreen_deepScrollDisposesHeaderAndRestoresItOnReturn() {
+        val viewModel = buildViewModel()
+        setHomeScreen(viewModel)
+        awaitHomeReady(viewModel)
+
+        composeRule.onNode(hasScrollToIndexAction()).performScrollToIndex(40)
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("设置").fetchSemanticsNodes().isEmpty()
+        }
+
+        composeRule.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("设置").fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    /** 滚动用例 2：滚过轮播后出现"回到顶部"，点击后按钮消失（回顶链路可执行） */
+    @Test
+    fun homeScreen_backToTopAppearsAfterScrollAndHidesAfterClick() {
+        val viewModel = buildViewModel()
+        setHomeScreen(viewModel)
+        awaitHomeReady(viewModel)
+
+        composeRule.onNode(hasScrollToIndexAction()).performScrollToIndex(40)
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("回到顶部").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeRule.onNodeWithText("回到顶部").performClick()
+
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText("回到顶部").fetchSemanticsNodes().isEmpty()
+        }
+    }
+
+    /**
+     * 焦点用例：页头设置入口必须是遥控器可达的聚焦点（暴露 RequestFocus 语义），点击回传设置回调。
+     *
+     * 这里断言"可聚焦契约"而不是真实抢焦后 `lastFocusedKey` 落地：本机 emulator-5554 触控模式下
+     * 窗口焦点不交给测试 Activity，RequestFocus 与 D-pad 注入都不会产生焦点事件（实测两条路径均 10s 超时）。
+     * 真实焦点落点的行为由 HomeRailFocus / HomeBackToTopFocus / HomeGrid 的 JVM 单测钉住。
+     */
+    @Test
+    fun homeScreen_settingsChipIsFocusableAndRoutesClick() {
+        val viewModel = buildViewModel()
+        var opened = false
+        setHomeScreen(viewModel, onOpenSettings = { opened = true })
+        awaitHomeReady(viewModel)
+
+        composeRule.onNodeWithText("设置").assert(
+            SemanticsMatcher.keyIsDefined(SemanticsActions.RequestFocus)
+        )
+
+        composeRule.onNodeWithText("设置").performClick()
+        assertTrue("点击设置入口没有回调 onOpenSettings", opened)
     }
 }
