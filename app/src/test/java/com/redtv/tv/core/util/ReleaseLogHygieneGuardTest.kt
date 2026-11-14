@@ -325,6 +325,12 @@ class ReleaseLogHygieneGuardTest {
      */
     @Test
     fun `装到 git 的 pre-commit 不许又变回空壳`() {
+        // CI 的 checkout 会建 .git/hooks 目录但只放 *.sample，装钩子是每台开发机自己的事；
+        // 这里验的是“本机真挂了钩子”，在 CI 上跳过，否则会把无钩子的 Runner 误判成红。
+        Assume.assumeFalse(
+            "CI 环境不安装本机钩子，跳过安装态校验",
+            System.getenv("CI").equals("true", ignoreCase = true)
+        )
         Assume.assumeTrue(
             "不是 git 检出（无 .git/hooks），跳过安装态校验",
             File("../.git/hooks").isDirectory || File(".git/hooks").isDirectory
