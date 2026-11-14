@@ -1,3 +1,5 @@
+import org.gradle.api.tasks.testing.Test
+
 // 离线仓库里只有 kotlin-gradle-plugin 本体、没有 org.jetbrains.kotlin.jvm 的 plugin marker，
 // plugins 块按 id 解析会失败；改走 buildscript classpath（同一版本，不引新依赖）。
 buildscript {
@@ -17,4 +19,14 @@ buildscript {
 plugins {
     alias(libs.plugins.android.application) apply false
     alias(libs.plugins.kotlin.android) apply false
+}
+
+// mockk 在 JDK 9+ 默认禁止自附加，ByteBuddy 会改起一个外部进程完成 attach；
+// 该子进程起不来时（受限环境/CI 无对应 JDK 可执行路径），测试类初始化直接失败，
+// 同一批用例在 debug 变体绿、release 变体整类红。允许自附加后 attach 在测试 JVM 内完成，
+// 与外界能否起子进程无关——这是跑全模块 test（含 release 变体）的前提。
+subprojects {
+    tasks.withType<Test>().configureEach {
+        jvmArgs("-Djdk.attach.allowAttachSelf=true")
+    }
 }

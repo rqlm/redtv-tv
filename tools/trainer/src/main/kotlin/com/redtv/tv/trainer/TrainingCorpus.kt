@@ -64,7 +64,9 @@ object TrainingCorpus {
     const val PATH_RULING = "app/src/test/resources/ruling_fixture.tsv"
     const val PATH_LABELS = "docs/superpowers/specs/evidence/2026-10-12-mod1/labels.tsv"
     const val PATH_DB = "app/src/main/assets/redtv.db"
-    const val PATH_OUT = "app/src/test/resources/mod1_corpus.tsv"
+    // L4 拆分后教材派生表随采集器测试落到 core:spider，spider 侧 Mod1Artifacts.CORPUS_REL 是同一路径：
+    // 两边必须一致，否则 train 写回旧位置、spider 读新位置（或反之），门禁只会在真跑时红。
+    const val PATH_OUT = "core/spider/src/test/resources/mod1_corpus.tsv"
 
     const val LAYER_POS = "pos"
     const val LAYER_1 = "neg1"

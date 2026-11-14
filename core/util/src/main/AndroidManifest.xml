@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- NetworkMonitor 靠连接状态判断在线/离线（registerDefaultNetworkCallback、
+         getActiveNetworkInfo、getNetworkCapabilities）。权限声明必须落在用到它的模块里，
+         否则 lint 的 MissingPermission 检查拿不到依据；App 侧同名声明在合并时会去重。 -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+</manifest>

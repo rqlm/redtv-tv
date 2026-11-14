@@ -1,12 +1,21 @@
 name: CI
 
-# 日常门禁：只做 lint、单元测试和 debug 组装，不接触正式签名。
+# 日常门禁：lint、单元测试（全模块）与 debug 组装，不接触正式签名。
 # 正式签名包由 release.yml 在受保护分支/标签上构建，密钥通过 GitHub Encrypted Secrets 注入。
+#
+# 覆盖范围（MT-03）：过去只跑 :app 的两个单测任务，core:data / core:spider / tools:trainer
+# 的回归可以被直接合入。现在 `test` 会聚合所有模块（Android 模块含 debug+release 两个变体，
+# JVM 模块含 trainer），lint 也按模块全跑；报告按模块目录落盘并整体上传。
 on:
   push:
     branches: [main, master, develop]
   pull_request:
     branches: [main, master, develop]
+  # nightly：每天 UTC 18:00（北京时间 02:00）跑一轮，含 UI（instrumented）用例。
+  # 定时任务只会在默认分支上触发。
+  schedule:
+    - cron: '0 18 * * *'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -20,7 +29,7 @@ jobs:
     # 保留原 job id/name，避免破坏分支保护里已配置的必需检查上下文
     name: Lint + Test + Assemble
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -34,34 +43,47 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      # lintRelease 门禁：只看 error 是否为 0（warning 不阻断）。
+      # lintRelease 门禁：只看 error 是否为 0（warning 不阻断）。按任务名全仓选择，
+      # app 与各 library 模块都会跑；--continue 保证某个模块失败时其余模块仍产出报告。
       # 签名守卫只拦 assembleRelease/bundleRelease，lint 变体任务不打包，无需密钥。
-      - name: Lint release
-        run: ./gradlew :app:lintRelease --no-daemon --stacktrace
+      - name: Lint release (all modules)
+        run: ./gradlew lintRelease --no-daemon --stacktrace --continue
 
-      - name: Unit tests (debug + release)
-        run: ./gradlew :app:testDebugUnitTest :app:testReleaseUnitTest --no-daemon --stacktrace
+      # `test` 是 AGP 的聚合任务：Android 模块跑 debug+release 两套单测，JVM 模块（tools:trainer）
+      # 跑自己的 test。CI 是全新工作区，任务本就不该命中 UP-TO-DATE；真正能让用例不跑却变绿的是
+      # setup-gradle 回放的构建缓存，所以这里显式 --no-build-cache（不走 --rerun-tasks：那会把
+      # 全部编译/codegen 也重跑一遍，在 2C 的 runner 上既慢又容易吃满内存）。
+      # --continue 让失败模块不遮住其他模块的结果，报告才能一次收齐。
+      - name: Unit tests (all modules)
+        run: ./gradlew test --no-daemon --stacktrace --continue --no-build-cache
 
       # 日常 CI 只验证可组装性；正式签名包见 release.yml。
       # 这样 fork/PR 等无密钥环境不会因任务图守卫（app/build.gradle.kts）而必红。
       - name: Assemble debug
-        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
 
-      - name: Upload lint report
+      - name: Upload lint reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: lint-release-report
-          path: app/build/reports/lint-results-release.*
+          name: lint-reports
+          path: |
+            "**/build/reports/lint-results-*.html"
+            "**/build/reports/lint-results-*.xml"
+            "**/build/reports/lint-results-*.txt"
           if-no-files-found: ignore
           retention-days: 14
 
+      # 同时收 HTML 与 JUnit XML：HTML 给人看，XML 带模块/用例全名，失败时能直接定位到
+      # 「哪个模块的哪个类哪个方法」，不用下载整棵报告树去翻。
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: test-reports
-          path: app/build/reports/tests/
+          path: |
+            "**/build/reports/tests/"
+            "**/build/test-results/"
           if-no-files-found: ignore
           retention-days: 14
 
@@ -73,3 +95,59 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7
+
+  # UI（instrumented）用例：默认不在 PR 上跑（要起模拟器，成本高）。
+  # 触发条件：nightly、手动 workflow_dispatch、或 PR 打上 `run-ui-tests` 标签。
+  ui-tests:
+    name: UI tests (emulator)
+    if: >
+      github.event_name == 'schedule' ||
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' &&
+       contains(github.event.pull_request.labels.*.name, 'run-ui-tests'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      # GitHub 托管 Runner 需显式放开 KVM，模拟器才能以硬件加速启动
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # -Pmod1.abix86=true：交付包只带 arm64-v8a/armeabi-v7a，x86_64 模拟器装不上，
+      # 这个开关只在验证构建里追加 x86_64（见 app/build.gradle.kts），不产出交付件。
+      - name: Run instrumented tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 28
+          target: default
+          arch: x86_64
+          profile: pixel
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: ./gradlew :app:connectedDebugAndroidTest -Pmod1.abix86=true --no-daemon --stacktrace
+
+      - name: Upload UI test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: androidtest-reports
+          path: |
+            app/build/reports/androidTests/
+            app/build/outputs/androidTest-results/
+          if-no-files-found: ignore
+          retention-days: 14

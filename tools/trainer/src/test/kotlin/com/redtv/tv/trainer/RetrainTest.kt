@@ -21,7 +21,7 @@ class RetrainTest {
     private val goodStdout = """
         textbook=含层② pos=871 neg=210 features=1500
         model=app/src/main/assets/filter_model.txt bytes=46011 md5=9c2b178b06425d4f10a924eb8eeae58e
-        corpus=app/src/test/resources/mod1_corpus.tsv
+        corpus=core/spider/src/test/resources/mod1_corpus.tsv
         keep-veto keeps=29 purgeHits=0
         report=docs/superpowers/specs/evidence/2026-10-13-mod1/backtest.md
     """.trimIndent()

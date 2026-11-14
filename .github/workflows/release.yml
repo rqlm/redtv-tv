@@ -47,12 +47,13 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      # 全模块 lint/单测：发布门的检查范围必须与 ci.yml 一致，不能只验 :app
       # lintRelease 不打包，签名守卫只拦 assembleRelease/bundleRelease，本 job 无需密钥
-      - name: Lint release
-        run: ./gradlew :app:lintRelease --no-daemon --stacktrace
+      - name: Lint release (all modules)
+        run: ./gradlew lintRelease --no-daemon --stacktrace
 
-      - name: Unit tests
-        run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
+      - name: Unit tests (all modules)
+        run: ./gradlew test --no-daemon --stacktrace
 
   build-release:
     name: Build signed release
