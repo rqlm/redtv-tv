@@ -31,9 +31,10 @@ val signingProps: Map<String, String> = if (signingPropsFile.isFile) {
 // 不回落到 debug 证书，也不产出未签名包（历史事故：未签名包装机报"安装包解析失败"）。
 if (signingProps.isEmpty()) {
     gradle.taskGraph.whenReady {
-        val wantsRelease = allTasks.any {
-            (it.name.startsWith("assemble") || it.name.startsWith("bundle")) && it.name.endsWith("Release")
-        }
+        // 只认真正的 release 打包任务。不能用 `startsWith(assemble|bundle) && endsWith(Release)`：
+        // 那会误命中 bundleLibCompileToJarRelease / bundleLibRuntimeToJarRelease 等
+        // release 变体中间任务，导致 lintRelease、testReleaseUnitTest 在没有密钥的 CI 上必红。
+        val wantsRelease = allTasks.any { it.name == "assembleRelease" || it.name == "bundleRelease" }
         if (wantsRelease) {
             throw GradleException(
                 "release 缺少正式签名配置：$signingPropsFile 不存在。" +

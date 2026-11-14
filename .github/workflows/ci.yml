@@ -34,12 +34,10 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      # 门禁：只看 error 是否为 0（warning 不阻断）。
-      # 用 lintDebug 而非 lintRelease：后者的任务图会带入 release 变体任务，
-      # 在无签名的干净 Runner 上会触发 app/build.gradle.kts 的签名守卫。
-      # release 包的 lint 由 build-release 中 assembleRelease 的 lintVitalRelease 承担。
-      - name: Lint debug
-        run: ./gradlew :app:lintDebug --no-daemon --stacktrace
+      # lintRelease 门禁：只看 error 是否为 0（warning 不阻断）。
+      # 签名守卫只拦 assembleRelease/bundleRelease，lint 变体任务不打包，无需密钥。
+      - name: Lint release
+        run: ./gradlew :app:lintRelease --no-daemon --stacktrace
 
       - name: Unit tests (debug + release)
         run: ./gradlew :app:testDebugUnitTest :app:testReleaseUnitTest --no-daemon --stacktrace
@@ -53,8 +51,8 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: lint-debug-report
-          path: app/build/reports/lint-results-debug.*
+          name: lint-release-report
+          path: app/build/reports/lint-results-release.*
           if-no-files-found: ignore
           retention-days: 14
 

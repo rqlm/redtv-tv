@@ -47,10 +47,9 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      # 本 job 无签名材料：lintRelease 会带入 release 变体任务并触发签名守卫，
-      # 故此处用 lintDebug；release 包的 lint 由 build-release 的 assembleRelease 覆盖。
-      - name: Lint debug
-        run: ./gradlew :app:lintDebug --no-daemon --stacktrace
+      # lintRelease 不打包，签名守卫只拦 assembleRelease/bundleRelease，本 job 无需密钥
+      - name: Lint release
+        run: ./gradlew :app:lintRelease --no-daemon --stacktrace
 
       - name: Unit tests
         run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
