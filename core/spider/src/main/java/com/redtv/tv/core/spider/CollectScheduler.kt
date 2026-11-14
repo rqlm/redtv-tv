@@ -5,14 +5,17 @@ import androidx.work.BackoffPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
+import com.redtv.tv.core.data.CollectSchedulePort
 import java.util.concurrent.TimeUnit
 
 /**
  * 采集触发口：不再固定凌晨 4 点跑，改成"用户看得稳了才顺手采集"。
  * 完整一轮至少间隔 6 小时，同一时刻只会有一张工单在排。
  * 一轮装不进一个工单（系统对单个 job 有 600 秒硬限时），跑不完的段之间靠这里存的断点接续，见 CollectRound。
+ *
+ * 实现 [CollectSchedulePort]：播放页只认 `core:data` 的端口，不再直接引用本 object（AR-03）。
  */
-object CollectScheduler {
+object CollectScheduler : CollectSchedulePort {
 
     private const val WORK_NAME = "idle_collect"
     private const val PREFS = "collect"
@@ -26,7 +29,7 @@ object CollectScheduler {
     /** 一轮采集跨段的中间态（跑完哪些源、正在跑的那半截停在第几页）：整轮跑完即清空 */
     private const val KEY_ROUND = "round_state"
 
-    fun scheduleIfIdle(context: Context) {
+    override fun scheduleIfIdle(context: Context) {
         val prefs = prefs(context)
         val interval = if (prefs.getBoolean(KEY_PARTIAL, false)) CATCH_UP_INTERVAL_MS else MIN_INTERVAL_MS
         if (System.currentTimeMillis() - prefs.getLong(KEY_LAST, 0L) < interval) return

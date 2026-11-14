@@ -1,13 +1,16 @@
 package com.redtv.tv.core.spider
 
 import android.os.SystemClock
+import com.redtv.tv.core.data.PlaybackPort
 import kotlinx.coroutines.delay
 
 /**
  * 采集让路闸门：正在稳定看片时给播放让路，用户按键/正在缓冲就暂停推进采集。
  * 没人看片（手动触发、后台补采）时不拦，保持原有吞吐。
+ *
+ * 实现 [PlaybackPort]：播放页只认 `core:data` 的端口，不再直接引用本 object（AR-03）。
  */
-object PlaybackGate {
+object PlaybackGate : PlaybackPort {
 
     /** 用户按键后保持静默的时长，期间不推进采集 */
     private const val QUIET_MS = 5_000L
@@ -22,22 +25,22 @@ object PlaybackGate {
     @Volatile
     private var lastInteraction = 0L
 
-    fun watchStarted() {
+    override fun watchStarted() {
         watching = true
         buffering = false
         lastInteraction = 0L
     }
 
-    fun watchStopped() {
+    override fun watchStopped() {
         watching = false
         buffering = false
     }
 
-    fun onBuffering(active: Boolean) {
+    override fun onBuffering(active: Boolean) {
         buffering = active
     }
 
-    fun onInteraction() {
+    override fun onInteraction() {
         lastInteraction = SystemClock.elapsedRealtime()
     }
 

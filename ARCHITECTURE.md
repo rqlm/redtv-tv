@@ -47,6 +47,8 @@ Gradle 事实（`build.gradle.kts`）：
 1. `core:data` 主源码**不得**出现 `com.redtv.tv.core.spider`。由 `SpiderDependencyGuardTest` 守卫，违反即测试红。
 2. `core:common` 不得引入 Android API（`android.*`）。
 3. 新增跨层调用先问方向：数据层要采集层的能力，只能走 `SpiderPorts` 端口，不能反向 import。
+4. `app/src/main/java/com/redtv/tv/feature` 主源码**不得**出现 `com.redtv.tv.core.spider`。由 `FeatureDiGuardTest` 守卫；
+   feature 要通知采集侧，走 `core:data` 的 `PlaybackPort` / `CollectSchedulePort`，实现与装配只在 `core:spider` 与 `ServiceLocator`。
 
 ## 4. 端口反转（SpiderPorts）
 
@@ -61,6 +63,20 @@ Gradle 事实（`build.gradle.kts`）：
 | `CollectReport` | 一轮采集的入库计数（逐源明细留在 spider） |
 
 端口实现只在 `ServiceLocator.init` 装配；新增端口时必须同步补守卫测试的允许清单，否则 `SpiderDependencyGuardTest` 会拦。
+
+### 4.1 播放侧端口（PlaybackPorts）
+
+反方向的同一手法：feature 层过去直接 import `core.spider.PlaybackGate` / `CollectScheduler`，
+采集改规格会牵动播放页。现在接口在 `core:data/PlaybackPorts.kt`，spider 侧 object 实现，
+经 `ServiceLocator` → `AppContainer` 注入 `PlayerViewModel`。
+
+| 端口 | feature 要通知采集侧的事 |
+|---|---|
+| `PlaybackPort` | 进/出播放页、缓冲状态、用户按键（采集让路闸门） |
+| `CollectSchedulePort` | 连续播稳后顺手排一轮采集 |
+
+播放页的 `PlayerScreen.kt` / `PlayerSession.kt` 只调用 `PlayerViewModel` 的转接方法，
+不再出现 `com.redtv.tv.core.spider`（`FeatureDiGuardTest` 守卫）。
 
 ## 5. 启动装配顺序
 
@@ -104,6 +120,7 @@ Gradle 事实（`build.gradle.kts`）：
 | 加采集源 | `core/data/.../BuiltinSources.kt` 一行；特殊 HTTP 行为再加 `SiteRuleRegistry.register` |
 | 加开机迁移 | `core/data/.../CatalogMigrations.ALL` 追加 `Entry(label, run, reset)` |
 | 数据层要采集侧新能力 | `core/data/.../SpiderPorts.kt` 加接口 + `ServiceLocator` 注入 + 守卫测试允许清单 |
+| 播放侧要通知采集侧 | `core/data/.../PlaybackPorts.kt` 加接口 + spider 实现 + `ServiceLocator`/`AppContainer` 注入 |
 | 发新版本 | `app/build.gradle.kts` 的 `versionCode`/`versionName` + tag；见 `docs/release-checklist.md` |
 | CI / 签名 | `.github/workflows/`、`docs/ci-signing.md` |
 

@@ -30,7 +30,6 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
-import com.redtv.tv.core.spider.PlaybackGate
 import com.redtv.tv.core.di.rememberAppContainer
 import com.redtv.tv.core.util.CertTrust
 import com.redtv.tv.core.util.PerfLog
@@ -117,7 +116,7 @@ fun PlayerScreen(
     var interactionTick by remember { mutableLongStateOf(0L) }
 
     fun poke() {
-        PlaybackGate.onInteraction()
+        viewModel.onInteraction()
         controlsVisible = true
         interactionTick = System.nanoTime()
     }

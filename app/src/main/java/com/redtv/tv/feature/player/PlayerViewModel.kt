@@ -1,5 +1,6 @@
 package com.redtv.tv.feature.player
 
+import android.content.Context
 import android.os.SystemClock
 import android.util.Log
 import androidx.lifecycle.ViewModel
@@ -8,7 +9,9 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.redtv.tv.core.di.AppContainer
 import com.redtv.tv.core.di.AppNoticer
+import com.redtv.tv.core.data.CollectSchedulePort
 import com.redtv.tv.core.data.LocalRepository
+import com.redtv.tv.core.data.PlaybackPort
 import com.redtv.tv.core.data.VideoGoneException
 import com.redtv.tv.core.util.ErrorClassifier
 import com.redtv.tv.core.util.LogSafe
@@ -31,6 +34,8 @@ class PlayerViewModel(
     private val clock: () -> Long = { SystemClock.elapsedRealtime() },
     private val policy: PlayerPolicy = PlayerPolicy.DEFAULT,
     private val noticed: AppNoticer,
+    private val playback: PlaybackPort,
+    private val collectSchedule: CollectSchedulePort,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -226,6 +231,20 @@ class PlayerViewModel(
         _uiState.update { it.copy(notice = null) }
     }
 
+    // ---- 采集侧端口（AR-03）----
+    // 播放页只认 core:data 的端口：让路闸门与排单都经这里转给采集侧实现，
+    // PlayerScreen/PlayerSession 不再 import spider，采集规格变化不会牵动 UI 层。
+
+    fun onWatchStarted() = playback.watchStarted()
+
+    fun onWatchStopped() = playback.watchStopped()
+
+    fun onBuffering(active: Boolean) = playback.onBuffering(active)
+
+    fun onInteraction() = playback.onInteraction()
+
+    fun scheduleCollectIfIdle(context: Context) = collectSchedule.scheduleIfIdle(context)
+
     /**
      * 进度上报。默认按当前状态记账；切集/换线期间状态已经指向新目标，而播放器还挂在旧流上，
      * 这段时间的上报必须由调用方显式传入播放器实际绑定的那一格，否则旧集的位置会记到新集头上。
@@ -406,7 +425,9 @@ class PlayerViewModel(
             initializer {
                 PlayerViewModel(
                     container.repository, videoId, episodeIndex, resumeSec, lineKey,
-                    noticed = container.noticed
+                    noticed = container.noticed,
+                    playback = container.playback,
+                    collectSchedule = container.collectSchedule
                 )
             }
         }

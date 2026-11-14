@@ -19,8 +19,6 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.redtv.tv.core.data.WatchProgressRules
 import com.redtv.tv.core.player.HlsAdSkimmer
-import com.redtv.tv.core.spider.CollectScheduler
-import com.redtv.tv.core.spider.PlaybackGate
 import com.redtv.tv.core.util.PerfLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -155,8 +153,8 @@ internal fun PlayerLifecycleEffects(
 
     // 采集让路闸门：在本页期间采集只走"按键静默且不缓冲"的缝隙，离开页面立即解除限制
     DisposableEffect(Unit) {
-        PlaybackGate.watchStarted()
-        onDispose { PlaybackGate.watchStopped() }
+        viewModel.onWatchStarted()
+        onDispose { viewModel.onWatchStopped() }
     }
 
     // 生命周期绑定：切后台暂停并落进度，回前台继续；离开页面释放
@@ -210,7 +208,7 @@ internal fun PlayerPlaybackEffects(
 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 session.buffering = playbackState == Player.STATE_BUFFERING
-                PlaybackGate.onBuffering(session.buffering)
+                viewModel.onBuffering(session.buffering)
                 if (playbackState == Player.STATE_ENDED && !viewModel.onNextEpisode()) {
                     session.seriesEnded = true
                     // 看到片尾即算看完：补落一条 100% 的进度。不写的话这一部到底算不算看完，
@@ -368,7 +366,7 @@ internal fun PlayerReportEffects(
             delay(1_000)
             stableSec = if (player.isPlaying) stableSec + 1 else 0
         }
-        if (isActive) CollectScheduler.scheduleIfIdle(context)
+        if (isActive) viewModel.scheduleCollectIfIdle(context)
     }
 }
 

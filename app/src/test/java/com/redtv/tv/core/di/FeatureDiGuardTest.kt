@@ -44,4 +44,27 @@ class FeatureDiGuardTest {
             .map { it.name }
         assertEquals("这些 ViewModel 的工厂还没有改走 AppContainer：$missing", emptyList<String>(), missing)
     }
+
+    /**
+     * AR-03 的守卫：feature 层不许出现对 core.spider 的编译期引用（import 或全限定名）。
+     * 采集侧能力一律走 `core:data` 的端口（PlaybackPort / CollectSchedulePort），
+     * 实现与装配分别钉在 core.spider 与 ServiceLocator——否则采集改规格就会牵动播放页。
+     *
+     * 只认 `com.redtv.tv.core.spider` 这个包前缀形态：注释里光写"core.spider"四个字不算引用。
+     */
+    @Test
+    fun `feature 层不再引用 core spider`() {
+        val sources = featureDir.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .toList()
+        assertTrue("一个 feature 源文件都没扫到，守卫失效", sources.isNotEmpty())
+        val offenders = sources
+            .filter { it.readText(Charsets.UTF_8).contains("com.redtv.tv.core.spider") }
+            .map { it.name }
+        assertEquals(
+            "feature 层出现了 core.spider 的编译期引用（改走 core:data 端口）: $offenders",
+            emptyList<String>(),
+            offenders
+        )
+    }
 }

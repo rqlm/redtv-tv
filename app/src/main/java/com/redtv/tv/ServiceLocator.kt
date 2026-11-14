@@ -4,16 +4,19 @@ import android.content.Context
 import android.util.Log
 import com.redtv.tv.core.di.AppNoticer
 import com.redtv.tv.core.data.CatalogMigrations
+import com.redtv.tv.core.data.CollectSchedulePort
 import com.redtv.tv.core.data.DataInitializer
 import com.redtv.tv.core.data.LibraryBackup
 import com.redtv.tv.core.data.LibraryIntegrity
 import com.redtv.tv.core.data.LibraryReadiness
 import com.redtv.tv.core.data.LibraryRecovery
 import com.redtv.tv.core.data.LocalRepository
+import com.redtv.tv.core.data.PlaybackPort
 import com.redtv.tv.core.data.SpiderPorts
 import com.redtv.tv.core.spider.CollectScheduler
 import com.redtv.tv.core.spider.DoubanDoulist
 import com.redtv.tv.core.spider.FilterModelSource
+import com.redtv.tv.core.spider.PlaybackGate
 import com.redtv.tv.core.spider.SpiderCollector
 import com.redtv.tv.core.spider.SynopsisGate
 import com.redtv.tv.core.util.NetworkMonitor
@@ -48,6 +51,13 @@ object ServiceLocator : AppNoticer {
     /** 片库导出/恢复：设置页拿它，启动钩子也用同一个实例 */
     lateinit var backup: LibraryBackup
         private set
+
+    /**
+     * 采集侧端口（AR-03）：feature 层经 AppContainer 拿到的就是这两个实例。
+     * 实现在 core.spider，编译期依赖只存在于本装配点，播放页不再 import spider。
+     */
+    val playback: PlaybackPort = PlaybackGate
+    val collectSchedule: CollectSchedulePort = CollectScheduler
 
     // 开机七阶段跑完即置真。首启等待靠它立刻醒，不必等满一个轮询间隔；
     // 只表达"迁移链跑完了"，不表达片库已就绪——首启断网时跑完也是空的

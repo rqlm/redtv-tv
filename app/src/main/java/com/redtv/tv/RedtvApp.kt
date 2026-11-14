@@ -31,7 +31,13 @@ class RedtvApp : Application(), Configuration.Provider {
     override fun onCreate() {
         super.onCreate()
         ServiceLocator.init(this)
-        container = AppContainer(ServiceLocator.repository, ServiceLocator.backup, ServiceLocator)
+        container = AppContainer(
+            ServiceLocator.repository,
+            ServiceLocator.backup,
+            ServiceLocator,
+            ServiceLocator.playback,
+            ServiceLocator.collectSchedule
+        )
         ImageLoaderConfig.install(this)
         cancelLegacyDailyCollect()
         runCatching { Mod1Scheduler.scheduleIfNeeded(this) }
