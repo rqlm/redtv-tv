@@ -17,6 +17,16 @@ object LibraryBackupGate {
 
     fun fileName(stamp: String): String = "redtv-$stamp.db"
 
+    /**
+     * 导出前的空间预检。写满盘时 [DurableCopy] 会在中途抛 IOException，用户只看到"这次没能导出来"，
+     * 而真正原因是 U 盘放不下——不如在动笔前就拒绝并报出所需/可用。
+     *
+     * `requiredBytes <= 0` 视为源库还没准备好，不能当成"0 字节永远放得下"放行；
+     * `availableBytes <= 0` 是读不到可用空间（无权限/卷异常），一律按不足处理。
+     */
+    fun spaceSufficient(requiredBytes: Long, availableBytes: Long): Boolean =
+        requiredBytes > 0 && availableBytes >= requiredBytes
+
     /** 文件名里的时刻。别人的 .db（TVBox 的、文件管理器顺手拷的）不该出现在恢复列表里，返回 null */
     fun stampOf(name: String): String? = FILE_NAME.matchEntire(name)?.groupValues?.get(1)
 

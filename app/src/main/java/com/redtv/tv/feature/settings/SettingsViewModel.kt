@@ -304,7 +304,13 @@ class SettingsViewModel(
         LibraryBackup.Failure.NO_TARGET -> "没找到能写入的位置，插好 U 盘再试一次"
         LibraryBackup.Failure.LIBRARY_NOT_READY -> "片库还没准备好，稍等片刻再试一次"
         LibraryBackup.Failure.IO_ERROR -> "这次没能导出来，换个 U 盘再试一次"
+        is LibraryBackup.Failure.NO_SPACE ->
+            "U 盘空间不够：需要约 ${megabytes(reason.requiredBytes)}MB，" +
+                "当前只剩 ${megabytes(reason.availableBytes)}MB，清理后再试一次"
     }
+
+    /** 字节转 MB 向上取整：差 1KB 也要显示 1MB，别让老人看到"需要 0MB" */
+    private fun megabytes(bytes: Long): Long = (bytes + 1024 * 1024 - 1) / (1024 * 1024)
 
     private fun blockedText(verdict: LibraryBackupGate.RestoreVerdict): String = when (verdict) {
         LibraryBackupGate.RestoreVerdict.NO_FILE -> "那一份备份刚刚不在了，重新列出再看一次"
