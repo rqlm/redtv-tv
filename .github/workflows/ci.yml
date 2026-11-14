@@ -1,5 +1,7 @@
 name: CI
 
+# 日常门禁：只做 lint、单元测试和 debug 组装，不接触正式签名。
+# 正式签名包由 release.yml 在受保护分支/标签上构建，密钥通过 GitHub Encrypted Secrets 注入。
 on:
   push:
     branches: [main, master, develop]
@@ -15,10 +17,13 @@ concurrency:
 
 jobs:
   build:
+    # 保留原 job id/name，避免破坏分支保护里已配置的必需检查上下文
     name: Lint + Test + Assemble
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -36,8 +41,10 @@ jobs:
       - name: Unit tests (debug + release)
         run: ./gradlew :app:testDebugUnitTest :app:testReleaseUnitTest --no-daemon --stacktrace
 
-      - name: Assemble release
-        run: ./gradlew :app:assembleRelease --no-daemon --stacktrace
+      # 日常 CI 只验证可组装性；正式签名包见 release.yml。
+      # 这样 fork/PR 等无密钥环境不会因任务图守卫（app/build.gradle.kts）而必红。
+      - name: Assemble debug
+        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
 
       - name: Upload lint report
         if: always()
@@ -46,6 +53,7 @@ jobs:
           name: lint-release-report
           path: app/build/reports/lint-results-release.*
           if-no-files-found: ignore
+          retention-days: 14
 
       - name: Upload test reports
         if: always()
@@ -54,3 +62,13 @@ jobs:
           name: test-reports
           path: app/build/reports/tests/
           if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Upload debug apk
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7

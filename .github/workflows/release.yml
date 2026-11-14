@@ -1,0 +1,214 @@
+name: Release
+
+# 正式签名发布链路。
+# 触发方式：
+#   1) 推送 v* 标签（如 v0.4.79）→ 构建签名包并创建 GitHub Release；
+#   2) Actions 页面手动 workflow_dispatch → 只构建并上传 Artifact，不创建 Release。
+#
+# 必需 Secrets（Settings → Secrets and variables → Actions）：
+#   KEYSTORE_B64    ：release keystore 的 Base64（单行）
+#   STORE_PASSWORD  ：keystore 口令
+#   KEY_ALIAS       ：key alias
+#   KEY_PASSWORD    ：key 口令
+#
+# 安全约束：
+#   - 本工作流只在受保护分支/标签上运行，PR 不触发；
+#   - 密钥只写入 Runner 临时目录，权限 600，任务结束（含失败）立即清理；
+#   - 日志不打印任何口令/密钥内容；
+#   - 更换正式密钥会导致已装机无法覆盖升级，必须先备份片库，禁止静默轮换。
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify before release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Lint release
+        run: ./gradlew :app:lintRelease --no-daemon --stacktrace
+
+      - name: Unit tests
+        run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
+
+  build-release:
+    name: Build signed release
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # 生成 Release Notes 需要完整提交历史
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Validate signing secrets
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          missing=()
+          for name in KEYSTORE_B64 STORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!name:-}" ]; then
+              missing+=("$name")
+            fi
+          done
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::error::缺少签名 Secrets: ${missing[*]}"
+            echo "请在 Settings → Secrets and variables → Actions 配置后重试。" >&2
+            exit 1
+          fi
+
+      - name: Materialize keystore
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          set -euo pipefail
+          KEYSTORE_PATH="$RUNNER_TEMP/redtv-release.jks"
+          # 容忍 Secret 中误带的换行/CRLF，再解码
+          printf '%s' "$KEYSTORE_B64" | tr -d '\r\n' | base64 -d > "$KEYSTORE_PATH"
+          chmod 600 "$KEYSTORE_PATH"
+          if [ ! -s "$KEYSTORE_PATH" ]; then
+            echo "::error::KEYSTORE_B64 解码后为空，请检查 Secret 内容。" >&2
+            exit 1
+          fi
+          echo "KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+
+      - name: Write signing properties
+        shell: bash
+        env:
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$HOME/.gradle"
+          SIGNING_PROPS="$HOME/.gradle/redtv-signing.properties"
+          {
+            printf 'storeFile=%s\n' "$KEYSTORE_PATH"
+            printf 'storePassword=%s\n' "$STORE_PASSWORD"
+            printf 'keyAlias=%s\n' "$KEY_ALIAS"
+            printf 'keyPassword=%s\n' "$KEY_PASSWORD"
+          } > "$SIGNING_PROPS"
+          chmod 600 "$SIGNING_PROPS"
+          # 只校验字段存在，不回显内容
+          for key in storeFile storePassword keyAlias keyPassword; do
+            grep -q "^${key}=" "$SIGNING_PROPS" || { echo "::error::签名配置缺少 $key" >&2; exit 1; }
+          done
+
+      - name: Assemble release
+        run: ./gradlew :app:assembleRelease --no-daemon --stacktrace
+
+      - name: Verify APK signature
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK_PATH=$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)
+          if [ -z "$APK_PATH" ] || [ ! -s "$APK_PATH" ]; then
+            echo "::error::未找到 release APK。" >&2
+            exit 1
+          fi
+          BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* 2>/dev/null | sort -V | tail -n 1)
+          if [ -z "$BUILD_TOOLS" ] || [ ! -x "$BUILD_TOOLS/apksigner" ]; then
+            echo "::error::未找到 apksigner，无法验证签名。" >&2
+            exit 1
+          fi
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK_PATH"
+          CERT_SHA256=$("$BUILD_TOOLS/apksigner" verify --print-certs "$APK_PATH" | awk -F': ' '/SHA-256 digest/ {print $2; exit}')
+          if [ -z "$CERT_SHA256" ]; then
+            echo "::error::无法读取签名证书指纹。" >&2
+            exit 1
+          fi
+          echo "APK_PATH=$APK_PATH" >> "$GITHUB_ENV"
+          echo "CERT_SHA256=$CERT_SHA256" >> "$GITHUB_ENV"
+          {
+            echo "## Release 构建结果"
+            echo ""
+            echo "- APK：\`$(basename "$APK_PATH")\`"
+            echo "- 大小：$(du -h "$APK_PATH" | cut -f1)"
+            echo "- 签名证书 SHA-256：\`$CERT_SHA256\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Generate checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha256sum "$APK_PATH" > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: redtv-release-${{ github.ref_name }}-${{ github.run_number }}
+          path: |
+            app/build/outputs/apk/release/*.apk
+            app/build/outputs/mapping/release/mapping.txt
+            SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "Release $GITHUB_REF_NAME 已存在，改为覆盖上传产物。"
+          else
+            gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes
+          fi
+          gh release upload "$GITHUB_REF_NAME" \
+            "$APK_PATH" \
+            app/build/outputs/mapping/release/mapping.txt \
+            SHA256SUMS.txt \
+            --clobber
+
+      - name: Clean signing material
+        if: always()
+        shell: bash
+        run: |
+          # 清理失败不应把已成功的发布任务标红
+          rm -f "$HOME/.gradle/redtv-signing.properties" || true
+          rm -f "${KEYSTORE_PATH:-$RUNNER_TEMP/redtv-release.jks}" || true
