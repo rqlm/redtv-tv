@@ -68,8 +68,12 @@ release 签名从仓库外的 `~/.gradle/redtv-signing.properties` 读取；仓�
 ```
 app/src/main/            源码、AndroidManifest.xml、assets、res
 app/schemas/             Room schema
+ARCHITECTURE.md          模块边界、依赖规则、启动装配顺序、变更入口
 docs/PROJECT_GUIDE.md    接口文档 / 功能说明 / 播放流程 / JSON 示例 / 已知问题
 docs/DEPLOY-TV.md        TV 端装机→备份→回滚→验收手册
+docs/release-checklist.md 发布门禁 / 产物验收 / 回滚清单
+docs/new-source-checklist.md 新增采集源的验证与登记流程
+docs/ci-signing.md       CI 与 release 签名 Secrets 配置
 docs/screenshots/        7 张界面截图（本地档案，不入库）
 docs/route-d-library-backup.md
 RELEASES.md              逐版本发布与验证记录
