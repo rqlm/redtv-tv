@@ -5,7 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.redtv.tv.ServiceLocator
+import com.redtv.tv.core.di.AppContainer
 import com.redtv.tv.core.di.AppNoticer
 import com.redtv.tv.core.data.LocalRepository
 import com.redtv.tv.core.data.VideoDetailDto
@@ -24,7 +24,7 @@ class DetailViewModel(
     private val repository: LocalRepository,
     private val videoId: Long,
     private val speedTester: LineSpeedTester = LineSpeedTester(),
-    private val noticed: AppNoticer = ServiceLocator
+    private val noticed: AppNoticer
 ) : ViewModel() {
 
     private val _uiState: MutableStateFlow<DetailUiState> = MutableStateFlow(DetailUiState(isLoading = true))
@@ -201,8 +201,8 @@ class DetailViewModel(
         /** 整轮测速的封顶：单条 3 秒预算 + 播放表下钻的余量，超了就这轮不写结果、下次再测 */
         private const val SPEED_TEST_TOTAL_MS = 15_000L
 
-        fun factory(videoId: Long) = viewModelFactory {
-            initializer { DetailViewModel(ServiceLocator.repository, videoId) }
+        fun factory(container: AppContainer, videoId: Long) = viewModelFactory {
+            initializer { DetailViewModel(container.repository, videoId, noticed = container.noticed) }
         }
     }
 }

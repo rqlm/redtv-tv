@@ -76,7 +76,7 @@ class DetailViewModelTest {
     fun `首次加载默认选中上次播放过的线路`() = runTest(testDispatcher) {
         coEvery { repo.getDetail(7) } returns Result.success(detail.copy(resumeLineKey = "2#线路B"))
 
-        val vm = DetailViewModel(repo, 7)
+        val vm = DetailViewModel(repo, 7, noticed = noticed)
         advanceUntilIdle()
 
         assertEquals(1, vm.uiState.value.selectedLineIndex)
@@ -87,7 +87,7 @@ class DetailViewModelTest {
     fun `记忆线路已消失时保持默认首条`() = runTest(testDispatcher) {
         coEvery { repo.getDetail(7) } returns Result.success(detail.copy(resumeLineKey = "9#已下架"))
 
-        val vm = DetailViewModel(repo, 7)
+        val vm = DetailViewModel(repo, 7, noticed = noticed)
         advanceUntilIdle()
 
         assertEquals(0, vm.uiState.value.selectedLineIndex)
@@ -96,7 +96,7 @@ class DetailViewModelTest {
     @Test
     fun `重试加载保留当前已选线路`() = runTest(testDispatcher) {
         coEvery { repo.getDetail(7) } returns Result.success(detail.copy(resumeLineKey = "3#线路C"))
-        val vm = DetailViewModel(repo, 7)
+        val vm = DetailViewModel(repo, 7, noticed = noticed)
         advanceUntilIdle()
         assertEquals(2, vm.uiState.value.selectedLineIndex)
 
@@ -120,7 +120,7 @@ class DetailViewModelTest {
         // 第二轮不再测速：否则赢家会重新占位，把"清零"这个变异伪装成绿
         coEvery { repo.shouldSpeedTest(any(), any()) } returns true andThen false
 
-        val vm = DetailViewModel(repo, 7, tester)
+        val vm = DetailViewModel(repo, 7, tester, noticed = noticed)
         advanceUntilIdle()
         assertEquals(2, vm.uiState.value.selectedLineIndex)
 
@@ -134,7 +134,7 @@ class DetailViewModelTest {
     fun `加载失败显示异常信息且可恢复`() = runTest(testDispatcher) {
         coEvery { repo.getDetail(7) } returns Result.failure(Exception("no such video"))
 
-        val vm = DetailViewModel(repo, 7)
+        val vm = DetailViewModel(repo, 7, noticed = noticed)
         advanceUntilIdle()
         assertEquals("no such video", vm.uiState.value.errorMessage)
         assertTrue(vm.uiState.value.isLoading.not())
@@ -150,7 +150,7 @@ class DetailViewModelTest {
     fun `返回详情页时补读续播点且不动已选线路`() = runTest(testDispatcher) {
         coEvery { repo.getDetail(7) } returns Result.success(detail.copy(resumeLineKey = "2#线路B"))
         coEvery { repo.getResumePoint(7) } returns Result.success(WatchResumeDto(3, 1200, "2#线路B"))
-        val vm = DetailViewModel(repo, 7)
+        val vm = DetailViewModel(repo, 7, noticed = noticed)
         advanceUntilIdle()
         assertNull(vm.uiState.value.detail?.resumeEpisodeIndex)
 
@@ -170,7 +170,7 @@ class DetailViewModelTest {
     @Test
     fun `续播点读取失败时保留上一次显示`() = runTest(testDispatcher) {
         coEvery { repo.getResumePoint(7) } returns Result.success(WatchResumeDto(2, 300, null))
-        val vm = DetailViewModel(repo, 7)
+        val vm = DetailViewModel(repo, 7, noticed = noticed)
         advanceUntilIdle()
         vm.refreshProgress()
         advanceUntilIdle()
@@ -186,7 +186,7 @@ class DetailViewModelTest {
     /** 需求⑤（2026-10-31）：选集区的标记跟着用户的点选即时走，不等播放器写进度 */
     @Test
     fun `点某一集后看到此集立刻跟到那一格`() = runTest(testDispatcher) {
-        val vm = DetailViewModel(repo, 7)
+        val vm = DetailViewModel(repo, 7, noticed = noticed)
         advanceUntilIdle()
         assertNull(vm.uiState.value.detail?.resumeEpisodeIndex)
 
@@ -204,7 +204,7 @@ class DetailViewModelTest {
     @Test
     fun `点回原来那一集保留已存秒数`() = runTest(testDispatcher) {
         coEvery { repo.getResumePoint(7) } returns Result.success(WatchResumeDto(2, 300, null))
-        val vm = DetailViewModel(repo, 7)
+        val vm = DetailViewModel(repo, 7, noticed = noticed)
         advanceUntilIdle()
         vm.refreshProgress()
         advanceUntilIdle()
@@ -220,7 +220,7 @@ class DetailViewModelTest {
     @Test
     fun `换到别的集时上一集的秒数不挪用`() = runTest(testDispatcher) {
         coEvery { repo.getResumePoint(7) } returns Result.success(WatchResumeDto(2, 300, null))
-        val vm = DetailViewModel(repo, 7)
+        val vm = DetailViewModel(repo, 7, noticed = noticed)
         advanceUntilIdle()
         vm.refreshProgress()
         advanceUntilIdle()
@@ -236,7 +236,7 @@ class DetailViewModelTest {
     fun `播放器返回时库里旧进度不顶掉用户刚点的那一集`() = runTest(testDispatcher) {
         // 看不到 30 秒播放器不落库：库里还是上一集，回到详情页标记却跳回去了
         coEvery { repo.getResumePoint(7) } returns Result.success(WatchResumeDto(2, 300, "1#线路A"))
-        val vm = DetailViewModel(repo, 7)
+        val vm = DetailViewModel(repo, 7, noticed = noticed)
         advanceUntilIdle()
         vm.onEpisodeClicked(6)
         vm.refreshProgress()
@@ -249,7 +249,7 @@ class DetailViewModelTest {
 
     @Test
     fun `播放器真写了这一集的进度时以库为准`() = runTest(testDispatcher) {
-        val vm = DetailViewModel(repo, 7)
+        val vm = DetailViewModel(repo, 7, noticed = noticed)
         advanceUntilIdle()
         vm.onEpisodeClicked(6)
 
@@ -264,7 +264,7 @@ class DetailViewModelTest {
 
     @Test
     fun `详情尚未加载时刷新不发多余查询`() = runTest(testDispatcher) {
-        val vm = DetailViewModel(repo, 7)
+        val vm = DetailViewModel(repo, 7, noticed = noticed)
         vm.refreshProgress()
         advanceUntilIdle()
 
@@ -306,7 +306,7 @@ class DetailViewModelTest {
     fun `真正的读库失败仍按错误页处理`() = runTest(testDispatcher) {
         coEvery { repo.getDetail(7) } returns Result.failure(Exception("db locked"))
 
-        val vm = DetailViewModel(repo, 7)
+        val vm = DetailViewModel(repo, 7, noticed = noticed)
         advanceUntilIdle()
 
         assertTrue(vm.uiState.value.videoGone.not())
@@ -322,7 +322,7 @@ class DetailViewModelTest {
         )
         stubSpeedTest(samples)
 
-        val vm = DetailViewModel(repo, 7, tester)
+        val vm = DetailViewModel(repo, 7, tester, noticed = noticed)
         advanceUntilIdle()
 
         coVerify(exactly = 1) {
@@ -346,7 +346,7 @@ class DetailViewModelTest {
             )
         )
 
-        val vm = DetailViewModel(repo, 7, tester)
+        val vm = DetailViewModel(repo, 7, tester, noticed = noticed)
         advanceUntilIdle()
 
         // 用户 2026-11-01 需求#3 撤销 10-11 的「速度赢家不抢页」：进页测完就该停在最流畅那条，
@@ -371,7 +371,7 @@ class DetailViewModelTest {
         val gate = CompletableDeferred<List<SpeedSample>>()
         stubHangingSpeedTest(gate)
 
-        val vm = DetailViewModel(repo, 7, tester)
+        val vm = DetailViewModel(repo, 7, tester, noticed = noticed)
         runCurrent()
         assertTrue("测速进行中却没点亮等待态：这一页没有告诉用户还要等", vm.uiState.value.waitingForSpeedTest)
 
@@ -388,7 +388,7 @@ class DetailViewModelTest {
         val gate = CompletableDeferred<List<SpeedSample>>()
         stubHangingSpeedTest(gate)
 
-        val vm = DetailViewModel(repo, 7, tester)
+        val vm = DetailViewModel(repo, 7, tester, noticed = noticed)
         runCurrent()
 
         var target: PlayTarget? = null
@@ -414,7 +414,7 @@ class DetailViewModelTest {
 
     @Test
     fun `没进测速分支时点播放立刻进`() = runTest(testDispatcher) {
-        val vm = DetailViewModel(repo, 7, tester)
+        val vm = DetailViewModel(repo, 7, tester, noticed = noticed)
         advanceUntilIdle()
         assertTrue(vm.uiState.value.waitingForSpeedTest.not())
 
@@ -430,7 +430,7 @@ class DetailViewModelTest {
         val gate = CompletableDeferred<List<SpeedSample>>()
         stubHangingSpeedTest(gate)
 
-        val vm = DetailViewModel(repo, 7, tester)
+        val vm = DetailViewModel(repo, 7, tester, noticed = noticed)
         runCurrent()
 
         var fired = 0
@@ -456,7 +456,7 @@ class DetailViewModelTest {
         val gate = CompletableDeferred<List<SpeedSample>>()
         stubHangingSpeedTest(gate)
 
-        val vm = DetailViewModel(repo, 7, tester)
+        val vm = DetailViewModel(repo, 7, tester, noticed = noticed)
         runCurrent()
 
         var fired = false
@@ -477,7 +477,7 @@ class DetailViewModelTest {
         val gate = CompletableDeferred<List<SpeedSample>>()
         stubHangingSpeedTest(gate)
 
-        val vm = DetailViewModel(repo, 7, tester)
+        val vm = DetailViewModel(repo, 7, tester, noticed = noticed)
         runCurrent()
 
         var target: PlayTarget? = null
@@ -504,7 +504,7 @@ class DetailViewModelTest {
     fun `续播集播放时带上已存秒数`() = runTest(testDispatcher) {
         coEvery { repo.getDetail(7) } returns Result.success(detail.copy(lines = longLines))
         coEvery { repo.getResumePoint(7) } returns Result.success(WatchResumeDto(2, 300, null))
-        val vm = DetailViewModel(repo, 7, tester)
+        val vm = DetailViewModel(repo, 7, tester, noticed = noticed)
         advanceUntilIdle()
         vm.refreshProgress()
         advanceUntilIdle()
@@ -527,7 +527,7 @@ class DetailViewModelTest {
             )
         )
 
-        val vm = DetailViewModel(repo, 7, tester)
+        val vm = DetailViewModel(repo, 7, tester, noticed = noticed)
         advanceUntilIdle()
 
         coVerify(exactly = 1) {
@@ -539,7 +539,7 @@ class DetailViewModelTest {
 
     @Test
     fun `12小时内测过就不再打扰`() = runTest(testDispatcher) {
-        val vm = DetailViewModel(repo, 7, tester)
+        val vm = DetailViewModel(repo, 7, tester, noticed = noticed)
         advanceUntilIdle()
 
         coVerify(exactly = 0) { repo.getLineCandidates(7) }
@@ -552,7 +552,7 @@ class DetailViewModelTest {
         coEvery { repo.getDetail(7) } returns
             Result.success(detail.copy(lines = listOf(lines.first())))
 
-        DetailViewModel(repo, 7, tester)
+        DetailViewModel(repo, 7, tester, noticed = noticed)
         advanceUntilIdle()
 
         coVerify(exactly = 0) { repo.shouldSpeedTest(any(), any()) }

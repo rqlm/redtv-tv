@@ -6,6 +6,7 @@ import com.redtv.tv.core.data.LocalRepository
 import com.redtv.tv.core.data.ReviewItemDto
 import com.redtv.tv.core.data.ReviewQueueDto
 import com.redtv.tv.core.common.FilterRouter
+import com.redtv.tv.core.di.AppNoticer
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -29,6 +30,7 @@ class ReviewViewModelTest {
     val mainRule = com.redtv.tv.MainDispatcherRule(testDispatcher)
 
     private val repo = mockk<LocalRepository>()
+    private val noticed = mockk<AppNoticer>(relaxed = true)
 
     private val suspect = ReviewItemDto(
         videoId = 11, title = "某部自采剧", year = "2031", synopsis = "完全对不上的简介",
@@ -61,7 +63,7 @@ class ReviewViewModelTest {
     fun `进复查页读到的就是上次游标之后的新增`() = runTest(testDispatcher) {
         stubQueue(suspect, listed)
 
-        val vm = ReviewViewModel(repo)
+        val vm = ReviewViewModel(repo, noticed)
         advanceUntilIdle()
 
         val s = vm.uiState.value
@@ -82,7 +84,7 @@ class ReviewViewModelTest {
         )
         stubQueue(listed, longTitle)
 
-        val vm = ReviewViewModel(repo)
+        val vm = ReviewViewModel(repo, noticed)
         advanceUntilIdle()
 
         assertEquals(listOf(13L, 12L), vm.uiState.value.items.map { it.videoId })
@@ -93,7 +95,7 @@ class ReviewViewModelTest {
         coEvery { repo.getReviewQueue() } returns Result.failure(Exception("db locked"))
         coEvery { repo.getBlockedPage() } returns Result.failure(Exception("db locked"))
 
-        val vm = ReviewViewModel(repo)
+        val vm = ReviewViewModel(repo, noticed)
         advanceUntilIdle()
 
         assertFalse(vm.uiState.value.isLoading)
@@ -105,7 +107,7 @@ class ReviewViewModelTest {
         stubQueue(suspect, listed)
         coEvery { repo.purgeReviewed(11) } returns Result.success(6)
 
-        val vm = ReviewViewModel(repo)
+        val vm = ReviewViewModel(repo, noticed)
         advanceUntilIdle()
         vm.purge(suspect)
         advanceUntilIdle()
@@ -122,7 +124,7 @@ class ReviewViewModelTest {
         stubQueue(suspect, listed)
         coEvery { repo.purgeReviewed(11) } returns Result.failure(Exception("db locked"))
 
-        val vm = ReviewViewModel(repo)
+        val vm = ReviewViewModel(repo, noticed)
         advanceUntilIdle()
         vm.purge(suspect)
         advanceUntilIdle()
@@ -138,7 +140,7 @@ class ReviewViewModelTest {
         stubQueue(suspect, scannedUntil = suspect.collectedAt)
         coEvery { repo.markReviewDone(any()) } returns Result.success(Unit)
 
-        val vm = ReviewViewModel(repo)
+        val vm = ReviewViewModel(repo, noticed)
         advanceUntilIdle()
         vm.requestMarkDone()
         vm.requestMarkDone()
@@ -153,7 +155,7 @@ class ReviewViewModelTest {
         stubQueue(suspect, scannedUntil = suspect.collectedAt)
         coEvery { repo.markReviewDone(any()) } returns Result.failure(Exception("prefs 写失败"))
 
-        val vm = ReviewViewModel(repo)
+        val vm = ReviewViewModel(repo, noticed)
         advanceUntilIdle()
         vm.requestMarkDone()
         vm.requestMarkDone()
@@ -181,7 +183,7 @@ class ReviewViewModelTest {
         stubQueue(mostRed, middleFit, mostSuspect, truncated = true, scannedUntil = boundary)
         coEvery { repo.markReviewDone(any()) } returns Result.success(Unit)
 
-        val vm = ReviewViewModel(repo)
+        val vm = ReviewViewModel(repo, noticed)
         advanceUntilIdle()
         assertEquals(
             "排序只认符合度（升序），和入库时间无关",
@@ -207,7 +209,7 @@ class ReviewViewModelTest {
         )
         coEvery { repo.markReviewDone(any()) } returns Result.success(Unit)
 
-        val vm = ReviewViewModel(repo)
+        val vm = ReviewViewModel(repo, noticed)
         advanceUntilIdle()
         vm.requestMarkDone()
         vm.requestMarkDone()
@@ -225,7 +227,7 @@ class ReviewViewModelTest {
         stubQueue()
         coEvery { repo.markReviewDone(any()) } returns Result.success(Unit)
 
-        val vm = ReviewViewModel(repo)
+        val vm = ReviewViewModel(repo, noticed)
         advanceUntilIdle()
         vm.requestMarkDone()
         vm.requestMarkDone()
@@ -244,7 +246,7 @@ class ReviewViewModelTest {
         stubQueue(scannedUntil = 1_700_000_000_500L)
         coEvery { repo.markReviewDone(any()) } returns Result.success(Unit)
 
-        val vm = ReviewViewModel(repo)
+        val vm = ReviewViewModel(repo, noticed)
         advanceUntilIdle()
         vm.requestMarkDone()
         vm.requestMarkDone()
@@ -258,7 +260,7 @@ class ReviewViewModelTest {
     fun `模型不可用时页面要知道`() = runTest(testDispatcher) {
         stubQueue(suspect, scannedUntil = suspect.collectedAt, modelMissing = true)
 
-        val vm = ReviewViewModel(repo)
+        val vm = ReviewViewModel(repo, noticed)
         advanceUntilIdle()
 
         assertTrue(vm.uiState.value.modelMissing)
@@ -272,7 +274,7 @@ class ReviewViewModelTest {
     fun `进面板时重复 load 只查一次库`() = runTest(testDispatcher) {
         stubQueue(suspect)
 
-        val vm = ReviewViewModel(repo)
+        val vm = ReviewViewModel(repo, noticed)
         vm.load()
         advanceUntilIdle()
 
@@ -287,7 +289,7 @@ class ReviewViewModelTest {
     fun `队列读成功后数据版本往前走`() = runTest(testDispatcher) {
         stubQueue(suspect)
 
-        val vm = ReviewViewModel(repo)
+        val vm = ReviewViewModel(repo, noticed)
         advanceUntilIdle()
 
         assertTrue("读成功后必须通知设置页重读待查数", vm.uiState.value.dataVersion > 0)
@@ -298,7 +300,7 @@ class ReviewViewModelTest {
         stubQueue(suspect, listed)
         coEvery { repo.purgeReviewed(11) } returns Result.success(6)
 
-        val vm = ReviewViewModel(repo)
+        val vm = ReviewViewModel(repo, noticed)
         advanceUntilIdle()
         val before = vm.uiState.value.dataVersion
         vm.purge(suspect)
@@ -316,7 +318,7 @@ class ReviewViewModelTest {
         stubQueue(suspect, scannedUntil = suspect.collectedAt)
         coEvery { repo.markReviewDone(any()) } returns Result.success(Unit)
 
-        val vm = ReviewViewModel(repo)
+        val vm = ReviewViewModel(repo, noticed)
         advanceUntilIdle()
         val before = vm.uiState.value.dataVersion
         vm.requestMarkDone()
@@ -332,7 +334,7 @@ class ReviewViewModelTest {
         stubQueue(suspect, truncated = true, scannedUntil = suspect.collectedAt)
         coEvery { repo.markReviewDone(any()) } returns Result.success(Unit)
 
-        val vm = ReviewViewModel(repo)
+        val vm = ReviewViewModel(repo, noticed)
         advanceUntilIdle()
         vm.requestMarkDone()
         vm.requestMarkDone()
@@ -348,7 +350,7 @@ class ReviewViewModelTest {
         stubQueue(suspect, listed)
         coEvery { repo.markReviewDone(any()) } returns Result.success(Unit)
 
-        val vm = ReviewViewModel(repo)
+        val vm = ReviewViewModel(repo, noticed)
         advanceUntilIdle()
 
         // 这里不能 advanceUntilIdle：它会把虚拟时间一路推到确认窗口之外，把待确认自己等成了收回
@@ -364,7 +366,7 @@ class ReviewViewModelTest {
         stubQueue(suspect)
         coEvery { repo.markReviewDone(any()) } returns Result.success(Unit)
 
-        val vm = ReviewViewModel(repo)
+        val vm = ReviewViewModel(repo, noticed)
         advanceUntilIdle()
         vm.requestMarkDone()
         vm.requestMarkDone()
@@ -377,7 +379,7 @@ class ReviewViewModelTest {
     fun `过了确认窗口没人按，确认态自己收回`() = runTest(testDispatcher) {
         stubQueue(suspect)
 
-        val vm = ReviewViewModel(repo)
+        val vm = ReviewViewModel(repo, noticed)
         advanceUntilIdle()
         vm.requestMarkDone()
         assertTrue(vm.uiState.value.confirmMarkDone)
@@ -394,7 +396,7 @@ class ReviewViewModelTest {
         stubQueue(suspect)
         coEvery { repo.markReviewDone(any()) } returns Result.success(Unit)
 
-        val vm = ReviewViewModel(repo)
+        val vm = ReviewViewModel(repo, noticed)
         advanceUntilIdle()
         vm.requestMarkDone()
         advanceTimeBy(ReviewViewModel.MARK_DONE_CONFIRM_WINDOW_MS + 1)
@@ -412,7 +414,7 @@ class ReviewViewModelTest {
         stubQueue(suspect, listed)
         coEvery { repo.purgeReviewed(11) } returns Result.success(6)
 
-        val vm = ReviewViewModel(repo)
+        val vm = ReviewViewModel(repo, noticed)
         advanceUntilIdle()
         vm.purge(suspect)
         advanceUntilIdle()
@@ -426,7 +428,7 @@ class ReviewViewModelTest {
     fun `超过一页时提示先退完再接着看`() = runTest(testDispatcher) {
         stubQueue(suspect, truncated = true)
 
-        val vm = ReviewViewModel(repo)
+        val vm = ReviewViewModel(repo, noticed)
         advanceUntilIdle()
 
         assertTrue(vm.uiState.value.truncated)
@@ -437,7 +439,7 @@ class ReviewViewModelTest {
         stubQueue(suspect)
         coEvery { repo.purgeReviewed(11) } returns Result.success(6)
 
-        val vm = ReviewViewModel(repo)
+        val vm = ReviewViewModel(repo, noticed)
         advanceUntilIdle()
         vm.purge(suspect)
         advanceUntilIdle()
@@ -451,7 +453,7 @@ class ReviewViewModelTest {
     fun `模型没打分时顺序与今天一致`() = runTest(testDispatcher) {
         stubQueue(listed, suspect)
 
-        val vm = ReviewViewModel(repo)
+        val vm = ReviewViewModel(repo, noticed)
         advanceUntilIdle()
 
         assertEquals(listOf(11L, 12L), vm.uiState.value.items.map { it.videoId })
@@ -469,7 +471,7 @@ class ReviewViewModelTest {
         val mostRed = listed.copy(videoId = 13, redFit = 0.93, notRedReasonSource = FilterRouter.MODEL_SOURCE)
         stubQueue(mostRed, mostSuspect)
 
-        val vm = ReviewViewModel(repo)
+        val vm = ReviewViewModel(repo, noticed)
         advanceUntilIdle()
 
         assertEquals(listOf(12L, 13L), vm.uiState.value.items.map { it.videoId })
@@ -487,7 +489,7 @@ class ReviewViewModelTest {
         val mostRed = listed.copy(videoId = 16, redFit = 0.9)
         stubQueue(mostRed, unscored, mostSuspect)
 
-        val vm = ReviewViewModel(repo)
+        val vm = ReviewViewModel(repo, noticed)
         advanceUntilIdle()
 
         assertEquals(listOf(15L, 16L, 14L), vm.uiState.value.items.map { it.videoId })
@@ -502,7 +504,7 @@ class ReviewViewModelTest {
     fun `没有拦停条目时分区是空的`() = runTest(testDispatcher) {
         stubQueue(suspect)
 
-        val vm = ReviewViewModel(repo)
+        val vm = ReviewViewModel(repo, noticed)
         advanceUntilIdle()
 
         assertTrue(vm.uiState.value.blocked.isEmpty())
@@ -518,7 +520,7 @@ class ReviewViewModelTest {
         ) andThen Result.success(BlockedPageDto())
         coEvery { repo.releaseBlocked(77L) } returns Result.success(true)
 
-        val vm = ReviewViewModel(repo)
+        val vm = ReviewViewModel(repo, noticed)
         advanceUntilIdle()
         assertEquals(listOf(77L), vm.uiState.value.blocked.map { it.videoId })
 
@@ -542,7 +544,7 @@ class ReviewViewModelTest {
         )
         coEvery { repo.releaseBlocked(77L) } returns Result.failure(Exception("db locked"))
 
-        val vm = ReviewViewModel(repo)
+        val vm = ReviewViewModel(repo, noticed)
         advanceUntilIdle()
         vm.release(blockedItem)
         advanceUntilIdle()
@@ -565,7 +567,7 @@ class ReviewViewModelTest {
         )
         coEvery { repo.releaseBlocked(77L) } returns Result.success(false)
 
-        val vm = ReviewViewModel(repo)
+        val vm = ReviewViewModel(repo, noticed)
         advanceUntilIdle()
         vm.release(blockedItem)
         advanceUntilIdle()
@@ -581,7 +583,7 @@ class ReviewViewModelTest {
         stubQueue(suspect)
         coEvery { repo.getBlockedPage() } returns Result.failure(Exception("db locked"))
 
-        val vm = ReviewViewModel(repo)
+        val vm = ReviewViewModel(repo, noticed)
         advanceUntilIdle()
 
         val s = vm.uiState.value

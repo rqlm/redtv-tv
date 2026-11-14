@@ -52,6 +52,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.paging.compose.collectAsLazyPagingItems
 import com.redtv.tv.core.data.VideoBriefDto
+import com.redtv.tv.core.di.rememberAppContainer
 import com.redtv.tv.core.util.PerfLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -113,7 +114,7 @@ fun HomeScreen(
     onVideoClick: (Long) -> Unit,
     onResumeWatch: (videoId: Long, episodeIndex: Int, positionSec: Int) -> Unit,
     onOpenSettings: () -> Unit,
-    viewModel: HomeViewModel = viewModel(factory = HomeViewModel.Factory)
+    viewModel: HomeViewModel = viewModel(factory = HomeViewModel.factory(rememberAppContainer()))
 ) {
     val loadingState by viewModel.loadingState.collectAsStateWithLifecycle()
     val isOnline by viewModel.onlineState.collectAsStateWithLifecycle()

@@ -9,7 +9,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.paging.PagingData
-import com.redtv.tv.ServiceLocator
+import com.redtv.tv.core.di.AppContainer
 import com.redtv.tv.core.di.AppNoticer
 import com.redtv.tv.core.data.LibraryReadiness
 import com.redtv.tv.core.data.LocalRepository
@@ -35,7 +35,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import com.redtv.tv.core.util.PerfLog
 
-class HomeViewModel(private val repository: LocalRepository, private val noticed: AppNoticer = ServiceLocator) : ViewModel() {    // 冷启动自动聚焦"继续观看"只做一次；标记放 ViewModel 层，返回首页/热恢复不重触发，进程死亡自然重置
+class HomeViewModel(private val repository: LocalRepository, private val noticed: AppNoticer) : ViewModel() {    // 冷启动自动聚焦"继续观看"只做一次；标记放 ViewModel 层，返回首页/热恢复不重触发，进程死亡自然重置
     var resumeFocusDone = false
 
     // 冷启动那次 ON_RESUME 由 loadHome 负责，只跳过一次静默刷新。
@@ -225,7 +225,7 @@ class HomeViewModel(private val repository: LocalRepository, private val noticed
      * 新装首启因此每回都走超时降级；阈值归 [LibraryReadiness] 与实测对账，单测盯着这条关系。
      */
     private suspend fun awaitLibraryReady(): Boolean =
-        ServiceLocator.libraryReady.value ||
+        noticed.libraryReady.value ||
             withTimeoutOrNull(LibraryReadiness.FIRST_LAUNCH_GATE_MS) { noticed.libraryReady.first { it } } != null
 
     /** 错误页重试：片库仍为空则回到等待初始化流程，否则正常加载 */
@@ -294,8 +294,8 @@ class HomeViewModel(private val repository: LocalRepository, private val noticed
         // 常驻流断了隔多久重订阅：给瞬时故障（库锁、迁移中）留出恢复窗口，又不必贴着 CPU 空转
         private const val REPORT_RESUBSCRIBE_MS = 3_000L
 
-        val Factory = viewModelFactory {
-            initializer { HomeViewModel(ServiceLocator.repository) }
+        fun factory(container: AppContainer) = viewModelFactory {
+            initializer { HomeViewModel(container.repository, container.noticed) }
         }
     }
 }

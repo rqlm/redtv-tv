@@ -4,7 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.redtv.tv.ServiceLocator
+import com.redtv.tv.core.di.AppContainer
 import com.redtv.tv.core.di.AppNoticer
 import com.redtv.tv.core.data.LibraryBackup
 import com.redtv.tv.core.data.LibraryBackupGate
@@ -64,7 +64,7 @@ data class SettingsUiState(
 class SettingsViewModel(
     private val repository: LocalRepository,
     private val backup: LibraryBackup,
-    private val noticed: AppNoticer = ServiceLocator
+    private val noticed: AppNoticer
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState())
@@ -327,9 +327,9 @@ class SettingsViewModel(
         /** 二次确认的有效期：过了就退回"先挑一份"，不让老人回来补按一下就换库 */
         const val RESTORE_CONFIRM_WINDOW_MS = 30_000L
 
-        val Factory = viewModelFactory {
+        fun factory(container: AppContainer) = viewModelFactory {
             initializer {
-                SettingsViewModel(ServiceLocator.repository, ServiceLocator.backup)
+                SettingsViewModel(container.repository, container.backup, container.noticed)
             }
         }
     }

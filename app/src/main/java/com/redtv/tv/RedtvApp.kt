@@ -10,12 +10,17 @@ import android.provider.Settings
 import android.util.Log
 import androidx.work.Configuration
 import androidx.work.WorkManager
+import com.redtv.tv.core.di.AppContainer
 import com.redtv.tv.core.spider.CollectWorkerFactory
 import com.redtv.tv.core.spider.Mod1Scheduler
 import com.redtv.tv.core.util.BatteryExemptionPlan
 import com.redtv.tv.core.util.ImageLoaderConfig
 
 class RedtvApp : Application(), Configuration.Provider {
+
+    /** feature 层唯一的依赖入口：ServiceLocator 只在这里装配一次，ViewModel 不再直接引用它 */
+    lateinit var container: AppContainer
+        private set
 
     private companion object {
         const val TAG = "RedtvApp"
@@ -26,6 +31,7 @@ class RedtvApp : Application(), Configuration.Provider {
     override fun onCreate() {
         super.onCreate()
         ServiceLocator.init(this)
+        container = AppContainer(ServiceLocator.repository, ServiceLocator.backup, ServiceLocator)
         ImageLoaderConfig.install(this)
         cancelLegacyDailyCollect()
         runCatching { Mod1Scheduler.scheduleIfNeeded(this) }

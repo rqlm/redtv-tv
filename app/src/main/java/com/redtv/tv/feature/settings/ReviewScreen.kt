@@ -16,6 +16,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.redtv.tv.core.data.BlockedItemDto
 import com.redtv.tv.core.data.ReviewItemDto
 import com.redtv.tv.core.common.FilterRouter
+import com.redtv.tv.core.di.rememberAppContainer
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -34,7 +35,7 @@ import java.util.Locale
  */
 @Composable
 internal fun ReviewPanel(
-    viewModel: ReviewViewModel = viewModel(factory = ReviewViewModel.Factory),
+    viewModel: ReviewViewModel = viewModel(factory = ReviewViewModel.factory(rememberAppContainer())),
     onDataChanged: () -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsState()

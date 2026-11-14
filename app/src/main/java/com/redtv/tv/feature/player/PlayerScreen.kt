@@ -31,6 +31,7 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import com.redtv.tv.core.spider.PlaybackGate
+import com.redtv.tv.core.di.rememberAppContainer
 import com.redtv.tv.core.util.CertTrust
 import com.redtv.tv.core.util.PerfLog
 import kotlinx.coroutines.Dispatchers
@@ -99,7 +100,7 @@ fun PlayerScreen(
     onGone: () -> Unit = {},
     viewModel: PlayerViewModel = viewModel(
         key = "player-$videoId",
-        factory = PlayerViewModel.factory(videoId, episodeIndex, resumeSec, lineKey)
+        factory = PlayerViewModel.factory(rememberAppContainer(), videoId, episodeIndex, resumeSec, lineKey)
     )
 ) {
     val state by viewModel.uiState.collectAsState()

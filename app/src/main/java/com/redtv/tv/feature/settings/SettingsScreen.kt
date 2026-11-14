@@ -72,6 +72,7 @@ import com.redtv.tv.core.data.LibraryBackupGate.RestoreVerdict
 import com.redtv.tv.core.data.ProgressItemDto
 import com.redtv.tv.core.data.SourceSiteDto
 import com.redtv.tv.core.data.VideoBriefDto
+import com.redtv.tv.core.di.rememberAppContainer
 import com.redtv.tv.core.util.ByteFormat
 import com.redtv.tv.core.util.PlayerDiagnostics
 import com.redtv.tv.core.util.RedLogger
@@ -108,7 +109,7 @@ private val SettingsNotice.Section.tab: SettingTab
 fun SettingsScreen(
     onBack: () -> Unit,
     onVideoClick: (Long) -> Unit,
-    viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory)
+    viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.factory(rememberAppContainer()))
 ) {
     val state by viewModel.uiState.collectAsState()
 

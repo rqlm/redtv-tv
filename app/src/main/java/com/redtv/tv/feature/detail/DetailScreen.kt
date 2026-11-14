@@ -51,6 +51,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.redtv.tv.core.data.EpisodeDto
+import com.redtv.tv.core.di.rememberAppContainer
 import kotlin.math.roundToInt
 import com.redtv.tv.ui.components.BackButton
 import com.redtv.tv.ui.components.BigButton
@@ -67,7 +68,7 @@ fun DetailScreen(
     onPlay: (episodeIndex: Int, resumeSec: Int, lineKey: String?) -> Unit,
     onBack: () -> Unit,
     onGone: () -> Unit = {},
-    viewModel: DetailViewModel = viewModel(key = "detail-$videoId", factory = DetailViewModel.factory(videoId))
+    viewModel: DetailViewModel = viewModel(key = "detail-$videoId", factory = DetailViewModel.factory(rememberAppContainer(), videoId))
 ) {
     val state by viewModel.uiState.collectAsState()
     // 进入详情页焦点自动落主操作按钮（TV端惯例，老人拿到遥控器即可直接按确定）

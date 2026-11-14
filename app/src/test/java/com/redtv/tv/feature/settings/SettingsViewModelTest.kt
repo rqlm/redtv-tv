@@ -7,6 +7,7 @@ import com.redtv.tv.core.data.LocalRepository
 import com.redtv.tv.core.data.ProgressItemDto
 import com.redtv.tv.core.data.SourceSiteDto
 import com.redtv.tv.core.data.StorageDto
+import com.redtv.tv.core.di.AppNoticer
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -35,6 +36,13 @@ class SettingsViewModelTest {
 
     private val repo = mockk<LocalRepository>()
     private val backup = mockk<LibraryBackup>()
+    private val noticed = mockk<AppNoticer>(relaxed = true)
+
+    init {
+        // relaxed mock 对 StateFlow 返回的是裸 mock，.value 取出来是 Object；
+        // VM 的 init 会读这一格，不 stub 就是一条 ClassCastException
+        every { noticed.libraryRecoveryNotice } returns kotlinx.coroutines.flow.MutableStateFlow(null)
+    }
 
     private val sites = listOf(SourceSiteDto(id = 1, name = "天堂资源", apiUrl = "https://s.com/api"))
     private val finished = listOf(ProgressItemDto(videoId = 7, title = "亮剑", finished = true))
@@ -66,7 +74,7 @@ class SettingsViewModelTest {
         stubLoad()
         coEvery { repo.countReviewPending() } returns Result.success(3)
 
-        val vm = SettingsViewModel(repo, backup)
+        val vm = SettingsViewModel(repo, backup, noticed)
         advanceUntilIdle()
 
         val s = vm.uiState.value
@@ -83,7 +91,7 @@ class SettingsViewModelTest {
         stubLoad()
         coEvery { repo.countReviewPending() } returns Result.failure(Exception("db locked"))
 
-        val vm = SettingsViewModel(repo, backup)
+        val vm = SettingsViewModel(repo, backup, noticed)
         advanceUntilIdle()
 
         assertFalse(vm.uiState.value.isLoading)
@@ -97,7 +105,7 @@ class SettingsViewModelTest {
         coEvery { repo.getStorageStats() } returns Result.success(StorageDto())
         coEvery { repo.countReviewPending() } returns Result.success(0)
 
-        val vm = SettingsViewModel(repo, backup)
+        val vm = SettingsViewModel(repo, backup, noticed)
         advanceUntilIdle()
 
         assertFalse(vm.uiState.value.isLoading)
@@ -113,7 +121,7 @@ class SettingsViewModelTest {
             Result.success(363)
         )
 
-        val vm = SettingsViewModel(repo, backup)
+        val vm = SettingsViewModel(repo, backup, noticed)
         advanceUntilIdle()
         assertEquals(364, vm.uiState.value.reviewPending)
 
@@ -131,7 +139,7 @@ class SettingsViewModelTest {
         stubLoad()
         coEvery { repo.countReviewPending() } returns Result.success(364)
 
-        val vm = SettingsViewModel(repo, backup)
+        val vm = SettingsViewModel(repo, backup, noticed)
         advanceUntilIdle()
 
         coEvery { repo.countReviewPending() } returns Result.failure(Exception("db locked"))
@@ -150,7 +158,7 @@ class SettingsViewModelTest {
             Result.success(StorageDto(imageCacheBytes = 0, libraryBytes = 2048))
         )
 
-        val vm = SettingsViewModel(repo, backup)
+        val vm = SettingsViewModel(repo, backup, noticed)
         advanceUntilIdle()
         vm.clearImageCache()
         advanceUntilIdle()
@@ -169,7 +177,7 @@ class SettingsViewModelTest {
         stubLoad()
         coEvery { repo.clearImageCache() } returns Result.success(Unit)
 
-        val vm = SettingsViewModel(repo, backup)
+        val vm = SettingsViewModel(repo, backup, noticed)
         advanceUntilIdle()
         vm.clearImageCache()
         advanceUntilIdle()
@@ -205,7 +213,7 @@ class SettingsViewModelTest {
         every { backup.hasPendingRestore() } returns true
         coEvery { backup.scan() } returns LibraryBackup.Scan(usbVolume, listOf(entry()))
 
-        val vm = SettingsViewModel(repo, backup)
+        val vm = SettingsViewModel(repo, backup, noticed)
         vm.loadBackup()
         advanceUntilIdle()
 
@@ -222,7 +230,7 @@ class SettingsViewModelTest {
         every { backup.needsRuntimePermission() } returns true
         every { backup.hasStoragePermission() } returns true
 
-        val vm = SettingsViewModel(repo, backup)
+        val vm = SettingsViewModel(repo, backup, noticed)
         vm.loadBackup()
         advanceUntilIdle()
 
@@ -237,7 +245,7 @@ class SettingsViewModelTest {
             backup.export()
         } returns LibraryBackup.Export.Saved(usbVolume, "20261009-1930", 876, 42)
 
-        val vm = SettingsViewModel(repo, backup)
+        val vm = SettingsViewModel(repo, backup, noticed)
         vm.loadBackup()
         advanceUntilIdle()
         assertTrue(vm.uiState.value.backup.permissionNeeded)
@@ -263,7 +271,7 @@ class SettingsViewModelTest {
         every { backup.needsRuntimePermission() } returns true
         every { backup.hasStoragePermission() } returns false
 
-        val vm = SettingsViewModel(repo, backup)
+        val vm = SettingsViewModel(repo, backup, noticed)
         vm.loadBackup()
         advanceUntilIdle()
 
@@ -286,7 +294,7 @@ class SettingsViewModelTest {
             backup.export()
         } returns LibraryBackup.Export.Saved(usbVolume, "20261009-1930", 876, 42)
 
-        val vm = SettingsViewModel(repo, backup)
+        val vm = SettingsViewModel(repo, backup, noticed)
         vm.loadBackup()
         advanceUntilIdle()
         vm.exportLibrary()
@@ -311,7 +319,7 @@ class SettingsViewModelTest {
             LibraryBackup.Export.Failed(LibraryBackup.Failure.IO_ERROR)
         }
 
-        val vm = SettingsViewModel(repo, backup)
+        val vm = SettingsViewModel(repo, backup, noticed)
         vm.exportLibrary()
         vm.exportLibrary()
         advanceTimeBy(500)
@@ -325,7 +333,7 @@ class SettingsViewModelTest {
     fun `缺权限时导出把授权入口摆出来`() = runTest(testDispatcher) {
         coEvery { backup.export() } returns LibraryBackup.Export.NeedsPermission
 
-        val vm = SettingsViewModel(repo, backup)
+        val vm = SettingsViewModel(repo, backup, noticed)
         vm.exportLibrary()
         advanceUntilIdle()
 
@@ -340,7 +348,7 @@ class SettingsViewModelTest {
             backup.export()
         } returns LibraryBackup.Export.Failed(LibraryBackup.Failure.NO_TARGET)
 
-        val vm = SettingsViewModel(repo, backup)
+        val vm = SettingsViewModel(repo, backup, noticed)
         vm.exportLibrary()
         advanceUntilIdle()
 
@@ -355,7 +363,7 @@ class SettingsViewModelTest {
         val picked = entry()
         coEvery { backup.scan() } returns LibraryBackup.Scan(usbVolume, listOf(picked))
 
-        val vm = SettingsViewModel(repo, backup)
+        val vm = SettingsViewModel(repo, backup, noticed)
         vm.loadBackup()
         advanceUntilIdle()
         vm.selectBackup(picked)
@@ -371,7 +379,7 @@ class SettingsViewModelTest {
         val picked = entry()
         coEvery { backup.scan() } returns LibraryBackup.Scan(usbVolume, listOf(picked))
 
-        val vm = SettingsViewModel(repo, backup)
+        val vm = SettingsViewModel(repo, backup, noticed)
         vm.loadBackup()
         advanceUntilIdle()
         vm.selectBackup(picked)
@@ -393,7 +401,7 @@ class SettingsViewModelTest {
             backup.stageRestore(picked)
         } returns LibraryBackup.Restore.Staged(liveCount = 876, progressCount = 42, retagged = 17)
 
-        val vm = SettingsViewModel(repo, backup)
+        val vm = SettingsViewModel(repo, backup, noticed)
         vm.loadBackup()
         advanceUntilIdle()
         vm.selectBackup(picked)
@@ -419,7 +427,7 @@ class SettingsViewModelTest {
             backup.stageRestore(picked)
         } returns LibraryBackup.Restore.Staged(liveCount = 876, progressCount = 0, retagged = 0)
 
-        val vm = SettingsViewModel(repo, backup)
+        val vm = SettingsViewModel(repo, backup, noticed)
         vm.loadBackup()
         advanceUntilIdle()
         vm.selectBackup(picked)
@@ -441,7 +449,7 @@ class SettingsViewModelTest {
             backup.stageRestore(picked)
         } returns LibraryBackup.Restore.Blocked(RestoreVerdict.SCHEMA_MISMATCH)
 
-        val vm = SettingsViewModel(repo, backup)
+        val vm = SettingsViewModel(repo, backup, noticed)
         vm.loadBackup()
         advanceUntilIdle()
         vm.selectBackup(picked)
@@ -459,7 +467,7 @@ class SettingsViewModelTest {
 
     @Test
     fun `没挑备份时按恢复什么都不做`() = runTest(testDispatcher) {
-        val vm = SettingsViewModel(repo, backup)
+        val vm = SettingsViewModel(repo, backup, noticed)
         vm.requestRestore()
         advanceUntilIdle()
 
@@ -474,7 +482,7 @@ class SettingsViewModelTest {
         val fresh = entry("20261009-1930")
         coEvery { backup.scan() } returns LibraryBackup.Scan(usbVolume, listOf(fresh, old))
 
-        val vm = SettingsViewModel(repo, backup)
+        val vm = SettingsViewModel(repo, backup, noticed)
         vm.loadBackup()
         advanceUntilIdle()
         vm.selectBackup(old)

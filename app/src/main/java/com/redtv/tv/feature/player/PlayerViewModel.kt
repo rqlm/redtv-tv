@@ -6,7 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.redtv.tv.ServiceLocator
+import com.redtv.tv.core.di.AppContainer
 import com.redtv.tv.core.di.AppNoticer
 import com.redtv.tv.core.data.LocalRepository
 import com.redtv.tv.core.data.VideoGoneException
@@ -30,7 +30,7 @@ class PlayerViewModel(
     lineKey: String?,
     private val clock: () -> Long = { SystemClock.elapsedRealtime() },
     private val policy: PlayerPolicy = PlayerPolicy.DEFAULT,
-    private val noticed: AppNoticer = ServiceLocator,
+    private val noticed: AppNoticer,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -396,9 +396,18 @@ class PlayerViewModel(
 
     companion object {
         private const val TAG = "PlayerStall"
-        fun factory(videoId: Long, episodeIndex: Int, resumeSec: Int, lineKey: String?) = viewModelFactory {
+        fun factory(
+            container: AppContainer,
+            videoId: Long,
+            episodeIndex: Int,
+            resumeSec: Int,
+            lineKey: String?
+        ) = viewModelFactory {
             initializer {
-                PlayerViewModel(ServiceLocator.repository, videoId, episodeIndex, resumeSec, lineKey)
+                PlayerViewModel(
+                    container.repository, videoId, episodeIndex, resumeSec, lineKey,
+                    noticed = container.noticed
+                )
             }
         }
     }
