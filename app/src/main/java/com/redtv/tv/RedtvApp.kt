@@ -22,6 +22,10 @@ class RedtvApp : Application(), Configuration.Provider {
     lateinit var container: AppContainer
         private set
 
+    /** container 是否已赋值。供 rememberAppContainer 在未装配时给出可读诊断（P1-C）。 */
+    val isContainerInitialized: Boolean
+        get() = ::container.isInitialized
+
     private companion object {
         const val TAG = "RedtvApp"
         const val BATTERY_PREFS = "battery"

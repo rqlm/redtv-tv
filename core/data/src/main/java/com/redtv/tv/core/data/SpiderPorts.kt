@@ -72,24 +72,55 @@ interface CollectorPort {
  *
  * L4 阶段 C 起本对象在 :core:data，装配点在 app 的 ServiceLocator，跨模块必须可见，故由 internal 升 public。 */
 object SpiderPorts {
-    lateinit var synopsis: SynopsisPort
-        private set
-    lateinit var doubanList: DoubanListPort
-        private set
-    lateinit var filterModels: FilterModelPort
-        private set
-    lateinit var collector: CollectorPort
-        private set
+    private val installed = java.util.concurrent.atomic.AtomicBoolean(false)
 
+    private lateinit var _synopsis: SynopsisPort
+    private lateinit var _doubanList: DoubanListPort
+    private lateinit var _filterModels: FilterModelPort
+    private lateinit var _collector: CollectorPort
+
+    val synopsis: SynopsisPort
+        get() { requireInstalled("synopsis"); return _synopsis }
+    val doubanList: DoubanListPort
+        get() { requireInstalled("doubanList"); return _doubanList }
+    val filterModels: FilterModelPort
+        get() { requireInstalled("filterModels"); return _filterModels }
+    val collector: CollectorPort
+        get() { requireInstalled("collector"); return _collector }
+
+    /** 是否已装配。供守卫测试与启动期自检查询装配状态。 */
+    fun isInstalled(): Boolean = installed.get()
+
+    /**
+     * 装配四个端口。幂等守卫：同一进程只允许装配一次，重复调用抛明确异常，
+     * 不静默覆盖已装实现（否则数据层读到的端口可能与启动时注入的实现悄悄分叉）。
+     */
     fun install(
         synopsis: SynopsisPort,
         doubanList: DoubanListPort,
         filterModels: FilterModelPort,
         collector: CollectorPort,
     ) {
-        this.synopsis = synopsis
-        this.doubanList = doubanList
-        this.filterModels = filterModels
-        this.collector = collector
+        if (!installed.compareAndSet(false, true)) {
+            throw IllegalStateException(
+                "SpiderPorts 已装配，拒绝重复 install（防止静默覆盖启动时注入的端口实现）"
+            )
+        }
+        _synopsis = synopsis
+        _doubanList = doubanList
+        _filterModels = filterModels
+        _collector = collector
+    }
+
+    /**
+     * 读取端口前的可读诊断：未装配时把裸 UninitializedPropertyAccessException
+     * 换成带装配提示的 IllegalStateException，便于定位谁在 ServiceLocator.init 之前触达数据层。
+     */
+    private fun requireInstalled(name: String) {
+        if (!installed.get()) {
+            throw IllegalStateException(
+                name + " 尚未装配：请确认 ServiceLocator.init 已先于任何数据层入口执行"
+            )
+        }
     }
 }
