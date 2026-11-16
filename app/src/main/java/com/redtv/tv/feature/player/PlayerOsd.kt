@@ -172,6 +172,36 @@ internal fun PlayerOsd(
     }
 }
 
+/**
+ * OSD 的高频状态读取入口（P1-A 重组边界）。
+ *
+ * [PlayerSession] 的进度字段（[PlayerSession.positionMs] / [PlayerSession.durationMs] 等）由
+ * [PlayerPlaybackEffects] 每 500ms 写入一次。若 [PlayerScreen] 主组合直接读这些字段再逐个传进
+ * [PlayerOsd]，整页会按 500ms 节奏持续重组。这里把读取全部收在本函数内部：[PlayerScreen] 只传
+ * 稳定的 [session] 引用与低频的 [osdShown]，高频变化只让本函数与 [PlayerOsd] 重组，不波及主组合。
+ *
+ * [PlayerOsd] 的签名保持不变（其 Compose 测试直接用显式入参驱动），本函数只做"读取 + 转交"。
+ */
+@Composable
+internal fun PlayerOsdHost(
+    session: PlayerSession,
+    state: PlayerUiState,
+    osdShown: Boolean,
+) {
+    PlayerOsd(
+        state = state,
+        osdShown = osdShown,
+        buffering = session.buffering,
+        seriesEnded = session.seriesEnded,
+        userPaused = session.userPaused,
+        playing = session.playing,
+        positionMs = session.positionMs,
+        durationMs = session.durationMs,
+        pendingSeekMs = session.pendingSeekMs,
+        flashText = session.flashText
+    )
+}
+
 private fun fmtTime(ms: Long): String {
     val totalSec = ms / 1000
     val h = totalSec / 3600

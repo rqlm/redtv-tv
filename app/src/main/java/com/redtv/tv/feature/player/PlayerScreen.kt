@@ -261,17 +261,12 @@ fun PlayerScreen(
     ) {
         PlayerSurface(player = player)
 
-        PlayerOsd(
+        // 高频进度/播放状态一律经 PlayerOsdHost 读取：主组合只传 session 引用与 osdShown，
+        // 500ms 的进度刷新只重组 OSD 分区，不波及本页其余组合（见 PlayerRecompositionGuardTest）。
+        PlayerOsdHost(
+            session = session,
             state = state,
-            osdShown = PlayerBackPlan.osdShown(controlsVisible, state.streamUrl, state.errorMessage),
-            buffering = session.buffering,
-            seriesEnded = session.seriesEnded,
-            userPaused = session.userPaused,
-            playing = session.playing,
-            positionMs = session.positionMs,
-            durationMs = session.durationMs,
-            pendingSeekMs = session.pendingSeekMs,
-            flashText = session.flashText
+            osdShown = PlayerBackPlan.osdShown(controlsVisible, state.streamUrl, state.errorMessage)
         )
 
         PlayerLinePanel(notice = state.notice)
