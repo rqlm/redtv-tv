@@ -41,7 +41,7 @@ git tag v<versionName>
 git push origin v<versionName>
 ```
 
-- [ ] `Release` 工作流 `verify` job 通过（lintRelease + testDebugUnitTest）
+- [ ] `Release` 工作流 `verify` job 通过（全模块 `lintRelease` + 全模块 `test`，`test` 带 `--no-build-cache` 防缓存假绿）
 - [ ] `build-release` job 通过（Secrets 注入 → assembleRelease → apksigner 校验）
 - [ ] GitHub Release 已创建并挂上 APK、`mapping.txt`、`SHA256SUMS.txt`
 - [ ] `Publish GitHub Release` 未被跳过（只有 tag 触发才执行）

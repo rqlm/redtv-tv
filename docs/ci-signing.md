@@ -49,7 +49,7 @@ base64 < /path/to/redtv-release.jks | tr -d '\n'
 git push origin master
 ```
 
-或在 GitHub 上发起 PR。CI 应全绿：lint、`testDebugUnitTest`、`testReleaseUnitTest`、`assembleDebug`。
+或在 GitHub 上发起 PR。CI 应全绿：全模块 `lintRelease`、全模块 `test`（聚合 Android 各模块 debug+release 单测与 `tools:trainer`，带 `--no-build-cache` 防缓存假绿）、`assembleDebug`。
 
 ### 3.2 正式发布
 
@@ -60,7 +60,7 @@ git push origin v0.4.80
 
 `release.yml` 会：
 
-1. 先跑 lint 与 `testDebugUnitTest`；
+1. 先跑全模块 `lintRelease` 与全模块 `test`（`test` 带 `--no-build-cache`，与日常 CI 口径一致，防缓存假绿）；
 2. 校验四个 Secrets 是否齐全；
 3. 解码 keystore 到 `$RUNNER_TEMP`（权限 600）；
 4. 写入 `~/.gradle/redtv-signing.properties`（权限 600）；

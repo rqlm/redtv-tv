@@ -49,11 +49,16 @@ jobs:
 
       # 全模块 lint/单测：发布门的检查范围必须与 ci.yml 一致，不能只验 :app
       # lintRelease 不打包，签名守卫只拦 assembleRelease/bundleRelease，本 job 无需密钥
+      # --continue：某个模块失败时其余模块仍产出报告，门禁口径与 ci.yml 一致
       - name: Lint release (all modules)
-        run: ./gradlew lintRelease --no-daemon --stacktrace
+        run: ./gradlew lintRelease --no-daemon --stacktrace --continue
 
+      # 与 ci.yml 的 Unit tests 步骤口径逐字对齐：--no-build-cache 防 setup-gradle 回放的
+      # 构建缓存让用例不跑却变绿（发布门禁的假绿比日常门禁更危险）；--continue 让失败模块
+      # 不遮住其他模块的结果，报告一次收齐。不走 --rerun-tasks（会把编译/codegen 也重跑，
+      # 在 runner 上既慢又易吃满内存）。
       - name: Unit tests (all modules)
-        run: ./gradlew test --no-daemon --stacktrace
+        run: ./gradlew test --no-daemon --stacktrace --continue --no-build-cache
 
   build-release:
     name: Build signed release
