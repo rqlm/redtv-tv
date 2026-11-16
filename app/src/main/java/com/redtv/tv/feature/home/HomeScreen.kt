@@ -226,18 +226,30 @@ fun HomeScreen(
             HomeEmptyState(loadingState = loadingState, isOnline = isOnline, onRetry = viewModel::retryLoad)
         } else {
             HomeContent(
-                isOnline = isOnline, contentState = contentState, continueWatchState = continueWatchState,
-                cardAt = { rowIndex, column, id ->
-                    catalogItems[HomeGrid.cardIndex(rowIndex, column)] ?: VideoBriefDto.placeholder(id)
-                },
-                listState = homeListState, showBackToTop = showBackToTop,
-                onVideoClick = onVideoClick, onResumeWatch = onResumeWatch, onOpenSettings = onOpenSettings,
-                focusMod = focus.focusMod, railDownMod = focus.railDownModifier,
-                resumeFocusRequester = resumeFocusRequester, resumeCardRequesters = resumeCardRequesters,
-                onCardStride = { resumeCardStride = it }, firstCardForceHighlight = viewModel.coldStartHighlight,
-                resumeHScroll = resumeHScroll, latestFirstFocusRequester = latestFirstFocusRequester,
-                gridFirstFocusRequester = gridFirstFocusRequester, backToTopFocusRequester = backToTopFocusRequester,
-                rowEscapeRequesters = rowEscapeRequesters,
+                scope = HomeContentScope(
+                    isOnline = isOnline,
+                    contentState = contentState,
+                    continueWatchState = continueWatchState,
+                    cardAt = { rowIndex, column, id ->
+                        catalogItems[HomeGrid.cardIndex(rowIndex, column)] ?: VideoBriefDto.placeholder(id)
+                    },
+                    listState = homeListState,
+                    showBackToTop = showBackToTop,
+                    onVideoClick = onVideoClick,
+                    onResumeWatch = onResumeWatch,
+                    onOpenSettings = onOpenSettings,
+                    focusMod = focus.focusMod,
+                    railDownMod = focus.railDownModifier,
+                    resumeFocusRequester = resumeFocusRequester,
+                    resumeCardRequesters = resumeCardRequesters,
+                    onCardStride = { resumeCardStride = it },
+                    firstCardForceHighlight = viewModel.coldStartHighlight,
+                    resumeHScroll = resumeHScroll,
+                    latestFirstFocusRequester = latestFirstFocusRequester,
+                    gridFirstFocusRequester = gridFirstFocusRequester,
+                    backToTopFocusRequester = backToTopFocusRequester,
+                    rowEscapeRequesters = rowEscapeRequesters,
+                )
             )
         }
 

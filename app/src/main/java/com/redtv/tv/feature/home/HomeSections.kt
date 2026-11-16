@@ -86,39 +86,50 @@ internal val HorizontalScrollSaver = Saver<ScrollState, Int>(
  * 只负责 LazyColumn 的项序与「页头恒三项」的口径（见 [HomeGrid.headerItemCount]），
  * 每一格的内容交给六个分区 Composable；状态仍全部由 [HomeScreen] 持有、经参数透传。
  */
+/**
+ * 首页内容态的参数包（P1-B 收敛）：把原先 HomeContent 的 21 个散参按职责分组收进一个数据类，
+ * 调用点只构造一次、签名只收一个参数，避免错配与 lambda 不稳定。
+ *
+ * 分组：数据（isOnline/contentState/continueWatchState/cardAt）、列表滚动（listState/showBackToTop）、
+ * 事件（onVideoClick/onResumeWatch/onOpenSettings/onCardStride）、焦点装置（其余）。
+ */
+data class HomeContentScope(
+    val isOnline: Boolean,
+    val contentState: HomeContentState,
+    val continueWatchState: List<ProgressItemDto>,
+    /** 网格卡面按全局下标从分页数据现取（调用方持有 Paging 状态，见 HomeScreen 的 R1 口径） */
+    val cardAt: (rowIndex: Int, columnInRow: Int, id: Long) -> VideoBriefDto,
+    val listState: LazyListState,
+    val showBackToTop: Boolean,
+    val onVideoClick: (Long) -> Unit,
+    val onResumeWatch: (videoId: Long, episodeIndex: Int, positionSec: Int) -> Unit,
+    val onOpenSettings: () -> Unit,
+    val focusMod: (String) -> Modifier,
+    val railDownMod: Modifier,
+    val resumeFocusRequester: FocusRequester,
+    val resumeCardRequesters: MutableMap<Int, FocusRequester>,
+    val onCardStride: (Int) -> Unit,
+    val firstCardForceHighlight: Boolean,
+    val resumeHScroll: ScrollState,
+    val latestFirstFocusRequester: FocusRequester,
+    val gridFirstFocusRequester: FocusRequester,
+    val backToTopFocusRequester: FocusRequester,
+    val rowEscapeRequesters: MutableMap<Int, FocusRequester>,
+)
+
 @Composable
 internal fun HomeContent(
-    isOnline: Boolean,
-    contentState: HomeContentState,
-    continueWatchState: List<ProgressItemDto>,
-    /** 网格卡面按全局下标从分页数据现取（调用方持有 Paging 状态，见 HomeScreen 的 R1 口径） */
-    cardAt: (rowIndex: Int, columnInRow: Int, id: Long) -> VideoBriefDto,
-    listState: LazyListState,
-    showBackToTop: Boolean,
-    onVideoClick: (Long) -> Unit,
-    onResumeWatch: (videoId: Long, episodeIndex: Int, positionSec: Int) -> Unit,
-    onOpenSettings: () -> Unit,
-    focusMod: (String) -> Modifier,
-    railDownMod: Modifier,
-    resumeFocusRequester: FocusRequester,
-    resumeCardRequesters: MutableMap<Int, FocusRequester>,
-    onCardStride: (Int) -> Unit,
-    firstCardForceHighlight: Boolean,
-    resumeHScroll: ScrollState,
-    latestFirstFocusRequester: FocusRequester,
-    gridFirstFocusRequester: FocusRequester,
-    backToTopFocusRequester: FocusRequester,
-    rowEscapeRequesters: MutableMap<Int, FocusRequester>,
+    scope: HomeContentScope,
 ) {
     // 整页一个 LazyColumn：组合数与片库大小彻底解耦（改造前 876 部全组合＝55.5MB 底座）。
     // 横向 24dp 仍由各 item 自带（contentPadding 只给底部，否则和区块自带的 24dp 叠成双重缩进）
     LazyColumn(
-        state = listState,
+        state = scope.listState,
         contentPadding = PaddingValues(bottom = 40.dp),
         modifier = Modifier.fillMaxSize()
     ) {
         // 断网只影响海报与播放，本地片库照常浏览：顶部提示条告知，不拦路
-        if (!isOnline) {
+        if (!scope.isOnline) {
             item(key = "offlineNotice") {
                 NoticeBanner(
                     text = "网络已断开，海报与播放暂不可用，影视列表仍可正常浏览",
@@ -128,61 +139,61 @@ internal fun HomeContent(
         }
 
         item(key = "title") {
-            HomeHeader(onOpenSettings = onOpenSettings, focusMod = focusMod)
+            HomeHeader(onOpenSettings = scope.onOpenSettings, focusMod = scope.focusMod)
         }
 
         item(key = "banner") {
             // 轮播的滚动位/页宽/焦点态/挂载态/离开页码 + 自动轮换与恢复贴位两条副作用
             // 已随轮播职责整体下沉到 HomeBannerSection 的 remember，这里只做接线
             HomeBannerSection(
-                videos = contentState.featured,
-                onVideoClick = onVideoClick,
-                bannerFocusMod = focusMod("banner"),
+                videos = scope.contentState.featured,
+                onVideoClick = scope.onVideoClick,
+                bannerFocusMod = scope.focusMod("banner"),
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp)
             )
         }
 
-        if (continueWatchState.isNotEmpty()) {
+        if (scope.continueWatchState.isNotEmpty()) {
             item(key = HomeRowCenter.ITEM_CONTINUE_WATCH) {
                 ResumeRail(
-                    items = continueWatchState,
-                    onResume = onResumeWatch,
+                    items = scope.continueWatchState,
+                    onResume = scope.onResumeWatch,
                     // 每张卡各备一个请求器：回顶那一下要按横向滚动位挑「当前完整可见那张」（#361）。
                     // 第 0 张仍交回 resumeFocusRequester，冷启动那条分支一个字不动
                     cardRequesterAt = { index ->
-                        if (index == 0) resumeFocusRequester
-                        else resumeCardRequesters.getOrPut(index) { FocusRequester() }
+                        if (index == 0) scope.resumeFocusRequester
+                        else scope.resumeCardRequesters.getOrPut(index) { FocusRequester() }
                     },
-                    onCardStride = onCardStride,
+                    onCardStride = scope.onCardStride,
                     // 焦点还没落上来的那一段，这张卡自己按聚焦态画：老人一进首页就看得见"按确定就是它"
-                    firstCardForceHighlight = firstCardForceHighlight,
-                    focusMod = focusMod,
-                    hScrollState = resumeHScroll,
-                    modifier = railDownMod
+                    firstCardForceHighlight = scope.firstCardForceHighlight,
+                    focusMod = scope.focusMod,
+                    hScrollState = scope.resumeHScroll,
+                    modifier = scope.railDownMod
                 )
             }
         }
 
         item(key = HomeRowCenter.ITEM_LATEST) {
             OnlineRail(
-                videos = contentState.latest,
-                onVideoClick = onVideoClick,
-                focusMod = focusMod,
-                latestFirstFocusRequester = latestFirstFocusRequester,
-                railDownMod = railDownMod,
+                videos = scope.contentState.latest,
+                onVideoClick = scope.onVideoClick,
+                focusMod = scope.focusMod,
+                latestFirstFocusRequester = scope.latestFirstFocusRequester,
+                railDownMod = scope.railDownMod,
             )
         }
 
-        if (contentState.catalogIds.isNotEmpty()) {
+        if (scope.contentState.catalogIds.isNotEmpty()) {
             CatalogGrid(
-                catalogIds = contentState.catalogIds,
-                cardAt = cardAt,
-                onVideoClick = onVideoClick,
-                focusMod = focusMod,
-                gridFirstFocusRequester = gridFirstFocusRequester,
-                showBackToTop = showBackToTop,
-                backToTopFocusRequester = backToTopFocusRequester,
-                rowEscapeRequesters = rowEscapeRequesters,
+                catalogIds = scope.contentState.catalogIds,
+                cardAt = scope.cardAt,
+                onVideoClick = scope.onVideoClick,
+                focusMod = scope.focusMod,
+                gridFirstFocusRequester = scope.gridFirstFocusRequester,
+                showBackToTop = scope.showBackToTop,
+                backToTopFocusRequester = scope.backToTopFocusRequester,
+                rowEscapeRequesters = scope.rowEscapeRequesters,
             )
         }
     }
