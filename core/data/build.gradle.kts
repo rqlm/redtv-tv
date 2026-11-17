@@ -20,6 +20,11 @@ configure<com.android.build.gradle.LibraryExtension> {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    // P2-5：主线程取库的 debug 断言需要 BuildConfig.DEBUG，故开 buildConfig。
+    buildFeatures {
+        buildConfig = true
+    }
+
     // JVM 单测里 mockk 打桩 android.content.Context/SharedPreferences，未桩调用要能回默认值
     testOptions {
         unitTests.isReturnDefaultValues = true
@@ -45,16 +50,16 @@ dependencies {
 
     // LibraryBackup 用 ContextCompat 查存储权限；app 侧是经 activity-compose 传递进来的，
     // 拆成独立模块后必须自己声明。版本取离线缓存里已有的 1.12.0（与 app 实际解析到的一致）。
-    "implementation"("androidx.core:core-ktx:1.12.0")
+    "implementation"(libs.androidx.core.ktx)
     // LocalRepository 清封面缓存用 Coil.imageLoader；版本仍由 catalog 的 coilCompose 单一来源决定
     "implementation"("io.coil-kt:coil:" + libs.versions.coilCompose.get())
     // 离线仓对账：coil / core-ktx 的元数据里写的是低版本传递依赖（lifecycle 2.6.1、annotation 1.6.0…），
     // 那些 aar 在本机缓存里不存在（app 侧一直被 compose/activity 提升到 2.7.0）。这里显式钉到缓存已有的
     // 2.7.0，与 app 的实际解析结果一致——不引新版本，只是让 :core:data 独立解析时也落到同一版。
-    "implementation"("androidx.lifecycle:lifecycle-runtime:2.7.0")
+    "implementation"(libs.androidx.lifecycle.runtime)
     // 同一笔对账：annotation-jvm 1.6.0 / annotation-experimental 1.3.0 的产物本机没有，钉到已缓存的版本
-    "implementation"("androidx.annotation:annotation-jvm:1.7.0")
-    "implementation"("androidx.annotation:annotation-experimental:1.4.0")
+    "implementation"(libs.androidx.annotation.jvm)
+    "implementation"(libs.androidx.annotation.experimental)
 
     // Room：实体/DAO 类型直接出现在公开 API（LocalRepository 返回值、androidTest 直接用），按 api 暴露
     "api"(libs.androidx.room.runtime)

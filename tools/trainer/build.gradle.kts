@@ -38,11 +38,11 @@ configure<KotlinJvmProjectExtension> {
 dependencies {
     // apply(plugin = …) 路线不生成 kotlin/jvm 的类型访问器，依赖只能用这种字符串形式声明；
     // 若改回 implementation(...) 简写会在配置期报未解析引用，别动。
-    "implementation"("com.github.houbb:opencc4j:1.8.0")
-    "implementation"("org.xerial:sqlite-jdbc:3.41.2.2")
+    "implementation"(libs.com.github.houbb.opencc4j)
+    "implementation"(libs.org.xerial.sqlite.jdbc)
     // 桌面版 ONNX Runtime：复核窗口在电脑上跑的是与盒子同一份 model_int8.onnx
-    "implementation"("com.microsoft.onnxruntime:onnxruntime:1.20.0")
-    "testImplementation"("junit:junit:4.13.2")
+    "implementation"(libs.com.microsoft.onnxruntime.onnxruntime)
+    "testImplementation"(libs.junit.junit)
 }
 
 // kotlin jvm 插件默认往 kotlinCompilerPluginClasspath* 挂 kotlin-scripting-compiler-embeddable

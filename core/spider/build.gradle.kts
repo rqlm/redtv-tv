@@ -68,5 +68,5 @@ dependencies {
     // WorkManager 的方法签名引用 ListenableFuture：打包时由媒体库带入的 Guava 提供，
     // 单测运行时没有，mockk 造 WorkManager 代理会因缺类失败（NoClassDefFoundError）。
     // 版本与本机 app 运行时解析到的 Guava 同源，只补测试期可见性。
-    "testImplementation"("com.google.guava:guava:31.1-jre")
+    "testImplementation"(libs.com.google.guava.guava)
 }

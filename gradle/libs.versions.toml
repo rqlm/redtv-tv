@@ -29,6 +29,16 @@ androidxTestJunit = "1.1.5"
 androidxTestRunner = "1.5.2"
 androidxTestCore = "1.5.0"
 
+# P2-2 版本治理收口：以下为各模块原先内联的坐标，统一进目录一处对账
+guava = "31.1-jre"
+kotlinxCoroutines = "1.8.1"
+androidxCoreKtx = "1.12.0"
+lifecycleRuntime = "2.7.0"
+annotationJvm = "1.7.0"
+annotationExperimental = "1.4.0"
+# 桌面版 ONNX Runtime（tools:trainer 用），与 android 变体同版本但不同坐标
+onnxruntime = "1.20.0"
+
 [libraries]
 androidx-compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
 androidx-compose-ui = { module = "androidx.compose.ui:ui" }
@@ -76,6 +86,15 @@ androidx-compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-mani
 
 # 根 build.gradle.kts buildscript classpath 用（离线仓库变通，见根构建脚本注释）
 kotlin-gradle-plugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
+
+# P2-2：原先内联的坐标，统一经目录引用
+com-google-guava-guava = { module = "com.google.guava:guava", version.ref = "guava" }
+org-jetbrains-kotlinx-kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "kotlinxCoroutines" }
+androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "androidxCoreKtx" }
+androidx-lifecycle-runtime = { module = "androidx.lifecycle:lifecycle-runtime", version.ref = "lifecycleRuntime" }
+androidx-annotation-jvm = { module = "androidx.annotation:annotation-jvm", version.ref = "annotationJvm" }
+androidx-annotation-experimental = { module = "androidx.annotation:annotation-experimental", version.ref = "annotationExperimental" }
+com-microsoft-onnxruntime-onnxruntime = { module = "com.microsoft.onnxruntime:onnxruntime", version.ref = "onnxruntime" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

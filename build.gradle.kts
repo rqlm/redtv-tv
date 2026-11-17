@@ -29,4 +29,10 @@ subprojects {
     tasks.withType<Test>().configureEach {
         jvmArgs("-Djdk.attach.allowAttachSelf=true")
     }
+
+    // P2-2 依赖锁定：锁定各子项目全部配置，生成 gradle.lockfile，依赖图可审计、可复现。
+    // 本仓依赖全部钉版本（含版本目录收口），锁定不会引入动态版本漂移；升级依赖须显式改 lockfile。
+    dependencyLocking {
+        lockAllConfigurations()
+    }
 }

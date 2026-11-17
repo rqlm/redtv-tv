@@ -38,5 +38,5 @@ dependencies {
     // HttpClient 用 OkHttp、NetworkMonitor 用 coroutines flow——api 暴露给 spider（阶段 D）
     // 与 app 传递可见，避免每个消费方重复声明
     "api"(libs.com.squareup.okhttp3.okhttp)
-    "api"("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    "api"(libs.org.jetbrains.kotlinx.kotlinx.coroutines.android)
 }
