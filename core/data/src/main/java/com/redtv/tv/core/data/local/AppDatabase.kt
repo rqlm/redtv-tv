@@ -6,6 +6,7 @@ import android.util.Log
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import com.redtv.tv.core.data.BuildConfig
 import com.redtv.tv.core.data.LibraryReadiness
 
 @Database(
@@ -57,6 +58,7 @@ abstract class AppDatabase : RoomDatabase() {
          */
         fun getDatabase(context: Context): AppDatabase {
             val onMainThread = Looper.myLooper() == Looper.getMainLooper()
+            assertNotOnMainThread(onMainThread, BuildConfig.DEBUG)
             val budgetMs = LibraryReadiness.awaitBudgetMs(onMainThread)
             if (onMainThread) {
                 Log.w(TAG, "主线程上等待片库就绪：这里本不该在主线程取库，最多等 ${budgetMs}ms 后放行")
@@ -80,6 +82,23 @@ abstract class AppDatabase : RoomDatabase() {
                         .build()
                 }
             )
+        }
+
+        /**
+         * 主线程取库的机器级断言（P2-5）。
+         *
+         * 三个 lazy/provider 取库点（RepositorySupport / CollectorService / TargetBackfillService）
+         * 的首次触碰线程取决于调用方，源码级守卫无法静态证明。debug 构建下主线程取库直接抛，
+         * 把潜在 ANR 变成当场可见的失败；release 保留 [LibraryReadiness.MAIN_THREAD_AWAIT_MS]
+         * 的 2s 封顶 + warning，行为不变。纯函数形态，便于 JVM 单测直接断言。
+         */
+        internal fun assertNotOnMainThread(onMainThread: Boolean, debug: Boolean) {
+            if (onMainThread && debug) {
+                throw IllegalStateException(
+                    "主线程取库：AppDatabase.getDatabase 必须在 IO 上调用。" +
+                        "lazy/provider 取库点的首次触碰线程取决于调用方，请把调用方包进 withContext(Dispatchers.IO)"
+                )
+            }
         }
     }
 }
