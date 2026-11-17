@@ -57,10 +57,30 @@ jobs:
       - name: Unit tests (all modules)
         run: ./gradlew test --no-daemon --stacktrace --continue --no-build-cache
 
+      # P2-6：test-results 非空断言。某模块没有测试源时，Gradle 的 test 任务会以 NO-SOURCE
+      # 静默通过，门禁看起来绿、其实一个用例都没跑。这里在测试通过后断言至少存在一份
+      # 单测结果 XML，把「假绿」变成当场失败。
+      - name: Assert test results exist (防 NO-SOURCE 静默绿)
+        run: |
+          set -e
+          found=$(find . -path "*/build/test-results/test*UnitTest/*.xml" -print -quit 2>/dev/null)
+          if [ -z "$found" ]; then
+            echo "::error::没有产生任何单测结果（test-results 为空）：NO-SOURCE 静默绿，门禁失效"
+            exit 1
+          fi
+          echo "单测结果存在：$found"
+
       # 日常 CI 只验证可组装性；正式签名包见 release.yml。
       # 这样 fork/PR 等无密钥环境不会因任务图守卫（app/build.gradle.kts）而必红。
       - name: Assemble debug
         run: ./gradlew assembleDebug --no-daemon --stacktrace
+
+      # P2-3：离线路径门禁。ARCHITECTURE.md 要求离线仓 + --offline，但 CI 此前从不跑 --offline，
+      # 离线仓/缓存完整性从不受门禁覆盖。上面几步已在线把依赖灌进 setup-gradle 缓存，这一步用
+      # --offline 再组装一次：配置期必须纯离线解析依赖图，缺任何构件当场失败（冒烟验证离线路径可用）。
+      # runner 无本地离线仓，故这是缓存完整性的冒烟校验，不是对开发机本地离线仓的直接核对。
+      - name: Offline build verification (--offline)
+        run: ./gradlew :app:assembleDebug --offline --no-daemon --stacktrace
 
       - name: Upload lint reports
         if: always()
