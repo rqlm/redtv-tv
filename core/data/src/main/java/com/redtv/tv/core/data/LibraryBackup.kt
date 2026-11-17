@@ -93,16 +93,21 @@ class LibraryBackup(private val context: Context) {
             if (!dbFile.exists() || dbFile.length() <= 0L) {
                 return@withContext Export.Failed(Failure.LIBRARY_NOT_READY)
             }
-            val target = candidateVolumes().firstOrNull { probeWritable(it.dir) }
-                ?: return@withContext Export.Failed(Failure.NO_TARGET)
-            // 上一次导出中途失败/断电留下的 .part 先收走：它们永远进不了恢复列表，只会白占 U 盘
-            dropStaleParts(target.dir)
             // 空间预检先于动笔：写满盘会在 DurableCopy 中途抛 IOException，用户只看到笼统的失败，
             // 而真正原因是 U 盘放不下。所需 = 主库 + WAL（checkpoint 后并回主文件）+ 余量。
+            // 余量按库大小取比例（P3-1）；落点遍历所有可写卷、取空间充足的那个（P3-2），
+            // 而不是只认第一个可写卷——其余分区有空间时不该白白放弃。
             val requiredBytes = dbFile.length() +
                 File("${dbFile.path}-wal").length() +
-                EXPORT_SPACE_MARGIN_BYTES
-            val availableBytes = runCatching { target.dir.usableSpace }.getOrDefault(0L)
+                LibraryBackupGate.exportSpaceMargin(dbFile.length())
+            val writable = candidateVolumes().filter { probeWritable(it.dir) }
+            val availables = writable.map { runCatching { it.dir.usableSpace }.getOrDefault(0L) }
+            val pick = LibraryBackupGate.pickWritableVolume(availables, requiredBytes)
+                ?: return@withContext Export.Failed(Failure.NO_TARGET)
+            val target = writable[pick]
+            // 上一次导出中途失败/断电留下的 .part 先收走：它们永远进不了恢复列表，只会白占 U 盘
+            dropStaleParts(target.dir)
+            val availableBytes = availables[pick]
             if (!LibraryBackupGate.spaceSufficient(requiredBytes, availableBytes)) {
                 Log.w(TAG, "U 盘空间不足：所需 $requiredBytes B，可用 $availableBytes B，落点 ${target.dir.path}")
                 return@withContext Export.Failed(Failure.NO_SPACE(requiredBytes, availableBytes))
@@ -706,8 +711,8 @@ class LibraryBackup(private val context: Context) {
         private const val CHECKPOINT_ATTEMPTS = 3
         private const val CHECKPOINT_RETRY_DELAY_MS = 250L
 
-        /** 导出空间余量：自验时 SQLite 会生成 -wal/-shm，另留文件系统与改名开销 */
-        private const val EXPORT_SPACE_MARGIN_BYTES = 4L * 1024 * 1024
+        /** 导出空间余量改由 LibraryBackupGate.exportSpaceMargin 按库大小比例计算（P3-1），
+         *  此处不再保留固定常量，避免与比例口径分叉。 */
 
         private val STAMP = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US)
         private val SQLITE_MAGIC = "SQLite format 3".toByteArray() + 0.toByte()

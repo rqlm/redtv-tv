@@ -13,6 +13,12 @@ object LibraryBackupGate {
     /** 一次列出的备份上限：每条都要开库数活部数，列太长既慢也没人往下翻 */
     const val MAX_LISTED = 12
 
+    /** 导出空间余量的下限：小库也至少留这么多，避免按比例算出过小的余量 */
+    const val MIN_EXPORT_SPACE_MARGIN_BYTES = 4L * 1024 * 1024
+
+    /** 导出空间余量的比例分母：十分之一。库越大，自验生成的 -wal/-shm 与文件系统开销越大 */
+    const val EXPORT_SPACE_MARGIN_DENOMINATOR = 10L
+
     private val FILE_NAME = Regex("""redtv-(\d{8}-\d{4})\.db""")
 
     fun fileName(stamp: String): String = "redtv-$stamp.db"
@@ -26,6 +32,29 @@ object LibraryBackupGate {
      */
     fun spaceSufficient(requiredBytes: Long, availableBytes: Long): Boolean =
         requiredBytes > 0 && availableBytes >= requiredBytes
+
+    /**
+     * 导出空间余量（P3-1）。自验开库会生成 -wal/-shm，另留文件系统与改名开销。
+     * 固定 4MB 在库较大时不够，改为按库大小取比例（十分之一），并保留下限，
+     * 避免小库算出过小的余量。比例与下限都是纯函数，可在 JVM 单测直接断言。
+     */
+    fun exportSpaceMargin(dbBytes: Long): Long {
+        val scaled = dbBytes / EXPORT_SPACE_MARGIN_DENOMINATOR
+        return if (scaled > MIN_EXPORT_SPACE_MARGIN_BYTES) scaled else MIN_EXPORT_SPACE_MARGIN_BYTES
+    }
+
+    /**
+     * 在可写落点里挑一个放得下的（P3-2）。传入每个可写卷的可用空间，返回选中的下标：
+     * 优先返回**第一个**空间充足的卷；都不足时返回可用空间最大的那个下标（供 NO_SPACE 报数）。
+     * 空列表返回 null（没有可写落点）。纯函数，不碰 Android。
+     */
+    fun pickWritableVolume(availableBytes: List<Long>, requiredBytes: Long): Int? {
+        if (availableBytes.isEmpty()) return null
+        availableBytes.forEachIndexed { i, avail ->
+            if (spaceSufficient(requiredBytes, avail)) return i
+        }
+        return availableBytes.indexOf(availableBytes.max())
+    }
 
     /** 文件名里的时刻。别人的 .db（TVBox 的、文件管理器顺手拷的）不该出现在恢复列表里，返回 null */
     fun stampOf(name: String): String? = FILE_NAME.matchEntire(name)?.groupValues?.get(1)
