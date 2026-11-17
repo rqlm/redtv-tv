@@ -40,10 +40,14 @@ class ReviewSynopsisWiringTest {
             ?: error("找不到 $rel，守卫失效")
 
     private val daoSource by lazy {
-        listOf("src/main/java/com/redtv/tv/core/data/local/Daos.kt",
-            "app/src/main/java/com/redtv/tv/core/data/local/Daos.kt")
-            .map(::File).firstOrNull { it.isFile }?.readText(Charsets.UTF_8)
-            ?: error("找不到 Daos.kt，守卫失效")
+        val parts = listOf("VideoDao.kt", "VideoDaoRows.kt").flatMap { name ->
+            listOf("src/main/java/com/redtv/tv/core/data/local/$name",
+                "app/src/main/java/com/redtv/tv/core/data/local/$name")
+        }
+            .map(::File).filter { it.isFile }
+            .map { it.readText(Charsets.UTF_8) }
+        check(parts.isNotEmpty()) { "找不到拆分后的 DAO 源码文件，守卫失效" }
+        parts.joinToString("\n")
     }
 
     /** [fn] 这一条 @Query 的原文：从它上面最近的一个 `@Query` 切到函数声明那一行 */
@@ -191,9 +195,9 @@ class ReviewSynopsisWiringTest {
      * 不整文件 contains——别处出现同名串（注释、别的函数）会让守卫假绿。
      */
     private fun repoFn(name: String): String {
-        val source = repoSource("LocalRepository.kt")
+        val source = repoSource("ReviewRepository.kt")
         val start = source.indexOf("suspend fun $name(")
-        check(start >= 0) { "LocalRepository.kt 里找不到 $name，守卫失效" }
+        check(start >= 0) { "ReviewRepository.kt 里找不到 $name，守卫失效" }
         val body = source.substring(start)
         val end = listOf("\n\n    /**", "\n    suspend fun ")
             .map { body.indexOf(it) }
@@ -207,7 +211,7 @@ class ReviewSynopsisWiringTest {
     fun `复查队列只对页内行跑推理`() {
         assertTrue(
             "getReviewQueue 必须只对 picked.items 跑推理：整页 rows.map 会让没列出来的行一起算",
-            repoSource("LocalRepository.kt").contains("picked.items.map")
+            repoSource("ReviewRepository.kt").contains("picked.items.map")
         )
         val fn = repoFn("getReviewQueue")
         assertTrue(

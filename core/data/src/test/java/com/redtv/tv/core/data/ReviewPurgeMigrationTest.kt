@@ -31,7 +31,7 @@ class ReviewPurgeMigrationTest {
         File(appMain, "java/com/redtv/tv/core/data/ReviewPurgeMigration.kt").readText(Charsets.UTF_8)
 
     private fun daosSource(): String =
-        File(appMain, "java/com/redtv/tv/core/data/local/Daos.kt").readText(Charsets.UTF_8)
+        File(appMain, "java/com/redtv/tv/core/data/local/VideoDao.kt").readText(Charsets.UTF_8)
 
     private fun purgeTableSource(): String =
         File(trainerMain, "kotlin/com/redtv/tv/trainer/ReviewPurgeTable.kt").readText(Charsets.UTF_8)

@@ -31,10 +31,10 @@ class CatalogKeysSqlTest {
 
     private val daoSource by lazy {
         listOf(
-            "src/main/java/com/redtv/tv/core/data/local/Daos.kt",
-            "app/src/main/java/com/redtv/tv/core/data/local/Daos.kt"
+            "src/main/java/com/redtv/tv/core/data/local/VideoDao.kt",
+            "app/src/main/java/com/redtv/tv/core/data/local/VideoDao.kt"
         ).map { File(it) }.firstOrNull { it.isFile }?.readText(Charsets.UTF_8)
-            ?: error("找不到 Daos.kt，守卫失效")
+            ?: error("找不到 VideoDao.kt，守卫失效")
     }
 
     private var conn: java.sql.Connection? = null

@@ -13,7 +13,7 @@ import org.junit.Test
  */
 class DaosMod1GuardTest {
 
-    private val src = File("src/main/java/com/redtv/tv/core/data/local/Daos.kt").readText()
+    private val src = File("src/main/java/com/redtv/tv/core/data/local/VideoDao.kt").readText()
 
     private val catalog = setOf("getLatestBrief", "getCatalogKeys", "getBriefByIds", "getById")
 

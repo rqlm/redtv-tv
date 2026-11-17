@@ -30,10 +30,14 @@ class BlockedRowsSqlTest {
     }
 
     private val daoSource by lazy {
-        listOf("src/main/java/com/redtv/tv/core/data/local/Daos.kt",
-            "app/src/main/java/com/redtv/tv/core/data/local/Daos.kt")
-            .map { File(it) }.firstOrNull { it.isFile }?.readText(Charsets.UTF_8)
-            ?: error("找不到 Daos.kt，守卫失效")
+        val parts = listOf("VideoDao.kt", "PlayLineDao.kt", "WatchProgressDao.kt").flatMap { name ->
+            listOf("src/main/java/com/redtv/tv/core/data/local/$name",
+                "app/src/main/java/com/redtv/tv/core/data/local/$name")
+        }
+            .map { File(it) }.filter { it.isFile }
+            .map { it.readText(Charsets.UTF_8) }
+        check(parts.isNotEmpty()) { "找不到拆分后的 DAO 源码文件，守卫失效" }
+        parts.joinToString("\n")
     }
 
     /**
