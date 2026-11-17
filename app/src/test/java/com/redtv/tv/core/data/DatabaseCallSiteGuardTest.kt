@@ -83,7 +83,7 @@ class DatabaseCallSiteGuardTest {
         "core/data/DataInitializer.kt" to 1,           // (io)  = withContext(IO) 外层支配
         "core/data/LibraryBackup.kt" to 2,             // (io)  两处均在 backup 的 withContext 块内
         "core/data/LibraryDedupMigration.kt" to 1,     // (io)  withContext 同行包裹
-        "core/data/LocalRepository.kt" to 1,           // (lazy) by lazy，实现在 IO 方法里被首次触碰
+        "core/data/RepositorySupport.kt" to 1,         // (lazy) by lazy，实现在 IO 方法里被首次触碰（P2-1 拆分后由 LocalRepository 迁入基类）
         "core/data/RedLinePurgeMigration.kt" to 1,     // (io)  withContext 块内
         "core/data/ReviewPurgeMigration.kt" to 1,      // (io)  withContext 同行包裹
         "core/data/SiteRoleMigration.kt" to 1,         // (io)  withContext 同行包裹
