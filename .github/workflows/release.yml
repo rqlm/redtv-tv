@@ -146,6 +146,25 @@ jobs:
       - name: Assemble release
         run: ./gradlew :app:assembleRelease --no-daemon --stacktrace
 
+      # P3-4：release APK 体积门禁。35MB 是交付红线，版本迭代可能悄悄膨胀（混淆/依赖/资源），
+      # 超过即失败，防止把超限的包发出去。体积是硬门禁，与功能无关，不触碰功能/UI。
+      - name: Assert release APK size within red line
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK_PATH=$(find app/build/outputs/apk/release -maxdepth 1 -name "*.apk" -print -quit)
+          if [ -z "$APK_PATH" ] || [ ! -s "$APK_PATH" ]; then
+            echo "::error::未找到 release APK，无法做体积门禁。" >&2
+            exit 1
+          fi
+          SIZE=$(wc -c < "$APK_PATH")
+          LIMIT=$((35 * 1024 * 1024))
+          if [ "$SIZE" -gt "$LIMIT" ]; then
+            echo "::error::release APK ${SIZE} B 超过 35MB 红线（${LIMIT} B）：${APK_PATH}" >&2
+            exit 1
+          fi
+          echo "release APK 体积 ${SIZE} B，未超 35MB 红线（${LIMIT} B）"
+
       - name: Verify APK signature
         shell: bash
         run: |
