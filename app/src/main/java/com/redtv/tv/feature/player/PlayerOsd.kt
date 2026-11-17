@@ -23,8 +23,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.redtv.tv.R
 import androidx.compose.ui.unit.sp
 
 /**
@@ -90,14 +92,14 @@ internal fun PlayerOsd(
                         modifier = Modifier.size(36.dp)
                     )
                     Text(
-                        text = "加载中…",
+                        text = stringResource(R.string.player_loading),
                         style = MaterialTheme.typography.titleMedium,
                         color = Color.White.copy(alpha = 0.9f)
                     )
                 }
             } else if (seriesEnded) {
                 Text(
-                    text = "本剧已看完",
+                    text = stringResource(R.string.player_series_ended),
                     style = MaterialTheme.typography.displaySmall,
                     color = Color.White.copy(alpha = 0.9f),
                     modifier = Modifier
@@ -108,7 +110,7 @@ internal fun PlayerOsd(
                 )
             } else if (userPaused && !playing) {
                 Text(
-                    text = "已暂停",
+                    text = stringResource(R.string.player_paused),
                     style = MaterialTheme.typography.displaySmall,
                     color = Color.White.copy(alpha = 0.9f),
                     modifier = Modifier
@@ -146,7 +148,7 @@ internal fun PlayerOsd(
                 }
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    text = "遥控器：确定＝暂停/播放　左/右＝快退/快进15秒　上/下＝换集",
+                    text = stringResource(R.string.player_remote_hint),
                     style = MaterialTheme.typography.titleMedium,
                     color = Color.White.copy(alpha = 0.85f),
                     textAlign = TextAlign.Center,

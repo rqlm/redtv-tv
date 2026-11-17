@@ -108,7 +108,9 @@ class ReleaseLogHygieneGuardTest {
 
     @Test
     fun `首页焦点落地读数全部走 PerfLog`() {
-        val home = src("feature/home/HomeScreen.kt")
+        // P2-4 起 HomeFocusRestorer 独立成文件，焦点读数随类搬走；判据按两个文件合并，
+        // 意图不变：焦点锚点必须走 PerfLog（不被 R8 摘掉），且不得有裸 Log.d。
+        val home = src("feature/home/HomeScreen.kt") + src("feature/home/HomeFocusRestorer.kt")
         val migrated = Regex("PerfLog\\s*\\.\\s*d\\(").findAll(home).count()
         assertTrue("HomeScreen 的焦点锚点一个都没换通道（应有 14 处 TAG_FOCUS 读数）", migrated >= 14)
         assertFalse(

@@ -132,7 +132,7 @@ internal fun HomeContent(
         if (!scope.isOnline) {
             item(key = "offlineNotice") {
                 NoticeBanner(
-                    text = "网络已断开，海报与播放暂不可用，影视列表仍可正常浏览",
+                    text = stringResource(R.string.home_offline_notice),
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp)
                 )
             }
@@ -289,7 +289,7 @@ private fun LazyListScope.CatalogGrid(
     // 最后一行到下边距 24；行与行之间原来靠 spacedBy(16)，现在逐行自己补
     item(key = "gridTitle") {
         Text(
-            text = "全部影视 (${catalogIds.size}部)",
+            text = stringResource(R.string.home_all_videos, catalogIds.size),
             style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier
@@ -335,30 +335,6 @@ private fun LazyListScope.CatalogGrid(
     }
 }
 
-/**
- * 公告分区：贴顶居中的浮动提示条，不随列表滚动。
- * 具体叠放规则仍由 [HomeNoticeOverlay] 负责（片库重建常驻 + 下架一次性）。
- */
-@Composable
-internal fun HomeNotice(state: HomeNoticeState, modifier: Modifier) {
-    HomeNoticeOverlay(state, modifier)
-}
-
-/** 空态分区：初始化中 / 加载中 / 加载失败三选一，与改造前的 when 分支同序同条件 */
-@Composable
-internal fun HomeEmptyState(
-    loadingState: HomeLoadingState,
-    isOnline: Boolean,
-    onRetry: () -> Unit
-) {
-    val error = loadingState.errorMessage
-    when {
-        loadingState.isInitializing -> HomeInitializingView(isOnline)
-        loadingState.isLoading -> HomeLoadingView()
-        error != null -> HomeErrorView(message = error, onRetry = onRetry)
-    }
-}
-
 /** 首页设置入口（跟在标题那一格里，随页面滚动） */
 @Composable
 private fun SettingsChip(onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -378,7 +354,7 @@ private fun SettingsChip(onClick: () -> Unit, modifier: Modifier = Modifier) {
         border = if (focused) BorderStroke(2.dp, MaterialTheme.colorScheme.secondary) else null
     ) {
         Text(
-            text = "设置",
+            text = stringResource(R.string.home_settings),
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
@@ -586,7 +562,7 @@ private fun HomeLatestSection(
 ) {
     val latestHScroll = rememberSaveable("latestHScroll", saver = HorizontalScrollSaver) { ScrollState(0) }
     SectionRow(
-        title = "最新入库",
+        title = stringResource(R.string.home_latest),
         videos = videos,
         onVideoClick = { onVideoClick(it.id) },
         cardModifier = { focusMod(HomeRailFocus.LATEST_PREFIX + it.id) },
@@ -621,7 +597,7 @@ private fun ContinueWatchRow(
     }
     Column(modifier = modifier.fillMaxWidth()) {
         Text(
-            text = "继续观看",
+            text = stringResource(R.string.home_continue_watch),
             style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.padding(start = 24.dp, top = 20.dp, bottom = 8.dp)
@@ -641,7 +617,7 @@ private fun ContinueWatchRow(
                         title = item.title,
                         coverUrl = item.coverUrl
                     ),
-                    badge = "看到第${item.episodeIndex}集",
+                    badge = stringResource(R.string.home_resume_badge, item.episodeIndex),
                     onClick = { onResume(item.videoId, item.episodeIndex, item.positionSec) },
                     forceFocused = index == 0 && firstCardForceHighlight,
                     // 项1：继续观看栏按页取消金色焦点环
@@ -704,98 +680,6 @@ private fun VideoGridRow(
                         .height(200.dp)
                 )
             }
-        }
-    }
-}
-
-/** 顶部提示条：断网与下架共用一套视觉语言——只告知，不拦路 */
-@Composable
-private fun NoticeBanner(text: String, modifier: Modifier = Modifier) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(10.dp),
-        color = Color(0xFF3A2B18),
-        border = BorderStroke(1.dp, Color(0xFFE6A23C))
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(12.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFFE6A23C))
-            )
-            Text(
-                text = text,
-                style = MaterialTheme.typography.bodyMedium,
-                color = Color(0xFFE6A23C)
-            )
-        }
-    }
-}
-
-/** 首次启动采集中：整页居中，含进度指示与上下文文案（断网时提示连网后自动继续） */
-@Composable
-private fun HomeInitializingView(isOnline: Boolean) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-        modifier = Modifier.fillMaxSize()
-    ) {
-        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-        Text(
-            text = "正在初始化片库...",
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.padding(top = 16.dp)
-        )
-        Text(
-            text = if (isOnline) "首次启动需要采集数据，请稍候"
-            else "网络未连接，连网后将自动继续采集",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 8.dp)
-        )
-    }
-}
-
-/** 加载中：仅一个居中进度指示器 */
-@Composable
-private fun HomeLoadingView() {
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-    }
-}
-
-/** 加载失败：错误文案 + 重试按钮 */
-@Composable
-private fun HomeErrorView(message: String, onRetry: () -> Unit) {
-    ErrorHint(message = message, onRetry = onRetry)
-}
-
-/**
- * 浮动提示条覆盖层：贴顶居中，不随列表滚动。
- * 片库重建（常驻）与下架（一次性）两条叠在同一列，谁在都不会让另一条挪位。
- */
-@Composable
-private fun HomeNoticeOverlay(state: HomeNoticeState, modifier: Modifier) {
-    Column(modifier = modifier) {
-        state.libraryRecovery?.let { text ->
-            NoticeBanner(
-                text = text,
-                modifier = Modifier.padding(start = 24.dp, end = 160.dp, top = 12.dp, bottom = 0.dp)
-            )
-        }
-        state.notice?.let { text ->
-            NoticeBanner(
-                text = text,
-                modifier = Modifier
-                    // 右侧留出设置按钮的位子，两条都贴顶就会叠在一起
-                    .padding(start = 24.dp, end = 160.dp, top = 12.dp, bottom = 12.dp)
-            )
         }
     }
 }

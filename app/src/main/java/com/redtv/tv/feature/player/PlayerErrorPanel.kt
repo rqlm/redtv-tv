@@ -13,7 +13,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.redtv.tv.R
 import com.redtv.tv.ui.components.BigButton
 import com.redtv.tv.ui.components.GoneHint
 
@@ -53,12 +55,12 @@ internal fun PlayerErrorPanel(state: PlayerUiState, onRetry: () -> Unit) {
                 )
                 Spacer(Modifier.height(16.dp))
                 Text(
-                    text = "按遥控器【确定】键将重试全部线路",
+                    text = stringResource(R.string.player_error_retry_hint),
                     style = MaterialTheme.typography.titleLarge,
                     color = Color.White.copy(alpha = 0.85f)
                 )
                 Spacer(Modifier.height(16.dp))
-                BigButton(text = "重试", onClick = onRetry)
+                BigButton(text = stringResource(R.string.player_retry), onClick = onRetry)
             }
         }
 
@@ -67,7 +69,7 @@ internal fun PlayerErrorPanel(state: PlayerUiState, onRetry: () -> Unit) {
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "正在为您找片源…",
+                text = stringResource(R.string.player_finding_source),
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onBackground
             )

@@ -1,4 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">简单点</string>
+
+    <!-- P2-4 第一批：首页/播放页用户可见文案资源化，为多语言留结构 -->
+    <string name="home_back_to_top">回到顶部</string>
+    <string name="home_offline_notice">网络已断开，海报与播放暂不可用，影视列表仍可正常浏览</string>
+    <string name="home_all_videos">全部影视 (%1$d部)</string>
+    <string name="home_settings">设置</string>
+    <string name="home_latest">最新入库</string>
+    <string name="home_continue_watch">继续观看</string>
+    <string name="home_resume_badge">看到第%1$d集</string>
+    <string name="home_initializing">正在初始化片库...</string>
+    <string name="home_initializing_online">首次启动需要采集数据，请稍候</string>
+    <string name="home_initializing_offline">网络未连接，连网后将自动继续采集</string>
+
+    <string name="player_loading">加载中…</string>
+    <string name="player_series_ended">本剧已看完</string>
+    <string name="player_paused">已暂停</string>
+    <string name="player_remote_hint">遥控器：确定＝暂停/播放　左/右＝快退/快进15秒　上/下＝换集</string>
+    <string name="player_error_retry_hint">按遥控器【确定】键将重试全部线路</string>
+    <string name="player_retry">重试</string>
+    <string name="player_finding_source">正在为您找片源…</string>
 </resources>
