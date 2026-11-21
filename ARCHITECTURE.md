@@ -108,7 +108,7 @@ Gradle 事实（`build.gradle.kts`）：
 ## 7. 构建约束
 
 - 钉 JDK 17 + Gradle 8.7；`settings.gradle.kts` 在构建期校验 JVM 主版本，非 17 直接失败。
-- 离线仓 + `--offline`；新增依赖必须先入离线仓。
+- 离线仓 + `--offline`；新增依赖必须先入离线仓（坐标级台账见 `docs/offline-repo-manifest.md`）。
 - release 签名从仓库外 `~/.gradle/redtv-signing.properties` 读取；缺失时 `assembleRelease`/`bundleRelease`
   在任务图就绪时主动失败（不回落到 debug 证书）。
 - 交付 ABI：`arm64-v8a`、`armeabi-v7a`；`-Pmod1.abix86=true` 才加 `x86_64`（仅模拟器验证包）。
