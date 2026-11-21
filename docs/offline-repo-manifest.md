@@ -103,7 +103,7 @@
 - **分支/提交**：`chore/p3-3-media3-upgrade`；代码提交 `f050c97`（基于 `master` `70016f4`），本文件的验收口径修订紧随其后。
 - **联网补齐依赖 + 写锁**：`gradlew :app:assembleDebug --write-locks` → `BUILD SUCCESSFUL`。
 - **离线门禁**：`gradlew :app:assembleDebug test :app:lintRelease --offline --stacktrace` → `BUILD SUCCESSFUL`（2m31s，263 tasks）。
-- **单测**：app debug/release 各 505、core:data debug/release 各 256、core:spider debug/release 各 368（合计 2258 次执行，每变体 1129 例）；另跑 `:tools:trainer:test :core:common:test :core:util:test --offline` → BUILD SUCCESSFUL，trainer 349 例 0 失败 0 错误（core:common / core:util 无测试源）。以上全部 0 失败 0 错误。
+- **单测**：app debug/release 各 505、core:data debug/release 各 256、core:spider debug/release 各 368（合计 2258 次执行，每变体 1129 例）；另跑 `:tools:trainer:test :core:common:test :core:util:test --offline` → BUILD SUCCESSFUL，trainer 349 例 0 失败 0 错误（core:common / core:util 无测试源）。**诚实标注**：该次运行为缓存命中（结果 XML 落盘日期 2026-11-16），非本轮重跑；trainer 不引用任何 media3 坐标，与本次升级正交，不计入回归权重。发布前按 `release-checklist.md` 以 `--rerun-tasks` 全量重跑覆盖。以上全部 0 失败 0 错误。
 - **lintRelease**：18 warnings，**0 errors**。
 - **R8**：`gradlew :app:minifyReleaseWithR8 --offline` → `BUILD SUCCESSFUL`（1m34s，84 tasks）。
 - **未执行**：设备播放回归（无安全设备）；`assembleRelease`/签名/35MB 实测（无正式签名属性）。
