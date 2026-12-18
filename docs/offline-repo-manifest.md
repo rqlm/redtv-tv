@@ -72,7 +72,7 @@
 
 - **2026-11-21 Media3 1.2.1 → 1.3.1（部分完成）**：联网构建把 1.3.1 所需构件与模块元数据拉入 `~/.gradle/caches/modules-2/`；`app/gradle.lockfile` 的 debug/release、编译/运行/单测全部配置均已锁定 1.3.1。新增/变化的传递依赖：`androidx.media:media:1.6.0→1.7.0`（minCompileSdk 31→34）、app 的 Guava `31.1-android→32.1.3-android`。
 - **已完成证据**：`--offline` 的 `assembleDebug + test + lintRelease` 构建成功；R8 `minifyReleaseWithR8` 成功。详见 §7。
-- **未完成（阻塞交付）——设备播放回归**：HLS 多码率起播、广告窗识别与 `seekTo` 跳过、暂停/继续、seek/续播、换集、换线、错误页/`PlaybackException`、D-pad/BACK/焦点、前后台切换、弱网缓冲，均需在**安全设备**上验证；每轮记录「版本×机型×轮次×落地数」、logcat、带时间戳截图。当前唯一连接的 `127.0.0.1:5555` / `emulator-5554` 是禁止触碰的外来 `com.jiandian` 实例（AGENTS.md / `docs/DEPLOY-TV.md` 同口径），未用于回归。
+- **未完成（阻塞交付）——设备播放回归**：HLS 多码率起播、广告窗识别与 `seekTo` 跳过、暂停/继续、seek/续播、换集、换线、错误页/`PlaybackException`、D-pad/BACK/焦点、前后台切换、弱网缓冲，均需在**安全设备**上验证；每轮记录「版本×机型×轮次×落地数」、logcat、带时间戳截图。2026-11-28 本轮核查：唯一连接的 `emulator-5554` 为外来 `com.jiandian` 实例，按 AGENTS.md 禁止触碰；本机配置的 `redtv_atv` 是 Android TV API 34 / x86，但启动受阻（本机未安装 Android Emulator Hypervisor Driver）。2026-11-28 后续只读核验发现新出现的 `emulator-5556` 实际也是同一外来镜像：`ro.product.model=2509FPN0BC`、Android 9/API 28、fingerprint `Android/aosp_marlin/marlin:9/...`、`ro.boot.serialno=00689273`，且 `pm path com.jiandian` 返回已安装包。故 `emulator-5556` **同样视为外来/禁区，不得操作**。本轮未对 5554/5556 执行 install、force-stop、logcat 清除、按键、卸载或数据清理；未 wipe AVD、未安装系统级驱动。当前无安全可用设备，播放行为回归仍阻塞，不把构建/单测通过冒充设备验收。
 - **未完成（发布门）**：`assembleRelease`、正式签名、`apksigner verify`、35MB 实测与 mapping 归档未执行（本机无正式签名属性，按项目硬约束不产出未签名 release 包）。设备与发布门通过前，本分支不得合入 `master`/交付线。
 
 以下坐标在缓存里**只有当前版本**，尚无升级目标：

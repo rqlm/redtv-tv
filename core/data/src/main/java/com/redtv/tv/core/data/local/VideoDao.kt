@@ -3,8 +3,17 @@ package com.redtv.tv.core.data.local
 import androidx.room.*
 import kotlinx.coroutines.flow.Flow
 
+internal const val SEARCH_VIDEO_BRIEF_SQL = """SELECT v.id, v.title, v.year, v.category, v.cover_url,
+    IFNULL((SELECT MAX(l.episode_index) FROM tb_play_line l WHERE l.video_id = v.id AND l.deleted = 0), 0) AS episode_count
+    FROM tb_video v WHERE v.status = 1 AND v.deleted = 0 AND v.mod1_state = 1
+    AND v.title LIKE :pattern ESCAPE '\'
+    ORDER BY v.create_time DESC, v.id DESC LIMIT :limit"""
+
 @Dao
 interface VideoDao {
+    @Query(SEARCH_VIDEO_BRIEF_SQL)
+    suspend fun searchBrief(pattern: String, limit: Int): List<VideoBriefRow>
+
     /* 首页卡片一律走瘦投影：整表 VideoEntity 会把简介和 remote_* 列一起拉进内存，
        集数用相关子查询按 video_id 索引点查（反向扫到第一条活线路即停），
        不再对 tb_play_line 十万行做 GROUP BY —— 实测一次 GROUP BY 470ms，而一次要回的卡片只有几十条 */

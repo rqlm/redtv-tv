@@ -53,3 +53,6 @@ build_gate_*.log
 
 # SDD 工作区（台账/brief/report/diff 件）：git-ignored scratch，防一次 git add -A 收进仓
 .superpowers/
+
+# 本机 Android 调试密钥（.android/debug.keystore）：不入库
+.android/

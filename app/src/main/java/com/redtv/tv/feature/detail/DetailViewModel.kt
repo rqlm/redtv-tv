@@ -175,11 +175,16 @@ class DetailViewModel(
         val d = st.detail ?: return null
         val line = d.lines.getOrNull(st.selectedLineIndex) ?: return null
         if (line.episodes.isEmpty()) return null
+        if (episodeIndex != null && line.episodes.none { it.episodeIndex == episodeIndex }) return null
         val resumeEp = d.resumeEpisodeIndex?.takeIf { target ->
             line.episodes.any { it.episodeIndex == target }
         }
         val index = episodeIndex ?: resumeEp ?: line.episodes.first().episodeIndex
-        return PlayTarget(index, if (index == resumeEp) d.resumePositionSec ?: 0 else 0, line.lineKey)
+        return PlayTarget(
+            index,
+            if (index == resumeEp) d.resumePositionSec?.coerceAtLeast(0) ?: 0 else 0,
+            line.lineKey
+        )
     }
 
     /**

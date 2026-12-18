@@ -43,6 +43,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -132,127 +133,142 @@ fun DetailScreen(
                 val resumeEp = detail.resumeEpisodeIndex?.takeIf { target ->
                     line?.episodes?.any { it.episodeIndex == target } == true
                 }
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 48.dp, vertical = 24.dp)
-                ) {
-                    // 返回放最上面单独一行：这一页的标题在海报右侧同行，塞不进那一行；
-                    // 也不给它抢焦点——下面的 playFocus 协程会把焦点要回「开始播放」
-                    BackButton(onBack = onBack, modifier = Modifier.padding(bottom = 16.dp))
-                    Row {
-                        // 蓝图 S3：海报框是固定 210×300dp，直接换算成 px 在 ImageRequest 上声明 size()
-                        //（异步解码只取这一尺寸，不再对原图全量解码→内存下降；渲染尺寸不变故 UI 不变）。
-                        val coverWPx = (210 * LocalDensity.current.density).roundToInt()
-                        val coverHPx = (300 * LocalDensity.current.density).roundToInt()
-                        AsyncImage(
-                            model = ImageRequest.Builder(LocalContext.current)
-                                .data(detail.coverUrl)
-                                .size(coverWPx, coverHPx)
-                                .build(),
-                            contentDescription = detail.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .width(210.dp)
-                                .height(300.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                        )
-                        Column(
-                            modifier = Modifier
-                                .padding(start = 32.dp)
-                                .fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Text(
-                                text = detail.title,
-                                style = MaterialTheme.typography.displaySmall,
-                                color = MaterialTheme.colorScheme.onBackground,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = listOfNotNull(detail.year, detail.area, detail.category)
-                                    .joinToString(" · "),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.secondary
-                            )
-                            Text(
-                                text = detail.description?.takeIf { it.isNotBlank() }
-                                    ?: "这部红色经典值得一看。",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
-                                maxLines = 5,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            if (line != null && line.episodes.isNotEmpty()) {
-                                // 用户 2026-10-31 需求④：线路不再逐条列出来手动切，只在大按钮同一行
-                                // 靠最右报一个条数。自动选优与播放失败自动换线都在选线层，这里只交代有几条
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    BigButton(
-                                        modifier = playFocusModifier,
-                                        text = if (resumeEp != null) "继续播放 第${resumeEp}集" else "开始播放",
-                                        // 需求#3：测速没跑完时按钮照点，点了排在门后面，测完才进播放器。
-                                        // 集数/秒数/线路都在放行那一刻由 ViewModel 现取，不拿这里的快照
-                                        onClick = {
-                                            viewModel.requestPlay { target ->
-                                                onPlay(target.episodeIndex, target.resumeSec, target.lineKey)
-                                            }
-                                        }
-                                    )
-                                    // 计数靠最右：它是"这部还有几条源"的说明，不是第二个操作。
-                                    // 测速还在跑时这一格改报等待态，用户才知道按下去为什么要等一下
-                                    val lineHint = if (state.waitingForSpeedTest) "正在测速选路…"
-                                    else DetailLineCount.label(detail.lines.size)
-                                    lineHint?.let {
-                                        Text(
-                                            text = it,
-                                            style = MaterialTheme.typography.bodyLarge,
-                                            color = MaterialTheme.colorScheme.secondary
-                                        )
-                                    }
-                                }
-                            }
+                DetailOverview(
+                    detail = detail,
+                    selectedLineIndex = state.selectedLineIndex,
+                    resumeEpisode = resumeEp,
+                    waitingForSpeedTest = state.waitingForSpeedTest,
+                    playFocusModifier = playFocusModifier,
+                    episodeDownFocus = epDownFocus,
+                    onBack = onBack,
+                    onPlay = {
+                        viewModel.requestPlay { target ->
+                            onPlay(target.episodeIndex, target.resumeSec, target.lineKey)
+                        }
+                    },
+                    onEpisode = { episode ->
+                        // 先落标记再进播放器：「看到此集」跟着用户的点选即时走。
+                        viewModel.onEpisodeClicked(episode.episodeIndex)
+                        viewModel.requestPlay(episode.episodeIndex) { target ->
+                            onPlay(target.episodeIndex, target.resumeSec, target.lineKey)
                         }
                     }
+                )
+            }
+        }
+    }
+}
 
-                    Text(
-                        text = "选集",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.padding(top = 24.dp, bottom = 8.dp)
-                    )
-                    if (line == null || line.episodes.isEmpty()) {
-                        Text(
-                            text = "暂时没有可用剧集，换个线路试试",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.error
+/** Play controls and episode selection lead the page; long-form synopsis follows them. */
+@Composable
+internal fun DetailOverview(
+    detail: com.redtv.tv.core.data.VideoDetailDto,
+    selectedLineIndex: Int,
+    resumeEpisode: Int?,
+    waitingForSpeedTest: Boolean,
+    playFocusModifier: Modifier,
+    episodeDownFocus: FocusRequester,
+    onBack: () -> Unit,
+    onPlay: () -> Unit,
+    onEpisode: (EpisodeDto) -> Unit,
+) {
+    val line = detail.lines.getOrNull(selectedLineIndex)
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 48.dp, vertical = 24.dp)
+    ) {
+        BackButton(onBack = onBack, modifier = Modifier.padding(bottom = 16.dp))
+        Row {
+            val coverWPx = (210 * LocalDensity.current.density).roundToInt()
+            val coverHPx = (300 * LocalDensity.current.density).roundToInt()
+            AsyncImage(
+                model = ImageRequest.Builder(LocalContext.current)
+                    .data(detail.coverUrl)
+                    .size(coverWPx, coverHPx)
+                    .build(),
+                contentDescription = detail.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .width(210.dp)
+                    .height(300.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+            )
+            Column(
+                modifier = Modifier.padding(start = 32.dp).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = detail.title,
+                    style = MaterialTheme.typography.displaySmall,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = listOfNotNull(detail.year, detail.area, detail.category).joinToString(" · "),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+                if (line != null && line.episodes.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        BigButton(
+                            modifier = playFocusModifier.testTag("detail-play"),
+                            text = if (resumeEpisode != null) "继续播放 第${resumeEpisode}集" else "开始播放",
+                            onClick = onPlay
                         )
-                    } else {
-                        EpisodeGrid(
-                            episodes = line.episodes,
-                            currentEpisode = detail.resumeEpisodeIndex,
-                            downFocus = epDownFocus,
-                            onClick = {
-                                // 先落标记再进播放器：「看到此集」跟着用户的点选即时走，
-                                // 不等播放器写进度、也不等返回时 ON_RESUME 补读（需求⑤）
-                                viewModel.onEpisodeClicked(it.episodeIndex)
-                                // 测速未完时同样先排着（需求#3）：点的是哪一集记着，放行时按那一集进
-                                viewModel.requestPlay(it.episodeIndex) { target ->
-                                    onPlay(target.episodeIndex, target.resumeSec, target.lineKey)
-                                }
-                            }
-                        )
+                        val lineHint = if (waitingForSpeedTest) "正在测速选路…"
+                        else DetailLineCount.label(detail.lines.size)
+                        lineHint?.let {
+                            Text(text = it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.secondary)
+                        }
                     }
                 }
             }
         }
+
+        Text(
+            text = "选集",
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.padding(top = 24.dp, bottom = 8.dp)
+        )
+        if (line == null || line.episodes.isEmpty()) {
+            Text(
+                text = "暂时没有可播放的剧集",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.error
+            )
+        } else {
+            EpisodeGrid(
+                episodes = line.episodes,
+                currentEpisode = detail.resumeEpisodeIndex,
+                downFocus = episodeDownFocus,
+                onClick = onEpisode,
+                modifier = Modifier.testTag("detail-episodes")
+            )
+        }
+
+        Text(
+            text = "简介",
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.padding(top = 28.dp, bottom = 8.dp)
+        )
+        Text(
+            text = detail.description?.takeIf { it.isNotBlank() } ?: "这部红色经典值得一看。",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
+            maxLines = 5,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.testTag("detail-description")
+        )
     }
 }
 
@@ -263,10 +279,11 @@ private fun EpisodeGrid(
     episodes: List<EpisodeDto>,
     currentEpisode: Int?,
     downFocus: FocusRequester,
+    modifier: Modifier = Modifier,
     onClick: (EpisodeDto) -> Unit
 ) {
     val target = DetailEpisodeFocus.downTargetIndex(episodes, currentEpisode)
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         episodes.chunked(6).forEachIndexed { row, rowEps ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 rowEps.forEachIndexed { col, ep ->

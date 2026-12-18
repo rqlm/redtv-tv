@@ -265,7 +265,8 @@ internal class HomeFocusRestorer(
             val headerCount = HomeGrid.headerItemCount(HomeGrid.headerFlags(snapshot))
             // 行号只从全量 catalogIds 算，与"那一页加载了没有"无关：卡面还没取到不等于这张卡不在了
             // （那是 CardGone 的语义，会误判成"卡片被清退，不必恢复焦点"）
-            val target = HomeGrid.focusKeyToRowItem(key, snapshot.catalogIds, headerCount)
+            val target = HomeGrid.focusRestoreItem(key, snapshot)
+                ?: HomeGrid.focusKeyToRowItem(key, snapshot.catalogIds, headerCount)
             // 双载体之二：常规往返时上面那个视口保位已把目标行组合出来，摘掉这条也不显形（T9-M1 实证绿）；
             // 目标行真被回收时 requestFocus 会抛 IllegalStateException，全靠这条救回（T9-M2 两条同时摘才见红）。
             // 所以单看常规路径它像死代码，实际不是——清死代码前先跑 T9 那套负向对照

@@ -518,6 +518,42 @@ class DetailViewModelTest {
     }
 
     @Test
+    fun `显式请求线路中不存在的集数时不生成播放目标`() = runTest(testDispatcher) {
+        val vm = DetailViewModel(repo, 7, noticed = noticed)
+        advanceUntilIdle()
+
+        assertNull(vm.playTarget(999))
+    }
+
+    @Test
+    fun `负数续播秒数在播放目标中归零`() = runTest(testDispatcher) {
+        coEvery { repo.getDetail(7) } returns Result.success(detail.copy(lines = longLines))
+        coEvery { repo.getResumePoint(7) } returns Result.success(WatchResumeDto(2, -7, null))
+        val vm = DetailViewModel(repo, 7, noticed = noticed)
+        advanceUntilIdle()
+        vm.refreshProgress()
+        advanceUntilIdle()
+
+        assertEquals(0, vm.playTarget()?.resumeSec)
+    }
+
+    @Test
+    fun `过期续播集回落当前线路实际首集并清零秒数`() = runTest(testDispatcher) {
+        val episodes = listOf(EpisodeDto(3, "第3集"), EpisodeDto(5, "第5集"))
+        val currentDetail = detail.copy(lines = listOf(lines.first().copy(episodes = episodes)))
+        coEvery { repo.getDetail(7) } returns Result.success(currentDetail.copy(
+            resumeEpisodeIndex = 999,
+            resumePositionSec = 90
+        ))
+        val vm = DetailViewModel(repo, 7, noticed = noticed)
+        advanceUntilIdle()
+
+        val target = vm.playTarget()
+        assertEquals(3, target?.episodeIndex)
+        assertEquals(0, target?.resumeSec)
+    }
+
+    @Test
     fun `一条都没拉通时保持原选中`() = runTest(testDispatcher) {
         stubSpeedTest(
             listOf(

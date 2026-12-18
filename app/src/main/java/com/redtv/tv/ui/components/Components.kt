@@ -44,12 +44,15 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.redtv.tv.R
 import com.redtv.tv.core.data.VideoBriefDto
 import com.redtv.tv.core.util.ErrorClassifier
 import com.redtv.tv.ui.theme.RedDeep
@@ -79,6 +82,9 @@ internal object VideoCardStyle {
 
     /** 标题轮播开关：只有聚焦时滚（未聚焦把超出海报框的那截藏起来） */
     fun titleScrolls(highlighted: Boolean): Boolean = highlighted
+
+    fun focusLabel(highlighted: Boolean, label: String): String? =
+        label.takeIf { highlighted && it.isNotBlank() }
 }
 
 /** 海报卡片：遥控器聚焦时放大 + 名称条未聚焦透明、聚焦变白底黑字，超长时聚焦才轮播。
@@ -141,6 +147,24 @@ fun VideoCard(
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize()
             )
+            VideoCardStyle.focusLabel(highlighted, stringResource(R.string.home_current_focus))?.let { label ->
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp)
+                        .testTag("video-card-current-focus"),
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary)
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+            }
             if (highlighted && borderArgb != null) {
                 // 焦点环回到全 App 那套主题金，只包海报；整卡白框是 10-31 被否掉的方案
                 Surface(

@@ -51,12 +51,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -115,6 +114,7 @@ data class HomeContentScope(
     val gridFirstFocusRequester: FocusRequester,
     val backToTopFocusRequester: FocusRequester,
     val rowEscapeRequesters: MutableMap<Int, FocusRequester>,
+    val onOpenSearch: () -> Unit = {},
 )
 
 @Composable
@@ -139,7 +139,7 @@ internal fun HomeContent(
         }
 
         item(key = "title") {
-            HomeHeader(onOpenSettings = scope.onOpenSettings, focusMod = scope.focusMod)
+            HomeHeader(onOpenSettings = scope.onOpenSettings, onOpenSearch = scope.onOpenSearch, focusMod = scope.focusMod)
         }
 
         item(key = "banner") {
@@ -201,7 +201,7 @@ internal fun HomeContent(
 
 /** 页头分区：标题与设置入口同一格（设置跟着页面滚，不悬浮） */
 @Composable
-private fun HomeHeader(onOpenSettings: () -> Unit, focusMod: (String) -> Modifier) {
+private fun HomeHeader(onOpenSettings: () -> Unit, onOpenSearch: () -> Unit, focusMod: (String) -> Modifier) {
     // 设置入口与标题同一格（用户裁定：不要一直悬浮在右上角，跟着页面滚）。
     // 必须待在 title 这一格内部而不是另起一个 item——页头恒在三项的口径
     // （HomeGrid.headerItemCount）是按格数算的，多一格就让网格行下标整体漂移
@@ -216,12 +216,14 @@ private fun HomeHeader(onOpenSettings: () -> Unit, focusMod: (String) -> Modifie
             color = MaterialTheme.colorScheme.secondary,
             modifier = Modifier.padding(start = 24.dp, top = 24.dp)
         )
-        SettingsChip(
-            onClick = onOpenSettings,
-            modifier = Modifier
-                .padding(end = 24.dp, top = 20.dp)
-                .then(focusMod("settings"))
-        )
+        Row(
+            modifier = Modifier.padding(end = 24.dp, top = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            HeaderActionChip(stringResource(R.string.home_search), onOpenSearch, focusMod(HomeGrid.SEARCH_KEY))
+            HeaderActionChip(stringResource(R.string.home_settings), onOpenSettings, focusMod("settings"))
+        }
     }
 }
 
@@ -337,12 +339,12 @@ private fun LazyListScope.CatalogGrid(
 
 /** 首页设置入口（跟在标题那一格里，随页面滚动） */
 @Composable
-private fun SettingsChip(onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun HeaderActionChip(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     var focused by remember { mutableStateOf(false) }
     val chipScale by animateFloatAsState(
         targetValue = if (focused) 1.06f else 1.0f,
         animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
-        label = "settingsChipScale"
+        label = "headerActionChipScale"
     )
     Surface(
         modifier = modifier
@@ -354,131 +356,11 @@ private fun SettingsChip(onClick: () -> Unit, modifier: Modifier = Modifier) {
         border = if (focused) BorderStroke(2.dp, MaterialTheme.colorScheme.secondary) else null
     ) {
         Text(
-            text = stringResource(R.string.home_settings),
+            text = text,
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
         )
-    }
-}
-
-/** 顶部大卡轮播：无焦点时自动轮换，确定键进详情（对齐腾讯/爱奇艺TV端首页）。
- *  横向滚动位 / 焦点态由调用方持有——整页 Lazy 化后这一项会随滚动进出组合，
- *  内部 remember 一复位就丢页码、丢焦点态、丢轮换计时。
- *  分页载体用 Row+horizontalScroll 而不是 HorizontalPager（见调用处 DIAG-C 说明） */
-@Composable
-private fun FeaturedBanner(
-    videos: List<VideoBriefDto>,
-    onVideoClick: (Long) -> Unit,
-    hScroll: ScrollState,
-    onPageWidth: (Int) -> Unit,
-    focused: Boolean,
-    onFocusChange: (Boolean) -> Unit,
-    bannerFocusMod: Modifier = Modifier,
-    modifier: Modifier = Modifier
-) {
-    if (videos.isEmpty()) return
-    var widthPx by remember { mutableIntStateOf(0) }
-    val density = LocalDensity.current
-    val currentPage =
-        if (widthPx > 0) (hScroll.value / widthPx).coerceIn(0, videos.lastIndex) else 0
-
-    Column(modifier = modifier.fillMaxWidth()) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(280.dp)
-                .then(bannerFocusMod)
-                .clip(RoundedCornerShape(16.dp))
-                .onFocusChanged { onFocusChange(it.hasFocus) }
-        ) {
-            val pageWidth = maxWidth
-            val maxHeightPx = (maxHeight.value * density.density).roundToInt()
-            SideEffect {
-                val px = density.run { pageWidth.roundToPx() }
-                if (px != widthPx) {
-                    widthPx = px
-                    onPageWidth(px)
-                }
-            }
-            Row(modifier = Modifier.horizontalScroll(hScroll)) {
-                videos.forEach { video ->
-                    Box(
-                        modifier = Modifier
-                            .width(pageWidth)
-                            .fillMaxHeight()
-                            .clickable { onVideoClick(video.id) }
-                    ) {
-                        // 蓝图 S3：按实际渲染像素声明 size()——每个页面 = maxWidth（pageWidth）× maxHeight，
-                        // 竖版海报缩放后不再对原图全量解码。渲染尺寸不变（同 Fit 同 Modifier）故 UI 不变。
-                        // （海报为竖版：直接 Crop 会裁成中间一条；保持单图 Fit 完整居中 + 底部渐变，不恢复暗化 Crop 双层——同图解码两次、双 bitmap 是浪费）
-                        val bannerWPx = density.run { pageWidth.roundToPx() }
-                        val bannerHPx = maxHeightPx
-                        AsyncImage(
-                            model = ImageRequest.Builder(LocalContext.current)
-                                .data(video.coverUrl)
-                                .size(bannerWPx, bannerHPx)
-                                .build(),
-                            contentDescription = video.title,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth()
-                                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xD9000000))))
-                                .padding(start = 28.dp, end = 28.dp, bottom = 20.dp)
-                        ) {
-                            Column {
-                                Text(
-                                    text = video.title,
-                                    style = MaterialTheme.typography.displaySmall,
-                                    color = Color.White,
-                                    maxLines = 1
-                                )
-                                Text(
-                                    text = listOfNotNull(video.year, video.category, video.episodeCount.takeIf { it > 0 }?.let { "${it}集" })
-                                        .joinToString(" · ") + " 按【确定】开始观看",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = Color.White.copy(alpha = 0.85f),
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                        if (focused) {
-                            // 项1：轮播卡取消金色描边，改背景亮度偏移（暗色遮罩）作焦点线索
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(Color(0x33000000))
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        if (videos.size > 1) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 10.dp),
-                horizontalArrangement = Arrangement.Center
-            ) {
-                videos.forEachIndexed { index, _ ->
-                    Box(
-                        modifier = Modifier
-                            .padding(horizontal = 4.dp)
-                            .size(if (index == currentPage) 12.dp else 8.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (index == currentPage) MaterialTheme.colorScheme.secondary
-                                else Color.White.copy(alpha = 0.35f)
-                            )
-                    )
-                }
-            }
-        }
     }
 }
 
@@ -565,7 +447,10 @@ private fun HomeLatestSection(
         title = stringResource(R.string.home_latest),
         videos = videos,
         onVideoClick = { onVideoClick(it.id) },
-        cardModifier = { focusMod(HomeRailFocus.LATEST_PREFIX + it.id) },
+        cardModifier = {
+            focusMod(HomeRailFocus.LATEST_PREFIX + it.id)
+                .testTag("home-latest-video-${it.id}")
+        },
         firstCardModifier = Modifier.focusRequester(latestFirstFocusRequester),
         hScrollState = latestHScroll,
         // 项1：首页三栏按页取消金色焦点环，缩放+白底标题条仍作焦点线索

@@ -79,4 +79,11 @@ class VideoCardStyleTest {
         assertTrue(VideoCardStyle.titleScrolls(true))
         assertFalse(VideoCardStyle.titleScrolls(false))
     }
+
+    @Test
+    fun `当前焦点文案只在聚焦态显示`() {
+        assertNull(VideoCardStyle.focusLabel(false, "当前焦点"))
+        assertEquals("当前焦点", VideoCardStyle.focusLabel(true, "当前焦点"))
+        assertNull(VideoCardStyle.focusLabel(true, " "))
+    }
 }

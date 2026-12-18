@@ -12,6 +12,7 @@ import com.redtv.tv.feature.player.PlayerBackPlan
 import com.redtv.tv.feature.player.PlayerBackTarget
 import com.redtv.tv.feature.player.PlayerScreen
 import com.redtv.tv.feature.settings.SettingsScreen
+import com.redtv.tv.feature.search.SearchScreen
 
 @Composable
 fun AppNav() {
@@ -26,7 +27,14 @@ fun AppNav() {
                         PlayerBackPlan.playerRoute(videoId, ep, sec, lineKey = null, fromDetail = false)
                     )
                 },
-                onOpenSettings = { navController.navigate("settings") }
+                onOpenSettings = { navController.navigate("settings") },
+                onOpenSearch = { navController.navigate("search") }
+            )
+        }
+        composable("search") {
+            SearchScreen(
+                onVideoClick = { id -> navController.navigate("detail/$id") },
+                onBack = { navController.popBackStack() }
             )
         }
         composable("settings") {

@@ -312,4 +312,11 @@ class HomeGridTest {
         assertFalse(homeScreenSource.contains("itemSnapshotList"))
         assertTrue(homeScreenSource.contains("catalogItems[HomeGrid.cardIndex("))
     }
+
+    @Test
+    fun searchHeaderRestoresToItsTitleItemWithOrWithoutOfflineNotice() {
+        assertEquals(0, HomeGrid.focusRestoreItem("search", HomeUiState(isOnline = true)))
+        assertEquals(1, HomeGrid.focusRestoreItem("search", HomeUiState(isOnline = false)))
+        assertEquals(null, HomeGrid.focusRestoreItem("settings", HomeUiState(isOnline = false)))
+    }
 }

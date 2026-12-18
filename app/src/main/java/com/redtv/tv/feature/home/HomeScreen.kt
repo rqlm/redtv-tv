@@ -88,7 +88,8 @@ fun HomeScreen(
     onVideoClick: (Long) -> Unit,
     onResumeWatch: (videoId: Long, episodeIndex: Int, positionSec: Int) -> Unit,
     onOpenSettings: () -> Unit,
-    viewModel: HomeViewModel = viewModel(factory = HomeViewModel.factory(rememberAppContainer()))
+    viewModel: HomeViewModel = viewModel(factory = HomeViewModel.factory(rememberAppContainer())),
+    onOpenSearch: () -> Unit = {}
 ) {
     val loadingState by viewModel.loadingState.collectAsStateWithLifecycle()
     val isOnline by viewModel.onlineState.collectAsStateWithLifecycle()
@@ -212,6 +213,7 @@ fun HomeScreen(
                     onVideoClick = onVideoClick,
                     onResumeWatch = onResumeWatch,
                     onOpenSettings = onOpenSettings,
+                    onOpenSearch = onOpenSearch,
                     focusMod = focus.focusMod,
                     railDownMod = focus.railDownModifier,
                     resumeFocusRequester = resumeFocusRequester,

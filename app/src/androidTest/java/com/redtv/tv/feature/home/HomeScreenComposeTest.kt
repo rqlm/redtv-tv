@@ -1,15 +1,23 @@
 package com.redtv.tv.feature.home
 
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.pressKey
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.redtv.tv.core.data.LocalRepository
@@ -75,6 +83,15 @@ class HomeScreenComposeTest {
         composeRule.onNodeWithText("设置").assertIsDisplayed()
     }
 
+    @Test
+    fun featuredBannerExplainsThatConfirmOpensDetails() {
+        val viewModel = buildViewModel()
+        setHomeScreen(viewModel)
+
+        awaitHomeReady(viewModel)
+        composeRule.onAllNodesWithText("按【确定】查看详情")[0].assertIsDisplayed()
+    }
+
     /** 滚动用例 1：滚到网格深处后页头被回收，再滚回顶部能重新组合（拆行后虚拟化仍生效） */
     @Test
     fun homeScreen_deepScrollDisposesHeaderAndRestoresItOnReturn() {
@@ -132,5 +149,48 @@ class HomeScreenComposeTest {
 
         composeRule.onNodeWithText("设置").performClick()
         assertTrue("点击设置入口没有回调 onOpenSettings", opened)
+    }
+
+    /**
+     * 从“最新入库”按【下】后，焦点应实际落到全部影视的首张卡。
+     * 这条集成用例覆盖焦点事件、railDownModifier 和 FocusRequester 的接线，不只测落点计算。
+     */
+    @Test
+    @OptIn(ExperimentalTestApi::class)
+    fun homeScreen_downFromLatestMovesRealFocusToFirstCatalogCard() {
+        val viewModel = buildViewModel().apply { resumeFocusDone = true }
+        setHomeScreen(viewModel)
+        awaitHomeReady(viewModel)
+
+        val state = viewModel.uiState.value
+        assertTrue("测试片库必须有最新入库卡片", state.latest.isNotEmpty())
+        assertTrue("测试片库必须有网格卡片", state.catalogIds.isNotEmpty())
+        val latest = state.latest.first()
+        val latestKey = "latest-${latest.id}"
+        val firstCatalogKey = "grid-${state.catalogIds.first()}"
+
+        composeRule.onNode(hasScrollToIndexAction()).performScrollToIndex(
+            HomeGrid.latestItemIndex(
+                hasOfflineNotice = !state.isOnline,
+                hasContinueWatch = state.continueWatch.isNotEmpty()
+            )
+        )
+        val latestCard = composeRule.onNodeWithTag("home-latest-video-${latest.id}")
+        latestCard.performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            viewModel.lastFocusedKey == latestKey
+        }
+        latestCard.assertIsFocused()
+        composeRule.onNodeWithText("当前焦点").assertIsDisplayed()
+
+        latestCard.performKeyInput {
+            pressKey(Key.DirectionDown)
+        }
+
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            viewModel.lastFocusedKey == firstCatalogKey
+        }
+        latestCard.assertIsNotFocused()
+        composeRule.onNodeWithText("当前焦点").assertIsDisplayed()
     }
 }

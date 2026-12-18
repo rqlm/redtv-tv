@@ -15,13 +15,14 @@ class VideoGoneException(val videoId: Long) : Exception("视频已下架: $video
  * 本地片库的统一入口（P2-1 拆分后的 facade）。
  *
  * 内部按域拆为 [HomeRepository] / [DetailRepository] / [SpeedRepository] / [ReviewRepository] /
- * [PlayRepository] / [ProgressRepository] / [SettingsRepository]，本类只做委托，
+ * [PlayRepository] / [ProgressRepository] / [SettingsRepository] / [SearchRepository]，本类只做委托，
  * **公共方法签名逐字不变**，调用点（ViewModel / 迁移 / 采集）无需改动。
  */
 class LocalRepository(
     context: Context,
 ) {
     private val home = HomeRepository(context)
+    private val search = SearchRepository(context)
     private val detail = DetailRepository(context)
     private val speed = SpeedRepository(context)
     private val review = ReviewRepository(context)
@@ -35,6 +36,9 @@ class LocalRepository(
     // ---- 首页一屏数据 ----
     suspend fun getHomeScreen(): Result<HomeScreenDto> = home.getHomeScreen()
     suspend fun catalogCards(ids: List<Long>): List<VideoBriefDto> = home.catalogCards(ids)
+
+    // ---- 本地片名搜索 ----
+    suspend fun searchVideos(query: String): Result<SearchPageDto> = search.searchVideos(query)
 
     // ---- 详情数据 ----
     suspend fun getDetail(videoId: Long): Result<VideoDetailDto> = detail.getDetail(videoId)

@@ -51,6 +51,14 @@ internal object HomeGrid {
         hasGrid = state.catalogIds.isNotEmpty()
     )
 
+    /** Header focus keys restore to the title item, whose lazy index shifts only with the offline notice. */
+    fun focusRestoreItem(key: String?, state: HomeUiState): Int? =
+        if (key == SEARCH_KEY) titleItemIndex(state.isOnline) else null
+
+    const val SEARCH_KEY = "search"
+
+    private fun titleItemIndex(isOnline: Boolean): Int = if (isOnline) 0 else 1
+
     /** 总行数 = 目录条数向上取整；空片库 0 行（此时标题与行都不发射） */
     fun gridRowCount(total: Int, columns: Int = COLUMNS): Int =
         if (total <= 0) 0 else (total + columns - 1) / columns
