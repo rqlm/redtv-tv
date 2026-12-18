@@ -61,6 +61,13 @@ interface VideoDao {
     @Query("SELECT * FROM tb_video WHERE dedup_key = :dedupKey LIMIT 1")
     suspend fun findByDedupKey(dedupKey: String): VideoEntity?
 
+    /**
+     * 页级批量查重（2026-12-18 P3 入库批量化）：一次取回这一页所有 dedup_key 对应的已存在行。
+     * dedup_key 有唯一索引，结果与逐条 [findByDedupKey] 等价；调用方传空集合前先挡掉（Room 的 IN () 非法）。
+     */
+    @Query("SELECT * FROM tb_video WHERE dedup_key IN (:keys)")
+    suspend fun findByDedupKeys(keys: List<String>): List<VideoEntity>
+
     @Query(
         """
         SELECT * FROM tb_video

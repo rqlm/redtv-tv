@@ -119,6 +119,12 @@ class CollectResumeReplayE2ETest {
         val cursorDao = mockk<SourceCursorDao>(relaxed = true)
         coEvery { cursorDao.getAll() } returns emptyList()
         val videoDao = mockk<VideoDao>(relaxed = true)
+        // 页级预取按请求键返回"都在库"的快照；逐条桩只留给同页新增键的兜底路径
+        coEvery { videoDao.findByDedupKeys(any()) } answers {
+            firstArg<List<String>>().map { key ->
+                VideoEntity(id = 100, title = "已在库的剧", dedupKey = key)
+            }
+        }
         coEvery { videoDao.findByDedupKey(any()) } returns
             VideoEntity(id = 100, title = "已在库的剧")
         val db = mockk<AppDatabase>(relaxed = true)

@@ -444,8 +444,12 @@ class CollectorService(
                 crawl.emptyPage.onItems()
                 scanned += response.items.size
 
-                for (item in response.items) {
-                    val r = ingestItem(item, site, scanned)
+                // 页级批量预取已存在条目（2026-12-18 P3 入库批量化）：一页一次 IN 查询替代逐条回表
+                val pagePrefetch = prefetchDedup(response.items)
+                // 页首快照不含本页新插入的行；只有键在本页已成功入库过时才需要按条回表兜底
+                val pageInsertedKeys = HashSet<String>()
+                for ((itemIndex, item) in response.items.withIndex()) {
+                    val r = ingestItem(item, site, scanned, pagePrefetch[itemIndex], pageInsertedKeys)
                     if (r.rejected) rejected++
                     if (r.duplicate) duplicates++
                     if (r.newVideo) newVideos++
@@ -544,7 +548,13 @@ class CollectorService(
      * 采集计数器 rejected/duplicates/newVideos 经 [IngestOutcome] 回传后由调用方累加,
      * 取值不与原"逐条在循环内累加"的顺序冲突。
      */
-    private suspend fun ingestItem(item: CmsVideoItem, site: SourceSiteEntity, scanned: Int): IngestOutcome {
+    private suspend fun ingestItem(
+        item: CmsVideoItem,
+        site: SourceSiteEntity,
+        scanned: Int,
+        prefetch: IngestPrefetch,
+        pageInsertedKeys: HashSet<String>,
+    ): IngestOutcome {
         // 采样日志:每源前 N 个视频打印 playUrl 状态。地址只留主机,播放地址带鉴权参数
         if (scanned <= policy.sampleLogCount) {
             RedLogger.d(
@@ -553,18 +563,15 @@ class CollectorService(
             )
         }
 
-        val category = VideoNormalizer.classify(
-            title = item.name,
-            typeName = item.typeName,
-            area = item.area,
-            desc = item.desc
-        )
-
-        if (category == null) return IngestOutcome(rejected = true)
-
-        val dedupKey = VideoNormalizer.dedupKey(item.name, item.year)
+        // 分类与 dedupKey 已在页级预取时算过（见 prefetchDedup），这里直接复用，不再重复计算
+        val category = prefetch.category ?: return IngestOutcome(rejected = true)
+        val dedupKey = prefetch.dedupKey
         val episodeCount = maxEpisodeCount(item)
-        val existing = db.videoDao().findByDedupKey(dedupKey)
+        // 页首批量快照是页开始时的权威状态：未命中且本页尚未插入同键，就不用再逐条回表。
+        // 同页先插入过同键时才回表兜底，保住原逐条判重对"一页内重复条目"的识别。
+        val samePageExisting = if (dedupKey in pageInsertedKeys) db.videoDao().findByDedupKey(dedupKey) else null
+        val existing = prefetch.existing
+            ?: samePageExisting
             ?: db.videoDao().findDuplicate(
                 item.name, VideoNormalizer.cleanYear(item.year), item.area, category, item.desc
             )
@@ -631,6 +638,8 @@ class CollectorService(
         )
 
         if (videoId <= 0) return IngestOutcome()
+        // 入库成功后才登记：插入失败（冲突/异常）时同键下一条仍按新条目处理，不改变原行为
+        pageInsertedKeys += dedupKey
 
         if (status == 0) {
             RedLogger.i(
@@ -643,6 +652,44 @@ class CollectorService(
         }
         val linesAdded = insertPlayLines(videoId, site.id, item)
         return IngestOutcome(newVideo = true, linesAdded = linesAdded)
+    }
+
+    /** 页级预取结果：分类、去重键与库中已存在行（null=不存在或同页新插入，由 ingestItem 回表兜底） */
+    private data class IngestPrefetch(
+        val category: String?,
+        val dedupKey: String,
+        val existing: VideoEntity?,
+    )
+
+    /**
+     * 一页一次性按 dedup_key 批量预取已存在条目（2026-12-18 P3 入库批量化）。
+     *
+     * 改造前每条 item 先 `findByDedupKey` 回表一次，深采（数千页 × 每页数十条）是 N+1 形态；
+     * 现在每页一条 `IN (:keys)` 查询，逐条只保留预取未命中时的兜底查询。
+     * 预取在分类之后：分类判空的条目本来就不会进库，不占 IN 列表。
+     */
+    private suspend fun prefetchDedup(items: List<CmsVideoItem>): List<IngestPrefetch> {
+        val categories = items.map { item ->
+            VideoNormalizer.classify(
+                title = item.name,
+                typeName = item.typeName,
+                area = item.area,
+                desc = item.desc
+            )
+        }
+        val keys = items.mapIndexedNotNull { index, item ->
+            if (categories[index] == null) null else VideoNormalizer.dedupKey(item.name, item.year)
+        }.distinct()
+        val existingByKey = if (keys.isEmpty()) {
+            emptyMap()
+        } else {
+            db.videoDao().findByDedupKeys(keys).associateBy { it.dedupKey }
+        }
+        return items.mapIndexed { index, item ->
+            val category = categories[index]
+            val dedupKey = if (category == null) "" else VideoNormalizer.dedupKey(item.name, item.year)
+            IngestPrefetch(category, dedupKey, existingByKey[dedupKey])
+        }
     }
 
     /** 单条输入的入库结果：三个采集计数（rejected/duplicates/newVideos）+新增线路数 */
@@ -743,27 +790,6 @@ class CollectorService(
     /** 形态判定用：该条目最长的一条线路有几集（<=1 即电影形态）。
      *  火狐系整块打包线按集名跨度读，"第1-20集…第61-80集完结"是 80 集不是 4 行 */
     internal fun maxEpisodeCount(item: CmsVideoItem): Int = PlayUrlParser.maxEpisodeCount(item)
-
-    private data class SiteRetryState(
-        var consecutiveFailures: Int = 0,
-        var nextRetryAtMs: Long = 0L,
-        var lastFailureType: String? = null,
-        private val backoffBaseMs: Long,
-        private val backoffMaxMs: Long,
-    ) {
-        fun recordFailure(now: Long, failureType: String) {
-            consecutiveFailures += 1
-            lastFailureType = failureType
-            val backoffMs = minOf(backoffBaseMs * consecutiveFailures, backoffMaxMs)
-            nextRetryAtMs = now + backoffMs
-        }
-
-        fun reset() {
-            consecutiveFailures = 0
-            nextRetryAtMs = 0L
-            lastFailureType = null
-        }
-    }
 
     // P3 拆分（2026-12-18）：播放串解析整体移入 PlayUrlParser（纯函数、可独立单测），
     // 这里只保留委托，CollectorService 的对外签名不变。
