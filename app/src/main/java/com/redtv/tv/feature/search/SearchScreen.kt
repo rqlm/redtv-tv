@@ -17,6 +17,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -163,7 +164,7 @@ internal fun SearchContent(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 40.dp, vertical = 24.dp)
+            .padding(horizontal = 48.dp, vertical = 24.dp)
             .onPreviewKeyEvent {
                 if (it.type == KeyEventType.KeyDown) focus.activity++
                 false
@@ -180,8 +181,8 @@ internal fun SearchContent(
             Text(
                 text = stringResource(R.string.search_title),
                 style = MaterialTheme.typography.displaySmall,
-                color = MaterialTheme.colorScheme.secondary,
-                modifier = Modifier.padding(start = 24.dp),
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.padding(start = 20.dp),
             )
         }
         Row(
@@ -193,6 +194,17 @@ internal fun SearchContent(
                 value = state.query,
                 onValueChange = onQueryChanged,
                 label = { Text(stringResource(R.string.search_field_label)) },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = MaterialTheme.colorScheme.secondary,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                    focusedLabelColor = MaterialTheme.colorScheme.secondary,
+                    unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    cursorColor = MaterialTheme.colorScheme.secondary,
+                    focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                ),
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = {
@@ -270,7 +282,8 @@ internal fun SearchContent(
                     if (state.hasMore) {
                         Text(
                             text = stringResource(R.string.search_more_results),
-                            color = MaterialTheme.colorScheme.secondary,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.tertiary,
                         )
                     }
                 }
@@ -279,8 +292,8 @@ internal fun SearchContent(
                     state = gridState,
                     modifier = Modifier.fillMaxSize().testTag("search-results"),
                     contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 32.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(20.dp),
                 ) {
                     itemsIndexed(state.items, key = { _, video -> video.id }) { index, video ->
                         VideoCard(
@@ -291,7 +304,7 @@ internal fun SearchContent(
                                 .then(if (video.id == restoreId) Modifier.focusRequester(restoreFocus) else Modifier)
                                 .focusProperties { if (index < SearchColumns) up = submitFocus }
                                 .watchFocus(focus, video.id) { onResultFocused(video.id) },
-                            focusRing = false,
+                            focusRing = true,
                         )
                     }
                 }

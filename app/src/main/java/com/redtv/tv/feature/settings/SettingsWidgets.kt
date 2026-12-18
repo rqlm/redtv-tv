@@ -64,10 +64,10 @@ private const val DividerInset = 20
 fun SettingHeader(title: String, modifier: Modifier = Modifier) {
     Text(
         text = title,
-        style = MaterialTheme.typography.bodyMedium,
+        style = MaterialTheme.typography.titleSmall,
         fontWeight = FontWeight.Medium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier.padding(start = 28.dp, top = 26.dp, bottom = 10.dp)
+        modifier = modifier.padding(start = 32.dp, top = 28.dp, bottom = 10.dp)
     )
 }
 
@@ -81,7 +81,7 @@ fun SettingGroup(
     var focused by remember { mutableStateOf(false) }
     var groupModifier = modifier
         .fillMaxWidth()
-        .padding(horizontal = 24.dp, vertical = 6.dp)
+        .padding(horizontal = 32.dp, vertical = 6.dp)
         .background(MaterialTheme.colorScheme.surface, GroupShape)
     if (focusable) {
         // onFocusChanged 必须挂在 focusable 之前：挂后面焦点进得去却画不出自己的框
@@ -149,7 +149,7 @@ fun SettingRow(
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onBackground,
+            color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1
         )
         Spacer(modifier = Modifier.weight(1f))
@@ -158,7 +158,7 @@ fun SettingRow(
                 text = value,
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (valueIsAccent) {
-                    MaterialTheme.colorScheme.secondary
+                    MaterialTheme.colorScheme.tertiary
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
@@ -209,12 +209,12 @@ fun SettingTextRow(title: String, detail: String, modifier: Modifier = Modifier)
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onBackground,
+            color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1
         )
         Text(
             text = detail,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -251,7 +251,8 @@ fun SettingActionRow(text: String, onClick: () -> Unit, modifier: Modifier = Mod
         Text(
             text = text,
             style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.primary
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.tertiary
         )
     }
 }
@@ -264,7 +265,7 @@ fun SettingDivider() {
             .fillMaxWidth()
             .padding(start = DividerInset.dp)
             .height(1.dp)
-            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
+            .background(MaterialTheme.colorScheme.outline)
     )
 }
 
@@ -286,7 +287,7 @@ fun SettingHint(text: String, modifier: Modifier = Modifier) {
         text = text,
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier.padding(start = 28.dp, end = 28.dp, top = 6.dp)
+        modifier = modifier.padding(start = 32.dp, end = 32.dp, top = 8.dp)
     )
 }
 
@@ -305,10 +306,10 @@ fun NoticeLine(text: String?, modifier: Modifier = Modifier) {
     Text(
         text = text,
         style = MaterialTheme.typography.bodyLarge,
-        color = MaterialTheme.colorScheme.secondary,
+        color = MaterialTheme.colorScheme.tertiary,
         modifier = modifier
             .bringIntoViewRequester(requester)
-            .padding(start = 28.dp, end = 28.dp, top = 14.dp)
+            .padding(start = 32.dp, end = 32.dp, top = 14.dp)
     )
 }
 

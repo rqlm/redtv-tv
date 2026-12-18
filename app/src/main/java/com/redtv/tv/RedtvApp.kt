@@ -14,6 +14,8 @@ import com.redtv.tv.core.di.AppContainer
 import com.redtv.tv.core.spider.CollectWorkerFactory
 import com.redtv.tv.core.spider.Mod1Scheduler
 import com.redtv.tv.core.util.BatteryExemptionPlan
+import com.redtv.tv.core.util.CrashRecorder
+import com.redtv.tv.core.util.DiagnosticLog
 import com.redtv.tv.core.util.ImageLoaderConfig
 
 class RedtvApp : Application(), Configuration.Provider {
@@ -42,6 +44,12 @@ class RedtvApp : Application(), Configuration.Provider {
             ServiceLocator.playback,
             ServiceLocator.collectSchedule
         )
+        // 2026-12-18 诊断增强：日志落盘 + 崩溃现场记录（失败不影响启动）
+        runCatching {
+            val diagnostics = java.io.File(filesDir, "diagnostics")
+            DiagnosticLog.init(diagnostics)
+            CrashRecorder.install(diagnostics)
+        }.onFailure { Log.w(TAG, "诊断落盘初始化失败（不影响启动）: ${it.message}") }
         ImageLoaderConfig.install(this)
         cancelLegacyDailyCollect()
         runCatching { Mod1Scheduler.scheduleIfNeeded(this) }

@@ -1,4 +1,4 @@
-package com.redtv.tv.core.spider
+package com.redtv.tv.core.common
 
 import com.redtv.tv.core.common.EpisodeNaming
 import org.junit.Assert.assertEquals

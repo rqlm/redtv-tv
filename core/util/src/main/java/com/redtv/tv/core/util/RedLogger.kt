@@ -8,7 +8,8 @@ import java.util.ArrayDeque
 
 object RedLogger {
     private const val TAG_PREFIX = "redtv"
-    private const val MAX_LOG_LINES = 200
+    // 2026-12-18 诊断增强：环形缓冲 200→400 行，并同步落盘（见 DiagnosticLog）
+    private const val MAX_LOG_LINES = 400
     private val ringBuffer = ArrayDeque<String>()
 
     fun v(tag: String, message: String, throwable: Throwable? = null) {
@@ -84,6 +85,7 @@ object RedLogger {
     private fun record(level: String, tag: String, message: String, throwable: Throwable?) {
         val threadName = Thread.currentThread().name
         val text = "${System.currentTimeMillis()} [$level] [$threadName] $tag: $message"
+        DiagnosticLog.append("[$level] [$threadName] $tag: $message")
         synchronized(ringBuffer) {
             if (ringBuffer.size >= MAX_LOG_LINES) {
                 ringBuffer.removeFirst()

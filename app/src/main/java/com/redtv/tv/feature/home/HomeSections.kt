@@ -65,13 +65,15 @@ import com.redtv.tv.core.data.ProgressItemDto
 import com.redtv.tv.core.data.VideoBriefDto
 import com.redtv.tv.ui.components.ErrorHint
 import com.redtv.tv.ui.components.SectionRow
+import com.redtv.tv.ui.components.SectionTitle
 import com.redtv.tv.ui.components.VideoCard
+import com.redtv.tv.ui.theme.RedtvTokens
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlin.math.roundToInt
 
 /** 继续观看一格的卡间距：Row 的 spacedBy 与报给调用方的步长换算共用这一个数，别写两遍 */
-private val ResumeCardSpacing = 16.dp
+private val ResumeCardSpacing = 20.dp
 
 /** 横向滚动位的可保存容器：ScrollState 本身不参与 Saveable，但它持有一个 value 可以直接存下来 */
 internal val HorizontalScrollSaver = Saver<ScrollState, Int>(
@@ -149,7 +151,7 @@ internal fun HomeContent(
                 videos = scope.contentState.featured,
                 onVideoClick = scope.onVideoClick,
                 bannerFocusMod = scope.focusMod("banner"),
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp)
+                modifier = Modifier.padding(horizontal = RedtvTokens.PageHorizontal, vertical = 20.dp)
             )
         }
 
@@ -210,14 +212,26 @@ private fun HomeHeader(onOpenSettings: () -> Unit, onOpenSearch: () -> Unit, foc
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = stringResource(R.string.app_name),
-            style = MaterialTheme.typography.displaySmall,
-            color = MaterialTheme.colorScheme.secondary,
-            modifier = Modifier.padding(start = 24.dp, top = 24.dp)
-        )
         Row(
-            modifier = Modifier.padding(end = 24.dp, top = 20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(start = RedtvTokens.PageHorizontal, top = 24.dp)
+        ) {
+            // 朱砂印点：品牌唯一的装饰，其余地方保持安静（branding.md：品牌让位内容）
+            Box(
+                modifier = Modifier
+                    .size(12.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(MaterialTheme.colorScheme.primary)
+            )
+            Text(
+                text = stringResource(R.string.app_name),
+                style = MaterialTheme.typography.displaySmall,
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.padding(start = 12.dp)
+            )
+        }
+        Row(
+            modifier = Modifier.padding(end = RedtvTokens.PageHorizontal, top = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -290,12 +304,9 @@ private fun LazyListScope.CatalogGrid(
     // + 标题自身 padding(top=20, bottom=8) ⇒ 标题上边距 24+20=44，标题到第一行 8，
     // 最后一行到下边距 24；行与行之间原来靠 spacedBy(16)，现在逐行自己补
     item(key = "gridTitle") {
-        Text(
-            text = stringResource(R.string.home_all_videos, catalogIds.size),
-            style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier
-                .padding(start = 24.dp, end = 24.dp, top = 44.dp, bottom = 8.dp)
+        SectionTitle(
+            title = stringResource(R.string.home_all_videos, catalogIds.size),
+            modifier = Modifier.padding(start = RedtvTokens.PageHorizontal, top = 24.dp)
         )
     }
     items(
@@ -328,22 +339,22 @@ private fun LazyListScope.CatalogGrid(
                 else Modifier),
             modifier = Modifier
                 .padding(
-                    start = 24.dp,
-                    end = 24.dp,
-                    top = if (rowIndex == 0) 0.dp else 16.dp,
+                    start = RedtvTokens.PageHorizontal,
+                    end = RedtvTokens.PageHorizontal,
+                    top = if (rowIndex == 0) 0.dp else 20.dp,
                     bottom = if (rowIndex == rowCount - 1) 24.dp else 0.dp
                 )
         )
     }
 }
 
-/** 首页设置入口（跟在标题那一格里，随页面滚动） */
+/** 首页设置入口（跟在标题那一格里，随页面滚动）：幽灵胶囊，聚焦加鎏金环 */
 @Composable
 private fun HeaderActionChip(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     var focused by remember { mutableStateOf(false) }
     val chipScale by animateFloatAsState(
-        targetValue = if (focused) 1.06f else 1.0f,
-        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        targetValue = if (focused) 1.04f else 1.0f,
+        animationSpec = tween(durationMillis = RedtvTokens.MotionMs, easing = FastOutSlowInEasing),
         label = "headerActionChipScale"
     )
     Surface(
@@ -351,15 +362,19 @@ private fun HeaderActionChip(text: String, onClick: () -> Unit, modifier: Modifi
             .onFocusChanged { focused = it.hasFocus }
             .scale(chipScale)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(RedtvTokens.RadiusButton),
         color = MaterialTheme.colorScheme.surface,
-        border = if (focused) BorderStroke(2.dp, MaterialTheme.colorScheme.secondary) else null
+        border = if (focused) {
+            BorderStroke(RedtvTokens.FocusRingWidth, MaterialTheme.colorScheme.secondary)
+        } else {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+        }
     ) {
         Text(
             text = text,
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
+            modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp)
         )
     }
 }
@@ -453,8 +468,8 @@ private fun HomeLatestSection(
         },
         firstCardModifier = Modifier.focusRequester(latestFirstFocusRequester),
         hScrollState = latestHScroll,
-        // 项1：首页三栏按页取消金色焦点环，缩放+白底标题条仍作焦点线索
-        focusRing = false,
+        // 12-18 重做：鎏金焦点环全 App 统一，不再按页关闭
+        focusRing = true,
         modifier = railDownMod,
     )
 }
@@ -481,17 +496,15 @@ private fun ContinueWatchRow(
         if (cardWidthPx > 0) onCardStride(cardWidthPx + spacingPx)
     }
     Column(modifier = modifier.fillMaxWidth()) {
-        Text(
-            text = stringResource(R.string.home_continue_watch),
-            style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.padding(start = 24.dp, top = 20.dp, bottom = 8.dp)
+        SectionTitle(
+            title = stringResource(R.string.home_continue_watch),
+            modifier = Modifier.padding(start = RedtvTokens.PageHorizontal)
         )
         // 手动 Row+全量组合：LazyRow 屏外卡片不组合，焦点恢复 requestFocus 会抛异常；Row 配 horizontalScroll 可 bringIntoView
         Row(
             modifier = Modifier
                 .horizontalScroll(hScrollState ?: localScrollState)
-                .padding(horizontal = 24.dp),
+                .padding(horizontal = RedtvTokens.PageHorizontal),
             horizontalArrangement = Arrangement.spacedBy(ResumeCardSpacing)
         ) {
             items.forEachIndexed { index, item ->
@@ -505,8 +518,8 @@ private fun ContinueWatchRow(
                     badge = stringResource(R.string.home_resume_badge, item.episodeIndex),
                     onClick = { onResume(item.videoId, item.episodeIndex, item.positionSec) },
                     forceFocused = index == 0 && firstCardForceHighlight,
-                    // 项1：继续观看栏按页取消金色焦点环
-                    focusRing = false,
+                    // 12-18 重做：鎏金焦点环全 App 统一
+                    focusRing = true,
                     modifier = Modifier
                         .width(180.dp)
                         .then(
@@ -537,7 +550,7 @@ private fun VideoGridRow(
     modifier: Modifier = Modifier
 ) {
     Row(
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(20.dp),
         modifier = modifier.fillMaxWidth()
     ) {
         for (colIndex in 0 until HomeGrid.COLUMNS) {
@@ -546,8 +559,8 @@ private fun VideoGridRow(
                 VideoCard(
                     video = video,
                     onClick = { onVideoClick(video) },
-                    // 项1：全部影视网格按页取消金色焦点环
-                    focusRing = false,
+                    // 12-18 重做：鎏金焦点环全 App 统一
+                    focusRing = true,
                     modifier = Modifier
                         .weight(1f)
                         // 第一列单独接一条：最新入库栏按【下】要落进网格，落点就是首行首张

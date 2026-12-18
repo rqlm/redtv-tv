@@ -1,15 +1,17 @@
 # This is a Gradle generated file for dependency locking.
 # Manual edits can break the build and are not advised.
 # This file is expected to be part of source control.
-com.github.houbb:heaven:0.1.169=compileClasspath
-com.github.houbb:nlp-common:0.0.4=compileClasspath
-com.github.houbb:opencc4j:1.8.0=compileClasspath
-org.apiguardian:apiguardian-api:1.0.0=compileClasspath
+com.github.houbb:heaven:0.1.169=compileClasspath,testCompileClasspath
+com.github.houbb:nlp-common:0.0.4=compileClasspath,testCompileClasspath
+com.github.houbb:opencc4j:1.8.0=compileClasspath,testCompileClasspath
+junit:junit:4.13.2=testCompileClasspath
+org.apiguardian:apiguardian-api:1.0.0=compileClasspath,testCompileClasspath
+org.hamcrest:hamcrest-core:1.3=testCompileClasspath
 org.jetbrains.intellij.deps:trove4j:1.0.20200330=kotlinCompilerClasspath
 org.jetbrains.kotlin:kotlin-compiler-embeddable:1.9.22=kotlinCompilerClasspath
 org.jetbrains.kotlin:kotlin-daemon-embeddable:1.9.22=kotlinCompilerClasspath
 org.jetbrains.kotlin:kotlin-reflect:1.6.10=kotlinCompilerClasspath
 org.jetbrains.kotlin:kotlin-script-runtime:1.9.22=kotlinCompilerClasspath
-org.jetbrains.kotlin:kotlin-stdlib:1.9.22=compileClasspath,kotlinCompilerClasspath
-org.jetbrains:annotations:13.0=compileClasspath,kotlinCompilerClasspath
-empty=kotlinCompilerPluginClasspathMain,kotlinScriptDefExtensions,testKotlinScriptDefExtensions
+org.jetbrains.kotlin:kotlin-stdlib:1.9.22=compileClasspath,kotlinCompilerClasspath,testCompileClasspath
+org.jetbrains:annotations:13.0=compileClasspath,kotlinCompilerClasspath,testCompileClasspath
+empty=kotlinCompilerPluginClasspathMain,kotlinCompilerPluginClasspathTest,kotlinScriptDefExtensions,testKotlinScriptDefExtensions

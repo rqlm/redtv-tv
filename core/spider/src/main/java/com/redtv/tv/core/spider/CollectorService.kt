@@ -738,17 +738,11 @@ class CollectorService(
      * 空白/不可解析的播放串算出 0 集，而形态闸门只拦"恰好 1 集"，0 集会直接穿到 insert，
      * 在片库里留下一张点开就报错的空壳封面。只看新建分支：已有条目的补线路路径不受影响。
      */
-    internal fun hasPlayableLine(item: CmsVideoItem): Boolean =
-        splitPlayUrlBlocks(item.playUrl).any { parseEpisodes(it).isNotEmpty() }
+    internal fun hasPlayableLine(item: CmsVideoItem): Boolean = PlayUrlParser.hasPlayableLine(item)
 
     /** 形态判定用：该条目最长的一条线路有几集（<=1 即电影形态）。
      *  火狐系整块打包线按集名跨度读，"第1-20集…第61-80集完结"是 80 集不是 4 行 */
-    internal fun maxEpisodeCount(item: CmsVideoItem): Int =
-        splitPlayUrlBlocks(item.playUrl).maxOfOrNull {
-            EpisodeNaming.blockEpisodeCount(parseEpisodes(it).map { ep -> ep.name })
-        } ?: 0
-
-    private data class EpisodeEntry(val name: String, val url: String)
+    internal fun maxEpisodeCount(item: CmsVideoItem): Int = PlayUrlParser.maxEpisodeCount(item)
 
     private data class SiteRetryState(
         var consecutiveFailures: Int = 0,
@@ -771,44 +765,11 @@ class CollectorService(
         }
     }
 
-    private fun splitPlayUrlBlocks(playUrl: String): List<String> =
-        playUrl.split("$$$").filter { it.isNotBlank() }
+    // P3 拆分（2026-12-18）：播放串解析整体移入 PlayUrlParser（纯函数、可独立单测），
+    // 这里只保留委托，CollectorService 的对外签名不变。
+    private fun splitPlayUrlBlocks(playUrl: String): List<String> = PlayUrlParser.splitPlayUrlBlocks(playUrl)
 
-    private fun parseEpisodes(playUrl: String): List<EpisodeEntry> {
-        val entries = mutableListOf<EpisodeEntry>()
-
-        if (playUrl.contains('#')) {
-            for (seg in playUrl.split("#").filter { it.isNotBlank() }) {
-                val parts = seg.split("$", limit = 2)
-                if (parts.size == 2 && parts[1].isNotBlank()) {
-                    entries.add(EpisodeEntry(parts[0].trim(), parts[1].trim()))
-                } else if (parts.size == 1 && parts[0].isNotBlank()) {
-                    entries.add(EpisodeEntry("", parts[0].trim()))
-                }
-            }
-            return entries
-        }
-
-        if (!playUrl.contains('$')) {
-            val url = playUrl.trim()
-            if (url.isNotEmpty()) entries.add(EpisodeEntry("", url))
-            return entries
-        }
-        var i = 0
-        while (i < playUrl.length) {
-            val nameEnd = playUrl.indexOf('$', i)
-            if (nameEnd < 0) break
-            val name = playUrl.substring(i, nameEnd).trim()
-            val urlStart = nameEnd + 1
-            val nextDollar = playUrl.indexOf('$', urlStart)
-            val url = if (nextDollar < 0) playUrl.substring(urlStart).trim()
-            else playUrl.substring(urlStart, nextDollar).trim()
-            if (url.isNotBlank()) entries.add(EpisodeEntry(name, url))
-            if (nextDollar < 0) break
-            i = nextDollar + 1
-        }
-        return entries
-    }
+    private fun parseEpisodes(playUrl: String): List<PlayUrlParser.EpisodeEntry> = PlayUrlParser.parseEpisodes(playUrl)
 }
 
 data class CollectResult(

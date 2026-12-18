@@ -25,7 +25,9 @@ class PlayerOsdComposeTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private val keyHint = "遥控器：确定＝暂停/播放　左/右＝快退/快进15秒　上/下＝换集"
+    private val keyHintCenter = "确定　暂停 / 播放"
+    private val keyHintSeek = "左 / 右　快退 / 快进 15 秒"
+    private val keyHintEpisode = "上 / 下　换集"
 
     private fun state(
         episodes: List<EpisodeDto> = emptyList(),
@@ -77,7 +79,9 @@ class PlayerOsdComposeTest {
         composeRule.onNodeWithText("第3集 · 共0集").assertIsDisplayed()
         composeRule.onNodeWithText("02:05").assertIsDisplayed()
         composeRule.onNodeWithText("10:00").assertIsDisplayed()
-        composeRule.onNodeWithText(keyHint).assertIsDisplayed()
+        composeRule.onNodeWithText(keyHintCenter).assertIsDisplayed()
+        composeRule.onNodeWithText(keyHintSeek).assertIsDisplayed()
+        composeRule.onNodeWithText(keyHintEpisode).assertIsDisplayed()
     }
 
     /** 控制层收起后顶部与底部整片都不画，只剩气泡（另有一条专门守气泡） */
@@ -86,7 +90,9 @@ class PlayerOsdComposeTest {
         setOsd(osdShown = false, positionMs = 125_000L, durationMs = 600_000L)
 
         composeRule.onNodeWithText("测试片").assertDoesNotExist()
-        composeRule.onNodeWithText(keyHint).assertDoesNotExist()
+        composeRule.onNodeWithText(keyHintCenter).assertDoesNotExist()
+        composeRule.onNodeWithText(keyHintSeek).assertDoesNotExist()
+        composeRule.onNodeWithText(keyHintEpisode).assertDoesNotExist()
         composeRule.onNodeWithText("02:05").assertDoesNotExist()
     }
 
@@ -99,7 +105,9 @@ class PlayerOsdComposeTest {
         setOsd(osdShown = false, flashText = "快进 15 秒")
 
         composeRule.onNodeWithText("快进 15 秒").assertIsDisplayed()
-        composeRule.onAllNodesWithText(keyHint).assertCountEquals(0)
+        composeRule.onAllNodesWithText(keyHintCenter).assertCountEquals(0)
+        composeRule.onAllNodesWithText(keyHintSeek).assertCountEquals(0)
+        composeRule.onAllNodesWithText(keyHintEpisode).assertCountEquals(0)
     }
 
     /**

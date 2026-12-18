@@ -240,7 +240,7 @@ fun HomeScreen(
                 onClick = { homeScope.launch { focus.backToTop() } },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 32.dp, bottom = 40.dp)
+                    .padding(end = 48.dp, bottom = 48.dp)
                     .focusRequester(backToTopFocusRequester)
                     .then(focus.backToTopKeyModifier)
             )
@@ -262,15 +262,15 @@ private fun BackToTopButton(onClick: () -> Unit, modifier: Modifier = Modifier) 
             .onFocusChanged { focused = it.hasFocus }
             .scale(topScale)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.primary,
-        border = if (focused) BorderStroke(3.dp, MaterialTheme.colorScheme.secondary) else null
+        shape = RoundedCornerShape(999.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = if (focused) BorderStroke(3.dp, MaterialTheme.colorScheme.secondary) else BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     ) {
         Text(
             text = stringResource(R.string.home_back_to_top),
             style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onPrimary,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp)
         )
     }
 }

@@ -33,4 +33,22 @@
     <string name="player_error_retry_hint">按遥控器【确定】键将重试全部线路</string>
     <string name="player_retry">重试</string>
     <string name="player_finding_source">正在为您找片源…</string>
+
+    <!-- 2026-12-18 UI/UX 重做（放映厅 · 红幕鎏金）新增/迁移文案 -->
+    <string name="common_back">‹ 返回</string>
+    <string name="common_reload">重新加载</string>
+    <string name="common_episode_count">%1$d集</string>
+    <string name="common_loading_failed">加载失败</string>
+    <string name="player_hint_center">确定　暂停 / 播放</string>
+    <string name="player_hint_seek">左 / 右　快退 / 快进 15 秒</string>
+    <string name="player_hint_episode">上 / 下　换集</string>
+    <string name="detail_title_fallback_synopsis">这部红色经典值得一看。</string>
+    <string name="detail_section_episodes">选集</string>
+    <string name="detail_section_synopsis">简介</string>
+    <string name="detail_play_resume">继续播放 第%1$d集</string>
+    <string name="detail_play_start">开始播放</string>
+    <string name="detail_speed_testing">正在测速选路…</string>
+    <string name="detail_no_episodes">暂时没有可播放的剧集</string>
+    <string name="detail_watched_here">看到此集</string>
+    <string name="detail_episode_n">第%1$d集</string>
 </resources>

@@ -12,6 +12,9 @@ dependencies {
     // VideoNormalizer 的繁简归一；SynopsisGate（spider）也直接用 opencc4j，
     // 以 api 暴露，spider 经 implementation(project(":core:common")) 传递可见，不必重复声明。
     "api"(libs.com.github.houbb.opencc4j)
+    // P2 测试归位（2026-12-18）：纯 JVM 判据/归一/过滤模型/写闸的单测迁回本模块自有 test 源集，
+    // 不再寄居 core:spider（消除 NO-SOURCE 盲区）。
+    "testImplementation"(libs.junit.junit)
 }
 
 // 与 trainer 同一坑：apply(plugin=…) 路线下 kotlin-scripting 残影在离线仓解析不到，

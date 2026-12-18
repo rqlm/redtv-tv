@@ -142,7 +142,7 @@ private fun ReviewCard(item: ReviewItemDto, onPurge: () -> Unit) {
                 Text(
                     text = it,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.tertiary
                 )
             }
             Text(
@@ -150,9 +150,9 @@ private fun ReviewCard(item: ReviewItemDto, onPurge: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium,
                 // needsAttention 的条目（豆瓣两份证据都缺、或题名反常）是本页要盯的：给它红色，别让人自己数
                 color = if (item.needsAttention) {
-                    MaterialTheme.colorScheme.primary
+                    MaterialTheme.colorScheme.tertiary
                 } else {
-                    MaterialTheme.colorScheme.secondary
+                    MaterialTheme.colorScheme.onSurfaceVariant
                 }
             )
             Text(

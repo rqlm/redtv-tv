@@ -1,8 +1,10 @@
 package com.redtv.tv.feature.player
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -24,13 +27,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.redtv.tv.R
 import androidx.compose.ui.unit.sp
+import com.redtv.tv.R
+import com.redtv.tv.ui.theme.RedtvTokens
 
 /**
- * OSD 控制层：顶部片名/集数、中部的缓冲与暂停提示、底部进度条与按键说明，
+ * OSD 控制层：顶部片名/集数、中部的缓冲与暂停提示、底部进度条与按键胶囊，
  * 外加快进/换集的操作反馈气泡。
  *
  * 是否显示控制层由调用方按 `PlayerBackPlan.osdShown` 算好后传 [osdShown]：
@@ -52,13 +57,13 @@ internal fun PlayerOsd(
 ) {
     Box(modifier = Modifier.fillMaxSize()) {
         if (osdShown) {
-            // 顶部：片名 + 集数
+            // 顶部：片名 + 集数胶囊（集数不再用金色——鎏金只留给焦点环）
             Row(
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(Color(0xB3000000), Color.Transparent)))
-                    .padding(horizontal = 32.dp, vertical = 16.dp),
+                    .background(Brush.verticalGradient(listOf(Color(0xCC000000), Color.Transparent)))
+                    .padding(horizontal = RedtvTokens.PageHorizontal, vertical = 20.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -66,13 +71,21 @@ internal fun PlayerOsd(
                     text = state.title,
                     style = MaterialTheme.typography.headlineSmall,
                     color = Color.White,
-                    maxLines = 1
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
-                Text(
-                    text = episodeLabel(state),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.secondary
-                )
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = RedtvTokens.ScrimSoft,
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
+                ) {
+                    Text(
+                        text = episodeLabel(state),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = RedtvTokens.Ivory,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                    )
+                }
             }
 
             // 中部：缓冲中（快进/起播）给加载画面，只有用户主动暂停才提示"已暂停"
@@ -82,78 +95,73 @@ internal fun PlayerOsd(
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                     modifier = Modifier
                         .align(Alignment.Center)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0x99000000))
-                        .padding(horizontal = 28.dp, vertical = 18.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(RedtvTokens.ScrimSoft)
+                        .padding(horizontal = 32.dp, vertical = 20.dp)
                 ) {
                     CircularProgressIndicator(
-                        color = MaterialTheme.colorScheme.secondary,
+                        color = RedtvTokens.CrimsonText,
                         strokeWidth = 4.dp,
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier.size(38.dp)
                     )
                     Text(
                         text = stringResource(R.string.player_loading),
                         style = MaterialTheme.typography.titleMedium,
-                        color = Color.White.copy(alpha = 0.9f)
+                        color = Color.White
                     )
                 }
             } else if (seriesEnded) {
-                Text(
-                    text = stringResource(R.string.player_series_ended),
-                    style = MaterialTheme.typography.displaySmall,
-                    color = Color.White.copy(alpha = 0.9f),
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0x99000000))
-                        .padding(horizontal = 28.dp, vertical = 10.dp)
-                )
+                StatusPill(text = stringResource(R.string.player_series_ended))
             } else if (userPaused && !playing) {
-                Text(
-                    text = stringResource(R.string.player_paused),
-                    style = MaterialTheme.typography.displaySmall,
-                    color = Color.White.copy(alpha = 0.9f),
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0x99000000))
-                        .padding(horizontal = 28.dp, vertical = 10.dp)
-                )
+                StatusPill(text = stringResource(R.string.player_paused))
             }
 
-            // 底部：进度条 + 时间 + 按键说明
+            // 底部：进度条 + 时间 + 按键胶囊
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000))))
-                    .padding(horizontal = 32.dp, vertical = 20.dp)
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000))))
+                    .padding(horizontal = RedtvTokens.PageHorizontal, vertical = 24.dp)
             ) {
                 // 连按期间显示要跳去的落点，落地后交还播放器真实位置
                 val shownMs = pendingSeekMs ?: positionMs
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(fmtTime(shownMs), fontSize = 26.sp, color = Color.White)
-                    Spacer(Modifier.width(16.dp))
+                    Text(
+                        text = fmtTime(shownMs),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = Color.White,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(Modifier.width(18.dp))
                     LinearProgressIndicator(
                         progress = { if (durationMs > 0) (shownMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f },
                         modifier = Modifier
                             .weight(1f)
-                            .height(10.dp)
-                            .clip(RoundedCornerShape(5.dp)),
-                        color = MaterialTheme.colorScheme.secondary,
-                        trackColor = Color.White.copy(alpha = 0.25f)
+                            .height(8.dp)
+                            .clip(RoundedCornerShape(4.dp)),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = Color.White.copy(alpha = 0.22f)
                     )
-                    Spacer(Modifier.width(16.dp))
-                    Text(fmtTime(durationMs), fontSize = 26.sp, color = Color.White)
+                    Spacer(Modifier.width(18.dp))
+                    Text(
+                        text = fmtTime(durationMs),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = Color.White.copy(alpha = 0.85f),
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    text = stringResource(R.string.player_remote_hint),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = Color.White.copy(alpha = 0.85f),
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Spacer(Modifier.height(16.dp))
+                // 按键说明拆成三枚胶囊：老人一眼扫到要按哪颗键，不再读一整句
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    KeyHintChip(stringResource(R.string.player_hint_center))
+                    KeyHintChip(stringResource(R.string.player_hint_seek))
+                    KeyHintChip(stringResource(R.string.player_hint_episode))
+                }
             }
         }
 
@@ -163,14 +171,45 @@ internal fun PlayerOsd(
                 text = flashText,
                 style = MaterialTheme.typography.headlineSmall,
                 color = Color.White,
+                textAlign = TextAlign.Center,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 110.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xCC000000))
-                    .padding(horizontal = 26.dp, vertical = 10.dp)
+                    .padding(top = 120.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(RedtvTokens.Scrim)
+                    .padding(horizontal = 30.dp, vertical = 12.dp)
             )
         }
+    }
+}
+
+@Composable
+private fun BoxScope.StatusPill(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.displaySmall,
+        color = Color.White,
+        modifier = Modifier
+            .align(Alignment.Center)
+            .clip(RoundedCornerShape(18.dp))
+            .background(RedtvTokens.ScrimSoft)
+            .padding(horizontal = 36.dp, vertical = 14.dp)
+    )
+}
+
+@Composable
+private fun KeyHintChip(text: String) {
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = RedtvTokens.ScrimSoft,
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelMedium,
+            color = RedtvTokens.Ivory,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+        )
     }
 }
 

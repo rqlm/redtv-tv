@@ -203,7 +203,7 @@ fun SettingsScreen(
                         .width(RailWidth)
                         .fillMaxHeight()
                         .verticalScroll(rememberScrollState())
-                        .padding(start = 16.dp, end = 8.dp, bottom = 32.dp),
+                        .padding(start = 24.dp, end = 8.dp, bottom = 32.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     SettingRailItem(
@@ -370,7 +370,7 @@ private fun SettingRailItem(
             .fillMaxWidth()
             .background(
                 when {
-                    focused -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
+                    focused -> MaterialTheme.colorScheme.surfaceVariant
                     selected -> MaterialTheme.colorScheme.surface
                     else -> Color.Transparent
                 },
@@ -401,8 +401,9 @@ private fun SettingRailItem(
                     .height(24.dp)
                     .clip(RoundedCornerShape(3.dp))
                     .background(
+                        // 选中 = 正红指示条（品牌/选中语义）；聚焦环才是鎏金（焦点语义）
                         if (selected || focused) {
-                            MaterialTheme.colorScheme.secondary
+                            MaterialTheme.colorScheme.primary
                         } else {
                             Color.Transparent
                         }
@@ -413,7 +414,7 @@ private fun SettingRailItem(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                 color = if (selected || focused) {
-                    MaterialTheme.colorScheme.onBackground
+                    MaterialTheme.colorScheme.onSurface
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
@@ -424,9 +425,9 @@ private fun SettingRailItem(
         if (summary != null) {
             Text(
                 text = summary,
-                fontSize = 15.sp,
+                style = MaterialTheme.typography.labelSmall,
                 color = when {
-                    summaryIsAccent -> MaterialTheme.colorScheme.primary
+                    summaryIsAccent -> MaterialTheme.colorScheme.tertiary
                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                 },
                 maxLines = 1,
@@ -688,6 +689,11 @@ private fun AboutPanel() {
     val versionName = readVersionName()
     val recentLogs = RedLogger.snapshotText(12)
     val stabilitySummary = PlayerDiagnostics.summarizeRecent(12)
+    val context = LocalContext.current
+    // 2026-12-18 诊断增强：最近一次崩溃的首行摘要（落盘在私有目录，不进日志快照）
+    val crashSummary = remember(context) {
+        com.redtv.tv.core.util.CrashRecorder.latestSummary(java.io.File(context.filesDir, "diagnostics"))
+    }
 
     SettingGroup {
         SettingRow(title = "应用名称", value = stringResource(R.string.app_name))
@@ -732,6 +738,25 @@ private fun AboutPanel() {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 12
+            )
+        }
+    }
+
+    SettingGroup {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "最近崩溃记录",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = crashSummary ?: "暂无崩溃记录",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 3
             )
         }
     }

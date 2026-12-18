@@ -44,6 +44,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -51,6 +53,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.redtv.tv.R
 import com.redtv.tv.core.data.EpisodeDto
 import com.redtv.tv.core.di.rememberAppContainer
 import kotlin.math.roundToInt
@@ -58,6 +61,7 @@ import com.redtv.tv.ui.components.BackButton
 import com.redtv.tv.ui.components.BigButton
 import com.redtv.tv.ui.components.ErrorHint
 import com.redtv.tv.ui.components.GoneHint
+import com.redtv.tv.ui.theme.RedtvTokens
 import kotlinx.coroutines.delay
 
 /** 下架提示在本页停留时长：够读完一句话，又不至于让人以为页面卡住 */
@@ -121,7 +125,7 @@ fun DetailScreen(
             state.videoGone -> GoneHint(title = state.goneTitle)
 
             state.errorMessage != null -> ErrorHint(
-                message = state.errorMessage ?: "加载失败",
+                message = state.errorMessage ?: stringResource(R.string.common_loading_failed),
                 onRetry = viewModel::loadDetail
             )
 
@@ -177,9 +181,9 @@ internal fun DetailOverview(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 48.dp, vertical = 24.dp)
+            .padding(horizontal = RedtvTokens.PageHorizontal, vertical = 24.dp)
     ) {
-        BackButton(onBack = onBack, modifier = Modifier.padding(bottom = 16.dp))
+        BackButton(onBack = onBack, modifier = Modifier.padding(bottom = 20.dp))
         Row {
             val coverWPx = (210 * LocalDensity.current.density).roundToInt()
             val coverHPx = (300 * LocalDensity.current.density).roundToInt()
@@ -193,12 +197,12 @@ internal fun DetailOverview(
                 modifier = Modifier
                     .width(210.dp)
                     .height(300.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(RedtvTokens.RadiusCard))
                     .background(MaterialTheme.colorScheme.surfaceVariant)
             )
             Column(
-                modifier = Modifier.padding(start = 32.dp).fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                modifier = Modifier.padding(start = 36.dp).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Text(
                     text = detail.title,
@@ -207,26 +211,38 @@ internal fun DetailOverview(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
-                    text = listOfNotNull(detail.year, detail.area, detail.category).joinToString(" · "),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.secondary
-                )
+                // 元信息改成三枚胶囊：年份 / 地区 / 分类各占一格，不再用金色"·"串成一句
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    listOfNotNull(detail.year, detail.area, detail.category)
+                        .filter { it.isNotBlank() }
+                        .forEach { MetaChip(it) }
+                }
                 if (line != null && line.episodes.isNotEmpty()) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(20.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         BigButton(
                             modifier = playFocusModifier.testTag("detail-play"),
-                            text = if (resumeEpisode != null) "继续播放 第${resumeEpisode}集" else "开始播放",
+                            text = if (resumeEpisode != null) {
+                                stringResource(R.string.detail_play_resume, resumeEpisode)
+                            } else {
+                                stringResource(R.string.detail_play_start)
+                            },
                             onClick = onPlay
                         )
-                        val lineHint = if (waitingForSpeedTest) "正在测速选路…"
-                        else DetailLineCount.label(detail.lines.size)
+                        val lineHint = if (waitingForSpeedTest) {
+                            stringResource(R.string.detail_speed_testing)
+                        } else {
+                            DetailLineCount.label(detail.lines.size)
+                        }
                         lineHint?.let {
-                            Text(text = it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.secondary)
+                            Text(
+                                text = it,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
@@ -234,14 +250,14 @@ internal fun DetailOverview(
         }
 
         Text(
-            text = "选集",
+            text = stringResource(R.string.detail_section_episodes),
             style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.padding(top = 24.dp, bottom = 8.dp)
+            modifier = Modifier.padding(top = 28.dp, bottom = 12.dp)
         )
         if (line == null || line.episodes.isEmpty()) {
             Text(
-                text = "暂时没有可播放的剧集",
+                text = stringResource(R.string.detail_no_episodes),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.error
             )
@@ -256,18 +272,36 @@ internal fun DetailOverview(
         }
 
         Text(
-            text = "简介",
+            text = stringResource(R.string.detail_section_synopsis),
             style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.padding(top = 28.dp, bottom = 8.dp)
+            modifier = Modifier.padding(top = 32.dp, bottom = 12.dp)
         )
         Text(
-            text = detail.description?.takeIf { it.isNotBlank() } ?: "这部红色经典值得一看。",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
+            text = detail.description?.takeIf { it.isNotBlank() }
+                ?: stringResource(R.string.detail_title_fallback_synopsis),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 5,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.testTag("detail-description")
+        )
+    }
+}
+
+/** 元信息胶囊：浮起表面 + 象牙白字，安静地承载"年份 / 地区 / 分类" */
+@Composable
+private fun MetaChip(text: String) {
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
         )
     }
 }
@@ -306,41 +340,46 @@ private fun EpisodeGrid(
 @Composable
 private fun EpisodeButton(ep: EpisodeDto, isCurrent: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    // 项3：选集格聚焦放大改 220ms 缓动，消除瞬时跳变
     val epScale by animateFloatAsState(
-        targetValue = if (focused) 1.06f else 1.0f,
-        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        targetValue = if (focused) RedtvTokens.ScaleFocused else 1.0f,
+        animationSpec = tween(durationMillis = RedtvTokens.MotionMs, easing = FastOutSlowInEasing),
         label = "episodeButtonScale"
     )
+    val shape = RoundedCornerShape(RedtvTokens.RadiusCard)
     Surface(
         modifier = modifier
             .onFocusChanged { focused = it.hasFocus }
             .scale(epScale)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(10.dp),
+        shape = shape,
         color = when {
             focused -> MaterialTheme.colorScheme.primary
-            isCurrent -> MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+            isCurrent -> MaterialTheme.colorScheme.surfaceVariant
             else -> MaterialTheme.colorScheme.surface
         },
-        border = if (isCurrent) BorderStroke(2.dp, MaterialTheme.colorScheme.secondary) else null
+        border = when {
+            focused -> BorderStroke(RedtvTokens.FocusRingWidth, MaterialTheme.colorScheme.secondary)
+            isCurrent -> BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+            else -> null
+        }
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp)
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 14.dp)
         ) {
             Text(
-                text = ep.episodeName?.takeIf { it.isNotBlank() && it.length <= 6 } ?: "第${ep.episodeIndex}集",
+                text = ep.episodeName?.takeIf { it.isNotBlank() && it.length <= 6 }
+                    ?: stringResource(R.string.detail_episode_n, ep.episodeIndex),
                 style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (focused || isCurrent) FontWeight.Bold else FontWeight.Medium,
                 color = if (focused) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             if (isCurrent) {
                 Text(
-                    text = "看到此集",
+                    text = stringResource(R.string.detail_watched_here),
                     style = MaterialTheme.typography.labelSmall,
-                    // 需求 二.2：观看记录标记用黄字，金/次色在深色底上偏橙，不够醒目
                     color = Color(DetailEpisodeFocus.watchedMarkArgb()),
                     maxLines = 1
                 )

@@ -25,6 +25,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.redtv.tv.R
 import com.redtv.tv.ui.components.ErrorHint
+import com.redtv.tv.ui.theme.RedtvTokens
 
 /**
  * 公告分区：贴顶居中的浮动提示条，不随列表滚动。
@@ -50,30 +51,30 @@ internal fun HomeEmptyState(
     }
 }
 
-/** 顶部提示条：断网与下架共用一套视觉语言——只告知，不拦路 */
+/** 顶部提示条：断网与下架共用一套视觉语言——只告知，不拦路。暖琥珀色只表示「需要注意」 */
 @Composable
 internal fun NoticeBanner(text: String, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(10.dp),
-        color = Color(0xFF3A2B18),
-        border = BorderStroke(1.dp, Color(0xFFE6A23C))
+        shape = RoundedCornerShape(12.dp),
+        color = RedtvTokens.Raised,
+        border = BorderStroke(1.dp, RedtvTokens.Gold.copy(alpha = 0.7f))
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(12.dp)
+                    .size(10.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFFE6A23C))
+                    .background(RedtvTokens.Gold)
             )
             Text(
                 text = text,
                 style = MaterialTheme.typography.bodyMedium,
-                color = Color(0xFFE6A23C)
+                color = MaterialTheme.colorScheme.onSurface
             )
         }
     }
@@ -129,15 +130,14 @@ private fun HomeNoticeOverlay(state: HomeNoticeState, modifier: Modifier) {
         state.libraryRecovery?.let { text ->
             NoticeBanner(
                 text = text,
-                modifier = Modifier.padding(start = 24.dp, end = 160.dp, top = 12.dp, bottom = 0.dp)
+                modifier = Modifier.padding(start = RedtvTokens.PageHorizontal, end = RedtvTokens.PageHorizontal, top = 12.dp, bottom = 0.dp)
             )
         }
         state.notice?.let { text ->
             NoticeBanner(
                 text = text,
                 modifier = Modifier
-                    // 右侧留出设置按钮的位子，两条都贴顶就会叠在一起
-                    .padding(start = 24.dp, end = 160.dp, top = 12.dp, bottom = 12.dp)
+                    .padding(start = RedtvTokens.PageHorizontal, end = RedtvTokens.PageHorizontal, top = 12.dp, bottom = 12.dp)
             )
         }
     }

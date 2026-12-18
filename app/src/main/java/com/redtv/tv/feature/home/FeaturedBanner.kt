@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.ScrollState
 import androidx.compose.ui.graphics.Color
@@ -90,14 +91,14 @@ internal fun FeaturedBanner(
                         modifier = Modifier
                             .width(pageWidth)
                             .fillMaxHeight()
-                            .background(MaterialTheme.colorScheme.surface)
+                            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(16.dp))
                             .clickable { onVideoClick(video.id) }
                     ) {
                         val posterWidth = bannerHeight * 0.68f
                         val posterWidthPx = with(density) { posterWidth.roundToPx() }
                         Row(
-                            modifier = Modifier.fillMaxSize().padding(12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(28.dp),
+                            modifier = Modifier.fillMaxSize().padding(16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(32.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             AsyncImage(
@@ -110,11 +111,11 @@ internal fun FeaturedBanner(
                                 modifier = Modifier
                                     .width(posterWidth)
                                     .fillMaxHeight()
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(12.dp))
                             )
                             Column(
                                 modifier = Modifier.weight(1f).padding(end = 24.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                                verticalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
                                 Text(
                                     text = video.title,
@@ -129,22 +130,22 @@ internal fun FeaturedBanner(
                                         video.category,
                                         video.episodeCount.takeIf { it > 0 }?.let { "${it}集" }
                                     ).joinToString(" · "),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Surface(
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = RoundedCornerShape(999.dp),
                                     color = MaterialTheme.colorScheme.primary,
-                                    border = BorderStroke(2.dp, MaterialTheme.colorScheme.secondary),
                                     modifier = Modifier.testTag("featured-entry-hint")
                                 ) {
                                     Text(
                                         text = "按【确定】查看详情",
                                         style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onPrimary,
-                                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
+                                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp)
                                     )
                                 }
                             }
@@ -153,7 +154,7 @@ internal fun FeaturedBanner(
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .border(4.dp, MaterialTheme.colorScheme.secondary, RoundedCornerShape(16.dp))
+                                    .border(3.dp, MaterialTheme.colorScheme.secondary, RoundedCornerShape(16.dp))
                                     .clearAndSetSemantics { testTag = "featured-focus-ring" }
                             )
                         }
@@ -163,18 +164,19 @@ internal fun FeaturedBanner(
         }
         if (videos.size > 1) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-                horizontalArrangement = Arrangement.Center
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 videos.forEachIndexed { index, _ ->
                     Box(
                         modifier = Modifier
                             .padding(horizontal = 4.dp)
-                            .size(if (index == currentPage) 12.dp else 8.dp)
+                            .size(width = if (index == currentPage) 24.dp else 8.dp, height = 8.dp)
                             .clip(CircleShape)
                             .background(
-                                if (index == currentPage) MaterialTheme.colorScheme.secondary
-                                else Color.White.copy(alpha = 0.35f)
+                                if (index == currentPage) MaterialTheme.colorScheme.primary
+                                else Color.White.copy(alpha = 0.30f)
                             )
                     )
                 }

@@ -27,6 +27,12 @@ configure<com.android.build.gradle.LibraryExtension> {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
+    // P2 测试归位（2026-12-18）：本模块单测迁回自有 test 源集；mockk 打桩 android.util.Log 时
+    // 未桩调用需要能回默认值。
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 // apply(plugin=…) 路线没有 kotlinOptions 顶层访问器，按任务类型设（与 :core:common 同法）
@@ -39,4 +45,10 @@ dependencies {
     // 与 app 传递可见，避免每个消费方重复声明
     "api"(libs.com.squareup.okhttp3.okhttp)
     "api"(libs.org.jetbrains.kotlinx.kotlinx.coroutines.android)
+
+    // P2 测试归位（2026-12-18）：CertTrust/ErrorClassifier/HttpClient/LogSafe/NetworkMonitor/PerfLog/
+    // RedLogger 的单测从 app 迁回本模块。
+    "testImplementation"(libs.junit.junit)
+    "testImplementation"(libs.io.mockk.mockk)
+    "testImplementation"(libs.org.jetbrains.kotlinx.kotlinx.coroutines.test)
 }

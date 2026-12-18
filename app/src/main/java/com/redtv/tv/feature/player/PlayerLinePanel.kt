@@ -29,13 +29,13 @@ internal fun PlayerLinePanel(notice: String?) {
         Text(
             text = notice,
             style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.secondary,
+            color = MaterialTheme.colorScheme.tertiary,
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 110.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xE6000000))
-                .padding(horizontal = 30.dp, vertical = 14.dp)
+                .padding(top = 120.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(com.redtv.tv.ui.theme.RedtvTokens.Scrim)
+                .padding(horizontal = 32.dp, vertical = 14.dp)
         )
     }
 }

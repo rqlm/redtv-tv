@@ -8,18 +8,20 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 海报卡聚焦视觉口径（用户 2026-11-01 最新原话，覆盖 11-01 早先"两态都要白底条"的裁定）：
- * ①白色**整卡描边**仍然不要，焦点环留在全 App 那套主题金上；
- * ②**名称背景动态化**：未聚焦透明、聚焦瞬间变白（白底下用黑字，未聚焦走主题 onSurface）；
- * ③标题超长的那半截，未聚焦时藏起来、聚焦时轮播着放出来。
+ * 海报卡聚焦视觉口径（2026-12-18 UI/UX 重做「放映厅 · 红幕鎏金」，取代 11-01 的白底标题条口径）：
+ * ①焦点环统一为鎏金（全 App 开启，不再按页关闭），不画整卡白框；
+ * ②名称底两态透明——焦点由鎏金环 + 缩放 + 字色提亮承担，不再用白底黑字条；
+ * ③聚焦时标题字色提亮为纯白并加粗，未聚焦走主题 onSurface（象牙白）；
+ * ④标题超长的那半截，未聚焦时藏起来、聚焦时轮播着放出来；
+ * ⑤「当前焦点」小胶囊只在聚焦态显示（焦点不靠颜色单一通道表达）。
  *
  * 这几件事都发生在 Compose 绘制期，JVM 里没有可断言的下游，只能把"颜色/开关决策"抽成纯函数钉住；
- * 描边粗细、跑马灯速度、条的圆角与内边距这类观感靠设备截图判读。
+ * 描边粗细、跑马灯速度、圆角与内边距这类观感靠设备截图判读。
  */
 class VideoCardStyleTest {
 
     /** 主题金由调用方从 colorScheme.secondary 传入，样式对象里不许出现写死的白 */
-    private val gold = 0xFFFFC107L
+    private val gold = 0xFFE9B44CL
     private val white = 0xFFFFFFFFL
     private val onSurface = 0xFFEFEFEFL
 
@@ -35,9 +37,9 @@ class VideoCardStyleTest {
         assertNotEquals(white, argb)
     }
 
-    // 项1（用户 2026-11-02）：首页三栏 + 详情页按页取消金色焦点环，改无描边；
-    // 设置页「已看完」卡与 Rail 保留金框。焦点归属由纯函数的 ringEnabled 参数钉住，
-    // 关闭时聚焦也不画环（整条不挂，`border(0.dp)` 是发丝线不是无边框）。
+    // 12-18 重做：鎏金焦点环全 App 统一开启（首页/详情/搜索/设置同一套焦点语言）；
+    // ringEnabled=false 仅保留给个别不需要环的场景。关闭时聚焦也不画环
+    // （整条不挂，`border(0.dp)` 是发丝线不是无边框）。
     @Test
     fun `关闭金框的页聚焦时整条环都不挂`() {
         assertNull(VideoCardStyle.focusBorderArgb(true, gold, ringEnabled = false))
@@ -57,15 +59,15 @@ class VideoCardStyleTest {
     }
 
     @Test
-    fun `聚焦时标题底瞬间变白`() {
-        assertEquals(white, VideoCardStyle.titleBackgroundArgb(true))
+    fun `聚焦时标题底仍透明`() {
+        // 12-18 重做：不再用白底条，焦点由鎏金环 + 缩放 + 字色提亮表达
+        assertEquals(0x00000000L, VideoCardStyle.titleBackgroundArgb(true))
     }
 
     @Test
-    fun `聚焦白底下标题字用黑`() {
-        // 白底配 onSurface（深色主题下接近白）就是白底白字，那条必须显式给黑
-        assertEquals(0xFF000000L, VideoCardStyle.titleTextArgb(true, onSurface))
-        assertNotEquals(white, VideoCardStyle.titleTextArgb(true, onSurface))
+    fun `聚焦时标题字提亮为纯白`() {
+        assertEquals(white, VideoCardStyle.titleTextArgb(true, onSurface))
+        assertNotEquals(0xFF000000L, VideoCardStyle.titleTextArgb(true, onSurface))
     }
 
     @Test
