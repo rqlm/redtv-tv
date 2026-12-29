@@ -198,6 +198,19 @@ def softmax_p1(logits: np.ndarray) -> float:
     return float(e[1] / e.sum())
 
 
+def quantize(src: Path, dst: Path, reader: CorpusReader):
+    quantize_static(
+        str(src), str(dst), reader,
+        quant_format=QuantFormat.QDQ,
+        weight_type=QuantType.QInt8,
+        activation_type=QuantType.QUInt8,
+        per_channel=True,
+        calibrate_method=CalibrationMethod.Percentile,
+        op_types_to_quantize=["MatMul", "Gemm", "Gather"],
+        extra_options={"ActivationSymmetric": False, "WeightSymmetric": True},
+    )
+
+
 def main() -> int:
     try:
         corpus = load_corpus()
@@ -233,17 +246,7 @@ def main() -> int:
 
     reader = CorpusReader(tok, [corpus[i][0] for i in calib_ids])
     try:
-        quantize_static(
-            str(SRC), str(DST), reader,
-            quant_format=QuantFormat.QDQ,
-            weight_type=QuantType.QInt8,
-            activation_type=QuantType.QUInt8,
-            per_channel=True,
-            calibrate_method=CalibrationMethod.Percentile,
-            op_types_to_quantize=["MatMul", "Gemm", "Gather"],
-            extra_options={"ActivationSymmetric": False,
-                           "WeightSymmetric": True},
-        )
+        quantize(SRC, DST, reader)
     except Exception as e:  # noqa: BLE001 —— 量化失败即停手，不留半份产物
         DST.unlink(missing_ok=True)
         print(f"[A7b] 量化失败，未写任何产物：{type(e).__name__}: {e}", file=sys.stderr)

@@ -3,11 +3,13 @@ import argparse
 from collections import Counter, defaultdict
 from contextlib import closing
 from dataclasses import dataclass
+import hashlib
 import json
 from pathlib import Path
 import re
 import sqlite3
 import sys
+import unicodedata
 
 from common import clean, DESC_MIN_CHARS, MOD1_MAX_CHARS
 from prep import corpus_cell
@@ -15,6 +17,21 @@ from prep import corpus_cell
 BINARY = {"keep": 1, "notred": 0}
 VERDICTS = set(BINARY) | {"red-reject", "form-reject", "wrong-work"}
 PARTS = ("train", "val", "test")
+
+
+def sha(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def work(title, year):
+    name = "".join(c for c in unicodedata.normalize("NFKC", title).casefold() if c.isalnum())
+    if not name:
+        raise ValueError("作品题名归一后为空")
+    return name, year if re.fullmatch("[0-9]{4}", year) else ""
+
+
+def known(key, keys):
+    return key in keys or (key[0], "") in keys
 
 
 @dataclass(frozen=True)
@@ -35,6 +52,7 @@ class Review:
     status: str
     texts: tuple[str, ...]
     ids: tuple[int, ...] = ()
+    identity_check: str | None = None
 
 
 @dataclass(frozen=True)
@@ -126,7 +144,14 @@ def audit(labels: Path, asset: Path, snapshot: Path, history: list[Historical]) 
         else:
             status = "verified"
         ids = tuple(i for text in texts for i in by_text[text])
-        reviews.append(Review(r, status, texts, ids))
+        # 桌面新增行固定写「未比」。仅允许人工核对身份，不能凭前缀、单库或模型分数放行。
+        check = None
+        if (status == "unverified" and r.verdict in BINARY and r.labeled_at.strip()
+                and descriptions[0] == descriptions[1]):
+            evidence = [r.line, r.pool, r.video_id, r.title, r.year, r.match, r.verdict,
+                        r.labeled_at, descriptions[0]]
+            check = sha(json.dumps(evidence, ensure_ascii=False))
+        reviews.append(Review(r, status, texts, ids, check))
     return reviews
 
 
@@ -143,6 +168,9 @@ def report(reviews: list[Review], history: list[Historical]) -> dict:
                 conflicts.append(dict(line=r.line, pool=r.pool, verdict=r.verdict,
                                       status=review.status, id=h.id, split=h.split))
     return dict(verdicts=Counter(x.ruling.verdict for x in reviews),
+                identity_checks={str(x.ruling.line): x.identity_check for x in reviews if x.identity_check},
+                text_sha256={str(x.ruling.line): sha(x.texts[0]) for x in reviews
+                             if x.ruling.verdict in BINARY and (x.status == "verified" or x.identity_check)},
                 matches=[dict(line=x.ruling.line, status=x.status, ids=x.ids) for x in reviews],
                 status=Counter(x.status for x in reviews), conflicts=conflicts)
 

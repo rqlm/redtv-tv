@@ -131,18 +131,17 @@ def evaluate(model, loader):
     return total_loss / n, compute_metrics(logits, labels)["accuracy"]
 
 
-def main():
+def train(rows, split, output: Path, base=BASE):
     torch.manual_seed(SEED)
     np.random.seed(SEED)
     torch.set_num_threads(min(12, torch.get_num_threads()))
 
-    rows, split = load_split()
     train_ids, val_ids = split["train"], split["val"]
     print(f"[A4] train={len(train_ids)} val={len(val_ids)} "
-          f"max_chars={MOD1_MAX_CHARS} base={BASE}", flush=True)
+          f"max_chars={MOD1_MAX_CHARS} base={base}", flush=True)
 
-    tok = AutoTokenizer.from_pretrained(BASE)
-    model = AutoModelForSequenceClassification.from_pretrained(BASE, num_labels=2)
+    tok = AutoTokenizer.from_pretrained(base)
+    model = AutoModelForSequenceClassification.from_pretrained(base, num_labels=2)
 
     train_ds = Rows([rows[i][0] for i in train_ids], [rows[i][1] for i in train_ids], tok)
     val_ds = Rows([rows[i][0] for i in val_ids], [rows[i][1] for i in val_ids], tok)
@@ -204,7 +203,7 @@ def main():
               f"eval_loss={eval_loss:.4f} eval_accuracy={eval_acc:.4f} "
               f"time={secs}s", flush=True)
 
-        ckpt = OUT / "ckpt" / f"checkpoint-{global_step}"
+        ckpt = output / "ckpt" / f"checkpoint-{global_step}"
         save_ckpt(model, tok, ckpt)
         epoch_rows[-1]["ckpt"] = ckpt
         saved_ckpts.append(ckpt)
@@ -230,7 +229,7 @@ def main():
     if not best_src.exists():  # 理论上不会发生：patience=1 时最佳轮必在最近 2 个内
         best_src = saved_ckpts[-1]
 
-    best_dir = OUT / "ckpt" / "best"
+    best_dir = output / "ckpt" / "best"
     if best_src != best_dir:
         best_model = AutoModelForSequenceClassification.from_pretrained(str(best_src))
         save_ckpt(best_model, tok, best_dir)
@@ -245,8 +244,8 @@ def main():
         "",
         "## 概况",
         "",
-        f"- 底座：`{BASE}`",
-        f"- 训练 / 验证样本：{len(train_ids)} / {len(val_ids)}（test 集未读取，归 Task A5）",
+        f"- 底座：`{base}`",
+        f"- 训练 / 验证样本：{len(train_ids)} / {len(val_ids)}（test 集不参与训练与选模）",
         f"- 超参：num_train_epochs=5, learning_rate=3e-5, "
         f"train_batch={TRAIN_BS}, eval_batch={EVAL_BS}, warmup_ratio={WARMUP_RATIO}, "
         f"weight_decay={WEIGHT_DECAY}, max_grad_norm={MAX_GRAD_NORM}, "
@@ -295,10 +294,14 @@ def main():
               f"vocab.txt={'有' if (best_dir / 'vocab.txt').exists() else '缺'}；"
               f"tokenizer_config.json={'有' if (best_dir / 'tokenizer_config.json').exists() else '缺'}", ""]
 
-    report = OUT / "train_report.md"
+    report = output / "train_report.md"
     report.write_text("\n".join(lines), encoding="utf-8")
     print("\n".join(lines), flush=True)
     print(f"[A4] report -> {report}", flush=True)
+
+
+def main():
+    train(*load_split(), OUT)
 
 
 if __name__ == "__main__":

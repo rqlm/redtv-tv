@@ -1,17 +1,79 @@
 # MOD-1C 模型管线（ELECTRA-small → ONNX INT8）
 
-本目录是 MOD-1C 的 Python 侧训练管线源码。目标：用两份 xlsx 简介语料训练 ELECTRA-small 二分类模型，
-导出 ONNX、动态量化为 INT8（≤ 13 MB），产出随包资产与 Kotlin 侧一致性夹具。
+## 当前工作流（2026-12-29）
+
+候选流程使用单个 ELECTRA-small 和 QDQ 静态 INT8 量化。只在新目录写入，任何步骤都不装机、不替换随包资产。旧 xlsx 缺失时可直接读取已冻结的历史语料。缺少作品映射时只能核对和准备样本，不能据此宣称测试集独立。
+
+### 只读核对与离线测试
+
+从仓库根目录使用 Git Bash。以下示例的数据库是旧快照，限诊断。SQLite 文件应已正常关闭，不能带未合并日志。保留所有旧文件。
+
+```bash
+py="$USERPROFILE/miniconda3/envs/mod1c/python.exe"
+hist=C:/tmp/mod1c
+labels=docs/superpowers/specs/evidence/2026-10-12-mod1/labels.tsv
+asset=app/src/main/assets/redtv.db
+snap="$hist/q6/post-upgrade-20261031-0849.db"
+web=../.scratch/mod1-web-20261229/candidates.tsv
+"$py" -B -X utf8 tools/mod1c/review_audit.py --labels "$labels" --asset "$asset" --snapshot "$snap" --history "$hist"
+"$py" -B -X utf8 tools/mod1c/web_pool.py --web "$web" --labels "$labels" --asset "$asset" --snapshot "$snap" --history "$hist" --archive "$hist/archive-round1" --out ../.scratch/new-screening
+HF_HUB_OFFLINE=1 "$py" -B -X utf8 -m unittest discover -s tools/mod1c -p 'test*.py'
+```
+
+测试会在临时目录训练随机微型模型，验证导出、校准和不通过门槛时的退出码。不会读取真实训练源。词表按换行读取，不能用 `splitlines()` 拆开其中的 Unicode 分隔符。
+
+核对含墓碑。按 ID、题名、年份匹配两库，要求原文完全一致、有裁决时间、有效字符至少 30。清洗采用 `common.clean` 截取 384 个 UTF-16 单元后再用 `prep.corpus_cell` 归一空白。已落盘语料只归一空白。输出按台账原始行号列 `matches`、`conflicts`、`text_sha256` 和可供人工核实的 `identity_checks`，不输出简介或备注。
+
+外部原表为 UTF-8 TSV，必需列为 `title year plot page_id revision_id source_url attribution license license_url changes`，列间用制表符。保留来源原表、许可、署名和改编记录。处理后的 `screened.tsv` 中 `clean` 是截断和清洗后的文本。分桶不产生标签。
+
+| 分桶 | 含义 |
+|---|---|
+| linked | 题名与年份可与一条台账记录核对。须人工确认是否同一作品 |
+| pending | 未在提供的索引里命中。可能有别名、年份差异或旧语料缺少题名 |
+| seen | 已见作品或简介，或当前裁决不适用 |
+| ambiguous / short | 同名同年、同文、多条台账或有效文字不足，隔离核查 |
+
+### 冻结输入与一次性评估
+
+真实训练按 MOD-1 先确认唯一合规设备、限定目标，用 `bash ./gradlew --offline :tools:trainer:review` 拉库、逐条人工裁决、双路清退、重训和回测。四门全绿且存疑、未裁和欠账全清，才可继续。桌面按钮仅重训旧词表。主模型的独立评测须另行完成。网页分类、片单与模型分数不能确定是否保留。
+
+所有索引均为 UTF-8 TSV，表头按下列顺序，列间用制表符。SHA-256 用 UTF-8 文本计算，写 64 位小写十六进制。预先冻结和归档每一份输入，不能按评测结果筛选。
+
+| 输入 | 字段和约束 |
+|---|---|
+| works.tsv | `id title year sha256` 覆盖该轮全部旧语料 ID，逐条核实作品和四位年份，指纹取归一空白后的旧文本 |
+| seen-labels | 本次选样之前冻结的既有台账。另用 `--seen-library`、`--prior-history`、`--seen-web` 逐份传入所有已见片库、其他训练轮次和外部语料，可重复传参。遗漏的资料无法由脚本推知 |
+| cohorts.tsv | `id sha256 cohort`，ID 为片库编号，取核对输出对应行的 `text_sha256`。普通独立集用 test，疑难非红独立集用 hard-test，困难训练负例用 hard-train |
+| 可选 checked.tsv | `line sha256` 仅填用户逐条确认过作品身份的台账行与 `identity_checks` 指纹。桌面新增记录写「未比」，不确认就隔离。改判、换行、正文变动后重核 |
+| 可选 links.tsv | `page_id line sha256` 仅填用户核实的外部剧情与已核实台账作品的对应关系，取 linked 行的 `link_sha256`。不含裁决列，不能用于测试。未确认时省略整组 `--confirmed-plots` |
+
+仅 `keep` 和 `notred` 参与二分类。另三类和身份存疑条目不转负例。先合并同作品或同文的传递关联，再整组分区。同作品同文的已核裁决可替代候选中的历史标签，其他未消解冲突会报错。保留原语料不变。验证集每类至少 16 条，校准只从验证集抽 32 条。测试集必须有正例和预先冻结的疑难非红，任何关联已见材料的测试项都会中止生成。
+
+以下示例使用本轮自行准备的只读输入目录 `$frozen` 和全新输出目录 `$candidate`。仅在前置条件全部满足后执行。没有额外身份或网页确认时省略对应参数。
+
+```bash
+"$py" -B -X utf8 tools/mod1c/candidates.py --history "$hist" --works "$frozen/works.tsv" \
+  --asset "$frozen/asset.db" --snapshot "$frozen/device.db" --labels "$frozen/labels.tsv" \
+  --seen-labels "$frozen/before.tsv" --seen-library "$snap" --seen-web "$web" \
+  --prior-history "$hist/archive-round1" "$frozen/round1-works.tsv" \
+  --cohorts "$frozen/cohorts.tsv" --confirmed-identities "$frozen/checked.tsv" \
+  --confirmed-plots "$web" "$frozen/links.tsv" --out "$candidate" &&
+HF_HUB_OFFLINE=1 "$py" -B -X utf8 tools/mod1c/candidate_run.py "$candidate"
+```
+
+构建生成 `corpus.tsv`、`split.json` 和校验文件。来源和原编号见 `sources`、`origins` 和 `web_plots`。训练仅使用 train、val。导出对齐用验证集，分词夹具从开发集抽取。独立集只供最后一次 FP32 与 INT8 对照。已有 `run/` 会拒绝重跑，切勿换目录重跑同一独立集选优。
+
+`run/candidate_report.json`、`predictions.tsv`、`parity.tsv` 仅供候选验收。两模型各要求严格正确率 ≥98%、确认红色误杀 0、疑难非红误放率 ≤5%。待确认计入总分母。另查 INT8 ≤13 MiB、最大分数差 ≤0.02、三态翻转 0。退出码 0 表示这些离线检查通过，1 为未达标，2 为输入或前置条件错误。还需独立核对 Kotlin 分词、同批实际人工复核量下降 ≥50%、真实设备单次耗时和峰值内存增幅均 ≤10%，未通过不得替换随包资产。
+
+## 2026-10 历史流程（仅作复现依据）
+
+下文保存早期 xlsx、动态量化尝试及手工归档的记录。命令含固定输出路径，可能覆盖历史证据或资产，当前候选流程禁止运行。
 
 - 设计：`docs/superpowers/specs/2026-10-29-mod1c-onnx-electra-design.md`
 - 实施计划：`docs/superpowers/plans/2026-10-29-mod1c-model-pipeline.md`
 - 数据源（**只读，任何脚本都不得写回**）：`D:/Users/Desktop/zhengmian.xlsx`、`D:/Users/Desktop/fumian.xlsx`
 
-## 当前状态（以计划 A 的落地进度为准）
-
-`tools/mod1c/` 的 8 个 Python 脚本由 **A2–A8 逐步落地**，不是 A1 的产物。此刻目录里只有
-`README.md` 与 `requirements.txt`；下文四步命令**在 A8 全部完成后才能完整跑通**，
-中途执行会因脚本不存在而 `FileNotFoundError`，这不是环境问题。落地顺序：
+### 历史计划 A 的脚本
 
 | 任务 | 新增文件 | 对应下文步骤 |
 |---|---|---|
@@ -101,7 +163,7 @@ fumian total= 1562 non_empty_desc= 1562 unique= 1545 dup_extra= 17
 
 ## 四步命令
 
-> 前提：A2–A8 的脚本均已落地（见「当前状态」）。证据目录统一为
+> 历史记录。证据目录统一为
 > `docs/superpowers/specs/evidence/2026-10-29-mod1c/`。
 
 ### 1. prep：复核清单 → 语料装配与分层切分

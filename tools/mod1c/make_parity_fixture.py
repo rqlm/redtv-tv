@@ -34,19 +34,17 @@ N = 50
 INPUT_NAMES = ("input_ids", "attention_mask", "token_type_ids")
 
 
-def main() -> int:
-    rows = [line.split("\t", 2)[2]
-            for line in CORPUS.read_text(encoding="utf-8").splitlines()[1:]]
+def write_fixture(rows: list[str], ckpt: Path, model: Path, dest: Path) -> int:
     if len(rows) < N:
         raise ValueError(f"corpus 只有 {len(rows)} 行，不足 {N} 条")
     picked = random.Random(SEED).sample(rows, N)
 
-    tok = AutoTokenizer.from_pretrained(str(CKPT))
-    sess = ort.InferenceSession(str(MODEL), providers=["CPUExecutionProvider"])
+    tok = AutoTokenizer.from_pretrained(str(ckpt))
+    sess = ort.InferenceSession(str(model), providers=["CPUExecutionProvider"])
 
-    DEST.parent.mkdir(parents=True, exist_ok=True)
+    dest.parent.mkdir(parents=True, exist_ok=True)
     sanitized = 0
-    with DEST.open("w", encoding="utf-8", newline="\n") as f:
+    with dest.open("w", encoding="utf-8", newline="\n") as f:
         f.write("raw\tclean\tchars\tinput_ids\tfit\n")
         for raw in picked:
             shown = raw.replace("\t", " ").replace("\n", " ").replace("\r", " ")
@@ -66,8 +64,14 @@ def main() -> int:
             f.write("\t".join([shown, text.replace("\t", " "), str(chars),
                                ",".join(map(str, ids)), f"{fit:.6f}"]) + "\n")
 
-    print(f"[A8] {N} 条 → {DEST}；raw 含 Tab/换行被替换的 {sanitized} 条")
+    print(f"[A8] {N} 条 → {dest}；raw 含 Tab/换行被替换的 {sanitized} 条")
     return 0
+
+
+def main() -> int:
+    rows = [line.split("\t", 2)[2]
+            for line in CORPUS.read_text(encoding="utf-8").splitlines()[1:]]
+    return write_fixture(rows, CKPT, MODEL, DEST)
 
 
 if __name__ == "__main__":

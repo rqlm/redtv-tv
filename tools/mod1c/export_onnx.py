@@ -15,9 +15,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import MOD1_MAX_CHARS
 
 OUT = Path(r"C:/tmp/mod1c")
-BASE = str(OUT / "ckpt" / "best")
-DST = OUT / "model_fp32.onnx"
-REPORT = OUT / "fp32_alignment.txt"
 
 EXPECTED_OPSET = 17
 N_ALIGN = 20
@@ -42,9 +39,11 @@ def softmax_p1(logits: np.ndarray) -> float:
     return float(e[1] / e.sum())
 
 
-def main() -> int:
-    tok = AutoTokenizer.from_pretrained(BASE)
-    model = AutoModelForSequenceClassification.from_pretrained(BASE).eval()
+def export(output: Path, rows: dict[int, str], alignment_ids: list[int]) -> int:
+    base = str(output / "ckpt" / "best")
+    dst = output / "model_fp32.onnx"
+    tok = AutoTokenizer.from_pretrained(base)
+    model = AutoModelForSequenceClassification.from_pretrained(base).eval()
 
     dummy = tok("红军长征的故事", return_tensors="pt", max_length=16,
                 truncation=True, padding="max_length")
@@ -60,7 +59,7 @@ def main() -> int:
         torch.onnx.export(
             model,
             tuple(dummy[k] for k in INPUT_NAMES),
-            str(DST),
+            str(dst),
             input_names=list(INPUT_NAMES),
             output_names=["logits"],
             opset_version=EXPECTED_OPSET,
@@ -72,21 +71,19 @@ def main() -> int:
             },
         )
 
-    opset = onnx.load(str(DST)).opset_import[0].version
+    opset = onnx.load(str(dst)).opset_import[0].version
     assert opset == EXPECTED_OPSET, f"实测 opset={opset}，期望 {EXPECTED_OPSET}"
-    onnx.checker.check_model(str(DST))
+    onnx.checker.check_model(str(dst))
 
-    sess = ort.InferenceSession(str(DST), providers=["CPUExecutionProvider"])
+    sess = ort.InferenceSession(str(dst), providers=["CPUExecutionProvider"])
     io_lines = [f"inputs={[(i.name, i.shape) for i in sess.get_inputs()]}",
                 f"outputs={[(o.name, o.shape) for o in sess.get_outputs()]}"]
     for line in io_lines:
         print(line)
 
-    rows = load_rows()
-    test = json.loads((OUT / "split.json").read_text(encoding="utf-8"))["test"][:N_ALIGN]
     diffs, ids = [], []
     with torch.no_grad():
-        for i in test:
+        for i in alignment_ids[:N_ALIGN]:
             batch = tok(rows[i], truncation=True, max_length=MOD1_MAX_CHARS, return_tensors="pt")
             ref = torch.softmax(model(**batch)[0], -1)[0, 1].item()
             got = sess.run(None, {k: batch[k].numpy().astype(np.int64) for k in INPUT_NAMES})[0]
@@ -109,7 +106,7 @@ def main() -> int:
         f"opset={opset}",
     ]
     lines += [f"delta\t{i}\t{d:.9e}" for i, d in zip(ids, diffs)]
-    REPORT.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (output / "fp32_alignment.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     print(f"torch={torch.__version__} onnx={onnx.__version__} onnxruntime={ort.__version__}")
     print(f"opset={opset} (asserted == {EXPECTED_OPSET})")
@@ -123,6 +120,11 @@ def main() -> int:
         print("max_delta 超过 1e-4，停手报数")
         return 1
     return 0
+
+
+def main() -> int:
+    split = json.loads((OUT / "split.json").read_text(encoding="utf-8"))
+    return export(OUT, load_rows(), split["test"])
 
 
 if __name__ == "__main__":

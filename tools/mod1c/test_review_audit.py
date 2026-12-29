@@ -1,4 +1,5 @@
 from contextlib import closing
+import hashlib
 import json
 from pathlib import Path
 import sqlite3
@@ -78,14 +79,17 @@ class AuditTest(unittest.TestCase):
         result = self.report()
         self.assertEqual([], result["conflicts"])
         self.assertEqual([{"line": 2, "status": "verified", "ids": [3]}], result["matches"])
+        self.assertEqual({"2": hashlib.sha256(TEXT.encode()).hexdigest()}, result.get("text_sha256"))
 
     def test_one_library_or_different_full_description_is_only_a_lead(self):
         library(self.asset, [])
         library(self.snapshot, [self.video])
         self.assertEqual("unverified", self.report()["conflicts"][0]["status"])
+        self.assertEqual({}, self.report().get("identity_checks"))
         with closing(sqlite3.connect(self.asset)) as db, db:
             db.execute("INSERT INTO tb_video VALUES (7,'样本','2001',?,1)", (TEXT + "另一结局",))
         self.assertEqual("unverified", self.report()["conflicts"][0]["status"])
+        self.assertEqual({}, self.report()["identity_checks"])
 
     def test_reused_id_wrong_year_missing_year_missing_description_and_short_text(self):
         rows = [(1, "别名", "2001", TEXT), (2, "样本", "1999", TEXT),
