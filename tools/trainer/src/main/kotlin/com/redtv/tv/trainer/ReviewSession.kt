@@ -130,13 +130,15 @@ class ReviewSession(
      * spec「台账是唯一事实源」那条不变式一个字都没动。
      */
     private val verdicts = HashMap<Pair<String, String>, RouterVerdict>()
+    // 重训前必须先裁清队列。保留开局的入队量，否则结果页永远只看见裁清后的 0。
+    private var openingReview: Set<String>? = null
 
     private fun verdictOf(title: String, description: String): RouterVerdict =
         verdicts.getOrPut(title to description) { scoring.judge(title, description) }
 
     private fun candidates(): List<Candidate> {
         val ruled = ruledByKey()
-        return rows.map { r ->
+        val all = rows.map { r ->
             val key = r.key
             // 一次 judge：符合度、判由与通道同源，不会出现「分数是一条的、通道是另一条的」那种卡片
             // （同一对 (题名,简介) 在本会话内只真打一次，见 [verdictOf]）
@@ -150,6 +152,19 @@ class ReviewSession(
                 channel = v.channel
             )
         }
+        if (openingReview == null) {
+            openingReview = all.filter(ReviewQueue::admitted).mapTo(HashSet()) { it.row.key }
+        }
+        return all
+    }
+
+    internal fun backtest(): ReviewBacktest {
+        val all = candidates()
+        val opening = checkNotNull(openingReview)
+        val live = all.filter { it.row.live }.distinctBy { it.row.key }.map { c ->
+            ReviewBacktest.Row(c, verdictOf(c.row.title, c.row.description), c.row.key in opening, c.row.key in batch)
+        }
+        return ReviewBacktest(scoring, live, batch.size)
     }
 
     /**

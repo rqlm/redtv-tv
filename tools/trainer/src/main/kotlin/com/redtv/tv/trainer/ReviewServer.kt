@@ -100,7 +100,7 @@ internal class ReviewServer(
                     else -> null
                 }
                 if (blocked != null) respond(ex, 200, render(blocked))
-                else respond(ex, 200, render(null, Retrain.html(retrain!!.invoke())))
+                else respond(ex, 200, render(null, retrain!!.invoke()))
             }
             "/quit" -> {
                 guard.drop(sessionToken)
@@ -111,14 +111,17 @@ internal class ReviewServer(
         }
     }
 
-    internal fun render(out: Outcome?, retrainHtml: String = ""): String {
+    internal fun render(out: Outcome?, result: Retrain.Result? = null): String {
         val card = session.current()
         val confirm = if (out is Outcome.NeedConfirm) out.text else session.pendingConfirmText()
         val error = (out as? Outcome.Failed)?.text
         val notice = (out as? Outcome.Notice)?.text ?: (out as? Outcome.Advanced)?.warn
         val body = buildString {
             append(ReviewPage.panel(session.panel()))
-            append(retrainHtml)
+            if (result != null) {
+                append(Retrain.html(result))
+                append(session.backtest().html())
+            }
             session.startupWarnings().forEach { append("<div class=\"err\">").append(ReviewPage.esc(it)).append("</div>") }
             if (card == null) {
                 // 队列排空的那一次响应同样要说话：最后一条清退的实话/报错不能只因为没卡片就消失

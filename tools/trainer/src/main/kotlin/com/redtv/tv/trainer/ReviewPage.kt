@@ -100,7 +100,7 @@ object ReviewPage {
         append("<span>待装机生效 ").append(p.pendingInstall).append("</span>")
         append("<span>已生效 ").append(p.effective).append("</span>")
         append("<span>资产活/设备已清 ").append(p.assetLiveDevicePurged).append("</span>")
-        append("<span>最近一次回测 ").append(if (p.gateGreen) "绿" else "红").append("</span>")
+        append("<span>开窗时旧词表最近一次回测 ").append(if (p.gateGreen) "绿" else "红").append("</span>")
         append("<span class=\"").append(if (p.clear) "ok" else "no").append("\">")
         append(if (p.clear) "可以收工" else "还没清零").append("</span>")
         append("<span class=\"retrain\">")
@@ -123,6 +123,11 @@ body{font-family:sans-serif;margin:16px;background:#fafafa;color:#111}
 .topbar{display:flex;justify-content:flex-end;margin-bottom:8px}
 .topbar button{background:#b71c1c;color:#fff;border:0;border-radius:4px;padding:6px 12px;cursor:pointer}
 .card{background:#fff;border:1px solid #ddd;border-radius:8px;padding:16px;max-width:900px}
+.backtest{max-width:1200px;margin:12px 0;overflow-x:auto;overflow-wrap:anywhere}
+.backtest table{width:100%;border-collapse:collapse;font-size:14px}
+.backtest th,.backtest td{padding:8px;text-align:left;border-bottom:1px solid #ddd}
+.backtest th{white-space:nowrap;background:#eee}
+.backtest summary{cursor:pointer;margin-top:12px}
 .panel{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:12px;font-size:14px}
 .panel span{background:#eee;padding:4px 8px;border-radius:4px}
 .ok{background:#c8e6c9 !important}.no{background:#ffcdd2 !important}
