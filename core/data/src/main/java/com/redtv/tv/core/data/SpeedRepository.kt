@@ -12,7 +12,7 @@ internal class SpeedRepository(context: android.content.Context) : RepositorySup
     /** 同一部 12 小时内不重测：老人来回翻片单，不能每次都把带宽喂给测速。prefs 首读是磁盘活，别卡主线程 */
     suspend fun shouldSpeedTest(videoId: Long, nowMs: Long = System.currentTimeMillis()): Boolean =
         withContext(Dispatchers.IO) {
-            nowMs - speedPrefs.getLong(SPEED_TESTED_KEY + videoId, 0L) >= SPEED_TEST_INTERVAL_MS
+            nowMs - prefs.getLong(SPEED_TESTED_KEY + videoId, 0L) >= SPEED_TEST_INTERVAL_MS
         }
 
     /** 候选线路各取一个播放地址：优先测用户接下来真会看的那一集（续播点），没有就测最早一集 */
@@ -37,7 +37,7 @@ internal class SpeedRepository(context: android.content.Context) : RepositorySup
                     db.playLineDao().setWeight(videoId, siteId, lineName, weight, testedAtMs)
                 }
             }
-            speedPrefs.edit().putLong(SPEED_TESTED_KEY + videoId, testedAtMs).apply()
+            prefs.edit().putLong(SPEED_TESTED_KEY + videoId, testedAtMs).apply()
             Unit
         }
 }

@@ -75,8 +75,12 @@ internal object HomeGrid {
         2 + (if (hasOfflineNotice) 1 else 0) + (if (hasContinueWatch) 1 else 0)
 
     /** 第 rowIndex 行的卡片 id；末行可以不满 COLUMNS 张，起点越界返回空表 */
-    fun rowSlice(ids: List<Long>, rowIndex: Int, columns: Int = COLUMNS): List<Long> =
-        ids.drop(rowIndex * columns).take(columns)
+    fun rowSlice(ids: List<Long>, rowIndex: Int, columns: Int = COLUMNS): List<Long> {
+        // 只读取当前行。drop 会复制从当前行到片库末尾的全部 ID。
+        val start = rowIndex.toLong() * columns
+        if (start !in 0L until ids.size.toLong() || columns <= 0) return emptyList()
+        return ids.subList(start.toInt(), minOf(start + columns, ids.size.toLong()).toInt())
+    }
 
     /**
      * 一行里的第 columnInRow 张卡，在**分页数据**里的全局下标。

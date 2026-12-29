@@ -7,11 +7,20 @@ import androidx.paging.PagingSource
 import androidx.paging.PagingState
 import androidx.paging.cachedIn
 import com.redtv.tv.core.data.VideoBriefDto
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+
+/** 目录先于分页快照更新时，保留新目录的落点，不让旧卡面指向另一部片。 */
+internal inline fun catalogCardAt(
+    index: Int, id: Long, itemCount: Int, read: (Int) -> VideoBriefDto?
+): VideoBriefDto {
+    val card = if (index in 0 until itemCount) read(index) else null
+    return card?.takeIf { it.id == id } ?: VideoBriefDto.placeholder(id)
+}
 
 /**
  * 首页「全部影视」分页取数的配置常量。
@@ -20,7 +29,7 @@ import kotlinx.coroutines.flow.flatMapLatest
  * 分成两半是因为「已看完」那条判据（末集且这一集看过 85%）只在 Kotlin 里有一份实现，
  * 下推 SQL 就会漂；而全量只取 id + 集数（`Daos.getCatalogKeys`）不过几十 KB，摆得起。
  *
- * pageSize 40 = 10 行，initialLoadSize 120 = 30 行（官方默认 pageSize*3），prefetch 提前 10 行。
+ * 五列布局下 pageSize 40 = 8 行，initialLoadSize 120 = 24 行，prefetch 提前 8 行。
  *
  * `enablePlaceholders` 必须为 true：焦点恢复要能跳到任意一行，而远页此时还没加载，
  * 没有占位 `get()` 会越界、先滚后聚焦那条链直接断掉。
@@ -41,7 +50,7 @@ internal val CatalogPagingConfig = PagingConfig(
  *
  * `distinctUntilChanged` 是必需的：回前台静默刷新大多拿到同一份目录，而 `flatMapLatest` 一收到新值
  * 就把旧的 Pager 撤掉重建，用户正看着的那一页会被打回第 0 页（滚动位置丢失）。
- * 生产上 `_catalogIds` 是 MutableStateFlow、本身就吞等值写入，所以这条是接缝上的合同，
+ * 目录键直接从 contentState 投影，轮播或最新入库变化时也会收到相同的目录。
  * 由 CatalogPagingTest 用 SharedFlow（不吞等值）喂进来验：同一份目录只发出一页，换了目录才再发一页。
  *
  * 那条测试要用 `runCurrent()` 起步、不能只靠 `advanceUntilIdle()`：coroutines-test 1.8.1 实测
@@ -76,14 +85,24 @@ internal class CatalogIdPagingSource(
         state.anchorPosition?.let { maxOf(0, it - state.config.initialLoadSize / 2) }
 
     override suspend fun load(params: LoadParams<Int>): LoadResult<Int, VideoBriefDto> {
-        val start = (params.key ?: 0).coerceIn(0, ids.size)
-        val end = minOf(start + params.loadSize, ids.size)
+        // key 是两页之间的边界。刷新取 120 条、前翻取 40 条，不能用本页长度猜上一页的起点。
+        val boundary = (params.key ?: 0).coerceIn(0, ids.size)
+        val prepend = params is LoadParams.Prepend
+        val start = if (prepend) maxOf(0, boundary - params.loadSize) else boundary
+        val end = if (prepend) boundary else boundary + minOf(params.loadSize, ids.size - boundary)
         val slice = ids.subList(start, end)
-        val byId = cards(slice).associateBy { it.id }
+        val rows = try {
+            cards(slice)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return LoadResult.Error(e)
+        }
+        val byId = rows.associateBy { it.id }
         val data = slice.map { byId[it] ?: VideoBriefDto.placeholder(it) }
         return LoadResult.Page(
             data = data,
-            prevKey = if (start > 0) maxOf(0, start - params.loadSize) else null,
+            prevKey = start.takeIf { it > 0 },
             nextKey = if (end < ids.size) end else null,
             // 占位成立的前提：不给这两头计数，enablePlaceholders 会直接抛
             itemsBefore = start,

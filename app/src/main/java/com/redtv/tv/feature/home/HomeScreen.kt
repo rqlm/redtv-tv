@@ -1,28 +1,16 @@
 package com.redtv.tv.feature.home
 
-import android.util.Log
-import android.view.View
 import android.view.ViewTreeObserver
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -33,33 +21,23 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.onFocusEvent
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
-import com.redtv.tv.R
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.paging.compose.collectAsLazyPagingItems
-import com.redtv.tv.core.data.VideoBriefDto
+import com.redtv.tv.R
 import com.redtv.tv.core.di.rememberAppContainer
-import com.redtv.tv.core.util.PerfLog
-import kotlinx.coroutines.CoroutineScope
+import com.redtv.tv.ui.components.GlassButton
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.math.abs
 
 /** 「回到顶部」的出现判据改为 item 下标（Lazy 后拿不到"滚了多少像素"的等价物，用户已批准这处观感偏差）：
  *  轮播那一格完全滚出视口才出现。本常数是**联网态**下轮播所在的格号（0=标题、1=轮播）；
@@ -100,11 +78,15 @@ fun HomeScreen(
     val catalogItems = viewModel.catalogPager.collectAsLazyPagingItems()
 
     // 回前台静默拉取最新片库（继续观看由 ViewModel 常驻 Flow 实时刷新）；冷启动首帧由 loadHome 负责，跳过一次
-    DisposableEffect(lifecycleOwner) {
+    DisposableEffect(lifecycleOwner, catalogItems) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 if (viewModel.skipNextQuietRefresh) viewModel.skipNextQuietRefresh = false
-                else viewModel.quietRefresh()
+                else {
+                    // 同一份目录不会重建 Pager，回前台时单独重试曾经读取失败的页。
+                    catalogItems.retry()
+                    viewModel.quietRefresh()
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -206,7 +188,9 @@ fun HomeScreen(
                     contentState = contentState,
                     continueWatchState = continueWatchState,
                     cardAt = { rowIndex, column, id ->
-                        catalogItems[HomeGrid.cardIndex(rowIndex, column)] ?: VideoBriefDto.placeholder(id)
+                        catalogCardAt(HomeGrid.cardIndex(rowIndex, column), id, catalogItems.itemCount) { index ->
+                            catalogItems[index]
+                        }
                     },
                     listState = homeListState,
                     showBackToTop = showBackToTop,
@@ -236,7 +220,8 @@ fun HomeScreen(
         // 右下角悬浮，避开顶部提示条；回顶后焦点交回续播第一张卡，别让它落在即将消失的按钮上
         // 悬浮件不在几何搜索候选里，进出都只能自己接：入口由每行最后一张卡的 right 边挂，出口见 backToTopKeyModifier
         if (showBackToTop) {
-            BackToTopButton(
+            GlassButton(
+                text = stringResource(R.string.home_back_to_top),
                 onClick = { homeScope.launch { focus.backToTop() } },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -245,32 +230,5 @@ fun HomeScreen(
                     .then(focus.backToTopKeyModifier)
             )
         }
-    }
-}
-
-/** 悬浮回顶按钮：文字即功能，电视上没有比"回到顶部"更好懂的图标 */
-@Composable
-private fun BackToTopButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    var focused by remember { mutableStateOf(false) }
-    val topScale by animateFloatAsState(
-        targetValue = if (focused) 1.06f else 1.0f,
-        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
-        label = "backToTopScale"
-    )
-    Surface(
-        modifier = modifier
-            .onFocusChanged { focused = it.hasFocus }
-            .scale(topScale)
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(999.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = if (focused) BorderStroke(3.dp, MaterialTheme.colorScheme.secondary) else BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-    ) {
-        Text(
-            text = stringResource(R.string.home_back_to_top),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp)
-        )
     }
 }

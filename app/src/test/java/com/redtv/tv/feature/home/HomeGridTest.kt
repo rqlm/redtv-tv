@@ -22,6 +22,20 @@ class HomeGridTest {
     }
 
     @Test
+    fun rowReadsOnlyItsOwnFiveIdsInALargeCatalog() {
+        var reads = 0
+        val ids = object : AbstractList<Long>() {
+            override val size = 20_000
+            override fun get(index: Int): Long {
+                reads++
+                return index.toLong()
+            }
+        }
+        assertEquals(listOf(50L, 51L, 52L, 53L, 54L), HomeGrid.rowSlice(ids, 10).toList())
+        assertEquals(5, reads)
+    }
+
+    @Test
     fun `只有恒在三项时页头是3`() {
         assertEquals(3, HomeGrid.headerItemCount(HomeHeaderFlags(false, false, false)))
     }
@@ -310,7 +324,8 @@ class HomeGridTest {
         //（同一打法见 CatalogKeysSqlTest 的 Daos 漂移守卫）；行为判据在设备轮连按【下】40 次仍有卡。
         assertFalse(homeScreenSource.contains(".peek("))
         assertFalse(homeScreenSource.contains("itemSnapshotList"))
-        assertTrue(homeScreenSource.contains("catalogItems[HomeGrid.cardIndex("))
+        assertTrue(homeScreenSource.contains("catalogItems[index]"))
+        assertTrue(homeScreenSource.contains("catalogCardAt(HomeGrid.cardIndex("))
     }
 
     @Test

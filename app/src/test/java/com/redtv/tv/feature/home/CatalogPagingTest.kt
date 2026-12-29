@@ -5,6 +5,7 @@ import androidx.paging.PagingData
 import androidx.paging.PagingSource
 import androidx.paging.PagingState
 import com.redtv.tv.core.data.VideoBriefDto
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
@@ -15,6 +16,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -50,6 +52,55 @@ class CatalogPagingTest {
     private fun append(key: Int, loadSize: Int = PAGE) =
         PagingSource.LoadParams.Append(key, loadSize, true)
 
+    @Test
+    fun catalogGrowthBeforeFirstPageUsesTheNewIdWithoutReadingPastTheWindow() {
+        val empty = emptyList<VideoBriefDto>()
+        assertEquals(VideoBriefDto.placeholder(42L), catalogCardAt(0, 42L, empty.size, empty::get))
+    }
+
+    @Test
+    fun reorderedCatalogNeverOffersThePreviousMovieAtTheSamePosition() {
+        val old = listOf(card(8L), card(9L))
+        assertEquals(VideoBriefDto.placeholder(9L), catalogCardAt(0, 9L, old.size, old::get))
+        assertSame(old[1], catalogCardAt(1, 9L, old.size, old::get))
+    }
+
+    @Test
+    fun prependAfterAnchoredRefreshReachesTheFirstMovieWithoutGapsOrDuplicates() = runTest(testDispatcher) {
+        val ids = (1L..200L).toList()
+        val src = source(ids)
+        val current = page(src.load(refresh(key = 53, loadSize = 120)))
+        val previous = page(src.load(PagingSource.LoadParams.Prepend(requireNotNull(current.prevKey), 40, true)))
+        assertEquals((14L..53L).toList(), previous.data.map { it.id })
+        val first = page(src.load(PagingSource.LoadParams.Prepend(requireNotNull(previous.prevKey), 40, true)))
+        assertNull(first.prevKey)
+        assertEquals((1L..173L).toList(), (first.data + previous.data + current.data).map { it.id })
+    }
+
+    @Test
+    fun cardReadFailureCanBeRetriedWithoutLosingThePage() = runTest(testDispatcher) {
+        val failure = IllegalStateException("temporary read failure")
+        var first = true
+        val src = source(listOf(7L)) { ids ->
+            if (first) {
+                first = false
+                throw failure
+            }
+            allCards(ids)
+        }
+        val result = src.load(refresh())
+        assertTrue(result is PagingSource.LoadResult.Error)
+        assertSame(failure, (result as PagingSource.LoadResult.Error).throwable)
+        assertEquals(listOf(card(7L)), page(src.load(refresh())).data)
+    }
+
+    @Test
+    fun obsoletePageCancellationIsNotAReadFailure() = runTest(testDispatcher) {
+        val cancelled = CancellationException("catalog replaced")
+        val result = runCatching { source(listOf(7L)) { throw cancelled }.load(refresh()) }
+        assertSame(cancelled, result.exceptionOrNull())
+    }
+
     private fun page(
         result: PagingSource.LoadResult<Int, VideoBriefDto>
     ): PagingSource.LoadResult.Page<Int, VideoBriefDto> {
@@ -81,7 +132,8 @@ class CatalogPagingTest {
         assertEquals(listOf(13L, 14L), p.data.map { it.id })
         assertEquals(3, p.itemsBefore)
         assertEquals(0, p.itemsAfter)
-        assertEquals(1, p.prevKey)
+        val previous = page(source(ids).load(PagingSource.LoadParams.Prepend(requireNotNull(p.prevKey), 2, true)))
+        assertEquals(listOf(11L, 12L), previous.data.map { it.id })
         assertNull(p.nextKey)
     }
 

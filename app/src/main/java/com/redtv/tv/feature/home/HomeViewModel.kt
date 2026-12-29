@@ -9,17 +9,17 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.paging.PagingData
-import com.redtv.tv.core.di.AppContainer
-import com.redtv.tv.core.di.AppNoticer
 import com.redtv.tv.core.data.LibraryReadiness
 import com.redtv.tv.core.data.LocalRepository
 import com.redtv.tv.core.data.ProgressItemDto
 import com.redtv.tv.core.data.VideoBriefDto
+import com.redtv.tv.core.di.AppContainer
+import com.redtv.tv.core.di.AppNoticer
 import com.redtv.tv.core.util.ErrorClassifier
 import com.redtv.tv.core.util.NetworkMonitor
+import com.redtv.tv.core.util.PerfLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -27,15 +27,17 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
-import com.redtv.tv.core.util.PerfLog
 
-class HomeViewModel(private val repository: LocalRepository, private val noticed: AppNoticer) : ViewModel() {    // 冷启动自动聚焦"继续观看"只做一次；标记放 ViewModel 层，返回首页/热恢复不重触发，进程死亡自然重置
+class HomeViewModel(private val repository: LocalRepository, private val noticed: AppNoticer) : ViewModel() {
+    // 冷启动自动聚焦"继续观看"只做一次；标记放 ViewModel 层，返回首页/热恢复不重触发，进程死亡自然重置
     var resumeFocusDone = false
 
     // 冷启动那次 ON_RESUME 由 loadHome 负责，只跳过一次静默刷新。
@@ -98,10 +100,6 @@ class HomeViewModel(private val repository: LocalRepository, private val noticed
     // 片库刷新写回的串行闸：见 refreshCatalog 的 KDoc
     private val catalogRefreshMutex = Mutex()
 
-    // 「全部影视」的目录键：refreshCatalog 每次成功都整份换掉它。
-    // 单独一条流而不是挂在 uiState 上：uiState 每次进度上报都要 copy 一遍，把几千个 id 也一起复制不值
-    private val _catalogIds = MutableStateFlow<List<Long>>(emptyList())
-
     /**
      * 首页网格的分页数据流。
      *
@@ -110,7 +108,7 @@ class HomeViewModel(private val repository: LocalRepository, private val noticed
      * 表现为回前台后滚动位置被拉回第 0 页。
      */
     val catalogPager: Flow<PagingData<VideoBriefDto>> = catalogPagerFlow(
-        ids = _catalogIds,
+        ids = contentState.map { it.catalogIds },
         scope = viewModelScope,
         cards = repository::catalogCards
     )
@@ -269,10 +267,6 @@ class HomeViewModel(private val repository: LocalRepository, private val noticed
                 if (showLoading) {
                     _loadingState.update { it.copy(isLoading = false, errorMessage = null) }
                     _continueWatchState.value = data.continueWatch
-                }
-                // 目录键单独喂给分页流：整份换新 id 才会触发重建，id 没变时 distinctUntilChanged 把流按住
-                _catalogIds.value = data.catalogIds
-                if (showLoading) {
                     PerfLog.d("HomePerf", "loadHome = ${android.os.SystemClock.elapsedRealtime() - startedAt} ms")
                 }
             }.onFailure { e ->

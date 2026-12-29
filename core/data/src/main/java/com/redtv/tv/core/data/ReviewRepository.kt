@@ -23,7 +23,7 @@ internal class ReviewRepository(context: android.content.Context) : RepositorySu
      * 采集的时间，必然早于装机时刻，所以这条基线天然把自带片挡在门外，只露出设备自己采回来的。
      */
     suspend fun reviewSinceMs(): Long = withContext(Dispatchers.IO) {
-        val mark = reviewPrefs.getLong(ReviewCursor.KEY, 0L)
+        val mark = prefs.getLong(ReviewCursor.KEY, 0L)
         if (mark > 0L) mark else installTimeMs()
     }
 
@@ -93,7 +93,7 @@ internal class ReviewRepository(context: android.content.Context) : RepositorySu
      * 「本次复查已完成」：把游标写到调用方算好的 [mark]。
      */
     suspend fun markReviewDone(mark: Long): Result<Unit> = ioResult("markReviewDone") {
-        reviewPrefs.edit().putLong(ReviewCursor.KEY, mark).apply()
+        prefs.edit().putLong(ReviewCursor.KEY, mark).apply()
         Log.i(REVIEW_TAG, "复查游标推到 $mark")
         Unit
     }

@@ -40,19 +40,10 @@ internal class HomeRepository(context: android.content.Context) : RepositorySupp
      *
      * 返回顺序与入参 ids 一致；查不到的（下架、墓碑）直接缺席，**补占位由调用方负责**
      * （CatalogIdPagingSource）——页长钉死才能让焦点恢复算出的行下标与实际组合出来的格子对上。
-     * 这里不套 ioResult：Room 的 suspend 查询自己切线程，异常要让 Paging 框架收成 LoadState.Error
-     * （保留已加载的页、只让这一窗变灰），套成 Result 反而把它吞成静默空页。
+     * Room 的 suspend 查询自己切线程。由 CatalogIdPagingSource 把读失败转为可重试的
+     * LoadResult.Error，保留已经加载的页，取消仍向上传递。
      */
     suspend fun catalogCards(ids: List<Long>): List<VideoBriefDto> =
         if (ids.isEmpty()) emptyList()
         else briefByIds(ids).let { byId -> ids.mapNotNull { byId[it]?.toDto() } }
 }
-
-private fun com.redtv.tv.core.data.local.VideoBriefRow.toDto(): VideoBriefDto = VideoBriefDto(
-    id = this.id,
-    title = this.title,
-    year = this.year,
-    category = this.category,
-    coverUrl = this.coverUrl,
-    episodeCount = this.episodeCount
-)

@@ -28,9 +28,7 @@ internal open class RepositorySupport(
 ) {
     protected val db by lazy { AppDatabase.getDatabase(context) }
     protected val deviceId by lazy { DeviceId.get(context) }
-    protected val speedPrefs by lazy { context.getSharedPreferences(PREF, Context.MODE_PRIVATE) }
-    /** 同一个 prefs 文件（getSharedPreferences 按文件名缓存，拿到的就是同一个实例） */
-    protected val reviewPrefs by lazy { context.getSharedPreferences(PREF, Context.MODE_PRIVATE) }
+    protected val prefs by lazy { context.getSharedPreferences(PREF, Context.MODE_PRIVATE) }
 
     /** 检查数据库是否已初始化（有视频数据） */
     suspend fun isInitialized(): Boolean = withContext(Dispatchers.IO) {
@@ -86,3 +84,9 @@ internal open class RepositorySupport(
         Map<Long, WatchProgressRules.WatchPoint> =
         associate { it.videoId to WatchProgressRules.WatchPoint(it.episodeIndex, it.positionSec, it.durationSec) }
 }
+
+/** 首页和本地搜索展示同一张片卡。 */
+internal fun VideoBriefRow.toDto() = VideoBriefDto(
+    id = id, title = title, year = year, category = category,
+    coverUrl = coverUrl, episodeCount = episodeCount
+)

@@ -12,16 +12,7 @@ internal class SearchRepository(context: Context) : RepositorySupport(context) {
         return ioResult("searchVideos") {
             val rows = db.videoDao().searchBrief(literalTitlePattern(title), PAGE_SIZE + 1)
             SearchPageDto(
-                items = rows.take(PAGE_SIZE).map { row ->
-                    VideoBriefDto(
-                        id = row.id,
-                        title = row.title,
-                        year = row.year,
-                        category = row.category,
-                        coverUrl = row.coverUrl,
-                        episodeCount = row.episodeCount,
-                    )
-                },
+                items = rows.take(PAGE_SIZE).map { it.toDto() },
                 hasMore = rows.size > PAGE_SIZE,
             )
         }
