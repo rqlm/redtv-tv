@@ -42,7 +42,7 @@ class AuditTest(unittest.TestCase):
 
     def run_audit(self):
         before = {p: p.read_bytes() for p in self.root.iterdir()}
-        proc = subprocess.run([sys.executable, "-B", str(Path(__file__).with_name("review_audit.py")),
+        proc = subprocess.run([sys.executable, "-B", "-X", "utf8", str(Path(__file__).with_name("review_audit.py")),
                                "--labels", str(self.labels), "--asset", str(self.asset),
                                "--snapshot", str(self.snapshot), "--history", str(self.root)],
                               capture_output=True, encoding="utf-8", cwd=self.root)
@@ -70,6 +70,14 @@ class AuditTest(unittest.TestCase):
         for marker in ("未比", "不同", "总表无"):
             self.labels.write_text(HEADER + ledger_row(match=marker), encoding="utf-8")
             self.assertEqual("unverified", self.report()["conflicts"][0]["status"])
+
+    def test_nonconflicting_match_is_traceable_and_not_counted_as_a_conflict(self):
+        library(self.asset, [self.video])
+        library(self.snapshot, [self.video])
+        self.labels.write_text(HEADER + ledger_row(verdict="keep"), encoding="utf-8")
+        result = self.report()
+        self.assertEqual([], result["conflicts"])
+        self.assertEqual([{"line": 2, "status": "verified", "ids": [3]}], result["matches"])
 
     def test_one_library_or_different_full_description_is_only_a_lead(self):
         library(self.asset, [])

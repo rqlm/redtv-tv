@@ -34,6 +34,7 @@ class Review:
     ruling: Ruling
     status: str
     texts: tuple[str, ...]
+    ids: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -100,10 +101,13 @@ def read_library(path: Path):
                 for i, title, year, raw in db.execute("SELECT id,title,year,description FROM tb_video")}
 
 
-def audit(labels: Path, asset: Path, snapshot: Path) -> list[Review]:
+def audit(labels: Path, asset: Path, snapshot: Path, history: list[Historical]) -> list[Review]:
     if asset.samefile(snapshot):
         raise ValueError("预置库与设备快照必须是不同文件")
     libraries = [read_library(asset), read_library(snapshot)]
+    by_text = defaultdict(list)
+    for h in history:
+        by_text[h.text].append(h.id)
     reviews = []
     for r in read_labels(labels):
         key = (r.video_id, r.title, r.year)
@@ -121,25 +125,25 @@ def audit(labels: Path, asset: Path, snapshot: Path) -> list[Review]:
             status = "unverified"
         else:
             status = "verified"
-        reviews.append(Review(r, status, texts))
+        ids = tuple(i for text in texts for i in by_text[text])
+        reviews.append(Review(r, status, texts, ids))
     return reviews
 
 
 def report(reviews: list[Review], history: list[Historical]) -> dict:
-    by_text = defaultdict(list)
-    for h in history:
-        by_text[h.text].append(h)
+    by_id = {h.id: h for h in history}
     conflicts = []
     for review in reviews:
         r = review.ruling
         if r.verdict not in BINARY:
             continue
-        for text in review.texts:
-            for h in by_text[text]:
-                if h.label != BINARY[r.verdict]:
-                    conflicts.append(dict(line=r.line, pool=r.pool, verdict=r.verdict,
-                                          status=review.status, id=h.id, split=h.split))
+        for i in review.ids:
+            h = by_id[i]
+            if h.label != BINARY[r.verdict]:
+                conflicts.append(dict(line=r.line, pool=r.pool, verdict=r.verdict,
+                                      status=review.status, id=h.id, split=h.split))
     return dict(verdicts=Counter(x.ruling.verdict for x in reviews),
+                matches=[dict(line=x.ruling.line, status=x.status, ids=x.ids) for x in reviews],
                 status=Counter(x.status for x in reviews), conflicts=conflicts)
 
 
@@ -153,8 +157,9 @@ def main():
     inputs(parser)
     args = parser.parse_args()
     try:
-        reviews = audit(args.labels, args.asset, args.snapshot)
-        print(json.dumps(report(reviews, read_history(args.history)), ensure_ascii=False, indent=2))
+        history = read_history(args.history)
+        reviews = audit(args.labels, args.asset, args.snapshot, history)
+        print(json.dumps(report(reviews, history), ensure_ascii=False, indent=2))
     except (ValueError, OSError, sqlite3.Error) as exc:
         print(f"核对失败，未写入数据。{exc}", file=sys.stderr)
         return 2
