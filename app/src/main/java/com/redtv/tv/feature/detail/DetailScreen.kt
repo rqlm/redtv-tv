@@ -1,8 +1,5 @@
 package com.redtv.tv.feature.detail
 
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -33,15 +30,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -52,15 +46,14 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
-import coil.request.ImageRequest
 import com.redtv.tv.R
 import com.redtv.tv.core.data.EpisodeDto
 import com.redtv.tv.core.di.rememberAppContainer
-import kotlin.math.roundToInt
 import com.redtv.tv.ui.components.BackButton
 import com.redtv.tv.ui.components.BigButton
 import com.redtv.tv.ui.components.ErrorHint
 import com.redtv.tv.ui.components.GoneHint
+import com.redtv.tv.ui.components.tvFocusScale
 import com.redtv.tv.ui.theme.RedtvTokens
 import kotlinx.coroutines.delay
 
@@ -185,13 +178,8 @@ internal fun DetailOverview(
     ) {
         BackButton(onBack = onBack, modifier = Modifier.padding(bottom = 20.dp))
         Row {
-            val coverWPx = (210 * LocalDensity.current.density).roundToInt()
-            val coverHPx = (300 * LocalDensity.current.density).roundToInt()
             AsyncImage(
-                model = ImageRequest.Builder(LocalContext.current)
-                    .data(detail.coverUrl)
-                    .size(coverWPx, coverHPx)
-                    .build(),
+                model = detail.coverUrl,
                 contentDescription = detail.title,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
@@ -340,16 +328,11 @@ private fun EpisodeGrid(
 @Composable
 private fun EpisodeButton(ep: EpisodeDto, isCurrent: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    val epScale by animateFloatAsState(
-        targetValue = if (focused) RedtvTokens.ScaleFocused else 1.0f,
-        animationSpec = tween(durationMillis = RedtvTokens.MotionMs, easing = FastOutSlowInEasing),
-        label = "episodeButtonScale"
-    )
     val shape = RoundedCornerShape(RedtvTokens.RadiusCard)
     Surface(
         modifier = modifier
             .onFocusChanged { focused = it.hasFocus }
-            .scale(epScale)
+            .tvFocusScale(focused)
             .clickable(onClick = onClick),
         shape = shape,
         color = when {

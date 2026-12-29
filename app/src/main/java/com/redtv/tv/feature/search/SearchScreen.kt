@@ -304,7 +304,6 @@ internal fun SearchContent(
                                 .then(if (video.id == restoreId) Modifier.focusRequester(restoreFocus) else Modifier)
                                 .focusProperties { if (index < SearchColumns) up = submitFocus }
                                 .watchFocus(focus, video.id) { onResultFocused(video.id) },
-                            focusRing = true,
                         )
                     }
                 }

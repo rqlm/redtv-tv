@@ -4,15 +4,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/**
- * 需求②（2026-10-31）+ #2（2026-11-01）的接线守卫：标题那一格必须**同时**用上样式对象给的
- * 白底和黑字——只改 `VideoCardStyle` 不接线等于没改，而白底配 onSurface（深色主题下接近白）
- * 就是白底白字，用户看到的是整条标题消失。
- *
- * 为什么是源码守卫而不是 Compose UI 测试：本模块没有 Robolectric / ui-test 依赖，
- * connectedAndroidTest 又硬禁止（护片库）。条的圆角、内边距、跑马灯观感由雷电设备轮截图判读；
- * 这里钉的是"接线还在"——有人把 background 或 color 换回主题色时先红。
- */
+/** 防止标题区重新绘制背景，或绕过聚焦字色的统一决策。 */
 class VideoCardTitleBarWiringTest {
 
     private val source by lazy {
@@ -32,17 +24,12 @@ class VideoCardTitleBarWiringTest {
     }
 
     @Test
-    fun `标题底色取自样式对象`() {
-        assertTrue("标题格没挂 VideoCardStyle.titleBackgroundArgb(highlighted)：动态白底没接上",
-            titleBlock().contains("titleBackgroundArgb(highlighted)"))
+    fun `标题区两态均透出页面底色`() {
+        assertTrue("标题区不应单独绘制背景", ".background(" !in titleBlock())
     }
 
     @Test
-    fun `标题字色取自样式对象而不是主题 onSurface`() {
-        val block = titleBlock()
-        assertTrue("标题字色没走 VideoCardStyle.titleTextArgb(highlighted, …)：聚焦白底下要用黑字",
-            block.contains("titleTextArgb(highlighted"))
-        assertTrue("标题字色仍从 colorScheme.onSurface 取：白底白字",
-            Regex("""color\s*=\s*MaterialTheme\.colorScheme\.onSurface""").containsMatchIn(block).not())
+    fun `标题字色随聚焦状态变化`() {
+        assertTrue(titleBlock().contains("VideoCardStyle.titleColor(highlighted"))
     }
 }

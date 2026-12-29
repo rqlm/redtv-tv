@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import com.redtv.tv.R
 import com.redtv.tv.ui.components.BigButton
 import com.redtv.tv.ui.components.GoneHint
+import com.redtv.tv.ui.components.tvGlass
 
 /**
  * 整页状态面板：条目已清退、终态错误（断网/线路全挂/读详情失败）与起播前的加载提示。
@@ -73,7 +74,8 @@ internal fun PlayerErrorPanel(state: PlayerUiState, onRetry: () -> Unit) {
             Text(
                 text = stringResource(R.string.player_finding_source),
                 style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onBackground
+                color = Color.White,
+                modifier = Modifier.tvGlass().padding(horizontal = 26.dp, vertical = 14.dp)
             )
         }
     }

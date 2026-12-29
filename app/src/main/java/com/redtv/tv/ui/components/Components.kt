@@ -1,8 +1,5 @@
 package com.redtv.tv.ui.components
 
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.MarqueeAnimationMode
@@ -13,8 +10,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -39,14 +34,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -55,12 +46,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import coil.request.ImageRequest
 import com.redtv.tv.R
 import com.redtv.tv.core.data.VideoBriefDto
 import com.redtv.tv.core.util.ErrorClassifier
 import com.redtv.tv.ui.theme.RedtvTokens
-import kotlin.math.roundToInt
 
 /**
  * 海报卡聚焦视觉的决策（2026-12-18 UI/UX 重做「放映厅 · 红幕鎏金」口径，取代 11-01 的白底标题条）：
@@ -68,20 +57,9 @@ import kotlin.math.roundToInt
  * 抽成纯函数是为了让这几条能在 JVM 里离线钉住（VideoCardStyleTest）。
  */
 internal object VideoCardStyle {
-    private const val WHITE = 0xFFFFFFFFL
-    private const val TRANSPARENT = 0x00000000L
+    fun focusBorder(highlighted: Boolean, gold: Color): Color? = gold.takeIf { highlighted }
 
-    /** 聚焦描边色；null 表示不画。色值由调用方从 colorScheme.secondary（鎏金）传入，样式对象里不写死白。
-     *  [ringEnabled]=false 仍保留给个别不需要环的场景；12-18 起重做口径为全 App 默认开启。 */
-    fun focusBorderArgb(highlighted: Boolean, goldArgb: Long, ringEnabled: Boolean = true): Long? =
-        if (highlighted && ringEnabled) goldArgb else null
-
-    /** 标题底：两态透明——焦点由鎏金环 + 缩放 + 字色提亮承担，不再用白底条 */
-    @Suppress("UNUSED_PARAMETER")
-    fun titleBackgroundArgb(highlighted: Boolean): Long = TRANSPARENT
-
-    /** 标题字色：聚焦提亮为纯白，未聚焦走调用方传入的 onSurface（象牙白） */
-    fun titleTextArgb(highlighted: Boolean, onSurfaceArgb: Long): Long = if (highlighted) WHITE else onSurfaceArgb
+    fun titleColor(highlighted: Boolean, onSurface: Color): Color = if (highlighted) Color.White else onSurface
 
     /** 标题轮播开关：只有聚焦时滚（未聚焦把超出海报框的那截藏起来） */
     fun titleScrolls(highlighted: Boolean): Boolean = highlighted
@@ -94,7 +72,6 @@ internal object VideoCardStyle {
 /**
  * 海报卡片：海报优先、无外框；聚焦时鎏金环 + 缩放 + 标题提亮，超长标题聚焦才轮播。
  * [forceFocused] 让卡片在焦点树没落上来时也按聚焦态画（首页冷启动抢焦失败的兜底，见 HomeScreen）
- * [focusRing] 是否画鎏金焦点环，默认开启（全 App 统一焦点语言）
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -103,29 +80,21 @@ fun VideoCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     badge: String? = null,
-    forceFocused: Boolean = false,
-    focusRing: Boolean = true
+    forceFocused: Boolean = false
 ) {
     var focused by remember { mutableStateOf(false) }
     val highlighted = focused || forceFocused
-    val density = LocalDensity.current
     val gold = MaterialTheme.colorScheme.secondary
-    val borderArgb = VideoCardStyle.focusBorderArgb(highlighted, gold.toArgb().toLong(), focusRing)
     val titleScrolls = VideoCardStyle.titleScrolls(highlighted)
-    val cardScale by animateFloatAsState(
-        targetValue = if (highlighted) RedtvTokens.ScaleFocused else 1.0f,
-        animationSpec = tween(durationMillis = RedtvTokens.MotionMs, easing = FastOutSlowInEasing),
-        label = "videoCardScale"
-    )
     val posterShape = RoundedCornerShape(RedtvTokens.RadiusCard)
     Column(
         modifier = modifier
             .onFocusChanged { focused = it.hasFocus }
-            .scale(cardScale)
+            .tvFocusScale(highlighted)
             .clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        BoxWithConstraints(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(0.68f)
@@ -139,30 +108,17 @@ fun VideoCard(
                 .clip(posterShape)
                 .background(MaterialTheme.colorScheme.surfaceVariant)
         ) {
-            // 蓝图 S3：按卡片实际渲染像素声明 size()——AsyncImage 2.4.0 没有 size 参数，
-            // 改用 ImageRequest.size(px，px) 等效实现（服务端不再对 1080p 海报全量解码）。
-            val posterWPx = (maxWidth.value * density.density).roundToInt()
-            val posterHPx = minOf(
-                (maxWidth.value / 0.68f).roundToInt(),
-                (maxHeight.value * density.density).roundToInt()
-            )
+            // AsyncImage 由实际布局约束取得像素尺寸，避免高密度屏幕混算 dp 和 px。
             AsyncImage(
-                model = ImageRequest.Builder(LocalContext.current)
-                    .data(video.coverUrl)
-                    .size(posterWPx, posterHPx)
-                    .build(),
+                model = video.coverUrl,
                 contentDescription = video.title,
                 // Fit 而非 Crop：海报完整显示不被裁头去尾，比例不合时露出卡片底色
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize()
             )
             // 鎏金焦点环（全 App 统一）：只包海报，不画整卡白框
-            if (highlighted && borderArgb != null) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .border(RedtvTokens.FocusRingWidth, Color(borderArgb), posterShape)
-                )
+            VideoCardStyle.focusBorder(highlighted, gold)?.let { color ->
+                Box(Modifier.fillMaxSize().border(RedtvTokens.FocusRingWidth, color, posterShape))
             }
             VideoCardStyle.focusLabel(highlighted, stringResource(R.string.home_current_focus))?.let { label ->
                 Surface(
@@ -183,15 +139,17 @@ fun VideoCard(
                 }
             }
             // 每卡只留必要的角标：进度（左下）与集数（右下），统一深色 scrim 胶囊，不遮挡海报主体
-            if (badge != null) {
-                CornerChip(text = badge, alignment = Alignment.BottomStart, background = RedtvTokens.Scrim)
-            }
-            if (video.episodeCount > 0) {
-                CornerChip(
-                    text = stringResource(R.string.common_episode_count, video.episodeCount),
-                    alignment = Alignment.BottomEnd,
-                    background = RedtvTokens.Crimson.copy(alpha = 0.92f)
-                )
+            if (badge != null || video.episodeCount > 0) {
+                Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(6.dp)) {
+                    if (badge != null) CornerChip(badge, RedtvTokens.Scrim, Modifier.align(Alignment.Start))
+                    if (video.episodeCount > 0) {
+                        CornerChip(
+                            stringResource(R.string.common_episode_count, video.episodeCount),
+                            RedtvTokens.Crimson.copy(alpha = 0.92f),
+                            Modifier.align(Alignment.End)
+                        )
+                    }
+                }
             }
         }
         // 标题固定一行：超出海报框的那截，未聚焦时藏掉、聚焦时轮播；底透明、聚焦提亮
@@ -199,7 +157,6 @@ fun VideoCard(
             modifier = Modifier
                 .padding(top = 10.dp)
                 .fillMaxWidth()
-                .background(Color(VideoCardStyle.titleBackgroundArgb(highlighted)), RoundedCornerShape(8.dp))
                 .padding(horizontal = 4.dp, vertical = 2.dp)
                 .clipToBounds()
                 // 只在聚焦态挂：basicMarquee 按无限宽测量子节点再循环平移，
@@ -216,7 +173,7 @@ fun VideoCard(
                 text = video.title,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = if (highlighted) FontWeight.Bold else FontWeight.Medium,
-                color = Color(VideoCardStyle.titleTextArgb(highlighted, MaterialTheme.colorScheme.onSurface.toArgb().toLong())),
+                color = VideoCardStyle.titleColor(highlighted, MaterialTheme.colorScheme.onSurface),
                 maxLines = 1,
                 // 轮播时不能用 Ellipsis：宽度已被 basicMarquee 放开，省略号会把正要滚出来的那截截掉
                 overflow = if (titleScrolls) TextOverflow.Clip else TextOverflow.Ellipsis,
@@ -228,15 +185,14 @@ fun VideoCard(
 
 /** 海报角标：左下/右下之类别名文字小胶囊，内容自适应宽度 */
 @Composable
-private fun BoxScope.CornerChip(text: String, alignment: Alignment, background: Color) {
+private fun CornerChip(text: String, background: Color, modifier: Modifier) {
     Text(
         text = text,
         style = MaterialTheme.typography.labelMedium,
         color = Color.White,
         maxLines = 1,
-        modifier = Modifier
-            .align(alignment)
-            .padding(6.dp)
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier
             .clip(RoundedCornerShape(8.dp))
             .background(background)
             .padding(horizontal = 10.dp, vertical = 3.dp)
@@ -280,17 +236,15 @@ fun SectionRow(
     cardModifier: (VideoBriefDto) -> Modifier = { Modifier },
     firstCardModifier: Modifier = Modifier,
     hScrollState: ScrollState? = null,
-    focusRing: Boolean = true,
     horizontalPadding: androidx.compose.ui.unit.Dp = RedtvTokens.PageHorizontal
 ) {
     if (videos.isEmpty()) return
-    val localScrollState = rememberScrollState()
     Column(modifier = modifier.fillMaxWidth()) {
         title?.let { SectionTitle(it, modifier = Modifier.padding(start = horizontalPadding)) }
         // 手动 Row+全量组合：LazyRow 屏外卡片不组合，焦点恢复 requestFocus 会抛异常；Row 配 horizontalScroll 可 bringIntoView
         Row(
             modifier = Modifier
-                .horizontalScroll(hScrollState ?: localScrollState)
+                .horizontalScroll(hScrollState ?: rememberScrollState())
                 .padding(horizontal = horizontalPadding),
             horizontalArrangement = Arrangement.spacedBy(20.dp)
         ) {
@@ -299,7 +253,6 @@ fun SectionRow(
                 VideoCard(
                     video = video,
                     onClick = { onVideoClick(video) },
-                    focusRing = focusRing,
                     modifier = Modifier
                         .width(180.dp)
                         .then(if (index == 0) firstCardModifier else Modifier)
@@ -341,35 +294,9 @@ fun ScreenHeader(
     }
 }
 
-/**
- * 返回按钮本体。标题写在别处的页面（详情页的标题在海报旁边）单独摆一颗就够了。
- * 焦点语言与全 App 一致：鎏金 3dp 环（不放大，避免页头被顶歪）。
- */
 @Composable
-fun BackButton(onBack: () -> Unit, modifier: Modifier = Modifier) {
-    var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(12.dp)
-    Surface(
-        modifier = modifier
-            .onFocusChanged { focused = it.hasFocus }
-            .clickable(onClick = onBack),
-        shape = shape,
-        color = MaterialTheme.colorScheme.surface,
-        border = if (focused) {
-            BorderStroke(RedtvTokens.FocusRingWidth, MaterialTheme.colorScheme.secondary)
-        } else {
-            BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-        }
-    ) {
-        Text(
-            text = stringResource(R.string.common_back),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
-        )
-    }
-}
+fun BackButton(onBack: () -> Unit, modifier: Modifier = Modifier) =
+    GlassButton(stringResource(R.string.common_back), onBack, modifier)
 
 @Composable
 fun ErrorHint(message: String, onRetry: () -> Unit) {
@@ -409,31 +336,6 @@ fun GoneHint(title: String?) {
     }
 }
 
-/** 主操作按钮：正红底白字、14dp 圆角；聚焦加鎏金 3dp 环并轻微放大（全 App 统一焦点语言） */
 @Composable
-fun BigButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    var focused by remember { mutableStateOf(false) }
-    val btnScale by animateFloatAsState(
-        targetValue = if (focused) 1.04f else 1.0f,
-        animationSpec = tween(durationMillis = RedtvTokens.MotionMs, easing = FastOutSlowInEasing),
-        label = "bigButtonScale"
-    )
-    Surface(
-        modifier = modifier
-            .onFocusChanged { focused = it.hasFocus }
-            .scale(btnScale)
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(RedtvTokens.RadiusButton),
-        color = MaterialTheme.colorScheme.primary,
-        contentColor = MaterialTheme.colorScheme.onPrimary,
-        border = if (focused) BorderStroke(RedtvTokens.FocusRingWidth, MaterialTheme.colorScheme.secondary) else null
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onPrimary,
-            modifier = Modifier.padding(horizontal = 36.dp, vertical = 16.dp)
-        )
-    }
-}
+fun BigButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) =
+    GlassButton(text, onClick, modifier, primary = true)

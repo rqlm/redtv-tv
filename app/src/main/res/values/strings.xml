@@ -29,7 +29,6 @@
     <string name="player_loading">加载中…</string>
     <string name="player_series_ended">本剧已看完</string>
     <string name="player_paused">已暂停</string>
-    <string name="player_remote_hint">遥控器：确定＝暂停/播放　左/右＝快退/快进15秒　上/下＝换集</string>
     <string name="player_error_retry_hint">按遥控器【确定】键将重试全部线路</string>
     <string name="player_retry">重试</string>
     <string name="player_finding_source">正在为您找片源…</string>

@@ -70,6 +70,24 @@ class PlayerOsdComposeTest {
         }
     }
 
+    @Test
+    fun lineNoticeAndSeekFeedbackDoNotOverlapWhenControlsAreHidden() {
+        val line = "正在切换到线路2"
+        setOsd(state = state().copy(notice = line), osdShown = false, flashText = "快进 15 秒")
+        fun bounds(text: String) = composeRule.onNodeWithText(text)
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        org.junit.Assert.assertFalse(bounds(line).overlaps(bounds("快进 15 秒")))
+    }
+
+    @Test
+    fun longMovieTitleLeavesRoomForEpisodeLabel() {
+        val title = "很长的影片标题".repeat(16)
+        setOsd(state = state().copy(title = title))
+        val movie = composeRule.onNodeWithText(title).assertIsDisplayed().fetchSemanticsNode()
+        val label = composeRule.onNodeWithText("第3集 · 共0集").assertIsDisplayed().fetchSemanticsNode()
+        org.junit.Assert.assertTrue(movie.boundsInRoot.right < label.boundsInRoot.left)
+    }
+
     /** OSD 可见：片名、集数、进度时间与按键说明都要在位 */
     @Test
     fun playerOsd_showsTitleEpisodeAndProgressWhenVisible() {

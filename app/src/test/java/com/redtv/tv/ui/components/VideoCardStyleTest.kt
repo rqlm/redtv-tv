@@ -1,5 +1,7 @@
 package com.redtv.tv.ui.components
 
+import androidx.compose.ui.graphics.Color
+import com.redtv.tv.ui.theme.RedtvTokens
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
@@ -21,59 +23,29 @@ import org.junit.Test
 class VideoCardStyleTest {
 
     /** 主题金由调用方从 colorScheme.secondary 传入，样式对象里不许出现写死的白 */
-    private val gold = 0xFFE9B44CL
-    private val white = 0xFFFFFFFFL
-    private val onSurface = 0xFFEFEFEFL
+    private val gold = RedtvTokens.Gold
+    private val onSurface = RedtvTokens.Ivory
 
     @Test
-    fun `未聚焦整条描边都不挂`() {
-        assertNull(VideoCardStyle.focusBorderArgb(false, gold))
+    fun `未聚焦海报不挂描边`() {
+        assertNull(VideoCardStyle.focusBorder(false, gold))
     }
 
     @Test
-    fun `聚焦描边取调用方给的主题金不取白`() {
-        val argb = VideoCardStyle.focusBorderArgb(true, gold)
-        assertEquals(gold, argb)
-        assertNotEquals(white, argb)
-    }
-
-    // 12-18 重做：鎏金焦点环全 App 统一开启（首页/详情/搜索/设置同一套焦点语言）；
-    // ringEnabled=false 仅保留给个别不需要环的场景。关闭时聚焦也不画环
-    // （整条不挂，`border(0.dp)` 是发丝线不是无边框）。
-    @Test
-    fun `关闭金框的页聚焦时整条环都不挂`() {
-        assertNull(VideoCardStyle.focusBorderArgb(true, gold, ringEnabled = false))
-        assertNull(VideoCardStyle.focusBorderArgb(false, gold, ringEnabled = false))
-    }
-
-    @Test
-    fun `开启金框的页聚焦才画环未聚焦仍不画`() {
-        assertEquals(gold, VideoCardStyle.focusBorderArgb(true, gold, ringEnabled = true))
-        assertNull(VideoCardStyle.focusBorderArgb(false, gold, ringEnabled = true))
-    }
-
-    @Test
-    fun `未聚焦时标题底透明`() {
-        // 11-01 新口径：名称背景默认透明，白条不常驻
-        assertEquals(0x00000000L, VideoCardStyle.titleBackgroundArgb(false))
-    }
-
-    @Test
-    fun `聚焦时标题底仍透明`() {
-        // 12-18 重做：不再用白底条，焦点由鎏金环 + 缩放 + 字色提亮表达
-        assertEquals(0x00000000L, VideoCardStyle.titleBackgroundArgb(true))
+    fun `聚焦环使用主题金并响应自定义主题`() {
+        assertEquals(gold, VideoCardStyle.focusBorder(true, gold))
+        assertNotEquals(Color.White, VideoCardStyle.focusBorder(true, gold))
+        assertEquals(Color.Cyan, VideoCardStyle.focusBorder(true, Color.Cyan))
     }
 
     @Test
     fun `聚焦时标题字提亮为纯白`() {
-        assertEquals(white, VideoCardStyle.titleTextArgb(true, onSurface))
-        assertNotEquals(0xFF000000L, VideoCardStyle.titleTextArgb(true, onSurface))
+        assertEquals(Color.White, VideoCardStyle.titleColor(true, onSurface))
     }
 
     @Test
     fun `未聚焦标题字用调用方传入的主题色`() {
-        // 透明底上黑字糊成一团，未聚焦必须走 onSurface
-        assertEquals(onSurface, VideoCardStyle.titleTextArgb(false, onSurface))
+        assertEquals(onSurface, VideoCardStyle.titleColor(false, onSurface))
     }
 
     @Test

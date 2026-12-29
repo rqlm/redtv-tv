@@ -269,8 +269,6 @@ fun PlayerScreen(
             osdShown = PlayerBackPlan.osdShown(controlsVisible, state.streamUrl, state.errorMessage)
         )
 
-        PlayerLinePanel(notice = state.notice)
-
         PlayerErrorPanel(
             state = state,
             onRetry = { session.retryOnce(state, viewModel) { poke() } }

@@ -28,19 +28,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.redtv.tv.ui.theme.RedtvTokens
 
 /**
  * 设置这一脉的反馈文案与首页提示条同一节奏：老人不该为了关掉一条反馈去按遥控器。
@@ -54,7 +49,8 @@ const val NOTICE_AUTO_DISMISS_MS = 10_000L
  * 面板底色取主题 surface（比页面背景亮一档），等价于微信"白卡片压在灰底上"，
  * 但不引入第二套配色——首页、详情页、播放器仍是深色，设置页不该突然变亮。
  */
-private val GroupShape = RoundedCornerShape(16.dp)
+private val GroupRadius = 16.dp
+private val GroupShape = RoundedCornerShape(GroupRadius)
 private const val RowVerticalPadding = 18
 private const val RowHorizontalPadding = 20
 private const val DividerInset = 20
@@ -78,28 +74,10 @@ fun SettingGroup(
     focusable: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    var focused by remember { mutableStateOf(false) }
-    var groupModifier = modifier
-        .fillMaxWidth()
+    val panel = modifier.fillMaxWidth()
         .padding(horizontal = 32.dp, vertical = 6.dp)
         .background(MaterialTheme.colorScheme.surface, GroupShape)
-    if (focusable) {
-        // onFocusChanged 必须挂在 focusable 之前：挂后面焦点进得去却画不出自己的框
-        groupModifier = groupModifier
-            .onFocusChanged { focused = it.hasFocus }
-            .focusable()
-    }
-    Column(
-        // 未聚焦时不能写成 border(0.dp, ...)：Android 画笔的 0 宽度是"发丝线"，
-        // 每一块面板都会描出一圈金边，分组看着像在抢焦点。
-        modifier = if (focused) {
-            groupModifier.border(3.dp, MaterialTheme.colorScheme.secondary, GroupShape)
-        } else {
-            groupModifier
-        }
-    ) {
-        content()
-    }
+    Column(modifier = if (focusable) panel.settingFocus() else panel, content = content)
 }
 
 /**
@@ -115,32 +93,9 @@ fun SettingRow(
     valueIsAccent: Boolean = false,
     onClick: (() -> Unit)? = null
 ) {
-    var focused by remember { mutableStateOf(false) }
-    // 项2：聚焦底色从瞬时跳变改为 220ms 淡入淡出（animateFloatAsState 驱动 alpha，避开本模块未直连的
-    // animateColorAsState）；项1：可点行聚焦时描 3dp 金框（与左列 Rail 同款，未聚焦不写 border(0.dp)——
-    // 0 宽度是发丝线会每行描一圈金边）
-    val highlightAlpha by animateFloatAsState(
-        targetValue = if (focused) 0.08f else 0f,
-        animationSpec = tween(durationMillis = 220),
-        label = "settingRowHighlight"
-    )
-    var rowModifier = modifier
-        .fillMaxWidth()
-        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = highlightAlpha), GroupShape)
-    if (onClick != null) {
-        rowModifier = rowModifier
-            .onFocusChanged { focused = it.hasFocus }
-            .then(
-                if (focused) {
-                    Modifier.border(3.dp, MaterialTheme.colorScheme.secondary, GroupShape)
-                } else {
-                    Modifier
-                }
-            )
-            .clickable(onClick = onClick)
-    }
+    val row = modifier.fillMaxWidth()
     Row(
-        modifier = rowModifier.padding(
+        modifier = (if (onClick == null) row else row.settingFocus(onClick)).padding(
             horizontal = RowHorizontalPadding.dp,
             vertical = RowVerticalPadding.dp
         ),
@@ -182,25 +137,8 @@ fun SettingRow(
  */
 @Composable
 fun SettingTextRow(title: String, detail: String, modifier: Modifier = Modifier) {
-    var focused by remember { mutableStateOf(false) }
-    val highlightAlpha by animateFloatAsState(
-        targetValue = if (focused) 0.08f else 0f,
-        animationSpec = tween(durationMillis = 220),
-        label = "settingTextRowHighlight"
-    )
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = highlightAlpha), GroupShape)
-            .onFocusChanged { focused = it.hasFocus }
-            .focusable()
-            .then(
-                if (focused) {
-                    Modifier.border(3.dp, MaterialTheme.colorScheme.secondary, GroupShape)
-                } else {
-                    Modifier
-                }
-            )
+        modifier = modifier.fillMaxWidth().settingFocus()
             .padding(
                 horizontal = RowHorizontalPadding.dp,
                 vertical = RowVerticalPadding.dp
@@ -226,25 +164,8 @@ fun SettingTextRow(title: String, detail: String, modifier: Modifier = Modifier)
 /** 面板内的动作行：整行可点、文字居中，等价于微信"清空聊天记录"那一行 */
 @Composable
 fun SettingActionRow(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    var focused by remember { mutableStateOf(false) }
-    val highlightAlpha by animateFloatAsState(
-        targetValue = if (focused) 0.08f else 0f,
-        animationSpec = tween(durationMillis = 220),
-        label = "settingActionRowHighlight"
-    )
     Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = highlightAlpha), GroupShape)
-            .onFocusChanged { focused = it.hasFocus }
-            .then(
-                if (focused) {
-                    Modifier.border(3.dp, MaterialTheme.colorScheme.secondary, GroupShape)
-                } else {
-                    Modifier
-                }
-            )
-            .clickable(onClick = onClick)
+        modifier = modifier.fillMaxWidth().settingFocus(onClick)
             .padding(vertical = (RowVerticalPadding + 2).dp),
         contentAlignment = Alignment.Center
     ) {
@@ -255,6 +176,22 @@ fun SettingActionRow(text: String, onClick: () -> Unit, modifier: Modifier = Mod
             color = MaterialTheme.colorScheme.tertiary
         )
     }
+}
+
+/** 文字行只有焦点，操作行只使用 clickable 自带的焦点节点。 */
+@Composable
+private fun Modifier.settingFocus(onClick: (() -> Unit)? = null): Modifier {
+    var focused by remember { mutableStateOf(false) }
+    val alpha by animateFloatAsState(
+        if (focused) 0.09f else 0f, tween(RedtvTokens.MotionMs), label = "settingHighlight"
+    )
+    val colors = MaterialTheme.colorScheme
+    val row = onFocusChanged { focused = it.hasFocus }
+        .drawBehind {
+            if (alpha > 0f) drawRoundRect(colors.onSurface, cornerRadius = CornerRadius(GroupRadius.toPx()), alpha = alpha)
+        }
+        .then(if (focused) Modifier.border(RedtvTokens.FocusRingWidth, colors.secondary, GroupShape) else Modifier)
+    return if (onClick == null) row.focusable() else row.clickable(onClick = onClick)
 }
 
 /** 行间分隔线：从文字起点缩进，不通到面板边缘 */
@@ -311,37 +248,4 @@ fun NoticeLine(text: String?, modifier: Modifier = Modifier) {
             .bringIntoViewRequester(requester)
             .padding(start = 32.dp, end = 32.dp, top = 14.dp)
     )
-}
-
-/**
- * 遥控器进输入框要能出得去，也要能按得到：
- * - 上下键会被单行输入框当成光标移动吃掉，按进来就出不去，下面的内容全成了死角，直接交还焦点系统；
- * - 光标一落上去系统就自动弹软键盘，把整片内容盖住，老人根本不知道自己是被键盘挡住的。
- *   所以聚焦只隐藏键盘，要输入得自己按【确定】把它叫出来。
- */
-@Composable
-fun Modifier.dpadEscape(): Modifier {
-    val focusManager = LocalFocusManager.current
-    val keyboard = LocalSoftwareKeyboardController.current
-    // 接在 this 上而不是另起一条 Modifier：否则调用方已链好的尺寸/内缩进会被丢掉
-    return this
-        .onFocusChanged { if (it.hasFocus) keyboard?.hide() }
-        .onPreviewKeyEvent { event ->
-            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-            when (event.key) {
-                Key.DirectionDown -> {
-                    focusManager.moveFocus(FocusDirection.Down)
-                    true
-                }
-                Key.DirectionUp -> {
-                    focusManager.moveFocus(FocusDirection.Up)
-                    true
-                }
-                Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
-                    keyboard?.show()
-                    true
-                }
-                else -> false
-            }
-        }
 }

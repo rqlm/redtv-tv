@@ -1,20 +1,13 @@
 package com.redtv.tv.feature.home
 
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,17 +17,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -46,31 +34,24 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
 import com.redtv.tv.R
 import com.redtv.tv.core.data.ProgressItemDto
 import com.redtv.tv.core.data.VideoBriefDto
-import com.redtv.tv.ui.components.ErrorHint
+import com.redtv.tv.ui.components.GlassButton
 import com.redtv.tv.ui.components.SectionRow
 import com.redtv.tv.ui.components.SectionTitle
 import com.redtv.tv.ui.components.VideoCard
 import com.redtv.tv.ui.theme.RedtvTokens
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
-import kotlin.math.roundToInt
 
 /** 继续观看一格的卡间距：Row 的 spacedBy 与报给调用方的步长换算共用这一个数，别写两遍 */
 private val ResumeCardSpacing = 20.dp
@@ -157,7 +138,7 @@ internal fun HomeContent(
 
         if (scope.continueWatchState.isNotEmpty()) {
             item(key = HomeRowCenter.ITEM_CONTINUE_WATCH) {
-                ResumeRail(
+                ContinueWatchRow(
                     items = scope.continueWatchState,
                     onResume = scope.onResumeWatch,
                     // 每张卡各备一个请求器：回顶那一下要按横向滚动位挑「当前完整可见那张」（#361）。
@@ -177,7 +158,7 @@ internal fun HomeContent(
         }
 
         item(key = HomeRowCenter.ITEM_LATEST) {
-            OnlineRail(
+            HomeLatestSection(
                 videos = scope.contentState.latest,
                 onVideoClick = scope.onVideoClick,
                 focusMod = scope.focusMod,
@@ -235,52 +216,10 @@ private fun HomeHeader(onOpenSettings: () -> Unit, onOpenSearch: () -> Unit, foc
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            HeaderActionChip(stringResource(R.string.home_search), onOpenSearch, focusMod(HomeGrid.SEARCH_KEY))
-            HeaderActionChip(stringResource(R.string.home_settings), onOpenSettings, focusMod("settings"))
+            GlassButton(stringResource(R.string.home_search), onOpenSearch, focusMod(HomeGrid.SEARCH_KEY))
+            GlassButton(stringResource(R.string.home_settings), onOpenSettings, focusMod("settings"))
         }
     }
-}
-
-/** 继续观看分区：卡片渲染与逐卡 requester 都在 [ContinueWatchRow]，这里只做分区接线 */
-@Composable
-private fun ResumeRail(
-    items: List<ProgressItemDto>,
-    onResume: (videoId: Long, episodeIndex: Int, positionSec: Int) -> Unit,
-    cardRequesterAt: (Int) -> FocusRequester?,
-    onCardStride: (Int) -> Unit,
-    firstCardForceHighlight: Boolean,
-    focusMod: (String) -> Modifier,
-    hScrollState: ScrollState,
-    modifier: Modifier,
-) {
-    ContinueWatchRow(
-        items = items,
-        onResume = onResume,
-        cardRequesterAt = cardRequesterAt,
-        onCardStride = onCardStride,
-        firstCardForceHighlight = firstCardForceHighlight,
-        focusMod = focusMod,
-        hScrollState = hScrollState,
-        modifier = modifier
-    )
-}
-
-/** 「最新入库」分区：横向滚动位由 [HomeLatestSection] 自己 remember，这里只做分区接线 */
-@Composable
-private fun OnlineRail(
-    videos: List<VideoBriefDto>,
-    onVideoClick: (Long) -> Unit,
-    focusMod: (String) -> Modifier,
-    latestFirstFocusRequester: FocusRequester,
-    railDownMod: Modifier,
-) {
-    HomeLatestSection(
-        videos = videos,
-        onVideoClick = onVideoClick,
-        focusMod = focusMod,
-        latestFirstFocusRequester = latestFirstFocusRequester,
-        railDownMod = railDownMod,
-    )
 }
 
 /**
@@ -344,37 +283,6 @@ private fun LazyListScope.CatalogGrid(
                     top = if (rowIndex == 0) 0.dp else 20.dp,
                     bottom = if (rowIndex == rowCount - 1) 24.dp else 0.dp
                 )
-        )
-    }
-}
-
-/** 首页设置入口（跟在标题那一格里，随页面滚动）：幽灵胶囊，聚焦加鎏金环 */
-@Composable
-private fun HeaderActionChip(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    var focused by remember { mutableStateOf(false) }
-    val chipScale by animateFloatAsState(
-        targetValue = if (focused) 1.04f else 1.0f,
-        animationSpec = tween(durationMillis = RedtvTokens.MotionMs, easing = FastOutSlowInEasing),
-        label = "headerActionChipScale"
-    )
-    Surface(
-        modifier = modifier
-            .onFocusChanged { focused = it.hasFocus }
-            .scale(chipScale)
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(RedtvTokens.RadiusButton),
-        color = MaterialTheme.colorScheme.surface,
-        border = if (focused) {
-            BorderStroke(RedtvTokens.FocusRingWidth, MaterialTheme.colorScheme.secondary)
-        } else {
-            BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-        }
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp)
         )
     }
 }
@@ -468,8 +376,6 @@ private fun HomeLatestSection(
         },
         firstCardModifier = Modifier.focusRequester(latestFirstFocusRequester),
         hScrollState = latestHScroll,
-        // 12-18 重做：鎏金焦点环全 App 统一，不再按页关闭
-        focusRing = true,
         modifier = railDownMod,
     )
 }
@@ -482,12 +388,11 @@ private fun ContinueWatchRow(
     cardRequesterAt: (Int) -> FocusRequester?,
     /** 量出一格步长（卡宽 + 卡间距，px）后报给调用方，换算「当前可见那张」要用 */
     onCardStride: (Int) -> Unit,
-    firstCardForceHighlight: Boolean = false,
-    focusMod: (String) -> Modifier = { Modifier },
-    hScrollState: ScrollState? = null,
-    modifier: Modifier = Modifier
+    firstCardForceHighlight: Boolean,
+    focusMod: (String) -> Modifier,
+    hScrollState: ScrollState,
+    modifier: Modifier
 ) {
-    val localScrollState = rememberScrollState()
     // 一格步长 = 量出来的卡宽 + 卡间距。卡宽不写第二遍：卡片改宽度时这里跟着动。
     // 调用方拿它把横向滚动位换算成「当前完整可见那张」的下标（#361）
     var cardWidthPx by remember { mutableIntStateOf(0) }
@@ -503,7 +408,7 @@ private fun ContinueWatchRow(
         // 手动 Row+全量组合：LazyRow 屏外卡片不组合，焦点恢复 requestFocus 会抛异常；Row 配 horizontalScroll 可 bringIntoView
         Row(
             modifier = Modifier
-                .horizontalScroll(hScrollState ?: localScrollState)
+                .horizontalScroll(hScrollState)
                 .padding(horizontal = RedtvTokens.PageHorizontal),
             horizontalArrangement = Arrangement.spacedBy(ResumeCardSpacing)
         ) {
@@ -518,8 +423,6 @@ private fun ContinueWatchRow(
                     badge = stringResource(R.string.home_resume_badge, item.episodeIndex),
                     onClick = { onResume(item.videoId, item.episodeIndex, item.positionSec) },
                     forceFocused = index == 0 && firstCardForceHighlight,
-                    // 12-18 重做：鎏金焦点环全 App 统一
-                    focusRing = true,
                     modifier = Modifier
                         .width(180.dp)
                         .then(
@@ -559,8 +462,6 @@ private fun VideoGridRow(
                 VideoCard(
                     video = video,
                     onClick = { onVideoClick(video) },
-                    // 12-18 重做：鎏金焦点环全 App 统一
-                    focusRing = true,
                     modifier = Modifier
                         .weight(1f)
                         // 第一列单独接一条：最新入库栏按【下】要落进网格，落点就是首行首张

@@ -5,7 +5,7 @@ import coil.Coil
 import coil.ImageLoader
 
 /**
- * Coil 全局图片加载器配置（蓝图 S3：Coil 配 ImageLoader + AsyncImage 声明 size()，连接池与 HttpClient 共享）。
+ * Coil 全局图片加载器配置（蓝图 S3：Coil ImageLoader + AsyncImage 约束解码，连接池与 HttpClient 共享）。
  *
  * Coil 的 ImageLoader 本身会起一套自己的 OkHttpClient——默认情况下图片请求与 HttpClient 各建一套连接池、
  * 各一个调度线程池，等于同一条链路上跑两套网络栈。这里派生 [HttpClient] 的母本 client（`cmsClient`）：
@@ -13,8 +13,7 @@ import coil.ImageLoader
  *
  * 注册点在 RedtvApp.onCreate（`ServiceLocator.init` 同一作用点）：冷启动唯一入口，早于任何图片加载。
  *
- * 内存下降的主要来源是调用点给 AsyncImage 声明 size()（按卡片实际像素解码，不再对 1080p 海报全量解码）→
- * 见 Components.kt VideoCard / DetailScreen.kt / HomeScreen.kt FeaturedBanner 三处调点。
+ * 卡片、详情和轮播均使用有界 AsyncImage，按实际布局像素解码。
  *
  * 除注入共享 OkHttpClient 外其余保持 Coil 默认（内存/磁盘缓存策略不变），不扩大改动范围、不清风行为。
  */

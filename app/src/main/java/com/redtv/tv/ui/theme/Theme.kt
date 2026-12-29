@@ -35,20 +35,19 @@ object RedtvTokens {
     val CrimsonText = Color(0xFFFF8A7A)
     val Gold = Color(0xFFE9B44C)
     val Error = Color(0xFFFF8A80)
+    val GlassPrimary = Crimson.copy(alpha = 0.96f)
+    val GlassLight = Color.White.copy(alpha = 0.06f)
     val Scrim = Color(0xCC000000)
-    val ScrimSoft = Color(0x99000000)
+    // 玻璃最亮处仍需保证白色视频上缓冲指示器与文字可辨。
+    val ScrimSoft = Color(0xC4211B1B)
 
     /** 10 英尺安全区页边距 */
     val PageHorizontal = 48.dp
     val RadiusCard = 12.dp
-    val RadiusButton = 14.dp
     val FocusRingWidth = 3.dp
     const val ScaleFocused = 1.05f
     const val MotionMs = 200
 }
-
-/** 兼容旧引用：深红（已播/选中底色） */
-val RedDeep = RedtvTokens.CrimsonDeep
 
 private val colorScheme = darkColorScheme(
     primary = RedtvTokens.Crimson,
