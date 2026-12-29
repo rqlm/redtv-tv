@@ -1,0 +1,165 @@
+"""只读核对逐条裁决和 MOD-1C 历史语料。仅输出定位信息，不写回任何输入。"""
+import argparse
+from collections import Counter, defaultdict
+from contextlib import closing
+from dataclasses import dataclass
+import json
+from pathlib import Path
+import re
+import sqlite3
+import sys
+
+from common import clean, DESC_MIN_CHARS, MOD1_MAX_CHARS
+from prep import corpus_cell
+
+BINARY = {"keep": 1, "notred": 0}
+VERDICTS = set(BINARY) | {"red-reject", "form-reject", "wrong-work"}
+PARTS = ("train", "val", "test")
+
+
+@dataclass(frozen=True)
+class Ruling:
+    line: int
+    pool: str
+    video_id: str
+    title: str
+    year: str
+    match: str
+    verdict: str
+    labeled_at: str
+
+
+@dataclass(frozen=True)
+class Review:
+    ruling: Ruling
+    status: str
+    texts: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Historical:
+    id: int
+    label: int
+    text: str
+    split: str
+
+
+def read_labels(path: Path) -> list[Ruling]:
+    rows = []
+    with path.open(encoding="utf-8-sig") as f:
+        for line, raw in enumerate(f, 1):
+            if not raw.strip() or raw.startswith(("#", "pool\t")):
+                continue
+            cols = raw.rstrip("\n").split("\t")
+            if len(cols) != 8 or not cols[2].strip():
+                raise ValueError(f"labels.tsv 第 {line} 行字段不完整")
+            if cols[5] not in VERDICTS:
+                raise ValueError(f"labels.tsv 第 {line} 行 verdict 无效")
+            rows.append(Ruling(line, *cols[:6], cols[7]))
+    if not rows:
+        raise ValueError("labels.tsv 为空")
+    return rows
+
+
+def read_history(root: Path) -> list[Historical]:
+    split = json.loads((root / "split.json").read_text(encoding="utf-8-sig"))
+    parts = {}
+    for name in PARTS:
+        if not isinstance(split, dict) or not isinstance(split.get(name), list):
+            raise ValueError(f"split.json 缺少 {name}")
+        for i in split[name]:
+            if type(i) is not int or i in parts:
+                raise ValueError("split.json 语料 ID 无效或重复")
+            parts[i] = name
+    rows = []
+    with (root / "corpus.tsv").open(encoding="utf-8-sig") as f:
+        if f.readline().rstrip("\n") != "id\tlabel\ttext":
+            raise ValueError("corpus.tsv 表头错误")
+        for line, raw in enumerate(f, 2):
+            fields = raw.rstrip("\n").split("\t")
+            if len(fields) != 3 or not fields[0].isdecimal() or fields[1] not in ("0", "1"):
+                raise ValueError(f"corpus.tsv 第 {line} 行无效")
+            i = int(fields[0])
+            # 历史语料已截断、清洗过。重复 clean 会再次剥掉末尾年份等有效信息。
+            text = corpus_cell(fields[2])
+            if not text or i not in parts:
+                raise ValueError(f"corpus.tsv 第 {line} 行为空或与 split.json 不能一一对应")
+            rows.append(Historical(i, int(fields[1]), text, parts.pop(i)))
+    if parts or not rows:
+        raise ValueError("split.json 和 corpus.tsv 覆盖范围不一致")
+    return rows
+
+
+def read_library(path: Path):
+    # 仅允许静态快照。immutable 禁止 SQLite 为输入创建日志或共享内存文件。
+    path = path.resolve(strict=True)
+    if any(Path(str(path) + suffix).exists() for suffix in ("-wal", "-journal")):
+        raise ValueError("请提供已关闭并合并日志的片库快照")
+    with closing(sqlite3.connect(path.as_uri() + "?mode=ro&immutable=1", uri=True)) as db:
+        return {(str(i), title, str(year or "")): raw or ""
+                for i, title, year, raw in db.execute("SELECT id,title,year,description FROM tb_video")}
+
+
+def audit(labels: Path, asset: Path, snapshot: Path) -> list[Review]:
+    if asset.samefile(snapshot):
+        raise ValueError("预置库与设备快照必须是不同文件")
+    libraries = [read_library(asset), read_library(snapshot)]
+    reviews = []
+    for r in read_labels(labels):
+        key = (r.video_id, r.title, r.year)
+        if not r.video_id.isdecimal() or not re.fullmatch("[0-9]{4}", r.year):
+            reviews.append(Review(r, "missing", ()))
+            continue
+        descriptions = [lib.get(key, "") for lib in libraries]
+        cleaned = [clean("", raw, MOD1_MAX_CHARS, False) for raw in descriptions if raw.strip()]
+        texts = tuple(dict.fromkeys(corpus_cell(t) for t, n in cleaned if n >= DESC_MIN_CHARS))
+        if not cleaned:
+            status = "missing"
+        elif not texts:
+            status = "short"
+        elif r.match != "同" or not r.labeled_at.strip() or descriptions[0] != descriptions[1]:
+            status = "unverified"
+        else:
+            status = "verified"
+        reviews.append(Review(r, status, texts))
+    return reviews
+
+
+def report(reviews: list[Review], history: list[Historical]) -> dict:
+    by_text = defaultdict(list)
+    for h in history:
+        by_text[h.text].append(h)
+    conflicts = []
+    for review in reviews:
+        r = review.ruling
+        if r.verdict not in BINARY:
+            continue
+        for text in review.texts:
+            for h in by_text[text]:
+                if h.label != BINARY[r.verdict]:
+                    conflicts.append(dict(line=r.line, pool=r.pool, verdict=r.verdict,
+                                          status=review.status, id=h.id, split=h.split))
+    return dict(verdicts=Counter(x.ruling.verdict for x in reviews),
+                status=Counter(x.status for x in reviews), conflicts=conflicts)
+
+
+def inputs(parser):
+    for name in ("labels", "asset", "snapshot", "history"):
+        parser.add_argument("--" + name, type=Path, required=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    inputs(parser)
+    args = parser.parse_args()
+    try:
+        reviews = audit(args.labels, args.asset, args.snapshot)
+        print(json.dumps(report(reviews, read_history(args.history)), ensure_ascii=False, indent=2))
+    except (ValueError, OSError, sqlite3.Error) as exc:
+        print(f"核对失败，未写入数据。{exc}", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
