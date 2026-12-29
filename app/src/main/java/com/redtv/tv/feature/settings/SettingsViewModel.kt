@@ -72,6 +72,8 @@ class SettingsViewModel(
 
     /** 恢复二次确认的倒计时：30 秒没按第二下就作废 */
     private var confirmJob: Job? = null
+    private var loadJob: Job? = null
+    private var scanJob: Job? = null
 
     init {
         // 左列那一格"片库重建待处置"的角标不能等 loadBackup()：这一组恰恰要靠角标才找得到，
@@ -83,7 +85,9 @@ class SettingsViewModel(
     }
 
     fun loadAll() {
-        viewModelScope.launch {
+        // 首次订阅生命周期通常紧跟着 init，复用正在读取的同一批数据。
+        if (loadJob?.isActive == true) return
+        loadJob = viewModelScope.launch {
             val sources = repository.getSourceSites().getOrNull() ?: emptyList()
             val finished = repository.getFinishedWatch().getOrNull() ?: emptyList()
             val storage = repository.getStorageStats().getOrNull() ?: StorageDto()
@@ -102,13 +106,14 @@ class SettingsViewModel(
 
     fun clearImageCache() {
         viewModelScope.launch {
-            repository.clearImageCache()
+            val cleared = repository.clearImageCache().isSuccess
             val storage = repository.getStorageStats().getOrNull()
             _uiState.update {
                 it.copy(
                     storage = storage ?: it.storage,
                     notice = SettingsNotice(
-                        "图片缓存已清理，海报会在下次浏览时重新加载",
+                        if (cleared) "图片缓存已清理，海报会在下次浏览时重新加载"
+                        else "图片缓存清理失败，请稍后重试",
                         SettingsNotice.Section.STORAGE
                     )
                 )
@@ -135,31 +140,35 @@ class SettingsViewModel(
 
     // ---- 片库备份 ----
 
+    /** 手动扫描和导出后的刷新使用同一份清单核对选择，旧确认不能跨清单生效。 */
+    private fun BackupUiState.afterScan(scan: LibraryBackup.Scan) = copy(
+        scanning = false,
+        armed = false,
+        selected = selected?.takeIf(scan.entries::contains),
+        exportVolume = scan.exportVolume,
+        entries = scan.entries
+    )
+
     /**
      * 忙/扫描标记必须在按键当场就写进状态，不能等协程真正跑起来才写：
      * 遥控器连按两下都在同一个主线程回合里，标记晚一步到，两次导出就都过了闸门。
      */
     fun loadBackup() {
+        val state = _uiState.value.backup
+        if (state.busy || state.scanning) return
+        confirmJob?.cancel()
         _uiState.update {
             it.copy(
                 backup = it.backup.copy(
-                    scanning = true,
+                    scanning = true, armed = false,
                     permissionNeeded = backup.needsRuntimePermission() && !backup.hasStoragePermission(),
                     staged = backup.hasPendingRestore()
                 )
             )
         }
-        viewModelScope.launch {
+        scanJob = viewModelScope.launch {
             val scan = backup.scan()
-            _uiState.update {
-                it.copy(
-                    backup = it.backup.copy(
-                        scanning = false,
-                        exportVolume = scan.exportVolume,
-                        entries = scan.entries
-                    )
-                )
-            }
+            _uiState.update { it.copy(backup = it.backup.afterScan(scan)) }
         }
     }
 
@@ -199,8 +208,11 @@ class SettingsViewModel(
 
     fun exportLibrary() {
         if (_uiState.value.backup.busy) return
-        _uiState.update { it.copy(backup = it.backup.copy(busy = true)) }
+        confirmJob?.cancel()
+        _uiState.update { it.copy(backup = it.backup.copy(busy = true, armed = false)) }
         viewModelScope.launch {
+            // 保留用户刚按下的导出请求，等进页扫描结束，避免旧清单覆盖导出结果。
+            scanJob?.join()
             when (val outcome = backup.export()) {
                 is LibraryBackup.Export.NeedsPermission -> _uiState.update {
                     it.copy(
@@ -226,11 +238,7 @@ class SettingsViewModel(
                     val scan = backup.scan()
                     _uiState.update {
                         it.copy(
-                            backup = it.backup.copy(
-                                busy = false,
-                                exportVolume = scan.exportVolume,
-                                entries = scan.entries
-                            ),
+                            backup = it.backup.afterScan(scan).copy(busy = false),
                             notice = SettingsNotice(
                                 "已导出 ${outcome.liveCount} 部、${outcome.progressCount} 条进度到" +
                                     "「${outcome.volume.label}」（${LibraryBackupGate.readableStamp(outcome.stamp)}）",
@@ -245,6 +253,7 @@ class SettingsViewModel(
 
     /** 挑一份待恢复的备份。换一份就把上一次的二次确认作废 */
     fun selectBackup(entry: LibraryBackup.Entry) {
+        if (_uiState.value.backup.busy) return
         confirmJob?.cancel()
         _uiState.update {
             it.copy(backup = it.backup.copy(selected = entry, armed = false))
@@ -257,6 +266,7 @@ class SettingsViewModel(
      */
     fun requestRestore() {
         val state = _uiState.value.backup
+        if (state.busy || state.scanning) return
         val entry = state.selected ?: return
         if (!state.armed) {
             _uiState.update { it.copy(backup = it.backup.copy(armed = true)) }
@@ -268,34 +278,24 @@ class SettingsViewModel(
             return
         }
         confirmJob?.cancel()
-        if (state.busy) return
-        _uiState.update { it.copy(backup = it.backup.copy(busy = true, armed = false)) }
+        // 替换尚未结束前，不能从旧提示重启应用。
+        _uiState.update { it.copy(backup = it.backup.copy(busy = true, armed = false, staged = false)) }
         viewModelScope.launch {
-            when (val outcome = backup.stageRestore(entry)) {
-                is LibraryBackup.Restore.Blocked -> _uiState.update {
-                    it.copy(
-                        backup = it.backup.copy(busy = false, selected = null),
-                        notice = SettingsNotice(
-                            blockedText(outcome.verdict),
-                            SettingsNotice.Section.BACKUP
-                        )
-                    )
-                }
-
-                is LibraryBackup.Restore.Staged -> _uiState.update {
-                    it.copy(
-                        backup = it.backup.copy(
-                            busy = false,
-                            selected = null,
-                            staged = true
-                        ),
-                        notice = SettingsNotice(
-                            "已排好，重启后这台机器就是这 ${outcome.liveCount} 部" +
-                                (if (outcome.retagged > 0) "（${outcome.retagged} 条进度已改到本机名下）" else ""),
-                            SettingsNotice.Section.BACKUP
-                        )
-                    )
-                }
+            val outcome = backup.stageRestore(entry)
+            val message = when (outcome) {
+                is LibraryBackup.Restore.Blocked -> blockedText(outcome.verdict)
+                is LibraryBackup.Restore.Staged ->
+                    "已排好，重启后这台机器就是这 ${outcome.liveCount} 部" +
+                        (if (outcome.retagged > 0) "（${outcome.retagged} 条进度已改到本机名下）" else "")
+            }
+            // stageRestore 开始时会撤销上次暂存。失败时必须同步撤掉旧的重启提示。
+            _uiState.update {
+                it.copy(
+                    backup = it.backup.copy(
+                        busy = false, selected = null, staged = outcome is LibraryBackup.Restore.Staged
+                    ),
+                    notice = SettingsNotice(message, SettingsNotice.Section.BACKUP)
+                )
             }
         }
     }

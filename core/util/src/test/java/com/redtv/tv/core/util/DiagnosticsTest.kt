@@ -19,6 +19,21 @@ class DiagnosticsTest {
     val tmp = TemporaryFolder()
 
     @Test
+    fun structuredEventIsRecordedOncePerSink() {
+        val dir = tmp.newFolder("events")
+        DiagnosticLog.init(dir)
+        RedLogger.clear()
+        try {
+            RedLogger.event("Player", "ready", videoId = 42)
+            val marker = "event=ready | videoId=42"
+            assertEquals(1, RedLogger.snapshot().count { marker in it })
+            assertEquals(1, File(dir, "diagnostics.log").readLines().count { marker in it })
+        } finally {
+            RedLogger.clear()
+        }
+    }
+
+    @Test
     fun `日志落盘前经过 LogSafe 脱敏且保留主机`() {
         val dir = tmp.newFolder("diag")
         DiagnosticLog.init(dir)

@@ -34,8 +34,6 @@ object DiagnosticLog {
         }
     }
 
-    fun directory(): File? = dir
-
     internal fun append(line: String) {
         val target = dir ?: return
         val safe = LogSafe.message(line)

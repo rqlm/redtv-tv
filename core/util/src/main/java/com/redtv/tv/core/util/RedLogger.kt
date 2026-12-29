@@ -62,9 +62,7 @@ object RedLogger {
             }
             add("ts=${System.currentTimeMillis()}")
         }
-        val formatted = parts.joinToString(" | ")
-        i(tag, formatted)
-        record("I", tag, formatted, null)
+        i(tag, parts.joinToString(" | "))
     }
 
     fun snapshot(limit: Int = 100): List<String> = synchronized(ringBuffer) {

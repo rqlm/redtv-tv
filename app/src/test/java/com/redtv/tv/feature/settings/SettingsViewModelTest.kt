@@ -70,6 +70,127 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun resumeDuringInitialLoadDoesNotReadEverySectionTwice() = runTest(testDispatcher) {
+        val vm = SettingsViewModel(repo, backup, noticed)
+        vm.loadAll()
+        advanceUntilIdle()
+        coVerify(exactly = 1) { repo.getSourceSites() }
+        coVerify(exactly = 1) { repo.getFinishedWatch() }
+        assertEquals(sites, vm.uiState.value.sources)
+    }
+
+    @Test
+    fun rescanningAfterDriveRemovalClearsTheArmedSelection() = runTest(testDispatcher) {
+        val vm = SettingsViewModel(repo, backup, noticed)
+        vm.selectBackup(entry())
+        vm.requestRestore()
+        vm.loadBackup()
+        advanceTimeBy(1)
+        assertFalse(vm.uiState.value.backup.armed)
+        assertEquals(null, vm.uiState.value.backup.selected)
+        vm.requestRestore()
+        advanceUntilIdle()
+        coVerify(exactly = 0) { backup.stageRestore(any()) }
+    }
+
+    @Test
+    fun slowInitialScanCannotOverwriteTheListAfterExport() = runTest(testDispatcher) {
+        val old = entry()
+        val fresh = entry("20261009-1931")
+        var initial = true
+        coEvery { backup.scan() } coAnswers {
+            if (initial) {
+                initial = false
+                delay(500)
+                LibraryBackup.Scan(usbVolume, listOf(old))
+            } else {
+                LibraryBackup.Scan(usbVolume, listOf(fresh, old))
+            }
+        }
+        coEvery { backup.export() } returns LibraryBackup.Export.Saved(usbVolume, fresh.stamp, 2, 0)
+        val vm = SettingsViewModel(repo, backup, noticed)
+        vm.loadBackup()
+        advanceTimeBy(1)
+        vm.exportLibrary()
+        advanceUntilIdle()
+        val state = vm.uiState.value.backup
+        assertEquals(listOf(fresh, old), state.entries)
+        assertFalse(state.scanning || state.busy)
+    }
+
+    @Test
+    fun exportingCannotLeaveAStaleRestoreConfirmationAfterTheListChanges() = runTest(testDispatcher) {
+        val old = entry()
+        val fresh = entry("20261009-1931")
+        coEvery { backup.scan() } returnsMany listOf(
+            LibraryBackup.Scan(usbVolume, listOf(old)),
+            LibraryBackup.Scan(usbVolume, listOf(fresh))
+        )
+        coEvery { backup.export() } returns LibraryBackup.Export.Saved(usbVolume, fresh.stamp, 2, 0)
+        val vm = SettingsViewModel(repo, backup, noticed)
+        vm.loadBackup()
+        advanceUntilIdle()
+        vm.selectBackup(old)
+        vm.requestRestore()
+        vm.exportLibrary()
+        advanceTimeBy(1)
+        val state = vm.uiState.value.backup
+        assertEquals(listOf(fresh), state.entries)
+        assertEquals(null, state.selected)
+        assertFalse(state.armed)
+        vm.requestRestore()
+        advanceUntilIdle()
+        coVerify(exactly = 0) { backup.stageRestore(any()) }
+    }
+
+    @Test
+    fun rejectedReplacementRemovesPreviousRestartPrompt() = runTest(testDispatcher) {
+        every { backup.hasPendingRestore() } returns true
+        val vm = SettingsViewModel(repo, backup, noticed)
+        vm.loadBackup()
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.backup.staged)
+        coEvery { backup.stageRestore(any()) } coAnswers {
+            every { backup.hasPendingRestore() } returns false
+            LibraryBackup.Restore.Blocked(RestoreVerdict.NOT_READABLE)
+        }
+        vm.selectBackup(entry())
+        repeat(2) { vm.requestRestore() }
+        assertFalse("替换期间不能提示用户立刻重启", vm.uiState.value.backup.staged)
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.backup.staged)
+    }
+
+    @Test
+    fun failedCacheClearPreservesUsageAndReportsFailure() = runTest(testDispatcher) {
+        coEvery { repo.clearImageCache() } returns Result.failure(Exception("disk error"))
+        val vm = SettingsViewModel(repo, backup, noticed)
+        advanceUntilIdle()
+        vm.clearImageCache()
+        advanceUntilIdle()
+        val state = vm.uiState.value
+        assertEquals(1024L, state.storage.imageCacheBytes)
+        assertEquals(SettingsNotice.Section.STORAGE, state.notice?.section)
+        assertTrue(state.notice!!.text.contains("失败"))
+    }
+
+    @Test
+    fun repeatedConfirmCannotRearmOrChangeTargetWhileRestoring() = runTest(testDispatcher) {
+        val picked = entry()
+        coEvery { backup.stageRestore(picked) } returns LibraryBackup.Restore.Staged(2, 0, 0)
+        val vm = SettingsViewModel(repo, backup, noticed)
+        vm.selectBackup(picked)
+        repeat(3) { vm.requestRestore() }
+        assertTrue(vm.uiState.value.backup.busy)
+        assertFalse(vm.uiState.value.backup.armed)
+        vm.selectBackup(picked.copy(liveCount = 18))
+        assertEquals(picked, vm.uiState.value.backup.selected)
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.backup.armed)
+        coVerify(exactly = 1) { backup.stageRestore(picked) }
+    }
+
+    @Test
     fun `进入设置页一次读齐三块内容`() = runTest(testDispatcher) {
         stubLoad()
         coEvery { repo.countReviewPending() } returns Result.success(3)
