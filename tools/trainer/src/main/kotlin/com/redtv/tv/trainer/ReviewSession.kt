@@ -22,9 +22,6 @@ enum class Action(val key: String, val verdict: Verdict?) {
         SKIP -> "跳过"
     }
 
-    /** 跳过要写进队列尾；其余五种都算"已裁" */
-    val countsAsRuled: Boolean get() = this != SKIP
-
     companion object {
         fun ofKey(key: String): Action? = values().firstOrNull { it.key == key }
     }
@@ -203,8 +200,6 @@ class ReviewSession(
             clear = built.suspects == 0 && left + dropped.size == 0 && rec.debt.isEmpty() && gateGreen
         )
     }
-
-    fun isClear(): Boolean = panel().clear
 
     /** §9.1 的自证 note：改判时"当初为什么裁它"要留在同一行里；通道标识说明这一分的证据来自哪一路 */
     fun noteOf(c: Candidate): String = buildString {

@@ -68,28 +68,6 @@ interface VideoDao {
     @Query("SELECT * FROM tb_video WHERE dedup_key IN (:keys)")
     suspend fun findByDedupKeys(keys: List<String>): List<VideoEntity>
 
-    @Query(
-        """
-        SELECT * FROM tb_video
-        WHERE deleted = 0
-          AND (
-              dedup_key = :dedupKey
-              OR (
-                   title = :title
-                   AND IFNULL(year, '##NULL##') = IFNULL(:year, '##NULL##')
-                   AND IFNULL(description, '') = IFNULL(:description, '')
-              )
-          )
-        LIMIT 1
-        """
-    )
-    suspend fun findExistingByDedupOrTitle(
-        dedupKey: String,
-        title: String,
-        year: String?,
-        description: String?
-    ): VideoEntity?
-
     /** 形态闸门用：同归一剧名下是否已有"多集形态"的活条目（集数取活线路最大集序号） */
     @Query("""SELECT COUNT(*) FROM tb_video v
         WHERE v.deleted = 0 AND v.dedup_key LIKE :titlePrefix ESCAPE '\'

@@ -27,7 +27,7 @@
 | androidx.lifecycle:lifecycle-runtime-compose | 2.7.0 | app 直接声明 | `files-2.1/androidx.lifecycle/lifecycle-runtime-compose/2.7.0` |
 | androidx.navigation:navigation-compose | 2.7.7 | app 直接声明 | `files-2.1/androidx.navigation/navigation-compose/2.7.7` |
 | io.coil-kt:coil-compose | 2.4.0 | app 直接声明（2.5.0 亦缓存，未采用） | `files-2.1/io.coil-kt/coil-compose/2.4.0` |
-| androidx.paging:paging-runtime-ktx | 3.2.1 | app 直接声明 | `files-2.1/androidx.paging/paging-runtime-ktx/3.2.1` |
+| androidx.paging:paging-common | 3.2.1 | paging-compose 传递引入 | `files-2.1/androidx.paging/paging-common/3.2.1` |
 | androidx.paging:paging-compose | 3.2.1 | app 直接声明 | `files-2.1/androidx.paging/paging-compose/3.2.1` |
 | androidx.media3:media3-exoplayer | 1.3.1 | app 直接声明；本次由 1.2.1 升级 | `files-2.1/androidx.media3/media3-exoplayer/1.3.1` |
 | androidx.media3:media3-exoplayer-hls | 1.3.1 | app 直接声明；本次由 1.2.1 升级 | `files-2.1/androidx.media3/media3-exoplayer-hls/1.3.1` |
@@ -36,10 +36,10 @@
 | androidx.room:room-runtime | 2.6.1 | `core/data/build.gradle.kts:65` api 声明，app 传递入锁；缓存仅此版本 | `files-2.1/androidx.room/room-runtime/2.6.1` |
 | androidx.room:room-ktx | 2.6.1 | `core/data/build.gradle.kts:66` api 声明，app 传递入锁；缓存仅此版本 | `files-2.1/androidx.room/room-ktx/2.6.1` |
 | androidx.room:room-compiler | 2.6.1 | `core/data/build.gradle.kts:67` ksp 声明；缓存仅此版本 | `files-2.1/androidx.room/room-compiler/2.6.1` |
-| com.squareup.okhttp3:okhttp | 4.12.0 | app 直接声明 | `files-2.1/com.squareup.okhttp3/okhttp/4.12.0` |
-| org.jetbrains.kotlinx:kotlinx-serialization-json | 1.6.2 | app 直接声明 | `files-2.1/org.jetbrains.kotlinx/kotlinx-serialization-json/1.6.2` |
+| com.squareup.okhttp3:okhttp | 4.12.0 | core:util api | `files-2.1/com.squareup.okhttp3/okhttp/4.12.0` |
+| org.jetbrains.kotlinx:kotlinx-serialization-json | 1.6.2 | core:spider implementation | `files-2.1/org.jetbrains.kotlinx/kotlinx-serialization-json/1.6.2` |
 | androidx.work:work-runtime-ktx | 2.9.0 | app 直接声明（2.8.1 亦缓存，未采用） | `files-2.1/androidx.work/work-runtime-ktx/2.9.0` |
-| com.github.houbb:opencc4j | 1.8.0 | app 直接声明 | `files-2.1/com.github.houbb/opencc4j/1.8.0` |
+| com.github.houbb:opencc4j | 1.8.0 | core:common api | `files-2.1/com.github.houbb/opencc4j/1.8.0` |
 | com.microsoft.onnxruntime:onnxruntime-android | 1.20.0 | `core/spider/build.gradle.kts:62` implementation，app 传递入锁 | `files-2.1/com.microsoft.onnxruntime/onnxruntime-android/1.20.0` |
 | com.microsoft.onnxruntime:onnxruntime | 1.20.0 | tools:trainer 桌面版（与 android 变体不同坐标） | `files-2.1/com.microsoft.onnxruntime/onnxruntime/1.20.0` |
 | com.google.guava:guava | app：31.1-android → 32.1.3-android；core:spider 测试、core:data KSP：31.1-jre | app 的升级来自 media3-common 1.3.1 传递；两处 JVM 声明未跟随，仍解析 31.1-jre | `files-2.1/com.google.guava/guava/32.1.3-android`；`files-2.1/com.google.guava/guava/31.1-jre` 亦缓存 |

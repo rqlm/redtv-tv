@@ -5,8 +5,6 @@ import java.io.File
 import java.sql.Connection
 import java.sql.DriverManager
 
-data class PulledFile(val file: File, val bytes: Int, val sha256: String)
-
 data class DeviceLibrary(
     val dir: File,
     val db: File,

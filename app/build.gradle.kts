@@ -147,10 +147,7 @@ dependencies {
 
     implementation(libs.io.coil.kt.coil.compose)
 
-    // 首页「全部影视」目录分页：只取 runtime + compose，不加 room-paging
-    // （目录的序/滤/计数由全量 id 列表权威决定，PagingSource 只按窗口回表取卡面，
-    //   不需要 PagingSource.Factory / invalidate 那一套，见 docs/superpowers/specs/2026-10-22-home-catalog-paging-design.md §4）
-    implementation(libs.androidx.paging.runtime.ktx)
+    // paging-compose 提供 UI 与 paging-common。目录分页没有使用 RecyclerView 或 LiveData 适配器。
     implementation(libs.androidx.paging.compose)
 
     implementation(libs.androidx.media3.exoplayer)
@@ -159,15 +156,8 @@ dependencies {
 
     // Room 已随 :core:data 拆出（runtime/ktx 经其 api 传递可见），app 不再直接声明与处理
 
-    // OkHttp for CMS fetching
-    implementation(libs.com.squareup.okhttp3.okhttp)
-    implementation(libs.org.jetbrains.kotlinx.kotlinx.serialization.json)
-
     // WorkManager for scheduled tasks
     implementation(libs.androidx.work.runtime.ktx)
-
-    // opencc4j for traditional-simplified conversion
-    implementation(libs.com.github.houbb.opencc4j)
 
     // ONNX Runtime 随 MOD-1 推理一起归属 :core:spider，app 运行期经该模块传递获得原生库
 
