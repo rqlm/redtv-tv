@@ -112,7 +112,7 @@ def collect(history, reviews, works, cohorts, confirmations):
     return rows, blocked, suspect_texts
 
 
-def add_plots(rows, reviews, files):
+def add_plots(rows, reviews, files, uncertain_pages, uncertain_texts):
     web, links = files
     approved = index(links, "page_id\tline\tsha256")
     by_line = {str(s.origin): s for s in rows if s.source != "history"}
@@ -121,6 +121,8 @@ def add_plots(rows, reviews, files):
         page = plot["page_id"]
         if page not in approved:
             continue
+        if page in uncertain_pages or plot["clean"] in uncertain_texts:
+            raise ValueError(f"外部剧情 {page} 命中年份待核表，只供排除，不能导入训练")
         line, fingerprint = approved.pop(page)
         base = by_line.get(line)
         if (not base or base.source in TEST or not fingerprint or plot["line"] != line
@@ -134,16 +136,24 @@ def add_plots(rows, reviews, files):
     return provenance
 
 
-def seen_examples(args):
+def seen_examples(args, reviews):
     # 即使当前台账已经删行、改名，原先可见的简介仍属开发数据。
     prior = audit(args.seen_labels, args.asset, args.snapshot, [])
     works = {work(r.ruling.title, r.ruling.year) for r in prior}
     texts = {t for r in prior for t in r.texts}
+    seen_ids = {int(r.ruling.video_id) for r in prior if r.ruling.video_id.isdecimal()}
     for path in args.seen_library:
-        for (_, title, year), raw in read_library(path).items():
+        for (video_id, title, year), raw in read_library(path).items():
+            if video_id.isdecimal():
+                seen_ids.add(int(video_id))
             if title:
                 works.add(work(title, year))
             texts.add(corpus_cell(clean("", raw, MOD1_MAX_CHARS, False)[0]))
+    # 同编号换名换简介仍属已见，冻结台账里的前导零不改变编号。
+    for review in reviews:
+        r = review.ruling
+        if r.video_id.isdecimal() and int(r.video_id) in seen_ids:
+            works.add(work(r.title, r.year))
     for archive, mapping in args.prior_history:
         for row in historical_samples(read_history(archive), mapping):
             works.add(row.work)
@@ -151,11 +161,18 @@ def seen_examples(args):
     exposed = set(args.seen_web)
     if args.confirmed_plots:
         exposed.add(args.confirmed_plots[0])
-    for path in exposed:
-        for row in read_plots(path):
-            works.add(work(row["title"], row["year"]))
-            texts.add(corpus_cell(clean("", row["plot"], MOD1_MAX_CHARS, False)[0]))
-    return works, texts
+    uncertain_pages, uncertain_texts = set(), set()
+    for paths, uncertain in ((exposed, False), (set(args.seen_web_uncertain), True)):
+        for path in paths:
+            for row in read_plots(path, allow_missing_year=uncertain):
+                # 年份待核的整张表只用于排除，即使填写了年份也要跨年匹配。
+                works.add(work(row["title"], "" if uncertain else row["year"]))
+                text = corpus_cell(clean("", row["plot"], MOD1_MAX_CHARS, False)[0])
+                texts.add(text)
+                if uncertain:
+                    uncertain_pages.add(row["page_id"])
+                    uncertain_texts.add(text)
+    return works, texts, uncertain_pages, uncertain_texts
 
 
 def partition(rows, blocked, suspect_texts, seen_works, seen_texts):
@@ -224,8 +241,12 @@ def build(args):
     cohorts = index(args.cohorts, "id\tsha256\tcohort")
     confirmed = index(args.confirmed_identities, "line\tsha256") if args.confirmed_identities else {}
     selected = collect(history, reviews, args.works, cohorts, confirmed.copy())
-    plots = add_plots(selected[0], reviews, args.confirmed_plots) if args.confirmed_plots else {}
-    seen_works, seen_texts = seen_examples(args)
+    if args.confirmed_plots and any(p.samefile(args.confirmed_plots[0]) for p in args.seen_web_uncertain):
+        raise ValueError("年份待核表只供排除，不能导入训练")
+    seen_works, seen_texts, uncertain_pages, uncertain_texts = seen_examples(args, reviews)
+    plots = {}
+    if args.confirmed_plots:
+        plots = add_plots(selected[0], reviews, args.confirmed_plots, uncertain_pages, uncertain_texts)
     parts, replaced, quarantined = partition(*selected, seen_works, seen_texts)
     meta = dict(split_seed=SEED, sources={}, origins={}, replaced=replaced, quarantined=quarantined,
                 confirmed_lines=sorted(map(int, confirmed)), web_plots=plots)
@@ -262,6 +283,8 @@ def main():
                         help="外部剧情原表与用户核实的作品匹配，仅供训练")
     parser.add_argument("--seen-library", type=Path, action="append", default=[], help="已见旧片库，可重复")
     parser.add_argument("--seen-web", type=Path, action="append", default=[], help="已见外部剧情表，可重复")
+    parser.add_argument("--seen-web-uncertain", type=Path, action="append", default=[],
+                        help="已见年份待核表，按任意年份同名或同文排除，可重复")
     parser.add_argument("--prior-history", type=Path, nargs=2, action="append", default=[],
                         metavar=("ARCHIVE", "WORKS"), help="其他已见轮次的语料目录与作品索引，可重复")
     try:

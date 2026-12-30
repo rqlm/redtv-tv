@@ -144,9 +144,10 @@ def audit(labels: Path, asset: Path, snapshot: Path, history: list[Historical]) 
         else:
             status = "verified"
         ids = tuple(i for text in texts for i in by_text[text])
-        # 桌面新增行固定写「未比」。仅允许人工核对身份，不能凭前缀、单库或模型分数放行。
+        # 桌面新增行写「未比」。用户逐条确认只适用于这个标记。
         check = None
-        if (status == "unverified" and r.verdict in BINARY and r.labeled_at.strip()
+        if (status == "unverified" and r.match == "未比"
+                and r.verdict in BINARY and r.labeled_at.strip()
                 and descriptions[0] == descriptions[1]):
             evidence = [r.line, r.pool, r.video_id, r.title, r.year, r.match, r.verdict,
                         r.labeled_at, descriptions[0]]

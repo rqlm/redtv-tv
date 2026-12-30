@@ -15,15 +15,16 @@ REQUIRED = "title year plot page_id revision_id source_url attribution license l
 OPTIONAL = "kind source_title revision_utc fetched_utc section category_hint year_evidence".split()
 
 
-def read_plots(path):
+def read_plots(path, *, allow_missing_year=False):
     pages = set()
     with path.open(encoding="utf-8-sig", newline="") as f:
         for n, row in enumerate(csv.DictReader(f, delimiter="\t"), 2):
-            if None in row or not all((row.get(k) or "").strip() for k in REQUIRED):
+            if None in row or not all((row.get(k) or "").strip() for k in REQUIRED if k != "year"):
                 raise ValueError(f"外部剧情第 {n} 行缺少来源、许可或内容")
-            page = row["page_id"]
+            page, year = row["page_id"], row.get("year")
             if (not page.isdecimal() or str(int(page)) != page or page in pages
-                    or not work(row["title"], row["year"])[1]):
+                    or year is None or (not work(row["title"], year)[1]
+                                        and not (allow_missing_year and not year.strip()))):
                 raise ValueError(f"外部剧情第 {n} 行编号重复或身份字段无效")
             pages.add(page)
             yield {k: row.get(k, "") for k in REQUIRED + OPTIONAL}

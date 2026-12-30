@@ -115,6 +115,37 @@ class CandidateTest(unittest.TestCase):
         self.assertIn("已见", self.build().stderr)
         self.assertFalse(self.out.exists())
 
+    def test_unresolved_frozen_id_blocks_renamed_holdouts_only(self):
+        self.prepare()
+        seen = self.root / "seen.tsv"
+        for video_id in (16, 17, "016", "0017"):
+            with self.subTest(video_id=video_id):
+                seen.write_text(HEADER + ledger_row(video_id, "旧名"), encoding="utf-8")
+                out = f"renamed-{video_id}"
+                self.assertIn("已见", self.build(out).stderr)
+                self.assertFalse((self.root / out).exists())
+        # 不同编号的同名翻拍可独立评测。已见编号仍可用于开发。
+        seen.write_text(HEADER + ledger_row(77, "新正", year="1980") + ledger_row(11, "旧名"),
+                        encoding="utf-8")
+        result = self.build()
+        self.assertEqual(0, result.returncode, result.stderr)
+        manifest = json.loads((self.out / "split.json").read_text(encoding="utf-8"))
+        self.assertIn("hard-train", [manifest["sources"][str(i)] for i in manifest["train"]])
+
+    def test_seen_library_id_blocks_renamed_and_rewritten_holdouts_only(self):
+        self.prepare()
+        library(self.root / "old.db", [(16, "旧名", 1980, "旧简介" * 20)])
+        result = self.build("new", "--seen-library", "old.db")
+        self.assertIn("已见", result.stderr)
+        self.assertFalse(self.out.exists())
+
+        library(self.root / "other.db", [(77, "新正", 1980, "翻拍前" * 20),
+                                         (11, "开发旧名", 1991, "原简介" * 20)])
+        result = self.build("other", "--seen-library", "other.db")
+        self.assertEqual(0, result.returncode, result.stderr)
+        manifest = json.loads((self.root / "other/split.json").read_text(encoding="utf-8"))
+        self.assertIn("hard-train", [manifest["sources"][str(i)] for i in manifest["train"]])
+
     def test_seen_text_in_frozen_ledger_survives_a_title_change(self):
         self.prepare()
         with (self.root / "seen.tsv").open("a", encoding="utf-8") as f:
@@ -158,6 +189,54 @@ class CandidateTest(unittest.TestCase):
         result = self.build("stale", "--confirmed-identities", "checked.tsv")
         self.assertIn("身份", result.stderr)
         self.assertFalse((self.root / "stale").exists())
+
+    def test_only_unchecked_marker_can_be_confirmed(self):
+        from review_audit import audit, report
+        self.prepare()
+        labels = self.root / "labels.tsv"
+        original = labels.read_text(encoding="utf-8")
+        for marker in ("未比", "不同", "总表无", "未知", ""):
+            with self.subTest(marker=marker):
+                labels.write_text(original.replace("新正\t2001\t同", f"新正\t2001\t{marker}"), encoding="utf-8")
+                out = f"check-{marker}"
+                self.assertIn("身份", self.build(out).stderr)
+                self.assertFalse((self.root / out).exists())
+                rows = audit(labels, self.root / "a.db", self.root / "s.db", [])
+                hints = report(rows, [])
+                # 也试用旧版对任意标记发放的指纹，避免只在输出里隐藏它。
+                old_check = digest(json.dumps([7, "C", "16", "新正", "2001", marker, "keep",
+                                               "2026-10-12T18:16", "新正" * 20], ensure_ascii=False))
+                (self.root / "checked.tsv").write_text(f"line\tsha256\n7\t{old_check}\n", encoding="utf-8")
+                result = self.build(out, "--confirmed-identities", "checked.tsv")
+                if marker == "未比":
+                    self.assertEqual(old_check, hints["identity_checks"]["7"])
+                    self.assertEqual(digest("新正" * 20), hints["text_sha256"]["7"])
+                    self.assertEqual(0, result.returncode, result.stderr)
+                else:
+                    self.assertIn("身份", result.stderr)
+                    self.assertNotIn("7", hints["identity_checks"])
+                    self.assertNotIn("7", hints["text_sha256"])
+                    self.assertFalse((self.root / out).exists())
+
+    def test_isolated_markers_do_not_issue_web_links(self):
+        from review_audit import audit
+        from web_pool import screen
+        self.prepare()
+        self.write_uncertain("plot.tsv", "困难", "2001", "网上剧情" * 10)
+        labels = self.root / "labels.tsv"
+        original = labels.read_text(encoding="utf-8")
+        for marker in ("同", "未比", "不同", "总表无", "未知", ""):
+            with self.subTest(marker=marker):
+                labels.write_text(original.replace("困难\t2001\t同", f"困难\t2001\t{marker}"), encoding="utf-8")
+                rows = audit(labels, self.root / "a.db", self.root / "s.db", [])
+                plot, = screen(self.root / "plot.tsv", rows, set(), set())
+                if marker in {"同", "未比"}:
+                    self.assertEqual("linked", plot["bucket"])
+                    self.assertTrue(plot["link_sha256"])
+                else:
+                    self.assertEqual("seen", plot["bucket"])
+                    self.assertEqual("", plot["link_sha256"])
+                    self.assertEqual("", plot["line"])
 
     def test_fresh_text_for_a_historical_work_is_not_independent(self):
         self.current[16] = ("旧9", "keep", "同", "新正" * 20)
@@ -245,6 +324,93 @@ class CandidateTest(unittest.TestCase):
         result = self.build("new", "--seen-web", "web.tsv")
         self.assertIn("已见", result.stderr)
         self.assertFalse(self.out.exists())
+
+    def write_uncertain(self, path, title, year, plot, /, **overrides):
+        fields = ("title year plot kind source_title source_url page_id revision_id revision_utc "
+                  "fetched_utc section category_hint year_evidence attribution license license_url changes").split()
+        with (self.root / path).open("w", encoding="utf-8-sig", newline="") as f:
+            writer = csv.DictWriter(f, fieldnames=fields, delimiter="\t")
+            writer.writeheader()
+            row = dict(title=title, year=year, plot=plot, page_id=77, revision_id=88,
+                       source_url="https://example.org/77", attribution="作者", license="CC BY-SA 4.0",
+                       license_url="https://example.org/license", changes="提取剧情")
+            writer.writerow(row | overrides)
+
+    def test_uncertain_web_blocks_all_years_and_cleaned_text_even_after_renaming(self):
+        self.prepare()
+        for n, (title, year, plot) in enumerate([
+            ("新·正", "", "另一版本" * 10),
+            ("新负", "1948", "另一个版本" * 10),
+            ("网上旧名", "", "<p>" + "新负" * 20 + "</p>"),
+        ]):
+            with self.subTest(title=title):
+                self.write_uncertain("year_uncertain.tsv", title, year, plot)
+                out = f"excluded-{n}"
+                result = self.build(out, "--seen-web-uncertain", "year_uncertain.tsv")
+                self.assertIn("已见", result.stderr)
+                self.assertFalse((self.root / out).exists())
+
+    def test_uncertain_web_only_excludes_and_keeps_other_holdouts(self):
+        self.prepare()
+        self.write_uncertain("first.tsv", "困难", "", "只见过的剧情" * 10)
+        self.write_uncertain("next.tsv", "网上新作", "2002", "另一段剧情" * 10)
+        args = ("--seen-web-uncertain", "first.tsv", "--seen-web-uncertain", "next.tsv")
+        result = self.build("new", *args)
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(0, self.build("control").returncode)
+        self.assertEqual((self.root / "control/corpus.tsv").read_bytes(), (self.out / "corpus.tsv").read_bytes())
+        manifest = json.loads((self.out / "split.json").read_text(encoding="utf-8"))
+        self.assertEqual({}, manifest["web_plots"])
+        self.write_uncertain("first.tsv", "新正", "", "只见过的剧情" * 10)
+        self.assertIn("已见", self.build("repeated", *args).stderr)
+        self.assertFalse((self.root / "repeated").exists())
+
+    def test_uncertain_web_keeps_required_source_content_and_strict_regular_years(self):
+        self.prepare()
+        self.write_uncertain("missing.tsv", "网上新作", "", "待核剧情" * 10)
+        self.assertIn("外部剧情", self.build("strict", "--seen-web", "missing.tsv").stderr)
+        self.assertFalse((self.root / "strict").exists())
+        for field in ("plot", "source_url", "license", "attribution", "changes"):
+            with self.subTest(field=field):
+                # 使用真实表头，除年份和当前字段外，必填列均有值。
+                self.write_uncertain("bad.tsv", "网上新作", "", "待核剧情" * 10, **{field: ""})
+                result = self.build(field, "--seen-web-uncertain", "bad.tsv")
+                self.assertIn("缺少来源、许可或内容", result.stderr)
+                self.assertFalse((self.root / field).exists())
+
+    def test_uncertain_web_cannot_also_be_confirmed_as_training_input(self):
+        linked = self.screen()[0]
+        (self.root / "links.tsv").write_text(
+            "page_id\tline\tsha256\n1\t9\t" + linked["link_sha256"] + "\n", encoding="utf-8")
+        result = self.build("new", "--seen-web-uncertain", str(self.root / "web.tsv"),
+                            "--confirmed-plots", "web.tsv", "links.tsv")
+        self.assertIn("年份待核", result.stderr)
+        self.assertFalse(self.out.exists())
+
+    def test_uncertain_web_excludes_selected_copies_extracts_page_and_clean_text(self):
+        linked = self.screen()[0]
+        (self.root / "links.tsv").write_text(
+            "page_id\tline\tsha256\n1\t9\t" + linked["link_sha256"] + "\n", encoding="utf-8")
+        web = (self.root / "web.tsv").read_bytes()
+        (self.root / "copy.tsv").write_bytes(web)
+        (self.root / "extract.tsv").write_bytes(b"".join(web.splitlines(keepends=True)[:2]))
+        self.write_uncertain("page.tsv", "旧标题", "", "修订之前" * 10, page_id=1)
+        self.write_uncertain("text.tsv", "另一页面", "1981", "<p>" + linked["plot"] + "</p>")
+        args = ("--confirmed-plots", "web.tsv", "links.tsv")
+        for case in ("copy", "extract", "page", "text"):
+            with self.subTest(case=case):
+                result = self.build(case, "--seen-web-uncertain", case + ".tsv", *args)
+                self.assertIn("年份待核", result.stderr)
+                self.assertFalse((self.root / case).exists())
+
+        # 待核表命中未选中的第 2 页，不影响第 1 页和对应台账。
+        self.write_uncertain("other.tsv", "困难", "", "从前未比对的剧情" * 6, page_id=2)
+        result = self.build("new", "--seen-web-uncertain", "other.tsv", *args)
+        self.assertEqual(0, result.returncode, result.stderr)
+        manifest = json.loads((self.out / "split.json").read_text(encoding="utf-8"))
+        self.assertEqual({"1"}, set(manifest["web_plots"]))
+        self.assertIn("web-train", [manifest["sources"][str(i)] for i in manifest["train"]])
+        self.assertIn("难" * 30, (self.out / "corpus.tsv").read_text(encoding="utf-8"))
 
     def test_only_explicitly_linked_web_plot_is_training_only_and_stale_link_fails(self):
         linked = self.screen()[0]

@@ -15,6 +15,7 @@ labels=docs/superpowers/specs/evidence/2026-10-12-mod1/labels.tsv
 asset=app/src/main/assets/redtv.db
 snap="$hist/q6/post-upgrade-20261031-0849.db"
 web=../.scratch/mod1-web-20261229/candidates.tsv
+uncertain=../.scratch/mod1-web-20261229/year_uncertain.tsv
 "$py" -B -X utf8 tools/mod1c/review_audit.py --labels "$labels" --asset "$asset" --snapshot "$snap" --history "$hist"
 "$py" -B -X utf8 tools/mod1c/web_pool.py --web "$web" --labels "$labels" --asset "$asset" --snapshot "$snap" --history "$hist" --archive "$hist/archive-round1" --out ../.scratch/new-screening
 HF_HUB_OFFLINE=1 "$py" -B -X utf8 -m unittest discover -s tools/mod1c -p 'test*.py'
@@ -23,6 +24,8 @@ HF_HUB_OFFLINE=1 "$py" -B -X utf8 -m unittest discover -s tools/mod1c -p 'test*.
 测试会在临时目录训练随机微型模型，验证导出、校准和不通过门槛时的退出码。不会读取真实训练源。词表按换行读取，不能用 `splitlines()` 拆开其中的 Unicode 分隔符。
 
 核对含墓碑。按 ID、题名、年份匹配两库，要求原文完全一致、有裁决时间、有效字符至少 30。清洗采用 `common.clean` 截取 384 个 UTF-16 单元后再用 `prep.corpus_cell` 归一空白。已落盘语料只归一空白。输出按台账原始行号列 `matches`、`conflicts`、`text_sha256` 和可供人工核实的 `identity_checks`，不输出简介或备注。
+
+满足上述条件的二分类裁决中，「同」按双库规则核实，仅「未比」可由用户逐条确认身份。「不同」「总表无」、未知或空白标记继续隔离，不提供身份指纹、选样文本指纹或网页关联凭据，旧版确认指纹也会被拒绝。
 
 外部原表为 UTF-8 TSV，必需列为 `title year plot page_id revision_id source_url attribution license license_url changes`，列间用制表符。保留来源原表、许可、署名和改编记录。处理后的 `screened.tsv` 中 `clean` 是截断和清洗后的文本。分桶不产生标签。
 
@@ -42,10 +45,15 @@ HF_HUB_OFFLINE=1 "$py" -B -X utf8 -m unittest discover -s tools/mod1c -p 'test*.
 | 输入 | 字段和约束 |
 |---|---|
 | works.tsv | `id title year sha256` 覆盖该轮全部旧语料 ID，逐条核实作品和四位年份，指纹取归一空白后的旧文本 |
-| seen-labels | 本次选样之前冻结的既有台账。另用 `--seen-library`、`--prior-history`、`--seen-web` 逐份传入所有已见片库、其他训练轮次和外部语料，可重复传参。遗漏的资料无法由脚本推知 |
+| seen-labels | 本次选样之前冻结的既有台账。另用 `--seen-library`、`--prior-history`、`--seen-web` 逐份传入所有已见片库、其他训练轮次和年份明确的外部语料，可重复传参。遗漏的资料无法由脚本推知 |
+| seen-web-uncertain | 年份存疑的外部原表，可重复传入。保留 year 列，允许年份留空，仍须填写来源、许可和剧情等必需字段 |
 | cohorts.tsv | `id sha256 cohort`，ID 为片库编号，取核对输出对应行的 `text_sha256`。普通独立集用 test，疑难非红独立集用 hard-test，困难训练负例用 hard-train |
 | 可选 checked.tsv | `line sha256` 仅填用户逐条确认过作品身份的台账行与 `identity_checks` 指纹。桌面新增记录写「未比」，不确认就隔离。改判、换行、正文变动后重核 |
 | 可选 links.tsv | `page_id line sha256` 仅填用户核实的外部剧情与已核实台账作品的对应关系，取 linked 行的 `link_sha256`。不含裁决列，不能用于测试。未确认时省略整组 `--confirmed-plots` |
+
+冻结台账和旧片库中的数字编号按数值比对。即使编号带前导零，或作品改名并更换简介，同编号仍只能用于开发。不同编号的同名异年翻拍可独立核对。
+
+`--seen-web-uncertain` 整表只供排除。即使某行填了年份，也按归一题名跨年排除独立集，改名但清洗同文同样排除。若 `--confirmed-plots` 选中的网页与待核表同 page_id 或清洗同文，写目录前即停止，复制文件或摘行也不能导入。未选中的重合网页不影响其他合格训练项。
 
 仅 `keep` 和 `notred` 参与二分类。另三类和身份存疑条目不转负例。先合并同作品或同文的传递关联，再整组分区。同作品同文的已核裁决可替代候选中的历史标签，其他未消解冲突会报错。保留原语料不变。验证集每类至少 16 条，校准只从验证集抽 32 条。测试集必须有正例和预先冻结的疑难非红，任何关联已见材料的测试项都会中止生成。
 
@@ -55,6 +63,7 @@ HF_HUB_OFFLINE=1 "$py" -B -X utf8 -m unittest discover -s tools/mod1c -p 'test*.
 "$py" -B -X utf8 tools/mod1c/candidates.py --history "$hist" --works "$frozen/works.tsv" \
   --asset "$frozen/asset.db" --snapshot "$frozen/device.db" --labels "$frozen/labels.tsv" \
   --seen-labels "$frozen/before.tsv" --seen-library "$snap" --seen-web "$web" \
+  --seen-web-uncertain "$uncertain" \
   --prior-history "$hist/archive-round1" "$frozen/round1-works.tsv" \
   --cohorts "$frozen/cohorts.tsv" --confirmed-identities "$frozen/checked.tsv" \
   --confirmed-plots "$web" "$frozen/links.tsv" --out "$candidate" &&
