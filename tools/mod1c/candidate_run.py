@@ -2,9 +2,11 @@
 import argparse
 import json
 from pathlib import Path
+import sqlite3
 import sys
 
 from candidates import TEST
+from source_registry import verify_registry
 from common import MOD1_MAX_CHARS, tri_state
 from review_audit import read_history, sha
 
@@ -34,13 +36,18 @@ def metrics(labels, fits, sources):
                 passed=accuracy >= 0.98 and total["false_reject"] == 0 and rate <= 0.05)
 
 
-def load_candidate(root):
+def load_candidate(root, registry=None):
     manifest = (root / "split.json").read_text(encoding="utf-8")
     if sha(manifest) != (root / "split.sha256").read_text(encoding="ascii"):
         raise ValueError("切分清单已变动")
     split = json.loads(manifest)
     if sha((root / "corpus.tsv").read_text(encoding="utf-8")) != split.get("corpus_sha256"):
         raise ValueError("语料与冻结清单不一致")
+    if registry is None or not split.get("registry_sha256"):
+        raise ValueError("缺少本轮来源登记，请先核对清单并从登记来源构建候选")
+    _, _, digest = verify_registry(registry)
+    if split["registry_sha256"] != digest:
+        raise ValueError("来源登记表与候选冻结版本不一致")
     rows = read_history(root)  # 校验三分区和语料一一对应
     for row in rows:
         source = split["sources"][str(row.id)]
@@ -90,11 +97,11 @@ def compare(output, tok, corpus, split, calibration):
     return 0 if passed else 1
 
 
-def run(root: Path, base=None):
+def run(root: Path, base=None, *, registry=None):
     output = root / "run"
     if output.exists():
         raise FileExistsError("候选 run 已存在，拒绝重复训练或评测")
-    corpus, split = load_candidate(root)
+    corpus, split = load_candidate(root, registry)
 
     import export_onnx
     import make_parity_fixture
@@ -127,10 +134,11 @@ def run(root: Path, base=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
+    parser.add_argument("--source-registry", type=Path, help="构建时使用的已见来源登记表")
     args = parser.parse_args()
     try:
-        return run(args.root)
-    except (OSError, ValueError, KeyError) as exc:
+        return run(args.root, registry=args.source_registry)
+    except (OSError, ValueError, KeyError, sqlite3.Error) as exc:
         print(f"候选未验收。{exc}", file=sys.stderr)
         return 2
 

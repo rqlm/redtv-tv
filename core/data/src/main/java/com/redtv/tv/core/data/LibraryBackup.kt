@@ -19,6 +19,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 
 /**
@@ -49,7 +51,11 @@ class LibraryBackup(private val context: Context) {
         val verdict: RestoreVerdict
     )
 
-    data class Scan(val exportVolume: Volume?, val entries: List<Entry>)
+    data class Scan(
+        val exportVolume: Volume?,
+        val entries: List<Entry>,
+        val exportFailure: Failure? = null
+    )
 
     sealed interface Export {
         data class Saved(
@@ -75,11 +81,13 @@ class LibraryBackup(private val context: Context) {
     sealed interface Restore {
         data class Staged(val liveCount: Int, val progressCount: Int, val retagged: Int) : Restore
         data class Blocked(val verdict: RestoreVerdict) : Restore
+        object NotScheduled : Restore
+        object Cancelled : Restore
     }
 
     // ---- 导出 ----
 
-    suspend fun export(): Export = withContext(Dispatchers.IO) {
+    suspend fun export(target: Volume): Export = withContext(Dispatchers.IO) {
         // 导出和采集/回填读的是同一份库：拿不到写闸就按"片库还没准备好"回绝，绝不并发拷一份正在被写的库。
         // 闸必须在最外层拿、在 finally 里放：这条路径上提前 return 与异常都有好几条，漏一条就永久占死写闸
         if (!SpiderWriteGate.tryEnter()) {
@@ -93,26 +101,10 @@ class LibraryBackup(private val context: Context) {
             if (!dbFile.exists() || dbFile.length() <= 0L) {
                 return@withContext Export.Failed(Failure.LIBRARY_NOT_READY)
             }
-            // 空间预检先于动笔：写满盘会在 DurableCopy 中途抛 IOException，用户只看到笼统的失败，
-            // 而真正原因是 U 盘放不下。所需 = 主库 + WAL（checkpoint 后并回主文件）+ 余量。
-            // 余量按库大小取比例（P3-1）；落点遍历所有可写卷、取空间充足的那个（P3-2），
-            // 而不是只认第一个可写卷——其余分区有空间时不该白白放弃。
-            val requiredBytes = dbFile.length() +
-                File("${dbFile.path}-wal").length() +
-                LibraryBackupGate.exportSpaceMargin(dbFile.length())
-            val writable = candidateVolumes().filter { probeWritable(it.dir) }
-            val availables = writable.map { runCatching { it.dir.usableSpace }.getOrDefault(0L) }
-            val pick = LibraryBackupGate.pickWritableVolume(availables, requiredBytes)
-                ?: return@withContext Export.Failed(Failure.NO_TARGET)
-            val target = writable[pick]
-            // 上一次导出中途失败/断电留下的 .part 先收走：它们永远进不了恢复列表，只会白占 U 盘
+            val destination = destination(candidateVolumes(), target)
+            destination.failure?.let { return@withContext Export.Failed(it) }
             dropStaleParts(target.dir)
-            val availableBytes = availables[pick]
-            if (!LibraryBackupGate.spaceSufficient(requiredBytes, availableBytes)) {
-                Log.w(TAG, "U 盘空间不足：所需 $requiredBytes B，可用 $availableBytes B，落点 ${target.dir.path}")
-                return@withContext Export.Failed(Failure.NO_SPACE(requiredBytes, availableBytes))
-            }
-            val stamp = STAMP.format(Date())
+            val second = STAMP.format(Date())
             val outcome = runCatching {
                 val db = AppDatabase.getDatabase(context).openHelper.writableDatabase
                 // 反复试到水位线全部并回主文件为止：库被读事务占着时 checkpoint 返回 busy=1 而不是抛错，
@@ -124,31 +116,13 @@ class LibraryBackup(private val context: Context) {
                     probe = { db.checkpointVerified() }
                 )
                 if (!merged) throw IOException("WAL 未并回主文件，放弃本次导出")
-                val dest = File(target.dir, LibraryBackupGate.fileName(stamp))
-                // 先写 .part 再改名：拷到一半断电/U 盘被拔，留下的是一份残缺文件却顶着一个合法文件名，
-                // 下次会被当成可用的备份恢复
-                val part = File(target.dir, dest.name + PART_SUFFIX)
-                DurableCopy.copy(dbFile, part)
-                if (dest.exists()) dest.delete()
-                if (!part.renameTo(dest)) throw IOException("备份改名失败")
-                // 改名成功只说明"拷完了"，不说明"拷贝期间源库没被并发改写"。对 U 盘上的成品当场
-                // 跑一遍恢复侧同样的内容级复检；不过就改名留痕，绝不把一份看起来合法的坏备份交出去
-                val verdict = verifyExported(dest)
-                Log.i(TAG, "导出件自验：verdict=$verdict file=${dest.name}")
-                if (verdict != RestoreVerdict.OK) {
-                    val rejected = File(target.dir, "${dest.name}.rejected")
-                    // 改名不是删除：.rejected 不进恢复列表（stampOf 整串匹配），但证据留在盘上可查
-                    val renamed = runCatching { dest.renameTo(rejected) }.getOrDefault(false)
-                    if (!renamed) {
-                        Log.e(TAG, "导出件自验未通过且改名失败，保留原文件：${dest.path}")
-                    }
-                    throw IOException("导出件自验未通过：$verdict")
-                }
-                db.scalar(LibraryBackupGate.LIVE_COUNT_SQL) to
-                    db.scalar(LibraryBackupGate.PROGRESS_COUNT_SQL)
+                val live = db.scalar(LibraryBackupGate.LIVE_COUNT_SQL)
+                val progress = db.scalar(LibraryBackupGate.PROGRESS_COUNT_SQL)
+                val stamp = LibraryBackupPublisher.publish(dbFile, target.dir, second, ::verifyExported)
+                Export.Saved(target, stamp, live, progress)
             }
             outcome.fold(
-                onSuccess = { (live, progress) -> Export.Saved(target, stamp, live, progress) },
+                onSuccess = { it },
                 onFailure = {
                     Log.e(TAG, "导出片库失败", it)
                     Export.Failed(Failure.IO_ERROR)
@@ -161,7 +135,7 @@ class LibraryBackup(private val context: Context) {
 
     /**
      * 导出件当场自验：`.part` → 正式名只防"拷到一半"，防不了源库在拷贝过程中被并发 checkpoint/写坏。
-     * 对 **U 盘上的成品**重跑恢复侧同样的内容级探针：SQLite 头 → `PRAGMA integrity_check`
+     * 发布前对 **目标卷上的临时件**重跑恢复侧同样的内容级探针：SQLite 头 → `PRAGMA integrity_check`
      * → `identity_hash` 与本机库一致。坏库在 Android `SQLiteDatabase` 上是开库/查表当场抛异常，
      * 所以整段必须 `runCatching`：异常与 false 同等判不合格（[RestoreVerdict.CORRUPT]），
      * 由调用方改名 `.rejected` 留痕。
@@ -200,7 +174,7 @@ class LibraryBackup(private val context: Context) {
      * 只读打开 WAL 库会在旁边留下 `-wal`/`-shm`。这两份是**我们自己开库开出来的**暂挂文件，不是备份内容
      * （导出前已 checkpoint 并只拷主文件），与恢复侧同一口径当场收走——U 盘是要交到下一台机器手上的。
      *
-     * 只对刚由本次导出生成的成品调用：盘上来历不明的同名旁挂文件（有人整目录手抄过活的设备库）一律不碰，
+     * 只对刚由本次导出生成的临时件调用：盘上来历不明的同名旁挂文件（有人整目录手抄过活的设备库）一律不碰，
      * 那里面可能带着那次拷贝之后真正的新写入，删了等于替用户丢数据。列表侧 [inspect] 因此刻意不清理，
      * 见 `docs/route-d-library-backup.md` §4 的第 11 条。
      */
@@ -243,11 +217,17 @@ class LibraryBackup(private val context: Context) {
             .sortedByDescending { (file, _) -> file.name }
             .take(LibraryBackupGate.MAX_LISTED)
             .map { (file, volume) -> inspect(file, volume, expectedHash) }
-        Scan(volumes.firstOrNull { probeWritable(it.dir) }, entries)
+        val destination = destination(volumes)
+        Scan(destination.volume, entries, destination.failure)
     }
 
     private fun listBackups(dir: File): List<File> =
-        runCatching { dir.listFiles()?.filter { LibraryBackupGate.stampOf(it.name) != null } ?: emptyList() }
+        runCatching {
+            // 发布期间短暂存在的零字节占位文件（包括此时断电留下的）不能当作可恢复库。
+            dir.listFiles()?.filter {
+                LibraryBackupGate.stampOf(it.name) != null && it.isFile && it.length() > 0
+            }.orEmpty()
+        }
             .onFailure { Log.w(TAG, "读备份目录失败：${dir.path}", it) }
             .getOrDefault(emptyList())
 
@@ -297,30 +277,59 @@ class LibraryBackup(private val context: Context) {
 
     // ---- 恢复：暂存 ----
 
+    /** 取消与登记只能有一个先成功。登记开始后由带日期的 cancelPendingRestore 接管。 */
+    class RestoreRequest(private val onWriting: () -> Unit = {}) {
+        private val pending = java.util.concurrent.atomic.AtomicBoolean(true)
+
+        fun cancel(): Boolean = pending.compareAndSet(true, false)
+
+        fun beginCommit(): Boolean {
+            if (!pending.compareAndSet(true, false)) return false
+            onWriting()
+            return true
+        }
+
+        internal val cancelledBeforeCommit: Boolean get() = !pending.get()
+    }
+
     /**
      * 校验 + 改写设备号 + 记下待恢复，但**不碰本机正在用的库**。
      * 改写这一步是路线 A 踩出来的：换签名密钥（或换一台机器）后 ANDROID_ID 会变，
      * 旧设备号下的进度行会被"继续观看"的过滤条件整栏隔离掉。
      */
-    suspend fun stageRestore(entry: Entry): Restore = withContext(Dispatchers.IO) {
-        // 先把上一次的待恢复撤掉：这次失败就不该留一个下次开机悄悄生效的悬案
-        prefs().edit().remove(KEY_PENDING).apply()
-        val staged = File(context.filesDir, STAGING_NAME)
-        val copied = RestoreSourceCopy.copy(entry.file, staged)
-        if (!copied) {
-            Log.e(TAG, "备份拷不进暂存：${entry.file.path}")
-            return@withContext Restore.Blocked(RestoreVerdict.NOT_READABLE)
+    suspend fun stageRestore(entry: Entry, request: RestoreRequest = RestoreRequest()): Restore =
+        withContext(Dispatchers.IO) {
+            synchronized(restoreLock) { stageLocked(entry, request) }
         }
-        when (val gate = validateAndRetag(staged, DeviceId.get(context))) {
+
+    private fun stageLocked(entry: Entry, request: RestoreRequest): Restore {
+        if (request.cancelledBeforeCommit) return Restore.Cancelled
+        // 先同步撤销旧的待办，不能让旧标记在下一次开机指向这次尚未校验的副本。
+        if (!clearPending(null)) return Restore.NotScheduled
+        val staged = File(context.filesDir, STAGING_NAME)
+        if (!RestoreSourceCopy.copy(entry.file, staged)) {
+            Log.e(TAG, "备份拷不进暂存：${entry.file.path}")
+            return Restore.Blocked(RestoreVerdict.NOT_READABLE)
+        }
+        return when (val gate = validateAndRetag(staged, DeviceId.get(context))) {
             is Gate.Refuse -> {
                 RestoreSourceCopy.discard(staged)
                 Restore.Blocked(gate.verdict)
             }
-
             is Gate.Pass -> {
-                // 这里必须是 commit 不是 apply：界面紧接着就给老人"按【重启应用完成恢复】"的按钮，
-                // 一旦按下去进程就 exitProcess(0) 了，异步写的标记可能永远落不了盘，恢复就凭空消失
-                prefs().edit().putString(KEY_PENDING, staged.absolutePath).commit()
+                if (!request.beginCommit()) {
+                    RestoreSourceCopy.discard(staged)
+                    return Restore.Cancelled
+                }
+                // 必须等日期、路径一同落盘才能允许立即重启。
+                val saved = prefs().edit().putString(KEY_PENDING, staged.absolutePath)
+                    .putString(KEY_PENDING_STAMP, entry.stamp).remove(KEY_RESULT).commit()
+                if (!saved) {
+                    RestoreSourceCopy.discard(staged)
+                    clearPending(null)
+                    return Restore.NotScheduled
+                }
+                status.value = RestoreStatus(stamp = entry.stamp)
                 Restore.Staged(entry.liveCount, entry.progressCount, gate.retagged)
             }
         }
@@ -394,41 +403,65 @@ class LibraryBackup(private val context: Context) {
     }.onFailure { Log.w(TAG, "本机库指纹读取抛异常，调用方按'读不到'处理：${context.getDatabasePath(AppDatabase.DB_NAME).path}", it) }
         .getOrNull()
 
-    /** 有没有已经排好、等重启生效的恢复：设置页据此决定要不要显示"重启完成恢复"那一行 */
+    /** 旧版只有暂存路径，用空串表示日期未知。null 表示没有排队的恢复。 */
+    data class RestoreStatus(val stamp: String? = null, val notice: String? = null)
+
+    private val restoreLock = Any()
+    private val status by lazy {
+        val stamp = if (hasPendingRestore()) prefs().getString(KEY_PENDING_STAMP, null).orEmpty() else null
+        MutableStateFlow(RestoreStatus(stamp, prefs().getString(KEY_RESULT, null)))
+    }
+    val restoreStatus: StateFlow<RestoreStatus> get() = status
+
     fun hasPendingRestore(): Boolean = prefs().getString(KEY_PENDING, null) != null
 
-    // ---- 恢复：开库前替换 ----
+    /** commit 失败时偏好内存值也可能已经改变，不能再让盘上的旧请求找到可换入的文件。 */
+    private fun clearPending(notice: String?): Boolean {
+        val previous = status.value
+        val saved = prefs().edit().remove(KEY_PENDING).remove(KEY_PENDING_STAMP)
+            .putString(KEY_RESULT, notice).commit()
+        if (saved) {
+            status.value = RestoreStatus(notice = notice)
+            return true
+        }
+        val staged = File(context.filesDir, STAGING_NAME)
+        RestoreSourceCopy.discard(staged)
+        status.value = if (staged.exists()) {
+            previous.copy(notice = "无法撤销恢复，重启仍可能覆盖片库。请检查本机空间再取消。")
+        } else {
+            RestoreStatus(notice = "无法保存恢复状态，暂存件已移除。请检查本机空间后重新选择备份。")
+        }
+        return false
+    }
 
-    /**
-     * 必须在 Room 第一次开库之前同步调用（[com.redtv.tv.ServiceLocator.init] 的第一件事）。
-     *
-     * 暂存时那五道闸只管"暂存那一刻"；从暂存到下次开机之间，暂存件可能在盘上躺坏（断电、存储故障、
-     * 人为截断）。所以盖库前按**现在盘上的字节**再复检一遍（SQLite 头 / `PRAGMA integrity_check` /
-     * `identity_hash`），不通过就拒绝覆盖、一个字节都不动。
-     *
-     * 通过后原库只改名到 [LibrarySwap.BEFORE_NAME] 保留，不再 `delete()`：改名落位失败按原路复原，
-     * 新库落位成功才删这份退路。待恢复标记在拒绝/失败时保留，下次开机自己重试。
-     */
-    fun applyPendingRestore(): Boolean {
-        val path = prefs().getString(KEY_PENDING, null) ?: return false
-        val staged = File(path)
+    suspend fun cancelPendingRestore(stamp: String): Boolean = withContext(Dispatchers.IO) {
+        synchronized(restoreLock) {
+            if (status.value.stamp != stamp) return@synchronized false
+            val saved = clearPending(null)
+            if (saved) RestoreSourceCopy.discard(File(context.filesDir, STAGING_NAME))
+            saved
+        }
+    }
+
+    private fun reportRestore(message: String) {
+        prefs().edit().putString(KEY_RESULT, message).apply()
+        status.value = RestoreStatus(notice = message)
+    }
+
+    /** 必须在首次开 Room 前执行。先同步消费一次授权，重启和复检失败都不能再次触发换库。 */
+    fun applyPendingRestore(): Boolean = synchronized(restoreLock) {
         val target = context.getDatabasePath(AppDatabase.DB_NAME)
-        // 上次换库若死在两次改名之间（target 已挪走、新库还没落位），必须先把原库改回来。
-        // 顺序不能挪到 staged.exists() 之后：暂存件也丢了的时候，原库仍然得回到本机。
+        // 上次可能已消费标记，死在两次改名中间。即使没有待办也要把旧库和旁挂文件一起救回。
         if (LibrarySwap.recoverOrphanedBefore(target)) {
-            Log.w(TAG, "上次换库在两次改名之间中断，已把原库从 ${LibrarySwap.BEFORE_NAME} 改回")
+            Log.w(TAG, "上次换库被中断，已找回原库")
         }
-        if (!staged.exists()) {
-            Log.e(TAG, "待恢复的暂存文件不见了，放弃本次恢复")
-            prefs().edit().remove(KEY_PENDING).apply()
-            return false
-        }
-        if (staged.length() == 0L) {
-            // 空文件永远过不了内容复检；留着标记只会每次开机重试，设置页"待重启恢复"常驻
-            Log.e(TAG, "空暂存件不可能恢复成功，清标记")
-            File("${staged.path}-wal").delete()
-            File("${staged.path}-shm").delete()
-            prefs().edit().remove(KEY_PENDING).apply()
+        val path = prefs().getString(KEY_PENDING, null) ?: return false
+        val label = status.value.stamp?.takeIf { it.isNotEmpty() }
+            ?.let { "「${LibraryBackupGate.readableStamp(it)}」" } ?: "所选备份"
+        if (!clearPending("${label}的恢复未确认完成，请检查片库。不会自动重试。")) return false
+        val staged = File(context.filesDir, STAGING_NAME)
+        if (path != staged.absolutePath || !staged.isFile || staged.length() == 0L) {
+            reportRestore("${label}的暂存件缺失或无效，未换库。不会自动重试，请重新选择备份。")
             return false
         }
         val startAt = System.currentTimeMillis()
@@ -448,11 +481,8 @@ class LibraryBackup(private val context: Context) {
                         leftover.delete()
                     }
                 }
-                // 暂存件的回读可能留下 -shm/-wal，跟着主文件一起收走
-                staged.delete()
-                File("${staged.path}-wal").delete()
-                File("${staged.path}-shm").delete()
-                prefs().edit().remove(KEY_PENDING).apply()
+                RestoreSourceCopy.discard(staged)
+                reportRestore("已从${label}恢复片库和观看记录。")
                 // 换完库把开机迁移的 marker 抹掉，让它们在这份恢复来的库上补跑一遍——
                 // 与路线 A"卸载重装"后的语义一致（卸载本来就会清掉 marker）
                 resetMigrationMarkers()
@@ -467,20 +497,12 @@ class LibraryBackup(private val context: Context) {
                 true
             }
 
-            is LibrarySwap.Result.Refused -> {
-                Log.e(TAG, "片库恢复被拒绝：${outcome.why}；保留标记，下次开机重新复检")
+            is LibrarySwap.Result.Refused, is LibrarySwap.Result.Failed -> {
+                Log.e(TAG, "片库恢复未完成：$outcome")
                 runCatching { File("${target.path}.restoring").delete() }
-                // 只读打开暂存库可能在旁边留下 -wal/-shm，拒绝时一并收走
-                File("${staged.path}-wal").delete()
-                File("${staged.path}-shm").delete()
-                false
-            }
-
-            is LibrarySwap.Result.Failed -> {
-                Log.e(TAG, "片库恢复失败：${outcome.why}；保留标记，下次开机重试")
-                runCatching { File("${target.path}.restoring").delete() }
-                File("${staged.path}-wal").delete()
-                File("${staged.path}-shm").delete()
+                RestoreSourceCopy.discard(staged)
+                val reason = if (outcome is LibrarySwap.Result.Refused) "未通过复检" else "换库失败"
+                reportRestore("$label$reason。不会自动重试，请检查片库后重新选择备份。")
                 false
             }
         }
@@ -545,7 +567,7 @@ class LibraryBackup(private val context: Context) {
     private fun candidateVolumes(): List<Volume> {
         val out = ArrayList<Volume>()
         // getExternalFilesDirs 的 0 号是主外部存储，1 号往后才是可插拔卷（U 盘、移动硬盘）
-        val removable = runCatching { context.getExternalFilesDirs(null).filterNotNull().drop(1) }
+        val removable = runCatching { context.getExternalFilesDirs(null).drop(1).filterNotNull() }
             .getOrDefault(emptyList())
         if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
             removable.mapNotNull { volumeRootOf(it) }.forEach {
@@ -571,12 +593,27 @@ class LibraryBackup(private val context: Context) {
     private fun volumeRootOf(appDir: File): String? =
         appDir.absolutePath.substringBeforeLast("/Android/data/", "").takeIf { it.isNotEmpty() }
 
+    private fun destination(volumes: List<Volume>, requested: Volume? = null): LibraryBackupGate.Destination {
+        val db = context.getDatabasePath(AppDatabase.DB_NAME)
+        // checkpoint 之后 WAL 要并入主文件。扫描与动笔前按同一口径预留空间。
+        val size = db.length()
+        val required = if (size > 0) {
+            size + File("${db.path}-wal").length() + LibraryBackupGate.exportSpaceMargin(size)
+        } else 0L
+        return LibraryBackupGate.destination(volumes, required, requested) {
+            if (probeWritable(it.dir)) runCatching { it.dir.usableSpace }.getOrDefault(0L) else null
+        }
+    }
+
     /** mkdirs 成功不代表写得进去（只读挂载、权限没给），所以要真落一个探针文件 */
     private fun probeWritable(dir: File): Boolean = runCatching {
         if (!dir.exists() && !dir.mkdirs()) return@runCatching false
-        val probe = File(dir, ".probe")
-        probe.writeText("1")
-        probe.delete()
+        val probe = File.createTempFile(".redtv-", ".probe", dir)
+        try {
+            probe.writeText("1")
+        } finally {
+            probe.delete()
+        }
         true
     }.getOrDefault(false)
 
@@ -704,6 +741,8 @@ class LibraryBackup(private val context: Context) {
 
         /** 与 DeviceId 同一个 prefs 文件：恢复待办和设备号摆在一起，翻一处就看得全 */
         private const val KEY_PENDING = "pending_restore"
+        private const val KEY_PENDING_STAMP = "pending_restore_stamp"
+        private const val KEY_RESULT = "restore_result"
         private const val STAGING_NAME = "redtv-restore-staging.db"
         private const val PART_SUFFIX = ".part"
 
@@ -714,7 +753,7 @@ class LibraryBackup(private val context: Context) {
         /** 导出空间余量改由 LibraryBackupGate.exportSpaceMargin 按库大小比例计算（P3-1），
          *  此处不再保留固定常量，避免与比例口径分叉。 */
 
-        private val STAMP = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US)
+        private val STAMP = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US)
         private val SQLITE_MAGIC = "SQLite format 3".toByteArray() + 0.toByte()
     }
 }

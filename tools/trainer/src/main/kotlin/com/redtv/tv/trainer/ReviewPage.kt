@@ -86,37 +86,57 @@ object ReviewPage {
      * 取回后仍走 `encodeURIComponent` 上行）。
      */
     fun searchHits(hits: List<SearchHit>): String = "<table>" + hits.joinToString("") { h ->
+        val action = if (h.inQueue) "已在队列" else pullButton(h.key, if (h.verdict == null) "拉回" else "拉回重裁")
         "<tr><td>${esc(h.title)}</td><td>${esc(h.year ?: "缺失")}</td>" +
-            "<td>${h.verdict?.wire ?: "未裁"}</td>" +
-            "<td><a href=\"#\" data-key=\"${esc(h.key)}\" " +
-            "onclick=\"pull(this.getAttribute('data-key'))\">拉回重裁</a></td></tr>"
+            "<td>${h.verdict?.wire ?: "未裁"}</td><td>$action</td></tr>"
     } + "</table>"
 
-    fun panel(p: Panel): String = buildString {
+    private fun pullButton(key: String, label: String) =
+        "<button type=\"button\" data-key=\"${esc(key)}\" onclick=\"pull(this.getAttribute('data-key'))\">$label</button>"
+
+    fun panel(p: Panel, canRetrain: Boolean = true): String = buildString {
         append("<div class=\"panel\">")
         append("<span>存疑 ").append(p.suspects).append("</span>")
         append("<span>未裁 ").append(p.unruled).append("</span>")
+        p.deferred.firstOrNull()?.let { key ->
+            append("<span>稍后处理 ").append(p.deferred.size).append(" ")
+            append(pullButton(key, "继续处理")).append("</span>")
+        }
         append("<span>清退欠账 ").append(p.debt).append("</span>")
         append("<span>待装机生效 ").append(p.pendingInstall).append("</span>")
         append("<span>已生效 ").append(p.effective).append("</span>")
         append("<span>资产活/设备已清 ").append(p.assetLiveDevicePurged).append("</span>")
-        append("<span>开窗时旧词表最近一次回测 ").append(if (p.gateGreen) "绿" else "红").append("</span>")
+        append("<span>保留的旧词表 · ").append(p.gate.label).append("</span>")
+        append("<span>ONNX 候选模型须单独验收，本页未验收</span>")
         append("<span class=\"").append(if (p.clear) "ok" else "no").append("\">")
         append(if (p.clear) "可以收工" else "还没清零").append("</span>")
+        if (!canRetrain) {
+            append("</div>")
+            return@buildString
+        }
         append("<span class=\"retrain\">")
         append("<button type=\"button\" ")
         append(if (p.retrainReady) "" else "disabled ")
         append("onclick=\"post('/retrain','')\">重训 + 回测</button>")
+        append(progressControls)
         if (!p.retrainReady) {
-            append("<span class=\"hint\">前置四条：存疑 0、未裁 0、清退欠账 0、队列为空（回测绿不是前置）</span>")
+            append("<span class=\"hint\">重训前请清空存疑、未裁和队列，清退欠账须为 0，派生表须与台账一致。</span>")
         }
         append("</span>")
         append("</div>")
     }
 
+    private const val progressControls =
+        "<span id=\"retrain-status\" role=\"status\" aria-live=\"polite\"></span>" +
+            "<button type=\"button\" id=\"cancel-prep\" hidden>取消准备</button>" +
+            "<button type=\"button\" id=\"check-progress\" hidden>重新核对进度</button>"
+
+    fun running(view: Long): String =
+        page("<div class=\"panel\" data-view=\"$view\" data-running>$progressControls</div>")
+
     fun page(body: String): String = """
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><title>MOD-1 人工裁决</title>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MOD-1 人工裁决</title>
 <meta http-equiv="Content-Security-Policy" content="$CSP">
 <style>
 body{font-family:sans-serif;margin:16px;background:#fafafa;color:#111}
@@ -140,25 +160,184 @@ body{font-family:sans-serif;margin:16px;background:#fafafa;color:#111}
 .keys span{margin:0 12px 0 4px}
 .search{margin-bottom:12px}
 h2{margin:0 0 6px}
+:root{color-scheme:light dark;--ease:cubic-bezier(.2,0,0,1);--press:80ms;--focus:130ms;--content:150ms;--accent:#a52222}
+html{scrollbar-gutter:stable}
+body{overflow-wrap:anywhere}
+.panel,.score,.meta,td{font-variant-numeric:tabular-nums}
+.panel>span,.search input{min-width:0;max-width:100%;box-sizing:border-box}
+.search input{width:min(100%,26rem);font:inherit;padding:.55rem .7rem}
+#hits{overflow:auto;max-height:42vh}
+#hits[aria-busy=true]::before{content:'正在搜索…';display:block;color:var(--accent)}
+#hits td{padding:6px}
+#hits td:last-child{white-space:nowrap}
+.keys{line-height:2}
+button,a,summary,input{transition:background-color var(--focus) var(--ease),box-shadow var(--focus) var(--ease),transform var(--press) var(--ease)}
+button:enabled,summary{cursor:pointer}
+#retrain-status:empty{display:none}
+#retrain-status:not(:empty){display:inline-block;font-weight:bold}
+button:disabled{cursor:default}
+button:enabled:active{transform:scale(.97)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+@media (hover:hover){
+  button:enabled:hover,a:hover,summary:hover{box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 20%,transparent)}
+}
+@keyframes arrive{from{opacity:.55;transform:translateY(3px)}}
+@keyframes update{from{opacity:.6}}
+.changed,.notice,.err,.confirm,details[open]>:not(summary){animation:arrive var(--content) var(--ease)}
+.panel .changed,#hits.changed{animation-name:update}
+.pending{position:fixed;right:12px;bottom:12px;max-width:calc(100% - 48px);z-index:1;pointer-events:none;
+  padding:8px 12px;background:#303030;color:#fff;border-radius:6px;opacity:0;transition:opacity 110ms var(--ease)}
+.pending.busy{opacity:1;transition-delay:180ms}
+.pending.failed{opacity:1;background:#a52222;pointer-events:auto;cursor:pointer}
+@media (max-width:540px){
+  body{margin:10px}.panel{gap:6px}.card{padding:12px}.retrain{display:grid;gap:4px}
+  .hint{margin:0}.keys span{margin-right:8px}button{min-height:40px}
+}
+@media (prefers-color-scheme: dark){
+  :root{--accent:#ffab9d}
+  body{background:#161312;color:#f6efe4}.card{background:#241f1d;border-color:#54463f}
+  .panel span,.backtest th{background:#342d29}.syn,.backtest td{border-color:#54463f}
+  .hint,a{color:var(--accent)}.ok,.no,.notice,.confirm{color:#211b19}
+  .keys kbd{background:#50423b}.pending{background:#f6efe4;color:#211b19}.pending.failed{color:white}
+}
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{transition:none!important;animation:none!important}
+  button:enabled:active{transform:none;box-shadow:inset 0 0 0 2px currentColor}
+}
 </style></head>
 <body>
+<div class="pending" role="status" aria-live="polite"></div>
 <div class="topbar"><button id="quit" type="button">结束本轮</button></div>
 $body
-<div class="search"><input id="q" placeholder="题名包含匹配，回车搜索已裁决条目">
+<div class="search"><input id="q" placeholder="输入题名片段，回车搜索全部条目">
 <div id="hits"></div></div>
 <script>
-function post(path, body){
-  return fetch(path, {method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'},
-    body:body, credentials:'same-origin'}).then(function(r){return r.text()}).then(function(t){document.body.innerHTML=t;});
+function feedback(message, failed){
+  var status = document.querySelector('.pending');
+  if (!status) return;
+  status.textContent = message;
+  status.className = 'pending' + (failed ? ' failed' : message ? ' busy' : '');
 }
+function replacePage(html, keepSearch){
+  var search = keepSearch && document.querySelector('.search');
+  var wasTyping = search && document.activeElement.id === 'q';
+  var before = Array.from(document.querySelectorAll('.panel>span,.card h2,.score,.syn'), function(n){return n.textContent;});
+  document.body.innerHTML = html;
+  if (search && document.querySelector('.search')) {
+    document.querySelector('.search').replaceWith(search);
+    if (wasTyping) document.getElementById('q').focus({preventScroll:true});
+  }
+  document.querySelectorAll('.panel>span,.card h2,.score,.syn').forEach(function(node, index){
+    if (node.textContent !== before[index]) node.classList.add('changed');
+  });
+}
+var posting = false;
+var tracking = false;
+var timer, checking = false, cancelRequested = false;
+function lockWrites(lock){
+  document.querySelectorAll('#quit,.retrain button[onclick],[data-key]').forEach(function(button){
+    if (lock && !button.disabled) {
+      button.dataset.locked = 'yes';
+      button.disabled = true;
+    } else if (!lock && button.dataset.locked) {
+      button.disabled = false;
+      delete button.dataset.locked;
+    }
+  });
+}
+function send(path, body){
+  return fetch(path, {method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'},
+    body:body, credentials:'same-origin'});
+}
+async function track(start){
+  if (checking) return;
+  clearTimeout(timer);
+  posting = tracking = checking = true;
+  lockWrites(true);
+  var view = 'view=' + encodeURIComponent(document.querySelector('[data-view]').dataset.view);
+  var status = document.getElementById('retrain-status');
+  var cancel = document.getElementById('cancel-prep');
+  var retry = document.getElementById('check-progress');
+  retry.hidden = true;
+  if (start) status.textContent = '正在核对重训条件…';
+  try {
+    var abort = cancelRequested;
+    cancelRequested = false;
+    var readStatus = function(){ return fetch('/retrain/status?' + view, {cache:'no-store'}); };
+    var response = start ? await send('/retrain', view) : abort ? await send('/retrain/cancel', view) :
+      await readStatus();
+    // 另一页可能先拿到了终态。取消来晚时只读原任务，任务已换才回首页，绝不重发写请求。
+    if (!start && abort && response.status === 409) response = await readStatus();
+    if (!start && response.status === 409) response = await fetch('/', {cache:'no-store'});
+    if (!response.ok) throw Error();
+    var text = await response.text();
+    if (response.status === 202) {
+      status.textContent = text;
+      cancel.hidden = cancelRequested || response.headers.get('X-Can-Cancel') !== 'yes';
+      timer = setTimeout(function(){track(false);}, cancelRequested ? 0 : 600);
+    } else {
+      replacePage(text, true);
+      cancelRequested = false;
+      tracking = posting = !!document.querySelector('[data-running]');
+      lockWrites(tracking);
+      if (tracking) timer = setTimeout(function(){track(false);}, 0);
+    }
+  } catch (e) {
+    cancel.hidden = true;
+    retry.hidden = false;
+    status.textContent = '未能确认结果，请重新核对进度。不会自动重训。';
+  } finally {
+    checking = false;
+  }
+}
+async function post(path, body){
+  if (posting) return;
+  if (path === '/retrain') return track(true);
+  if (path === '/act' || path === '/pull') {
+    var view = document.querySelector('[data-view]');
+    if (!view) return;
+    body += '&view=' + encodeURIComponent(view.dataset.view);
+  }
+  posting = true;
+  feedback('正在处理…');
+  try {
+    var response = await send(path, body);
+    if (!response.ok) throw Error();
+    replacePage(await response.text(), false);
+  } catch (e) {
+    feedback('未能确认结果，请刷新核对后再操作。点击关闭', true);
+  } finally {
+    posting = false;
+  }
+}
+if (document.querySelector('[data-running]')) track(false);
 function quit(){
+  if (posting) return;
   if (confirm('结束本轮？清零判定不受影响，下次启动会重新对账。')) { post('/quit', ''); }
 }
 /* 裁决后整页 innerHTML 换新，绑在旧节点上的监听随之消失，所以一律委托到 document */
 document.addEventListener('click', function(e){
   if (e.target && e.target.id === 'quit') { quit(); }
+  if (e.target && e.target.id === 'cancel-prep') {
+    e.target.hidden = true;
+    cancelRequested = true;
+    track(false);
+  }
+  if (e.target && e.target.id === 'check-progress') track(false);
+  if (e.target && e.target.matches('.pending.failed')) feedback('');
 });
 document.addEventListener('keydown', function(e){
+  if (e.isComposing || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (tracking && !e.repeat && e.key === 'Enter') {
+    if (e.target.id === 'q') { e.preventDefault(); go(); return; }
+    if (e.target.matches('#cancel-prep,#check-progress,summary')) return;
+  }
+  if (e.repeat || posting) {
+    if (['1','2','3','4','5','Escape','Enter','q'].indexOf(e.key) >= 0 &&
+        (e.key === 'Enter' || !document.activeElement || document.activeElement.id !== 'q')) e.preventDefault();
+    return;
+  }
+  if (e.key === 'Enter' && e.target && e.target.matches('button,a,summary')) return;
   if (document.activeElement && document.activeElement.id === 'q') {
     if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); go(); }
     return;
@@ -169,9 +348,24 @@ document.addEventListener('keydown', function(e){
 });
 function go(){
   var q = document.getElementById('q').value;
+  var hits = document.getElementById('hits');
+  var request = String(Number(hits.dataset.request || 0) + 1);
+  hits.dataset.request = request;
+  hits.classList.remove('changed');
+  hits.setAttribute('aria-busy', 'true');
   fetch('/search?q=' + encodeURIComponent(q), {credentials:'same-origin'})
-    .then(function(r){return r.text()})
-    .then(function(t){document.getElementById('hits').innerHTML=t;});
+    .then(function(r){if (!r.ok) throw Error(); return r.text();})
+    .then(function(t){
+      if (hits.dataset.request !== request) return;
+      hits.innerHTML = t;
+      if (tracking) lockWrites(true);
+      hits.classList.add('changed');
+      hits.removeAttribute('aria-busy');
+    }).catch(function(){
+      if (hits.dataset.request !== request) return;
+      hits.textContent = '搜索未完成，请重试。';
+      hits.removeAttribute('aria-busy');
+    });
 }
 function pull(key){ post('/pull', 'key=' + encodeURIComponent(key)); }
 </script>

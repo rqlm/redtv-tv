@@ -174,4 +174,42 @@ class LibrarySourceTest {
             LibrarySource.decodePulledBase64(corrupted.toByteArray(Charsets.US_ASCII))
         )
     }
+
+    @Test fun forbiddenTargetNeverReachesEvenTheStopCommand() {
+        val calls = mutableListOf<List<String>>()
+        val failure = runCatching {
+            LibrarySource.pull("mock", "127.0.0.1:5555", tmpDb("unused"),
+                exec = { calls += it; error("unexpected command") },
+                execBytes = { calls += it; error("unexpected command") })
+        }
+        assertTrue(failure.isFailure)
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test fun disconnectAtWalListingCannotBeTreatedAsNoWal() {
+        val calls = mutableListOf<List<String>>()
+        val out = java.nio.file.Files.createTempDirectory("review-pull").toFile()
+        val data = fixture("disconnected")
+        try {
+            val result = runCatching {
+                LibrarySource.pull("mock", "unit-test", out,
+                    exec = { cmd ->
+                        calls += cmd
+                        LibrarySource.Exec(if ("ls" in cmd) 1 else 0, "", "")
+                    },
+                    execBytes = { cmd ->
+                        calls += cmd
+                        0 to java.util.Base64.getEncoder().encode(data.readBytes())
+                    })
+            }
+            assertTrue(result.isFailure)
+            assertEquals(3, calls.size)
+            assertTrue(calls.all { it.take(3) == listOf("mock", "-s", "unit-test") })
+            assertTrue("force-stop" in calls.first())
+            assertTrue("ls" in calls.last())
+        } finally {
+            data.delete()
+            out.deleteRecursively()
+        }
+    }
 }

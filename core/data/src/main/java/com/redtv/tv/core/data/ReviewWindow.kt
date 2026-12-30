@@ -5,7 +5,7 @@ package com.redtv.tv.core.data
  *
  * 谁该进队列已经由 SQL 判完（`mod1_state = 2`），这里不再二次筛：
  * 筛在这一层的代价是展示项和扫过的行变成两批，游标要么越过没看过的行，要么被压在
- * 被筛掉的行下面（DEF-R-A）。窗口升序（`create_time ASC`），多取一行只为判断页后还有没有。
+ * 被筛掉的行下面（DEF-R-A）。窗口升序（`create_time ASC, id ASC`），多取一行只为判断页后还有没有。
  */
 internal object ReviewWindow {
 
@@ -14,7 +14,7 @@ internal object ReviewWindow {
 
     data class Picked(
         val items: List<ReviewItemDto>,
-        val scannedUntilMs: Long,
+        val scannedUntil: ReviewPosition?,
         val truncated: Boolean
     )
 
@@ -26,7 +26,7 @@ internal object ReviewWindow {
         val items = rows.take(pageLimit)
         return Picked(
             items = items,
-            scannedUntilMs = items.lastOrNull()?.collectedAt ?: 0L,
+            scannedUntil = items.lastOrNull()?.let { ReviewPosition(it.collectedAt, it.videoId) },
             truncated = rows.size > pageLimit
         )
     }

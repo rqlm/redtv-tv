@@ -1,7 +1,6 @@
 package com.redtv.tv.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,7 +29,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.redtv.tv.ui.theme.LocalMotionEnabled
+import com.redtv.tv.ui.theme.Motion
 import com.redtv.tv.ui.theme.RedtvTokens
+import com.redtv.tv.ui.theme.reveal
 
 // 只合成控件自身的色层。无需读取视频帧，也不给海报列表加模糊层。
 private val smokedGlass = Brush.verticalGradient(
@@ -49,8 +51,9 @@ internal fun Modifier.tvGlass(shape: Shape = CircleShape, primary: Boolean = fal
 /** 焦点切换时只在按钮顶部移动一束反光，停止后不持续刷新。 */
 @Composable
 private fun Modifier.glassHighlight(focused: Boolean): Modifier {
+    if (!LocalMotionEnabled.current) return this
     val progress by animateFloatAsState(
-        if (focused) 1f else 0f, tween(RedtvTokens.MotionMs), label = "glassHighlight"
+        if (focused) 1f else 0f, Motion.spec(if (focused) Motion.Focus else Motion.Exit), label = "glassHighlight"
     )
     return drawWithCache {
         val light = Brush.radialGradient(
@@ -70,9 +73,10 @@ private fun Modifier.glassHighlight(focused: Boolean): Modifier {
 /** 只在图层读动画值。焦点环随焦点立即切换，缩放中断时也能识别落点。 */
 @Composable
 internal fun Modifier.tvFocusScale(focused: Boolean): Modifier {
+    if (!LocalMotionEnabled.current) return this
     val scale by animateFloatAsState(
         if (focused) RedtvTokens.ScaleFocused else 1f,
-        tween(RedtvTokens.MotionMs), label = "tvFocusScale"
+        Motion.spec(if (focused) Motion.Focus else Motion.Exit), label = "tvFocusScale"
     )
     return graphicsLayer {
         scaleX = scale
@@ -90,7 +94,7 @@ internal fun GlassButton(
         text = text,
         style = if (primary) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium,
         fontWeight = if (primary) FontWeight.Bold else FontWeight.Medium,
-        color = if (primary) colors.onPrimary else colors.onSurface,
+        color = if (primary) colors.onPrimary else RedtvTokens.Ivory,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         textAlign = TextAlign.Center,
@@ -99,7 +103,8 @@ internal fun GlassButton(
             .tvFocusScale(focused)
             .tvGlass(primary = primary)
             .glassHighlight(focused)
-            .then(if (focused) Modifier.border(RedtvTokens.FocusRingWidth, colors.secondary, CircleShape) else Modifier)
+            .reveal(text)
+            .then(if (focused) Modifier.border(RedtvTokens.FocusRingWidth, RedtvTokens.Gold, CircleShape) else Modifier)
             .clickable(role = Role.Button, onClick = onClick)
             .heightIn(min = 48.dp)
             .padding(horizontal = if (primary) 30.dp else 22.dp, vertical = if (primary) 14.dp else 10.dp)

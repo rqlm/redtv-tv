@@ -409,6 +409,7 @@ class RetrainTest {
     private fun repoRoot(): File {
         val root = tempDir("root")
         writeAt(root, PATH_MODEL, "OLD-MODEL")
+        writeAt(root, ReviewLedger.PATH, "E\t1\t虚构条目\t2020\t未比\tkeep\tnote\t2026-12-01\n")
         writeAt(root, TrainingCorpus.PATH_OUT, "OLD-CORPUS")
         writeAt(root, PATH_REPORT, report)
         return root
@@ -419,7 +420,8 @@ class RetrainTest {
         .replace("| 正 | 预置库活条目 | 871 | 879 |", "| 正 | 预置库活条目 | 865 | 873 |")
         .replace("| 负 | ① 内容非红 | 178 | 186 |", "| 负 | ① 内容非红 | 182 | 190 |")
         .replace("| 负 | ② 红而用户不收 | 32 | 34 |", "| 负 | ② 红而用户不收 | 34 | 36 |") +
-        "\n\n## 7. 模型文件\n\n- 与上一版差异：旧 md5 `x`，新增 4 片，移除 1 片，阈值 1.01 → 1.01\n"
+        "\n\n## 7. 模型文件\n\n- md5：**${md5("NEW-MODEL".toByteArray())}**\n" +
+        "- 与上一版差异：旧 md5 `x`，新增 4 片，移除 1 片，阈值 1.01 → 1.01\n"
 
     private val newModelBytes = "NEW-MODEL".toByteArray(Charsets.UTF_8)
 
@@ -475,6 +477,308 @@ class RetrainTest {
     )
 
     private val beforeModel = FilterModel(emptyMap(), FilterModel.DISABLED_THRESHOLD)
+    private val item = row("虚构条目")
+
+    private fun review(root: File): ReviewSession {
+        val ledger = File(root, ReviewLedger.PATH)
+        var table = ReviewPurgeTable.derive(ReviewLedger.negativesOf(ReviewLedger.parse(ledger.readText())))
+        return ReviewSession(
+            Mod1Scoring(null, beforeModel), listOf(item), EvidenceIndex(emptyMap(), emptySet()),
+            Writers({ ledger.readText() }, { ledger.writeText(it) }, { table }, { table = it }, { PurgeOutcome.Purged }),
+            { emptySet() }, emptySet(), emptySet(),
+            reviewGate = { ReviewGate.read(root, it) },
+            now = { "2026-12-30T12:00" }
+        )
+    }
+
+    @Test
+    fun failedGateExplainsHowToRetryWithoutLosingTheReason() {
+        val root = repoRoot()
+        val s = review(root)
+        val html = ReviewServer(s).render(null, runFake(root, s, exit = 1))
+        assertTrue(html.contains("门槛②③"))
+        assertTrue(html.contains("重试「重训 + 回测」"))
+    }
+
+    @Test
+    fun phasesFollowActualCommandsAndCannotCancelOnceWritingStarts() {
+        val root = repoRoot()
+        val progress = Retrain.Progress()
+        val phases = mutableListOf<Retrain.Phase>()
+        val fake = FakeGradle(root)
+        val runner = Retrain.Session(root, File(root, "cache"), File(root, "logs"),
+            runCmd = { cmd, log ->
+                phases += progress.phase
+                assertFalse(progress.cancel())
+                fake.run(cmd, log)
+            },
+            parseModel = { beforeModel }
+        )
+        val result = runner.retrain(beforeModel, emptyList(), emptyList(), progress)
+        assertTrue(result.kept)
+        assertEquals(listOf(Retrain.Phase.TRAINING, Retrain.Phase.BACKTEST), phases)
+        assertEquals(Retrain.Phase.SAVING, progress.phase)
+    }
+
+    @Test
+    fun `失败报告可多次只读核对且不挤掉首个结果页的操作资格`() {
+        val root = repoRoot()
+        val session = review(root)
+        assertTrue(runFake(root, session).kept)
+        var starts = 0
+        val server = ReviewServer(session, executor = { it.run() }, retrain = {
+            starts++
+            runFake(root, session, exit = if (starts == 1) 1 else 0)
+        })
+        fun view(html: String) = html.substringAfter("data-view=\"").substringBefore('"').toLong()
+        val job = view(server.render(null))
+        assertEquals(202, server.startRetrain(job).code)
+        val first = server.retrainStatus(job)
+        assertEquals(200, first.code)
+        assertTrue(first.body.contains("可以收工"))
+        assertTrue(first.body.contains("门槛②③ 出包门") && first.body.contains("回退：三件工件"))
+        val retry = view(first.body)
+        assertEquals(409, server.retrainStatus(retry).code)
+        assertEquals(409, server.retrainStatus(job, cancel = true).code)
+        repeat(2) {
+            val again = server.retrainStatus(job)
+            assertEquals(200, again.code)
+            assertEquals(first.body, again.body)
+            assertFalse(again.canCancel)
+        }
+        assertEquals(1, starts)
+        assertEquals(409, server.startRetrain(job).code)
+        assertEquals(202, server.startRetrain(retry).code)
+        assertEquals(409, server.retrainStatus(job).code)
+        val passed = server.retrainStatus(retry)
+        assertTrue(passed.body.contains("四道门槛全绿"))
+        assertFalse(passed.body.contains("回退：三件工件"))
+        assertEquals(passed, server.retrainStatus(retry))
+        assertEquals(409, server.startRetrain(retry).code)
+        assertEquals(409, server.retrainStatus(job).code)
+        assertEquals(2, starts)
+    }
+
+    @Test
+    fun `重查不恢复旧页写权且拉回重裁后不再返回上批报告`() {
+        val root = repoRoot()
+        val session = review(root)
+        val server = ReviewServer(session, executor = { it.run() }, retrain = { runFake(root, session, exit = 1) })
+        fun view(html: String) = html.substringAfter("data-view=\"").substringBefore('"').toLong()
+        val job = view(server.render(null))
+        assertEquals(202, server.startRetrain(job).code)
+        val result = server.retrainStatus(job)
+        val old = view(result.body)
+        val current = view(server.render(null))
+        assertEquals(200, server.retrainStatus(job).code)
+        assertEquals(409, server.startRetrain(old).code)
+        val key = java.net.URLEncoder.encode(item.key, "UTF-8")
+        assertTrue(server.submit("/pull", "key=$key&view=$old") is Outcome.Failed)
+        assertTrue(server.submit("/pull", "key=$key&view=$current") is Outcome.Advanced)
+        assertEquals(409, server.retrainStatus(job).code)
+        assertFalse(server.render(null).contains("回退：三件工件"))
+    }
+
+    @Test
+    fun sameViewNeverRunsTwiceAndACancelledPreparationNeverTrains() {
+        val root = repoRoot()
+        val session = review(root)
+        val tasks = mutableListOf<Runnable>()
+        var starts = 0
+        val server = ReviewServer(session, executor = { tasks.add(it) }, retrain = { progress ->
+            starts++
+            harness(root, FakeGradle(root)).retrain(beforeModel, emptyList(), emptyList(), progress)
+        })
+        fun view(html: String) = html.substringAfter("data-view=\"").substringBefore('"').toLong()
+        val first = view(server.render(null))
+        assertEquals(409, server.startRetrain(null).code)
+        assertEquals(202, server.startRetrain(first).code)
+        assertEquals(409, server.startRetrain(first).code)
+        assertEquals(409, server.retrainStatus(first + 1, cancel = true).code)
+        assertTrue(server.retrainStatus(first).canCancel)
+        assertTrue(server.submit("/act", "key=1&view=$first") is Outcome.Failed)
+        assertTrue(server.renderSearch(java.net.URI("/search?q=虚构")).contains("虚构"))
+        assertFalse(server.retrainStatus(first, cancel = true).canCancel)
+        tasks.single().run()
+        tasks.clear()
+        val response = server.retrainStatus(first)
+        assertEquals(200, response.code)
+        assertTrue(response.body.contains("已取消"))
+        assertEquals(response, server.retrainStatus(first))
+        assertFalse(File(root, Retrain.PATH_HISTORY).exists())
+        assertEquals("OLD-MODEL", File(root, PATH_MODEL).readText())
+        assertEquals(409, server.startRetrain(first).code)
+        val retry = view(response.body)
+        assertEquals(202, server.startRetrain(retry).code)
+        tasks.single().run()
+        val done = server.retrainStatus(retry)
+        assertTrue(done.body.contains("可以收工"))
+        assertEquals(409, server.startRetrain(retry).code)
+        assertEquals(2, File(root, Retrain.PATH_HISTORY).readLines().size)
+        assertEquals(2, starts)
+    }
+
+    @Test
+    fun failedPreparationKeepsThePanelAndAllowsAnExplicitRetry() {
+        val session = review(repoRoot())
+        val server = ReviewServer(session, executor = { it.run() }, retrain = { error("私有路径") })
+        val first = server.render(null).substringAfter("data-view=\"").substringBefore('"').toLong()
+        server.startRetrain(first)
+        val failed = server.retrainStatus(first)
+        assertTrue(failed.body.contains("重试") && failed.body.contains("未裁 0"))
+        assertFalse(failed.body.contains("私有路径"))
+        assertEquals(failed, server.retrainStatus(first))
+        assertEquals(409, server.startRetrain(first).code)
+        val next = failed.body.substringAfter("data-view=\"").substringBefore('"').toLong()
+        assertEquals(202, server.startRetrain(next).code)
+    }
+
+    @Test
+    fun retryWithinOneMinuteCannotOverwriteThePreviousBackup() {
+        val root = repoRoot()
+        val session = review(root)
+        val first = runFake(root, session)
+        val next = runFake(root, session, exit = 1)
+        assertFalse(first.backupDir == next.backupDir)
+        assertEquals("OLD-MODEL", File(first.backupDir, PATH_MODEL).readText())
+        assertEquals("NEW-MODEL", File(next.backupDir, PATH_MODEL).readText())
+    }
+
+    @Test
+    fun failedBacktestLaunchAfterWritingRollsBackAndKeepsTheRetryAvailable() {
+        val root = repoRoot()
+        val before = Retrain.snapshot(root)
+        val fake = FakeGradle(root)
+        val progress = Retrain.Progress()
+        val runner = Retrain.Session(root, File(root, "cache"), File(root, "logs"),
+            runCmd = { cmd, log ->
+                if (progress.phase == Retrain.Phase.BACKTEST) throw java.io.IOException("模拟启动失败")
+                fake.run(cmd, log)
+            }
+        )
+        val result = runner.retrain(beforeModel, emptyList(), emptyList(), progress)
+        assertEquals(Retrain.Gate.APP_TESTS, result.gate)
+        assertTrue(result.rolledBack)
+        assertEquals(before, Retrain.snapshot(root))
+        assertFalse(File(root, Retrain.PATH_HISTORY).exists())
+    }
+
+    private fun runFake(root: File, session: ReviewSession, exit: Int = 0) =
+        harness(root, FakeGradle(root, gateExit = exit))
+            .retrain(beforeModel, session.rowsSnapshot(), session.batchSnapshot())
+
+    @Test
+    fun `首次通过当页即绿且刷新重开都认本批`() {
+        val root = repoRoot()
+        val s = review(root)
+        val server = ReviewServer(s)
+        assertFalse(s.panel().clear)
+        assertTrue(s.panel().retrainReady)
+        val result = runFake(root, s)
+        assertTrue(result.kept)
+        val html = server.render(null, result)
+        assertTrue("本次结果当页须生效", html.contains("可以收工"))
+        assertTrue(server.render(null).contains("可以收工"))
+        assertTrue(review(root).panel().clear)
+        assertTrue(html.contains("候选模型") && html.contains("未验收"))
+    }
+
+    @Test
+    fun `开窗绿拉回后不改判仍绿而改判清空队列立即待回测`() {
+        val root = repoRoot()
+        assertTrue(runFake(root, review(root)).kept)
+        val s = review(root)
+        assertTrue(s.panel().clear)
+        s.pullBack(item.key)
+        assertTrue(s.actKey("1") is Outcome.Notice)
+        assertTrue(s.panel().clear)
+        s.pullBack(item.key)
+        assertTrue(s.actKey("3") is Outcome.NeedConfirm)
+        assertTrue(s.confirm() is Outcome.Advanced)
+        assertTrue(s.panel().retrainReady)
+        assertFalse("旧绿不得放行新批次", s.panel().clear)
+        assertTrue(ReviewServer(s).render(null).contains("本批待回测"))
+        assertFalse(review(root).panel().clear)
+        assertTrue(runFake(root, s).kept)
+        assertTrue(s.panel().clear)
+        assertTrue(review(root).panel().clear)
+    }
+
+    @Test
+    fun `新批失败回退到旧绿时仍需回测且允许重试`() {
+        val root = repoRoot()
+        assertTrue(runFake(root, review(root)).kept)
+        val s = review(root)
+        val prior = Retrain.snapshot(root)
+        s.pullBack(item.key)
+        s.actKey("3")
+        s.confirm()
+        val result = runFake(root, s, exit = 1)
+        assertFalse(result.kept)
+        assertEquals(prior, Retrain.snapshot(root))
+        val html = ReviewServer(s).render(null, result)
+        assertFalse("回退不通过本批", html.contains("可以收工"))
+        assertTrue(s.panel().retrainReady)
+        assertFalse(review(root).panel().clear)
+    }
+
+    @Test
+    fun `同批重试失败仍按已保留的有效报告判断并清楚显示失败`() {
+        val root = repoRoot()
+        val s = review(root)
+        assertTrue(runFake(root, s).kept)
+        val result = runFake(root, s, exit = 1)
+        assertTrue(result.rolledBack)
+        val html = ReviewServer(s).render(null, result)
+        assertTrue(html.contains("本轮旧词表重训没收口") && html.contains("已按「磁盘被改写」回退"))
+        assertTrue(s.panel().clear)
+        assertTrue(review(root).panel().clear)
+    }
+
+    @Test
+    fun `历史同模型但未绑定批次和报告时不得放行`() {
+        val root = repoRoot()
+        assertTrue(runFake(root, review(root)).kept)
+        writeAt(root, PATH_REPORT, reportAfter)
+        assertFalse(review(root).panel().clear)
+    }
+
+    @Test
+    fun `刷新逐一核对模型报告与完整历史`() {
+        val root = repoRoot()
+        assertTrue(runFake(root, review(root)).kept)
+        val s = review(root)
+        for (rel in listOf(PATH_MODEL, PATH_REPORT, Retrain.PATH_HISTORY)) {
+            val f = File(root, rel)
+            val valid = f.readText()
+            f.writeText(if (rel == Retrain.PATH_HISTORY) valid + valid.trimEnd().substringAfterLast('\n') + "\n"
+                else "changed\n$valid")
+            assertFalse(rel, s.panel().clear)
+            assertFalse(rel, review(root).panel().clear)
+            f.writeText(valid)
+            assertTrue(rel, s.panel().clear)
+        }
+    }
+
+    @Test
+    fun `回测期间台账变化或盘面与训练读数不符时拒绝留用`() {
+        for (rel in listOf(ReviewLedger.PATH, PATH_MODEL, PATH_REPORT)) {
+            val root = repoRoot()
+            val pre = Retrain.snapshot(root)
+            val result = harness(root, FakeGradle(root)) {
+                File(root, rel).apply {
+                    if (rel == PATH_REPORT) writeText(readText().replace(md5(newModelBytes), "0".repeat(32)))
+                    else appendText("changed")
+                }
+                beforeModel
+            }.retrain(beforeModel, emptyList(), emptyList())
+            assertFalse(rel, result.kept)
+            assertTrue(rel, result.rolledBack)
+            assertEquals(pre, Retrain.snapshot(root))
+            assertFalse(File(root, Retrain.PATH_HISTORY).exists())
+            if (rel == ReviewLedger.PATH) assertTrue(File(root, rel).readText().endsWith("changed"))
+        }
+    }
     private val flowRows = listOf(row("总裁爱上我"), row("志愿军"), row("旧总裁", live = false))
 
     /** 全绿的批次：一条有特征且被新模型认下、一条留、一条形态退（不进分母） */

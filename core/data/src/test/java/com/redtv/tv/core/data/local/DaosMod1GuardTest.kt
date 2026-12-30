@@ -35,6 +35,7 @@ class DaosMod1GuardTest {
         "normalizeTombstoneStatus",
         "getReviewRows",
         "countReviewDoubtRows",
+        "markReviewedTombstone",
         "getMod1BackfillRows",
         "restoreFromTombstone",
         "releaseBlocked"

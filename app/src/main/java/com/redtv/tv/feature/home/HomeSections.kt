@@ -3,6 +3,7 @@ package com.redtv.tv.feature.home
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,7 +22,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -37,10 +37,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.unit.dp
 import com.redtv.tv.R
 import com.redtv.tv.core.data.ProgressItemDto
@@ -49,8 +57,12 @@ import com.redtv.tv.ui.components.GlassButton
 import com.redtv.tv.ui.components.SectionRow
 import com.redtv.tv.ui.components.SectionTitle
 import com.redtv.tv.ui.components.VideoCard
+import com.redtv.tv.ui.theme.LocalMotionEnabled
+import com.redtv.tv.ui.theme.Motion
 import com.redtv.tv.ui.theme.RedtvTokens
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 
 /** 继续观看一格的卡间距：Row 的 spacedBy 与报给调用方的步长换算共用这一个数，别写两遍 */
@@ -75,12 +87,14 @@ internal val HorizontalScrollSaver = Saver<ScrollState, Int>(
  * 分组：数据（isOnline/contentState/continueWatchState/cardAt）、列表滚动（listState/showBackToTop）、
  * 事件（onVideoClick/onResumeWatch/onOpenSettings/onCardStride）、焦点装置（其余）。
  */
-data class HomeContentScope(
+internal data class HomeContentScope(
     val isOnline: Boolean,
     val contentState: HomeContentState,
     val continueWatchState: List<ProgressItemDto>,
     /** 网格卡面按全局下标从分页数据现取（调用方持有 Paging 状态，见 HomeScreen 的 R1 口径） */
-    val cardAt: (rowIndex: Int, columnInRow: Int, id: Long) -> VideoBriefDto,
+    val cardAt: (rowIndex: Int, columnInRow: Int, id: Long) -> CatalogCard,
+    val onRetryPage: () -> Unit,
+    val onReloadCard: () -> Unit,
     val listState: LazyListState,
     val showBackToTop: Boolean,
     val onVideoClick: (Long) -> Unit,
@@ -172,6 +186,8 @@ internal fun HomeContent(
                 catalogIds = scope.contentState.catalogIds,
                 cardAt = scope.cardAt,
                 onVideoClick = scope.onVideoClick,
+                onRetryPage = scope.onRetryPage,
+                onReloadCard = scope.onReloadCard,
                 focusMod = scope.focusMod,
                 gridFirstFocusRequester = scope.gridFirstFocusRequester,
                 showBackToTop = scope.showBackToTop,
@@ -230,8 +246,10 @@ private fun HomeHeader(onOpenSettings: () -> Unit, onOpenSearch: () -> Unit, foc
  */
 private fun LazyListScope.CatalogGrid(
     catalogIds: List<Long>,
-    cardAt: (rowIndex: Int, columnInRow: Int, id: Long) -> VideoBriefDto,
+    cardAt: (rowIndex: Int, columnInRow: Int, id: Long) -> CatalogCard,
     onVideoClick: (Long) -> Unit,
+    onRetryPage: () -> Unit,
+    onReloadCard: () -> Unit,
     focusMod: (String) -> Modifier,
     gridFirstFocusRequester: FocusRequester,
     showBackToTop: Boolean,
@@ -258,13 +276,15 @@ private fun LazyListScope.CatalogGrid(
         val escape = rowEscapeRequesters.getOrPut(rowIndex) { FocusRequester() }
         // 这一行的格子：id 来自全量目录（序/滤/计数都由它权威决定），卡面按全局下标
         // 从分页数据里现取。取到占位（还没加载）也照样顶上这一格——行高与列位不变，
-        // 下一帧卡面到位即换，用户看到的只是那一格先露一帧灰底（O2 裁定）
+        // 空格显示等待或原位重试，不替换整行。
         val cards = HomeGrid.rowSlice(catalogIds, rowIndex).mapIndexed { column, id ->
             cardAt(rowIndex, column, id)
         }
         VideoGridRow(
             videos = cards,
-            onVideoClick = { onVideoClick(it.id) },
+            onVideoClick = onVideoClick,
+            onRetryPage = onRetryPage,
+            onReloadCard = onReloadCard,
             focusMod = focusMod,
             // 最新入库栏按【下】落进网格，落点写死是「首行首张」，所以 requester 只挂那一格
             firstCardEdgeModifier = if (rowIndex == 0)
@@ -306,40 +326,35 @@ private fun HomeBannerSection(
     var bannerPageWidth by remember { mutableIntStateOf(0) }
     // 轮播焦点态：自动轮换要跟着焦点停/走，焦点态留在 FeaturedBanner 内部就一起被复位
     var bannerFocused by remember { mutableStateOf(false) }
-    // 轮播项当前是否挂在 LazyColumn 里：item 被回收后本层 state 仍活着，但没有布局在跑，
-    // 继续推页码等于往一个没有消费方的 state 里写，还会把随后那条「离开时那一页」的兜底记录一起污染
-    var bannerMounted by remember { mutableStateOf(false) }
-    // 兜底：卸载重挂后滚动位能否自持，跨 foundation 版本表现不一致，不能假定一定保住。
-    // 这里另记一份「离开时那一页」，重挂时按它贴回去（设备轮第 4 项没触发就是白备，不作为失败）
-    var lastBannerPage by remember { mutableStateOf(0) }
-
-    // 挂载态由本分区自己报：轮换循环只有在这里为 true 时才允许写滚动位
-    DisposableEffect(Unit) {
-        bannerMounted = true
-        onDispose { bannerMounted = false }
-    }
-    // 记录「离开时那一页」要在组合期之外读页码：LaunchedEffect 的键是组合期状态读取，
-    // 会让本层订阅页码变化、轮播每 5 秒就把整页重组一遍
-    LaunchedEffect(bannerScroll, bannerPageWidth) {
-        snapshotFlow { if (bannerPageWidth > 0) bannerScroll.value / bannerPageWidth else 0 }
-            .collect { lastBannerPage = it }
-    }
-    // 焦点未落在轮播上时 5 秒自动轮换（对齐主流TV端banner行为）。效果跟着滚动位一起上移，
-    // 否则轮播项一被卸载计时就断，深翻再回顶等于重新开始 5 秒
-    LaunchedEffect(videos.size, bannerFocused, bannerMounted, bannerPageWidth) {
+    // 与当前组合共用生命周期，移出列表即取消，手指松开后先等惯性滑动结束。
+    val dragged by bannerScroll.interactionSource.collectIsDraggedAsState()
+    val motion = LocalMotionEnabled.current
+    var lastWidth by rememberSaveable { mutableIntStateOf(0) }
+    var forward by rememberSaveable { mutableStateOf(true) }
+    LaunchedEffect(bannerPageWidth, videos.size, dragged, bannerFocused, motion) {
         val width = bannerPageWidth
-        while (isActive && bannerMounted && !bannerFocused && width > 0) {
-            delay(5_000)
-            // 页数现读并在取模前复查：delay 期间静默刷新可能把 featured 清空，%0 会抛 ArithmeticException
-            val pages = videos.size
-            if (pages > 1) bannerScroll.animateScrollTo((((bannerScroll.value / width) + 1) % pages) * width)
+        val count = videos.size
+        if (width <= 0 || count < 2 || dragged) return@LaunchedEffect
+        snapshotFlow { bannerScroll.isScrollInProgress }.first { !it }
+        val resizing = lastWidth > 0 && lastWidth != width
+        val page = bannerPosition(bannerScroll.value, if (resizing) lastWidth else width, count).roundToInt()
+        lastWidth = width
+        if (resizing || !motion) {
+            bannerScroll.scrollTo(page * width)
+        } else if (bannerScroll.value != page * width) {
+            bannerScroll.animateScrollTo(page * width, Motion.spec(Motion.Content))
         }
-    }
-    // 兜底：轮播项重新进入组合时若页码和记录不一致，按记录那页贴回去（T3 记的 lastBannerPage）
-    LaunchedEffect(bannerScroll, bannerPageWidth) {
-        val width = bannerPageWidth
-        val page = lastBannerPage
-        if (width > 0 && bannerScroll.value != page * width) bannerScroll.scrollTo(page * width)
+        if (!motion || bannerFocused) return@LaunchedEffect
+        // 两端折返，每次只走一页。手动拖动、聚焦或改变窗口大小都会取消本轮计时。
+        while (isActive) {
+            delay(5_000)
+            if (bannerScroll.isScrollInProgress) continue
+            val current = bannerPosition(bannerScroll.value, width, count).roundToInt()
+            if (current == count - 1) forward = false
+            if (current == 0) forward = true
+            val next = current + if (forward) 1 else -1
+            bannerScroll.animateScrollTo(next * width, Motion.spec(Motion.Scroll))
+        }
     }
     FeaturedBanner(
         videos = videos,
@@ -445,8 +460,10 @@ private fun ContinueWatchRow(
  *  行内仍是 weight(1f) 等宽 + spacedBy(16) 的排布，卡片宽度随 [HomeGrid.COLUMNS] 变化 */
 @Composable
 private fun VideoGridRow(
-    videos: List<VideoBriefDto>,
-    onVideoClick: (VideoBriefDto) -> Unit,
+    videos: List<CatalogCard>,
+    onVideoClick: (Long) -> Unit,
+    onRetryPage: () -> Unit,
+    onReloadCard: () -> Unit,
     focusMod: (String) -> Modifier = { Modifier },
     lastColumnEdgeModifier: Modifier = Modifier,
     firstCardEdgeModifier: Modifier = Modifier,
@@ -457,11 +474,13 @@ private fun VideoGridRow(
         modifier = modifier.fillMaxWidth()
     ) {
         for (colIndex in 0 until HomeGrid.COLUMNS) {
-            val video = videos.getOrNull(colIndex)
-            if (video != null) {
-                VideoCard(
-                    video = video,
-                    onClick = { onVideoClick(video) },
+            val slot = videos.getOrNull(colIndex)
+            if (slot != null) {
+                CatalogVideoCard(
+                    card = slot,
+                    onVideoClick = onVideoClick,
+                    onRetryPage = onRetryPage,
+                    onReloadCard = onReloadCard,
                     modifier = Modifier
                         .weight(1f)
                         // 第一列单独接一条：最新入库栏按【下】要落进网格，落点就是首行首张
@@ -469,7 +488,7 @@ private fun VideoGridRow(
                         // 挂在本行**实际存在的最后一张**卡上，不是写死第 5 列：末行不满五张时，
                         // 最右边那张才是"按右进回顶、按左回网格"的那一格（回顶按钮就在它右边）
                         .then(if (colIndex == videos.size - 1) lastColumnEdgeModifier else Modifier)
-                        .then(focusMod(HomeGrid.GRID_PREFIX + video.id))
+                        .then(focusMod(HomeGrid.GRID_PREFIX + slot.video.id))
                 )
             } else {
                 // 空单元格占位，保持等宽
@@ -481,4 +500,51 @@ private fun VideoGridRow(
             }
         }
     }
+}
+
+/** 加载时仍是同一个可聚焦格子，方向键可以通过，确定键不能打开占位。 */
+@Composable
+internal fun CatalogVideoCard(
+    card: CatalogCard,
+    onVideoClick: (Long) -> Unit,
+    onRetryPage: () -> Unit,
+    onReloadCard: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val title = when (card.action) {
+        CatalogAction.Open -> card.video.title
+        CatalogAction.Loading -> stringResource(R.string.home_catalog_loading)
+        CatalogAction.Retry, CatalogAction.Reload -> stringResource(R.string.home_catalog_retry)
+    }
+    // 按下确定时仍在加载，即使松开时已经出片名，也不要把同一次按键交给新卡。
+    var suppressConfirm by remember(card.video.id) { mutableStateOf(false) }
+    val guarded = modifier.onPreviewKeyEvent { event ->
+        if (event.key != Key.DirectionCenter && event.key != Key.Enter && event.key != Key.NumPadEnter) {
+            return@onPreviewKeyEvent false
+        }
+        if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) {
+            suppressConfirm = card.action == CatalogAction.Loading
+        }
+        val consume = suppressConfirm
+        if (event.type == KeyEventType.KeyUp) suppressConfirm = false
+        consume
+    }
+    VideoCard(
+        video = card.video,
+        title = title,
+        onClick = {
+            when (card.action) {
+                CatalogAction.Open -> onVideoClick(card.video.id)
+                CatalogAction.Loading -> Unit
+                CatalogAction.Retry -> onRetryPage()
+                CatalogAction.Reload -> onReloadCard()
+            }
+        },
+        modifier = if (card.action == CatalogAction.Loading) {
+            guarded.clearAndSetSemantics {
+                contentDescription = title
+                disabled()
+            }
+        } else guarded
+    )
 }

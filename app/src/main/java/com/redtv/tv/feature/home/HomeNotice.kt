@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,7 +17,10 @@ import androidx.compose.ui.unit.dp
 import com.redtv.tv.R
 import com.redtv.tv.ui.components.ErrorHint
 import com.redtv.tv.ui.components.tvGlass
+import com.redtv.tv.ui.theme.LoadingIndicator
+import com.redtv.tv.ui.theme.MotionOverlay
 import com.redtv.tv.ui.theme.RedtvTokens
+import com.redtv.tv.ui.theme.reveal
 
 /** 空态分区：初始化中 / 加载中 / 加载失败三选一，与改造前的 when 分支同序同条件 */
 @Composable
@@ -41,8 +43,8 @@ internal fun NoticeBanner(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
         style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurface,
-        modifier = modifier.fillMaxWidth().tvGlass(RoundedCornerShape(16.dp))
+        color = RedtvTokens.Ivory,
+        modifier = modifier.fillMaxWidth().reveal(text).tvGlass(RoundedCornerShape(16.dp))
             .padding(horizontal = 18.dp, vertical = 12.dp)
     )
 }
@@ -55,7 +57,7 @@ private fun HomeInitializingView(isOnline: Boolean) {
         verticalArrangement = Arrangement.Center,
         modifier = Modifier.fillMaxSize()
     ) {
-        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+        LoadingIndicator(color = MaterialTheme.colorScheme.primary)
         Text(
             text = stringResource(R.string.home_initializing),
             style = MaterialTheme.typography.bodyLarge,
@@ -77,7 +79,7 @@ private fun HomeInitializingView(isOnline: Boolean) {
 @Composable
 private fun HomeLoadingView() {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+        LoadingIndicator(color = MaterialTheme.colorScheme.primary)
     }
 }
 
@@ -88,13 +90,13 @@ private fun HomeLoadingView() {
 @Composable
 internal fun HomeNotice(state: HomeNoticeState, modifier: Modifier) {
     Column(modifier = modifier) {
-        state.libraryRecovery?.let { text ->
+        MotionOverlay(state.libraryRecovery, direction = -1) { text ->
             NoticeBanner(
                 text = text,
                 modifier = Modifier.padding(start = RedtvTokens.PageHorizontal, end = RedtvTokens.PageHorizontal, top = 12.dp, bottom = 0.dp)
             )
         }
-        state.notice?.let { text ->
+        MotionOverlay(state.notice, direction = -1) { text ->
             NoticeBanner(
                 text = text,
                 modifier = Modifier

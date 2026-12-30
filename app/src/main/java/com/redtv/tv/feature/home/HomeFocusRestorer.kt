@@ -98,8 +98,8 @@ internal class HomeFocusRestorer(
             }
             .then(
                 if (
-                    viewModel.lastFocusedKey == key &&
-                    HomeFocusRestore.shouldRestoreFocus(coldStartCandidate, viewModel.resumeFocusDone)
+                    viewModel.replacementKey == key || (viewModel.lastFocusedKey == key &&
+                        HomeFocusRestore.shouldRestoreFocus(coldStartCandidate, viewModel.resumeFocusDone))
                 ) {
                     Modifier.focusRequester(restoreFocusRequester)
                 } else {
@@ -167,7 +167,7 @@ internal class HomeFocusRestorer(
      * 不该为它等 19 秒；焦点真落上来时 onFocusEvent 会把它交棒给真焦点。
      */
     suspend fun coldStartFocus(hasContinueWatch: Boolean) {
-        if (coldStartCandidate && !viewModel.resumeFocusDone && hasContinueWatch) {
+        if (coldStartCandidate && !viewModel.resumeFocusDone && hasContinueWatch && viewModel.lastFocusedKey == null) {
             viewModel.coldStartHighlight = true
             // 进度数据可能早于首页内容组合到达（还在loading转圈），卡片没上树时 requestFocus 会抛异常，重试直到成功。
             // 成功与否只认"焦点事件真的落到了那张卡上"：requestFocus 不抛异常不代表焦点落地（见 composeView）
@@ -243,9 +243,9 @@ internal class HomeFocusRestorer(
      * 返回首页恢复焦点。每轮现算行号、先滚后聚焦，成功判据只认"那张卡真的报来焦点事件"。
      * 各逃逸分支的判据在 [HomeFocusRestore.decide]，这里只负责观测与执行。
      */
-    suspend fun restoreFocus() {
-        val key = viewModel.lastFocusedKey
-        if (!HomeFocusRestore.shouldRestoreFocus(coldStartCandidate, viewModel.resumeFocusDone) || key == null) {
+    suspend fun restoreFocus(replacement: String? = null) {
+        val key = replacement ?: viewModel.lastFocusedKey ?: return
+        if (replacement == null && !HomeFocusRestore.shouldRestoreFocus(coldStartCandidate, viewModel.resumeFocusDone)) {
             return
         }
         var attempts = 0
@@ -258,6 +258,7 @@ internal class HomeFocusRestorer(
         // 迟到于 120ms 窗更是常态，那样会跑满 10 轮打 landed=false，而焦点其实早就落上了（污染落地数）
         val tickAtEntry = focusEventTick.intValue
         while (attempts < RESTORE_ATTEMPTS) {
+            if (viewModel.lastFocusedKey != key || (replacement == null && viewModel.replacementKey != null)) break
             attempts += 1
             // 每轮从 VM 现算页头项数与目标行：继续观看栏会在往返途中出现/消失、静默刷新会换掉目录，
             // 槽位随之平移，用进门时快照的 headerCount 会滚错行
@@ -267,10 +268,24 @@ internal class HomeFocusRestorer(
             // （那是 CardGone 的语义，会误判成"卡片被清退，不必恢复焦点"）
             val target = HomeGrid.focusRestoreItem(key, snapshot)
                 ?: HomeGrid.focusKeyToRowItem(key, snapshot.catalogIds, headerCount)
+                ?: when {
+                    key.startsWith(HomeRailFocus.LATEST_PREFIX) ->
+                        HomeGrid.latestItemIndex(!snapshot.isOnline, snapshot.continueWatch.isNotEmpty())
+                    key.startsWith(HomeRailFocus.RESUME_PREFIX) ->
+                        HomeGrid.latestItemIndex(!snapshot.isOnline, hasContinueWatch = false)
+                    else -> null
+                }
             // 双载体之二：常规往返时上面那个视口保位已把目标行组合出来，摘掉这条也不显形（T9-M1 实证绿）；
             // 目标行真被回收时 requestFocus 会抛 IllegalStateException，全靠这条救回（T9-M2 两条同时摘才见红）。
             // 所以单看常规路径它像死代码，实际不是——清死代码前先跑 T9 那套负向对照
-            if (target != null) listState.animateScrollToItem(target)
+            if (target != null && listState.layoutInfo.visibleItemsInfo.none { it.index == target }) {
+                listState.animateScrollToItem(target)
+            }
+            if (viewModel.lastFocusedKey != key) break
+            if (focusEventTick.intValue != tickAtEntry) {
+                landed = true
+                break
+            }
             if (!composeView.isFocused) composeView.requestFocus()
             val req = runCatching { restoreFocusRequester.requestFocus() }
             lastReq = req

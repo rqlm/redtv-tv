@@ -19,6 +19,7 @@ import com.redtv.tv.R
 import com.redtv.tv.ui.components.BigButton
 import com.redtv.tv.ui.components.GoneHint
 import com.redtv.tv.ui.components.tvGlass
+import com.redtv.tv.ui.theme.reveal
 
 /**
  * 整页状态面板：条目已清退、终态错误（断网/线路全挂/读详情失败）与起播前的加载提示。
@@ -27,6 +28,7 @@ import com.redtv.tv.ui.components.tvGlass
  * 只有一处出口，调用方不必再抄一遍 `errorMessage == null` 的排除条件。
  * 下架页与错误页都整页铺不透明底：这两页都不再看这一路流了，透出定格帧就会被读成
  * "正常播放时弹提示"；加载态不铺底，用户还能看见上一帧。
+ * 错误页一直保留到用户重试本集或按返回键选集。
  */
 @Composable
 internal fun PlayerErrorPanel(state: PlayerUiState, onRetry: () -> Unit) {
@@ -51,6 +53,7 @@ internal fun PlayerErrorPanel(state: PlayerUiState, onRetry: () -> Unit) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     text = errorMessage,
+                    modifier = Modifier.reveal(errorMessage, enter = true),
                     style = MaterialTheme.typography.headlineSmall,
                     color = MaterialTheme.colorScheme.error,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -75,7 +78,7 @@ internal fun PlayerErrorPanel(state: PlayerUiState, onRetry: () -> Unit) {
                 text = stringResource(R.string.player_finding_source),
                 style = MaterialTheme.typography.titleLarge,
                 color = Color.White,
-                modifier = Modifier.tvGlass().padding(horizontal = 26.dp, vertical = 14.dp)
+                modifier = Modifier.reveal(Unit, enter = true).tvGlass().padding(horizontal = 26.dp, vertical = 14.dp)
             )
         }
     }

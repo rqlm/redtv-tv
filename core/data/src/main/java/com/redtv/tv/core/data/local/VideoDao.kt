@@ -176,32 +176,44 @@ interface VideoDao {
         s.name AS source_name,
         IFNULL((SELECT COUNT(*) FROM tb_play_line l WHERE l.video_id = v.id AND l.deleted = 0), 0) AS line_count,
         IFNULL((SELECT MAX(l.episode_index) FROM tb_play_line l WHERE l.video_id = v.id AND l.deleted = 0), 0) AS episode_count,
+        (SELECT COUNT(*) FROM tb_watch_progress p WHERE p.video_id = v.id) AS progress_count,
         v.mod1_state
         FROM tb_video v LEFT JOIN tb_source_site s ON s.id = v.source_site_id
-        WHERE v.deleted = 0 AND v.status = 1 AND v.mod1_state = 2 AND v.create_time > :sinceMs
-        ORDER BY v.create_time ASC LIMIT :limit""")
-    suspend fun getReviewRows(sinceMs: Long, limit: Int): List<ReviewRow>
+        WHERE v.deleted = 0 AND v.status = 1 AND v.mod1_state = 2
+          AND (v.create_time > :sinceMs OR (v.create_time = :sinceMs AND v.id > :sinceId))
+        ORDER BY v.create_time ASC, v.id ASC LIMIT :limit""")
+    suspend fun getReviewRows(sinceMs: Long, sinceId: Long, limit: Int): List<ReviewRow>
 
     /**
      * 「待查几部」：与 [getReviewRows] **同一段谓词**，于是左列数字和点进去的队列永远对得上。
      * 判据已经在库里（采集时写好的三态），这里只需一个 COUNT，不再重跑模型或查豆瓣证据。
      */
-    @Query("SELECT COUNT(*) FROM tb_video WHERE deleted = 0 AND status = 1 AND mod1_state = 2 AND create_time > :sinceMs")
-    suspend fun countReviewDoubtRows(sinceMs: Long): Int
+    @Query("""SELECT COUNT(*) FROM tb_video v
+        WHERE v.deleted = 0 AND v.status = 1 AND v.mod1_state = 2
+          AND (v.create_time > :sinceMs OR (v.create_time = :sinceMs AND v.id > :sinceId))""")
+    suspend fun countReviewDoubtRows(sinceMs: Long, sinceId: Long): Int
 
-    /** 拦停分区的一页（拦停＝status=0 且未删；deleted=1 是墓碑，两族不混） */
+    /** 只接受仍在待查队列里的同一部片，过期卡片不得清退。 */
+    @Query("""UPDATE tb_video SET deleted = 1, status = 0, update_time = :now
+        WHERE id = :videoId AND status = 1 AND deleted = 0 AND mod1_state = 2
+          AND title = :title AND IFNULL(year, '') = :year AND create_time = :created""")
+    suspend fun markReviewedTombstone(videoId: Long, title: String, year: String, created: Long, now: Long): Int
+
+    /** 拦停分区的一页。降序向前读，与待查游标相互独立。来源缺失时仍须保留影片。 */
     @Query("""SELECT v.id AS video_id, v.title, v.year, v.create_time AS createTime,
+        s.name AS source_name, v.category, SUBSTR(v.description, 1, 384) AS synopsis,
         IFNULL((SELECT COUNT(*) FROM tb_play_line l WHERE l.video_id = v.id AND l.deleted = 0), 0) AS line_count
-        FROM tb_video v
+        FROM tb_video v LEFT JOIN tb_source_site s ON s.id = v.source_site_id
         WHERE v.deleted = 0 AND v.status = 0
-        ORDER BY v.create_time DESC LIMIT :limit""")
-    suspend fun getBlockedRows(limit: Int): List<BlockedRow>
+          AND (:beforeMs IS NULL OR v.create_time < :beforeMs OR (v.create_time = :beforeMs AND v.id < :beforeId))
+        ORDER BY v.create_time DESC, v.id DESC LIMIT :limit""")
+    suspend fun getBlockedRows(limit: Int, beforeMs: Long?, beforeId: Long): List<BlockedRow>
 
     /** 拦停总数：谓词必须与 getBlockedRows 同口径，否则页脚的总数和列出的那一页会互相打脸 */
     @Query("SELECT COUNT(*) FROM tb_video WHERE deleted = 0 AND status = 0")
     suspend fun countBlockedRows(): Int
 
-    /** 一键复活：只改状态。线路本来就没动，所以放行后立刻能播（T8 Step 1 实测过） */
+    /** 放行只改状态，不检查或补充线路 */
     @Query("UPDATE tb_video SET status = 1, mod1_state = 1, update_time = :now WHERE id = :id AND deleted = 0 AND status = 0")
     suspend fun releaseBlocked(id: Long, now: Long = System.currentTimeMillis()): Int
 }

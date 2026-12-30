@@ -12,7 +12,8 @@ import com.redtv.tv.core.data.VideoDetailDto
 import com.redtv.tv.core.data.VideoGoneException
 import com.redtv.tv.core.player.LineSpeed
 import com.redtv.tv.core.player.LineSpeedTester
-import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -30,20 +31,17 @@ class DetailViewModel(
     private val _uiState: MutableStateFlow<DetailUiState> = MutableStateFlow(DetailUiState(isLoading = true))
     val uiState: StateFlow<DetailUiState> = _uiState.asStateFlow()
 
-    /** 用户在本页点过哪一集（需求⑤）；null = 这一页还没点过 */
-    private var lastClickedEpisode: Int? = null
-
-    /** 本轮测速的门：非 null = 还在测，点播放先排队；测完（含放弃、超时）即置回 null */
-    private var speedTestGate: CompletableDeferred<Unit>? = null
-
-    /** 已经有一次点击排在门后面了：手抖连按不许在测完后连开三次播放器 */
-    private var playQueued = false
+    private var lastRenderedEpisode: Int? = null
+    private var rankedKeys = emptyList<String>()
+    private var pendingReady: ((PlayTarget) -> Unit)? = null
 
     init {
         loadDetail()
     }
 
     fun loadDetail() {
+        cancelPlay()
+        rankedKeys = emptyList()
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             repository.getDetail(videoId)
@@ -82,9 +80,7 @@ class DetailViewModel(
      * 整页重载会让"开始播放"闪回、把用户已选线路和焦点一起冲掉，而这里要的只是一行进度。
      * 失败静默：进度读不到时保留上一次显示即可，不该把详情页变成错误页。
      *
-     * 库里那条与用户刚点的那一集不是同一集时，**以用户的点为准**（需求⑤）：播放器看不满
-     * 30 秒就不落库，回来的标记若跟着库走就会跳回上一集，等于把用户刚选的那一格弄丢了。
-     * 此时秒数取空——库里那个秒数是上一集的，挪不到这一集上。
+     * 短时观看可能未落库。只保留真正出过画的集号，不挪用其他集的秒数。
      */
     fun refreshProgress() {
         if (_uiState.value.detail == null) return
@@ -92,13 +88,13 @@ class DetailViewModel(
             repository.getResumePoint(videoId).onSuccess { resume ->
                 _uiState.update { st ->
                     val d = st.detail ?: return@update st
-                    val picked = lastClickedEpisode
+                    val picked = lastRenderedEpisode
                     val keepUserPick = picked != null && resume?.episodeIndex != picked
                     st.copy(
                         detail = d.copy(
                             resumeEpisodeIndex = if (keepUserPick) picked else resume?.episodeIndex,
                             resumePositionSec = if (keepUserPick) null else resume?.positionSec,
-                            resumeLineKey = resume?.lineKey
+                            resumeLineKey = if (keepUserPick) null else resume?.lineKey
                         )
                     )
                 }
@@ -117,9 +113,6 @@ class DetailViewModel(
      */
     private fun speedTestIfNeeded(detail: VideoDetailDto) {
         if (detail.lines.size < 2) return
-        // 门在起协程之前建：用户可能在这轮测速跑到任何一处之前就把按钮按下去
-        val gate = CompletableDeferred<Unit>()
-        speedTestGate = gate
         _uiState.update { it.copy(waitingForSpeedTest = true) }
         viewModelScope.launch {
             try {
@@ -130,75 +123,78 @@ class DetailViewModel(
                 val samples = withTimeoutOrNull(SPEED_TEST_TOTAL_MS) { speedTester.measure(candidates) }
                     ?: return@launch
                 val ranked = LineSpeed.rank(samples)
+                rankedKeys = ranked.filter { it.bytes > 0 }.map { it.lineKey }
                 repository.applySpeedResult(videoId, LineSpeed.weights(ranked), System.currentTimeMillis())
                 Log.d(LineSpeed.TAG, "《${detail.title}》测速完成：" +
                     ranked.joinToString { "${it.lineKey}=${it.bytesPerSec / 1024}KB/s" })
                 val winner = ranked.firstOrNull { it.bytes > 0 } ?: return@launch
                 val index = _uiState.value.detail?.lines?.indexOfFirst { it.lineKey == winner.lineKey } ?: -1
                 if (index >= 0) _uiState.update { it.copy(selectedLineIndex = index) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(LineSpeed.TAG, "测速未完成，将使用可播放线路", e)
             } finally {
-                // 放弃、超时、异常都得开门：门开着不放，按钮就成了死的
-                speedTestGate = null
                 _uiState.update { it.copy(waitingForSpeedTest = false) }
-                gate.complete(Unit)
+                if (isActive) dispatchPlay() else cancelPlay()
             }
         }
     }
 
-    /**
-     * 点播放（大按钮或选集格子）：测速还在跑就排在门后面，测完才进播放器（需求#3）。
-     *
-     * 目标在**放行的那一刻**现取，不拿点击时的快照——那一瞬之后选中位可能被测速赢家挪走，
-     * 快照带的是刚被判定更慢的那条。等待期间重复点击只认第一下。
-     */
+    /** 集号在点击时确定。等待中改选会替换旧请求，回调最多消费一次。 */
     fun requestPlay(episodeIndex: Int? = null, onReady: (PlayTarget) -> Unit) {
-        val gate = speedTestGate
-        if (gate == null) {
-            playTarget(episodeIndex)?.let(onReady)
-            return
-        }
-        if (playQueued) return
-        playQueued = true
-        viewModelScope.launch {
-            gate.await()
-            playQueued = false
-            playTarget(episodeIndex)?.let(onReady)
-        }
+        val index = episodeIndex ?: defaultEpisode() ?: return
+        pendingReady = onReady
+        _uiState.update { it.copy(pendingEpisodeIndex = index, unavailableEpisodeIndex = null) }
+        if (!_uiState.value.waitingForSpeedTest) dispatchPlay()
     }
 
-    /**
-     * 进播放器那一刻的三件套：集数取用户点的那一格（不点就是续播那集或首集），
-     * 秒数只在"就是续播那一集"时带上，线路取当下选中那条。
-     */
+    fun cancelPlay() {
+        pendingReady = null
+        _uiState.update { it.copy(pendingEpisodeIndex = null) }
+    }
+
+    private fun dispatchPlay() {
+        val ready = pendingReady ?: return
+        val index = _uiState.value.pendingEpisodeIndex ?: return
+        pendingReady = null
+        val target = playTarget(index)
+        _uiState.update { it.copy(pendingEpisodeIndex = null, unavailableEpisodeIndex = if (target == null) index else null) }
+        if (target != null) ready(target)
+    }
+
+    private fun defaultEpisode(): Int? {
+        val st = _uiState.value
+        val detail = st.detail ?: return null
+        val episodes = detail.playableEpisodes(st.selectedLineIndex)
+        return detail.resumeEpisodeIndex?.takeIf { index -> episodes.any { it.episodeIndex == index } }
+            ?: episodes.firstOrNull()?.episodeIndex
+    }
+
+    /** 优先采用有测速结果且能播本集的线路，超时或无样本时保留可用的默认线路。 */
     fun playTarget(episodeIndex: Int? = null): PlayTarget? {
         val st = _uiState.value
         val d = st.detail ?: return null
-        val line = d.lines.getOrNull(st.selectedLineIndex) ?: return null
-        if (line.episodes.isEmpty()) return null
-        if (episodeIndex != null && line.episodes.none { it.episodeIndex == episodeIndex }) return null
-        val resumeEp = d.resumeEpisodeIndex?.takeIf { target ->
-            line.episodes.any { it.episodeIndex == target }
-        }
-        val index = episodeIndex ?: resumeEp ?: line.episodes.first().episodeIndex
+        val index = episodeIndex ?: defaultEpisode() ?: return null
+        val eligible = d.lines.filter { line -> line.episodes.any { it.episodeIndex == index } }
+        val line = rankedKeys.firstNotNullOfOrNull { key -> eligible.firstOrNull { it.lineKey == key } }
+            ?: d.lines.getOrNull(st.selectedLineIndex)?.takeIf { it in eligible }
+            ?: eligible.firstOrNull() ?: return null
         return PlayTarget(
             index,
-            if (index == resumeEp) d.resumePositionSec?.coerceAtLeast(0) ?: 0 else 0,
+            if (index == d.resumeEpisodeIndex) d.resumePositionSec?.coerceAtLeast(0) ?: 0 else 0,
             line.lineKey
         )
     }
 
-    /**
-     * 用户在选集区点了哪一集（需求⑤）：标记当场跟到那一格，不等播放器落库、也不等返回时的进度补读。
-     *
-     * 秒数只在"点回原来那一集"时保留——那一格上的秒数是那一集看过的位置；换集就是从片头开始，
-     * 把上一集的秒数挪过来等于让用户第 4 集一上来就跳到半小时。
-     */
-    fun onEpisodeClicked(episodeIndex: Int) {
-        lastClickedEpisode = episodeIndex
+    /** 只接收播放器实际渲染过的集号。 */
+    fun onEpisodeRendered(episodeIndex: Int) {
+        lastRenderedEpisode = episodeIndex
         _uiState.update { st ->
             val d = st.detail ?: return@update st
             val keepSec = if (d.resumeEpisodeIndex == episodeIndex) d.resumePositionSec else null
-            st.copy(detail = d.copy(resumeEpisodeIndex = episodeIndex, resumePositionSec = keepSec))
+            st.copy(detail = d.copy(resumeEpisodeIndex = episodeIndex, resumePositionSec = keepSec,
+                resumeLineKey = d.resumeLineKey.takeIf { d.resumeEpisodeIndex == episodeIndex }))
         }
     }
 

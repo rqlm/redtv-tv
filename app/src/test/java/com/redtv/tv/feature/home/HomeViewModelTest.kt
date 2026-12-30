@@ -295,6 +295,163 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun `超时放行后补读过程中保留可操作的首页`() = runTest(testDispatcher) {
+        libraryReadyFlow.value = false
+        val vm = HomeViewModel(repo, noticed)
+        advanceTimeBy(LibraryReadiness.FIRST_LAUNCH_GATE_MS)
+        runCurrent()
+        coEvery { repo.getHomeScreen() } coAnswers {
+            delay(500)
+            Result.success(screenDto.copy(catalogIds = listOf(1, 2)))
+        }
+        libraryReadyFlow.value = true
+        runCurrent()
+        assertFalse(vm.loadingState.value.isLoading)
+        assertEquals(listOf(1L), vm.contentState.value.catalogIds)
+        advanceUntilIdle()
+        assertEquals(listOf(1L, 2L), vm.contentState.value.catalogIds)
+    }
+
+    @Test
+    fun `补等封顶后读取失败仍能浏览上次成功内容`() = runTest(testDispatcher) {
+        libraryReadyFlow.value = false
+        coEvery { repo.getHomeScreen() } returnsMany listOf(
+            Result.success(screenDto), Result.failure(IllegalStateException("读取失败"))
+        )
+        val vm = HomeViewModel(repo, noticed)
+        advanceUntilIdle()
+        assertEquals(HomeLoadingState(), vm.loadingState.value)
+        assertEquals(featured, vm.contentState.value.latest)
+    }
+
+    @Test
+    fun `门禁首读失败且迁移恰在首读期间完成时补读能收掉错误页`() = runTest(testDispatcher) {
+        libraryReadyFlow.value = false
+        var first = true
+        coEvery { repo.getHomeScreen() } coAnswers {
+            if (first) {
+                first = false
+                delay(500)
+                Result.failure(IllegalStateException("读取失败"))
+            } else Result.success(screenDto)
+        }
+        val vm = HomeViewModel(repo, noticed)
+        advanceTimeBy(LibraryReadiness.FIRST_LAUNCH_GATE_MS)
+        runCurrent()
+        libraryReadyFlow.value = true
+        advanceUntilIdle()
+        assertEquals(HomeLoadingState(), vm.loadingState.value)
+        assertEquals(screenDto.continueWatch, vm.continueWatchState.value)
+    }
+
+    @Test
+    fun `确认下架立即移走续播和焦点 拒绝迟到的旧进度但保留已看完的实时位置`() = runTest(testDispatcher) {
+        val progress = MutableStateFlow(screenDto.continueWatch)
+        every { repo.getContinueWatchFlow() } returns progress
+        val vm = HomeViewModel(repo, noticed)
+        advanceUntilIdle()
+        val finished = ProgressItemDto(2, "已看完", positionSec = 90, finished = true)
+        assertTrue(vm.canOpen(1))
+        assertNotNull(vm.resumeItem(1))
+        progress.value = screenDto.continueWatch + finished
+        runCurrent()
+        vm.lastFocusedKey = "resume-1"
+        coEvery { repo.getHomeScreen() } returns Result.success(
+            HomeScreenDto(continueWatch = listOf(finished.copy(positionSec = 85)), unavailableIds = setOf(1L))
+        )
+        vm.quietRefresh()
+        advanceUntilIdle()
+        assertEquals(listOf(finished), vm.continueWatchState.value)
+        assertEquals("resume-2", vm.lastFocusedKey)
+        assertFalse(vm.canOpen(1))
+        assertNull(vm.resumeItem(1))
+        assertEquals(finished, vm.resumeItem(2))
+        assertEquals("resume-2", vm.replacementKey)
+        progress.value = listOf(ProgressItemDto(1, positionSec = 45), finished)
+        runCurrent()
+        assertEquals(listOf(finished), vm.continueWatchState.value)
+        coEvery { repo.getHomeScreen() } returns Result.success(screenDto)
+        vm.quietRefresh()
+        advanceUntilIdle()
+        progress.value = screenDto.continueWatch
+        runCurrent()
+        assertEquals(screenDto.continueWatch, vm.continueWatchState.value)
+    }
+
+    @Test
+    fun `补读成功不覆盖常驻进度 即使焦点前面的卡片被删除也不改目标`() = runTest(testDispatcher) {
+        libraryReadyFlow.value = false
+        val progress = MutableStateFlow(screenDto.continueWatch)
+        every { repo.getContinueWatchFlow() } returns progress
+        coEvery { repo.getHomeScreen() } returnsMany listOf(
+            Result.success(screenDto.copy(catalogIds = listOf(4, 1))), Result.success(screenDto)
+        )
+        val vm = HomeViewModel(repo, noticed)
+        advanceTimeBy(LibraryReadiness.FIRST_LAUNCH_GATE_MS)
+        runCurrent()
+        vm.lastFocusedKey = "grid-1"
+        progress.value = listOf(ProgressItemDto(1, positionSec = 91))
+        libraryReadyFlow.value = true
+        advanceUntilIdle()
+        assertEquals(91, vm.resumeItem(1)?.positionSec)
+        assertEquals("grid-1", vm.lastFocusedKey)
+        assertNull(vm.replacementKey)
+    }
+
+    @Test
+    fun `轮播清空优先续播 原来不在首页的键不凭空抢焦`() = runTest(testDispatcher) {
+        val vm = HomeViewModel(repo, noticed)
+        advanceUntilIdle()
+        vm.lastFocusedKey = "banner"
+        coEvery { repo.getHomeScreen() } returns Result.success(screenDto.copy(featured = emptyList()))
+        vm.quietRefresh()
+        advanceUntilIdle()
+        assertEquals("resume-1", vm.replacementKey)
+        vm.finishReplacement("resume-1")
+        assertNull(vm.replacementKey)
+        vm.lastFocusedKey = "grid-88"
+        vm.quietRefresh()
+        advanceUntilIdle()
+        assertNull(vm.replacementKey)
+        assertEquals("grid-88", vm.lastFocusedKey)
+    }
+
+    @Test
+    fun `静默刷新移除焦点卡时优先同位置再向前 最后一栏消失落到搜索`() = runTest(testDispatcher) {
+        coEvery { repo.getHomeScreen() } returnsMany listOf(
+            listOf(1L, 2L, 3L), listOf(1L, 3L), listOf(1L), emptyList()
+        ).map { Result.success(HomeScreenDto(catalogIds = it)) }
+        val vm = HomeViewModel(repo, noticed)
+        advanceUntilIdle()
+        vm.lastFocusedKey = "grid-2"
+        for (expected in listOf("grid-3", "grid-1", "search")) {
+            vm.quietRefresh()
+            advanceUntilIdle()
+            assertEquals(expected, vm.lastFocusedKey)
+        }
+    }
+
+    @Test
+    fun `最新一栏消失时就近落向网格 用户已经移到设置时不追焦`() = runTest(testDispatcher) {
+        coEvery { repo.getHomeScreen() } returnsMany listOf(
+            Result.success(screenDto),
+            Result.success(HomeScreenDto(catalogIds = listOf(7L))),
+            Result.success(HomeScreenDto())
+        )
+        val vm = HomeViewModel(repo, noticed)
+        advanceUntilIdle()
+        vm.lastFocusedKey = "latest-1"
+        vm.quietRefresh()
+        advanceUntilIdle()
+        assertEquals("grid-7", vm.lastFocusedKey)
+        vm.lastFocusedKey = "settings"
+        assertNull(vm.replacementKey)
+        vm.quietRefresh()
+        advanceUntilIdle()
+        assertEquals("settings", vm.lastFocusedKey)
+    }
+
+    @Test
     fun `迁移迟迟不就绪时超时放行 就绪后再补拉一次`() = runTest(testDispatcher) {
         libraryReadyFlow.value = false
         val vm = HomeViewModel(repo, noticed = noticed)

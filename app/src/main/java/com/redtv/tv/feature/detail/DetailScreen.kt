@@ -1,5 +1,6 @@
 package com.redtv.tv.feature.detail
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -36,6 +36,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -54,7 +55,10 @@ import com.redtv.tv.ui.components.BigButton
 import com.redtv.tv.ui.components.ErrorHint
 import com.redtv.tv.ui.components.GoneHint
 import com.redtv.tv.ui.components.tvFocusScale
+import com.redtv.tv.ui.theme.LoadingIndicator
 import com.redtv.tv.ui.theme.RedtvTokens
+import com.redtv.tv.ui.theme.posterRequest
+import com.redtv.tv.ui.theme.reveal
 import kotlinx.coroutines.delay
 
 /** 下架提示在本页停留时长：够读完一句话，又不至于让人以为页面卡住 */
@@ -66,9 +70,11 @@ fun DetailScreen(
     onPlay: (episodeIndex: Int, resumeSec: Int, lineKey: String?) -> Unit,
     onBack: () -> Unit,
     onGone: () -> Unit = {},
+    consumeRenderedEpisode: () -> Int? = { null },
     viewModel: DetailViewModel = viewModel(key = "detail-$videoId", factory = DetailViewModel.factory(rememberAppContainer(), videoId))
 ) {
     val state by viewModel.uiState.collectAsState()
+    BackHandler(enabled = state.pendingEpisodeIndex != null) { viewModel.cancelPlay() }
     // 进入详情页焦点自动落主操作按钮（TV端惯例，老人拿到遥控器即可直接按确定）
     val playFocus = remember { FocusRequester() }
     // 需求 二.2：从「开始播放」按【下】进选集时焦点跟随选择——落点钉在有观看记录的那一格
@@ -83,10 +89,17 @@ fun DetailScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) viewModel.refreshProgress()
+            if (event == Lifecycle.Event.ON_RESUME) {
+                consumeRenderedEpisode()?.let(viewModel::onEpisodeRendered)
+                viewModel.refreshProgress()
+            }
+            if (event == Lifecycle.Event.ON_PAUSE) viewModel.cancelPlay()
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        onDispose {
+            viewModel.cancelPlay()
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
     }
     LaunchedEffect(state.detail) {
         if (state.detail != null) {
@@ -110,7 +123,7 @@ fun DetailScreen(
 
     Box(modifier = Modifier.fillMaxSize()) {
         when {
-            state.isLoading -> CircularProgressIndicator(
+            state.isLoading -> LoadingIndicator(
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.align(Alignment.Center)
             )
@@ -124,28 +137,25 @@ fun DetailScreen(
 
             state.detail != null -> {
                 val detail = state.detail!!
-                val line = detail.lines.getOrNull(state.selectedLineIndex)
-                // 续播那一集只用来写按钮文案和格子标记；按下之后进第几集、从第几秒、
-                // 走哪条线全在 ViewModel 放行那一刻现取（需求#3），这里不留快照
                 val resumeEp = detail.resumeEpisodeIndex?.takeIf { target ->
-                    line?.episodes?.any { it.episodeIndex == target } == true
+                    detail.lines.any { line -> line.episodes.any { it.episodeIndex == target } }
                 }
                 DetailOverview(
                     detail = detail,
                     selectedLineIndex = state.selectedLineIndex,
                     resumeEpisode = resumeEp,
                     waitingForSpeedTest = state.waitingForSpeedTest,
+                    pendingEpisode = state.pendingEpisodeIndex,
+                    unavailableEpisode = state.unavailableEpisodeIndex,
                     playFocusModifier = playFocusModifier,
                     episodeDownFocus = epDownFocus,
-                    onBack = onBack,
+                    onBack = { if (state.pendingEpisodeIndex != null) viewModel.cancelPlay() else onBack() },
                     onPlay = {
                         viewModel.requestPlay { target ->
                             onPlay(target.episodeIndex, target.resumeSec, target.lineKey)
                         }
                     },
                     onEpisode = { episode ->
-                        // 先落标记再进播放器：「看到此集」跟着用户的点选即时走。
-                        viewModel.onEpisodeClicked(episode.episodeIndex)
                         viewModel.requestPlay(episode.episodeIndex) { target ->
                             onPlay(target.episodeIndex, target.resumeSec, target.lineKey)
                         }
@@ -168,28 +178,31 @@ internal fun DetailOverview(
     onBack: () -> Unit,
     onPlay: () -> Unit,
     onEpisode: (EpisodeDto) -> Unit,
+    pendingEpisode: Int? = null,
+    unavailableEpisode: Int? = null,
 ) {
-    val line = detail.lines.getOrNull(selectedLineIndex)
+    val episodes = remember(detail.lines, selectedLineIndex) { detail.playableEpisodes(selectedLineIndex) }
+    val narrow = LocalConfiguration.current.screenWidthDp < 740
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = RedtvTokens.PageHorizontal, vertical = 24.dp)
+            .padding(horizontal = if (narrow) 16.dp else RedtvTokens.PageHorizontal, vertical = 24.dp)
     ) {
         BackButton(onBack = onBack, modifier = Modifier.padding(bottom = 20.dp))
         Row {
             AsyncImage(
-                model = detail.coverUrl,
+                model = posterRequest(detail.coverUrl),
                 contentDescription = detail.title,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .width(210.dp)
-                    .height(300.dp)
+                    .width(if (narrow) 112.dp else 210.dp)
+                    .height(if (narrow) 160.dp else 300.dp)
                     .clip(RoundedCornerShape(RedtvTokens.RadiusCard))
                     .background(MaterialTheme.colorScheme.surfaceVariant)
             )
             Column(
-                modifier = Modifier.padding(start = 36.dp).fillMaxWidth(),
+                modifier = Modifier.padding(start = if (narrow) 14.dp else 36.dp).fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Text(
@@ -205,7 +218,7 @@ internal fun DetailOverview(
                         .filter { it.isNotBlank() }
                         .forEach { MetaChip(it) }
                 }
-                if (line != null && line.episodes.isNotEmpty()) {
+                if (episodes.isNotEmpty()) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(20.dp),
@@ -220,14 +233,16 @@ internal fun DetailOverview(
                             },
                             onClick = onPlay
                         )
-                        val lineHint = if (waitingForSpeedTest) {
-                            stringResource(R.string.detail_speed_testing)
-                        } else {
-                            DetailLineCount.label(detail.lines.size)
+                        val lineHint = when {
+                            pendingEpisode != null -> stringResource(R.string.detail_preparing_episode, pendingEpisode)
+                            unavailableEpisode != null -> stringResource(R.string.detail_unavailable_episode, unavailableEpisode)
+                            waitingForSpeedTest -> stringResource(R.string.detail_speed_testing)
+                            else -> DetailLineCount.label(detail.lines.size)
                         }
                         lineHint?.let {
                             Text(
                                 text = it,
+                                modifier = Modifier.reveal(it, enter = true),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -243,7 +258,7 @@ internal fun DetailOverview(
             color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.padding(top = 28.dp, bottom = 12.dp)
         )
-        if (line == null || line.episodes.isEmpty()) {
+        if (episodes.isEmpty()) {
             Text(
                 text = stringResource(R.string.detail_no_episodes),
                 style = MaterialTheme.typography.bodyLarge,
@@ -251,7 +266,7 @@ internal fun DetailOverview(
             )
         } else {
             EpisodeGrid(
-                episodes = line.episodes,
+                episodes = episodes,
                 currentEpisode = detail.resumeEpisodeIndex,
                 downFocus = episodeDownFocus,
                 onClick = onEpisode,
@@ -304,22 +319,23 @@ private fun EpisodeGrid(
     modifier: Modifier = Modifier,
     onClick: (EpisodeDto) -> Unit
 ) {
+    val columns = if (LocalConfiguration.current.screenWidthDp < 740) 3 else 6
     val target = DetailEpisodeFocus.downTargetIndex(episodes, currentEpisode)
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        episodes.chunked(6).forEachIndexed { row, rowEps ->
+        episodes.chunked(columns).forEachIndexed { row, rowEps ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 rowEps.forEachIndexed { col, ep ->
                     Box(modifier = Modifier.weight(1f)) {
                         EpisodeButton(
                             ep = ep,
                             isCurrent = ep.episodeIndex == currentEpisode,
-                            modifier = if (row * 6 + col == target) Modifier.focusRequester(downFocus) else Modifier,
+                            modifier = if (row * columns + col == target) Modifier.focusRequester(downFocus) else Modifier,
                             onClick = { onClick(ep) }
                         )
                     }
                 }
                 // 补齐最后一行的空列，保证格子等宽
-                repeat(6 - rowEps.size) { Box(modifier = Modifier.weight(1f)) }
+                repeat(columns - rowEps.size) { Box(modifier = Modifier.weight(1f)) }
             }
         }
     }
@@ -337,7 +353,7 @@ private fun EpisodeButton(ep: EpisodeDto, isCurrent: Boolean, modifier: Modifier
         shape = shape,
         color = when {
             focused -> MaterialTheme.colorScheme.primary
-            isCurrent -> MaterialTheme.colorScheme.surfaceVariant
+            isCurrent -> RedtvTokens.Raised
             else -> MaterialTheme.colorScheme.surface
         },
         border = when {
@@ -355,13 +371,14 @@ private fun EpisodeButton(ep: EpisodeDto, isCurrent: Boolean, modifier: Modifier
                     ?: stringResource(R.string.detail_episode_n, ep.episodeIndex),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = if (focused || isCurrent) FontWeight.Bold else FontWeight.Medium,
-                color = if (focused) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                color = if (focused || isCurrent) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             if (isCurrent) {
                 Text(
                     text = stringResource(R.string.detail_watched_here),
+                    modifier = Modifier.reveal(ep.episodeIndex, enter = true),
                     style = MaterialTheme.typography.labelSmall,
                     color = Color(DetailEpisodeFocus.watchedMarkArgb()),
                     maxLines = 1

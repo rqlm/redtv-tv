@@ -56,9 +56,12 @@ class LocalRepository(
     suspend fun reviewSinceMs(): Long = review.reviewSinceMs()
     suspend fun countReviewPending(): Result<Int> = review.countReviewPending()
     suspend fun getReviewQueue(limit: Int = REVIEW_PAGE_LIMIT): Result<ReviewQueueDto> = review.getReviewQueue(limit)
-    suspend fun purgeReviewed(videoId: Long): Result<Int> = review.purgeReviewed(videoId)
-    suspend fun markReviewDone(mark: Long): Result<Unit> = review.markReviewDone(mark)
-    suspend fun getBlockedPage(limit: Int = BLOCKED_PAGE_LIMIT): Result<BlockedPageDto> = review.getBlockedPage(limit)
+    suspend fun purgeReviewed(item: ReviewItemDto): Result<Int> = review.purgeReviewed(item)
+    suspend fun markReviewDone(mark: ReviewPosition): Result<Unit> = review.markReviewDone(mark)
+    suspend fun getBlockedPage(
+        limit: Int = BLOCKED_PAGE_LIMIT,
+        before: ReviewPosition? = null
+    ): Result<BlockedPageDto> = review.getBlockedPage(limit, before)
     suspend fun releaseBlocked(videoId: Long): Result<Boolean> = review.releaseBlocked(videoId)
 
     // ---- 播放请求 ----

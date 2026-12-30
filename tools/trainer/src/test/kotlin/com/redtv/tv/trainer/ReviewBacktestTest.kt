@@ -32,7 +32,7 @@ class ReviewBacktestTest {
             scoring, rows, EvidenceIndex(emptyMap(), rows.filter { it.title !in gaps }
                 .map { EvidenceIndex.normalize(it.title) }.toSet()),
             Writers({ ledger }, { ledger = it }, { table }, { table = it }, { PurgeOutcome.Purged }),
-            { emptySet() }, emptySet(), emptySet(), true, { "2026-12-29T10:00" }
+            { emptySet() }, emptySet(), emptySet(), { ReviewGate.GREEN }, { "2026-12-29T10:00" }
         )
     }
 
@@ -77,7 +77,7 @@ class ReviewBacktestTest {
     }
 
     @Test
-    fun `词汇表缺失时保留ONNX文件指纹并明确开窗历史状态只对应旧词表`() {
+    fun `词汇表缺失时保留ONNX文件指纹并明确回测状态只对应保留的旧词表`() {
         val root = temp.newFolder()
         File(root, Mod1Scoring.PATH_ONNX).apply { parentFile.mkdirs(); writeText("abc") }
         val s = session(listOf(video(1, "甲")), Mod1Scoring.load(root))
@@ -85,7 +85,8 @@ class ReviewBacktestTest {
         assertTrue(html.contains("model_int8.onnx MD5 <code>900150983cd24fb0d6963f7d28e17f72"))
         assertTrue(html.contains("ONNX 未加载") && html.contains("vocab.txt MD5 <code>不可用"))
         assertEquals(listOf("1", "—", "—", "0", "1", "1", "0"), counts(html, "未打分", "甲站", "未裁"))
-        assertTrue(html.contains("开窗时旧词表最近一次回测 绿"))
+        assertTrue(html.contains("保留的旧词表 · 最近一次回测 绿"))
+        assertTrue(html.contains("候选模型须单独验收"))
     }
 
     @Test

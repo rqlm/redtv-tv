@@ -183,14 +183,14 @@ class DetailViewModelTest {
         assertNull(vm.uiState.value.errorMessage)
     }
 
-    /** 需求⑤（2026-10-31）：选集区的标记跟着用户的点选即时走，不等播放器写进度 */
+    /** 短时观看尚未持久化，首帧回传后也能看到本集标记。 */
     @Test
-    fun `点某一集后看到此集立刻跟到那一格`() = runTest(testDispatcher) {
+    fun `首帧回传后看到此集跟到那一格`() = runTest(testDispatcher) {
         val vm = DetailViewModel(repo, 7, noticed = noticed)
         advanceUntilIdle()
         assertNull(vm.uiState.value.detail?.resumeEpisodeIndex)
 
-        vm.onEpisodeClicked(5)
+        vm.onEpisodeRendered(5)
 
         val d = vm.uiState.value.detail!!
         assertEquals(5, d.resumeEpisodeIndex)
@@ -210,7 +210,7 @@ class DetailViewModelTest {
         advanceUntilIdle()
         assertEquals(300, vm.uiState.value.detail?.resumePositionSec)
 
-        vm.onEpisodeClicked(2)
+        vm.onEpisodeRendered(2)
 
         assertEquals(2, vm.uiState.value.detail?.resumeEpisodeIndex)
         // 接着看同一集：已存进度还在，按下去不该从片头重来
@@ -225,7 +225,7 @@ class DetailViewModelTest {
         vm.refreshProgress()
         advanceUntilIdle()
 
-        vm.onEpisodeClicked(4)
+        vm.onEpisodeRendered(4)
 
         // 300 秒是第2集的，挂到第4集上就是跳到半小时开演
         assertEquals(4, vm.uiState.value.detail?.resumeEpisodeIndex)
@@ -233,12 +233,12 @@ class DetailViewModelTest {
     }
 
     @Test
-    fun `播放器返回时库里旧进度不顶掉用户刚点的那一集`() = runTest(testDispatcher) {
+    fun `播放器返回时库里旧进度不顶掉刚出画的那一集`() = runTest(testDispatcher) {
         // 看不到 30 秒播放器不落库：库里还是上一集，回到详情页标记却跳回去了
         coEvery { repo.getResumePoint(7) } returns Result.success(WatchResumeDto(2, 300, "1#线路A"))
         val vm = DetailViewModel(repo, 7, noticed = noticed)
         advanceUntilIdle()
-        vm.onEpisodeClicked(6)
+        vm.onEpisodeRendered(6)
         vm.refreshProgress()
         advanceUntilIdle()
 
@@ -251,7 +251,7 @@ class DetailViewModelTest {
     fun `播放器真写了这一集的进度时以库为准`() = runTest(testDispatcher) {
         val vm = DetailViewModel(repo, 7, noticed = noticed)
         advanceUntilIdle()
-        vm.onEpisodeClicked(6)
+        vm.onEpisodeRendered(6)
 
         coEvery { repo.getResumePoint(7) } returns Result.success(WatchResumeDto(6, 900, "1#线路A"))
         vm.refreshProgress()
@@ -363,6 +363,99 @@ class DetailViewModelTest {
         )
         coEvery { tester.measure(any()) } coAnswers { resumeWith.await() }
         coEvery { repo.applySpeedResult(any(), any(), any()) } returns Result.success(Unit)
+    }
+
+    private fun uneven(gate: CompletableDeferred<List<SpeedSample>>): DetailViewModel {
+        val uneven = longLines.mapIndexed { i, line -> line.copy(episodes = line.episodes.take(if (i == 1) 2 else 3)) }
+        coEvery { repo.getDetail(7) } returns Result.success(
+            detail.copy(lines = uneven, resumeEpisodeIndex = 1, resumePositionSec = 95)
+        )
+        stubHangingSpeedTest(gate)
+        return DetailViewModel(repo, 7, tester, noticed = noticed)
+    }
+
+    private val speeds = listOf(
+        SpeedSample("1#线路A", 100_000, 1000),
+        SpeedSample("2#线路B", 500_000, 1000),
+        SpeedSample("3#线路C", 200_000, 1000)
+    )
+
+    @Test
+    fun `最快短线缺第三集时从拥有该集的线路中选最快且不改观看事实`() = runTest(testDispatcher) {
+        val gate = CompletableDeferred<List<SpeedSample>>()
+        val vm = uneven(gate)
+        runCurrent()
+        val targets = mutableListOf<PlayTarget>()
+        vm.requestPlay(3) { targets += it }
+        gate.complete(speeds)
+        advanceUntilIdle()
+        assertEquals(listOf(PlayTarget(3, 0, "3#线路C")), targets)
+        assertEquals(1, vm.uiState.value.detail?.resumeEpisodeIndex)
+        assertEquals(95, vm.uiState.value.detail?.resumePositionSec)
+        assertEquals(PlayTarget(3, 0, "3#线路C"), vm.playTarget(3))
+    }
+
+    @Test
+    fun `测速中先点三再点二只放行最后一集`() = runTest(testDispatcher) {
+        val gate = CompletableDeferred<List<SpeedSample>>()
+        val vm = uneven(gate)
+        runCurrent()
+        val targets = mutableListOf<PlayTarget>()
+        vm.requestPlay(3) { targets += it }
+        vm.requestPlay(2) { targets += it }
+        gate.complete(speeds)
+        advanceUntilIdle()
+        assertEquals(listOf(PlayTarget(2, 0, "2#线路B")), targets)
+    }
+
+    @Test
+    fun `准备播放可取消且测速结束不再跳转`() = runTest(testDispatcher) {
+        val gate = CompletableDeferred<List<SpeedSample>>()
+        val vm = uneven(gate)
+        runCurrent()
+        vm.requestPlay(3) { error("返回后不能跳转") }
+        assertEquals(3, vm.uiState.value.pendingEpisodeIndex)
+        assertEquals(1, vm.uiState.value.detail?.resumeEpisodeIndex)
+        vm.cancelPlay()
+        assertNull(vm.uiState.value.pendingEpisodeIndex)
+        gate.complete(speeds)
+        advanceUntilIdle()
+        assertEquals(1, vm.uiState.value.detail?.resumeEpisodeIndex)
+        assertEquals(listOf(1, 2, 3), vm.uiState.value.detail!!.playableEpisodes(1).map { it.episodeIndex })
+        vm.requestPlay(99) { error("不存在的集数不能跳转") }
+        assertEquals(99, vm.uiState.value.unavailableEpisodeIndex)
+        var ready: PlayTarget? = null
+        vm.requestPlay(3) { ready = it }
+        assertNull(vm.uiState.value.unavailableEpisodeIndex)
+        assertEquals(PlayTarget(3, 0, "3#线路C"), ready)
+    }
+
+    @Test
+    fun `续播目标不随短线胜出降到首集`() = runTest(testDispatcher) {
+        val gate = CompletableDeferred<List<SpeedSample>>()
+        val vm = uneven(gate)
+        runCurrent()
+        coEvery { repo.getResumePoint(7) } returns Result.success(WatchResumeDto(3, 600, "1#线路A"))
+        vm.refreshProgress()
+        runCurrent()
+        var ready: PlayTarget? = null
+        vm.requestPlay { ready = it }
+        assertEquals(3, vm.uiState.value.pendingEpisodeIndex)
+        gate.complete(speeds)
+        advanceUntilIdle()
+        assertEquals(PlayTarget(3, 600, "3#线路C"), ready)
+        assertNull(vm.uiState.value.pendingEpisodeIndex)
+    }
+
+    @Test
+    fun `测速超时也保留最后一次选集`() = runTest(testDispatcher) {
+        val vm = uneven(CompletableDeferred())
+        runCurrent()
+        val targets = mutableListOf<PlayTarget>()
+        vm.requestPlay(2) { targets += it }
+        vm.requestPlay(3) { targets += it }
+        advanceUntilIdle()
+        assertEquals(listOf(PlayTarget(3, 0, "1#线路A")), targets)
     }
 
     /** 需求#3（2026-11-01）：进页测速没跑完就点播放，不许用没测过的线路起播 */
@@ -481,7 +574,6 @@ class DetailViewModelTest {
         runCurrent()
 
         var target: PlayTarget? = null
-        vm.onEpisodeClicked(4)
         vm.requestPlay(4) { target = it }
         runCurrent()
         assertNull(target)

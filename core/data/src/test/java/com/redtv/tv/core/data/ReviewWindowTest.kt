@@ -23,7 +23,7 @@ class ReviewWindowTest {
         val picked = ReviewWindow.pick(rows, pageLimit = 100)
 
         assertEquals(listOf(1L, 2L, 3L), picked.items.map { it.videoId })
-        assertEquals("游标推本页最后一条", 300L, picked.scannedUntilMs)
+        assertEquals("游标推本页最后一条", ReviewPosition(300L, 3L), picked.scannedUntil)
         assertFalse("三行都装得下，谈不上截断", picked.truncated)
     }
 
@@ -34,7 +34,7 @@ class ReviewWindowTest {
         val picked = ReviewWindow.pick(rows, pageLimit = 100)
 
         assertEquals(100, picked.items.size)
-        assertEquals("第 101 行没人看见，游标不许越过它", 1000L, picked.scannedUntilMs)
+        assertEquals("第 101 行没人看见，游标不许越过它", ReviewPosition(1000L, 100L), picked.scannedUntil)
         assertTrue("多取到一行就说明后面还有", picked.truncated)
     }
 
@@ -45,7 +45,7 @@ class ReviewWindowTest {
         val picked = ReviewWindow.pick(rows, pageLimit = 100)
 
         assertEquals(100, picked.items.size)
-        assertEquals(1000L, picked.scannedUntilMs)
+        assertEquals(ReviewPosition(1000L, 100L), picked.scannedUntil)
         assertFalse("没有第 101 行，后面就是没有", picked.truncated)
     }
 
@@ -54,8 +54,15 @@ class ReviewWindowTest {
         val picked = ReviewWindow.pick(emptyList(), pageLimit = 100)
 
         assertTrue(picked.items.isEmpty())
-        assertEquals("没有任何一行被看过，游标一个字都不该动", 0L, picked.scannedUntilMs)
+        assertEquals("没有任何一行被看过，游标一个字都不该动", null, picked.scannedUntil)
         assertFalse(picked.truncated)
+    }
+
+    @Test
+    fun `同一毫秒以原始窗口的末行 ID 为界`() {
+        val picked = ReviewWindow.pick(listOf(row(7, 999), row(9, 999), row(11, 999)), pageLimit = 2)
+        assertEquals(ReviewPosition(999, 9), picked.scannedUntil)
+        assertTrue(picked.truncated)
     }
 
     @Test

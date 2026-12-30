@@ -13,23 +13,10 @@ from common import clean, MOD1_MAX_CHARS
 from prep import corpus_cell
 from review_audit import BINARY, PARTS, audit, inputs, known, read_history, read_library, sha, work
 from web_pool import read_plots, screen
+from source_registry import KINDS, index, mapped_history, source_arguments, verify_registry
 
 SEED = 20261229
 TEST = {"test", "hard-test"}
-
-
-def index(path, header):
-    result = {}
-    with path.open(encoding="utf-8-sig") as f:
-        if f.readline().rstrip("\n") != header:
-            raise ValueError(f"{path.name} 表头无效")
-        for n, line in enumerate(f, 2):
-            key, *fields = line.rstrip("\n").split("\t")
-            if (len(fields) != header.count("\t") or not key.isdecimal()
-                    or str(int(key)) != key or key in result):
-                raise ValueError(f"{path.name} 第 {n} 行字段或编号无效")
-            result[key] = fields
-    return result
 
 
 @dataclass(frozen=True)
@@ -65,16 +52,8 @@ def components(rows):
 
 
 def historical_samples(history, path):
-    works = index(path, "id\ttitle\tyear\tsha256")
-    rows = []
-    for h in history:
-        entry = works.pop(str(h.id), None)
-        if not entry or entry[2] != sha(h.text) or not work(*entry[:2])[1]:
-            raise ValueError(f"works 缺失或与语料不符，ID {h.id}")
-        rows.append(Sample(work(*entry[:2]), h.text, h.label, "history", h.id))
-    if works:
-        raise ValueError("works 多出历史语料没有的编号")
-    return rows
+    return [Sample(key, row.text, row.label, "history", row.id)
+            for row, key in mapped_history(history, path)]
 
 
 def collect(history, reviews, works, cohorts, confirmations):
@@ -236,6 +215,16 @@ def partition(rows, blocked, suspect_texts, seen_works, seen_texts):
 def build(args):
     if args.out.exists():
         raise ValueError("输出目录已存在，拒绝覆盖")
+    registry_digest = None
+    if args.source_registry:
+        if any(getattr(args, kind.replace("-", "_")) for kind in KINDS):
+            raise ValueError("登记表与逐份来源参数不可混用")
+        groups, _, registry_digest = verify_registry(args.source_registry)
+        vars(args).update(groups)
+        if args.confirmed_plots and not any(p.samefile(args.confirmed_plots[0]) for p in args.seen_web):
+            raise ValueError("确认剧情必须来自已登记的年份明确外部表")
+    elif not args.seen_labels:
+        raise ValueError("请提供来源登记表或冻结台账")
     history = read_history(args.history)
     reviews = audit(args.labels, args.asset, args.snapshot, history)
     cohorts = index(args.cohorts, "id\tsha256\tcohort")
@@ -265,6 +254,10 @@ def build(args):
     meta["labels_sha256"] = hashlib.sha256(args.labels.read_bytes()).hexdigest()
     meta["works_sha256"] = hashlib.sha256(args.works.read_bytes()).hexdigest()
     meta["seen_sha256"] = sha(json.dumps([sorted(seen_works), sorted(seen_texts)], ensure_ascii=False))
+    if registry_digest:
+        meta["registry_sha256"] = registry_digest
+    else:
+        print("未登记来源。本次仅供核对，不具备独立评测资格。", file=sys.stderr)
     args.out.mkdir(parents=True)
     (args.out / "corpus.tsv").write_text(corpus, encoding="utf-8", newline="\n")
     manifest = json.dumps(meta, indent=2)
@@ -278,16 +271,11 @@ def main():
     inputs(parser)
     for name in ("works", "cohorts", "out"):
         parser.add_argument("--" + name, type=Path, required=True)
-    parser.add_argument("--seen-labels", type=Path, action="append", required=True, help="冻结台账，可重复")
+    source_arguments(parser)
+    parser.add_argument("--source-registry", type=Path, help="选样前冻结的已见来源登记表")
     parser.add_argument("--confirmed-identities", type=Path, help="用户已逐项核对的台账行号与身份指纹")
     parser.add_argument("--confirmed-plots", type=Path, nargs=2, metavar=("WEB", "LINKS"),
                         help="外部剧情原表与用户核实的作品匹配，仅供训练")
-    parser.add_argument("--seen-library", type=Path, action="append", default=[], help="已见旧片库，可重复")
-    parser.add_argument("--seen-web", type=Path, action="append", default=[], help="已见外部剧情表，可重复")
-    parser.add_argument("--seen-web-uncertain", type=Path, action="append", default=[],
-                        help="已见年份待核表，按任意年份同名或同文排除，可重复")
-    parser.add_argument("--prior-history", type=Path, nargs=2, action="append", default=[],
-                        metavar=("ARCHIVE", "WORKS"), help="其他已见轮次的语料目录与作品索引，可重复")
     try:
         build(parser.parse_args())
     except (ValueError, OSError, sqlite3.Error) as exc:

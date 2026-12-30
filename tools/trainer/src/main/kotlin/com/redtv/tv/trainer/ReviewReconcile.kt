@@ -4,7 +4,7 @@ package com.redtv.tv.trainer
 object ReviewReconcile {
 
     data class Result(
-        /** 台账说了不留，但 asset 还活着或派生表没写上——本轮必须处理完 */
+        /** 负例仍在 asset 中、派生表漏写，或派生表仍在清退台账已撤销的条目 */
         val debt: List<String>,
         /** 三处都清了，设备上还活着——等装机，不许反复清 */
         val pendingInstall: List<String>,
@@ -36,6 +36,7 @@ object ReviewReconcile {
                 else -> effective.add(k)
             }
         }
+        debt.addAll(tsvKeys - negativeKeys)
         val hint = (assetLiveKeys - negativeKeys)
             .filter { it in deviceKnownKeys && it !in deviceLiveKeys }
             .sorted()

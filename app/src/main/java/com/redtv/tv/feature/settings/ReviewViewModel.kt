@@ -7,10 +7,9 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.redtv.tv.core.di.AppContainer
 import com.redtv.tv.core.di.AppNoticer
 import com.redtv.tv.core.data.BlockedItemDto
-import com.redtv.tv.core.data.BlockedPageDto
 import com.redtv.tv.core.data.LocalRepository
 import com.redtv.tv.core.data.ReviewItemDto
-import com.redtv.tv.core.data.ReviewQueueDto
+import com.redtv.tv.core.data.ReviewPosition
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,28 +18,53 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/** 同一部片取消后再次打开也必须重新确认，不能复用旧窗口的点击。 */
+class PurgePrompt(val item: ReviewItemDto)
+
+/** 最近一次操作的反馈保留原卡位，已处理的条目不重新加入可裁决集合。 */
+data class ReviewResult<T>(val item: T, val index: Int, val text: String) {
+    fun cards(rows: List<T>, id: (T) -> Long): List<T> {
+        if (rows.any { id(it) == id(item) }) return rows
+        return rows.toMutableList().apply { add(index.coerceIn(0, size), item) }
+    }
+}
+
 data class ReviewUiState(
-    val isLoading: Boolean = true,
+    val queueRead: SectionRead = SectionRead.LOADING,
+    val blockedRead: SectionRead = SectionRead.LOADING,
     val items: List<ReviewItemDto> = emptyList(),
     val truncated: Boolean = false,
-    val sinceMs: Long = 0,
-    /** 这一轮扫到的最后一行入库时间（不是展示项的最大值）：「本次复查已完成」就推它 */
-    val scannedUntilMs: Long = 0,
+    val since: ReviewPosition = ReviewPosition(0, 0),
+    /** 仓库分页的末行。界面按分数重排后仍以这条记录为界。 */
+    val scannedUntil: ReviewPosition? = null,
     /** 本地模型没装好或权重为空：不为页内行重算（保留库内三态），页头要说明这一句 */
     val modelMissing: Boolean = false,
-    /** 拦停分区（阶段二的账本）：出厂阈值不可达，恒空 */
+    val marking: Boolean = false,
+    /** 写成功即置位，下一次成功读取才清除，不依赖短暂的提示是否仍可见。 */
+    val awaitingNextBatch: Boolean = false,
+    val batchNotice: String? = null,
+    val blockedPage: Int = 1,
+    val hasOlderBlocked: Boolean = false,
+    val releasingId: Long? = null,
     val blocked: List<BlockedItemDto> = emptyList(),
     /** 拦停总数，可能大于本页条数——页脚那句「共 N 条」用它 */
     val blockedTotal: Int = 0,
+    val pendingPurge: PurgePrompt? = null,
+    val purgingId: Long? = null,
     val confirmMarkDone: Boolean = false,
-    val notice: String? = null,
+    val purgeResult: ReviewResult<ReviewItemDto>? = null,
+    val releaseResult: ReviewResult<BlockedItemDto>? = null,
     /**
      * 库内容版本号：队列读到新数据、清退成功、游标推成功时 +1。
      * 设置页监听它去重读左列「待查 N 部」——面板和那行数字不在同一个 ViewModel 里，
      * 没有这个信号，退完一条后左列还挂着旧数，人只会以为没退掉。
      */
     val dataVersion: Int = 0
-)
+) {
+    val queueCards get() = purgeResult?.cards(items) { it.videoId } ?: items
+    val blockedCards get() = releaseResult?.cards(blocked) { it.videoId } ?: blocked
+    val isLoading: Boolean get() = queueRead == SectionRead.LOADING && blockedRead == SectionRead.LOADING
+}
 
 /**
  * 采后复查（REVIEW-TOOL）：自动采集会往片库里长片子，而发到老人手里的电视现场没人做红线复查，
@@ -52,56 +76,118 @@ class ReviewViewModel(private val repository: LocalRepository, private val notic
     val uiState: StateFlow<ReviewUiState> = _uiState.asStateFlow()
 
     private var confirmJob: Job? = null
-    private var loadJob: Job? = null
+    private var queueJob: Job? = null
+    private var blockedJob: Job? = null
+    // 仅用于拦停翻页。保留目标位置，失败时重试同一页，成功后才改变屏幕页码。
+    private var blockedPath = emptyList<ReviewPosition>()
 
     init {
         load()
     }
 
-    /**
-     * 面板一被选中就会叫一次：构造时 init 已经叫过一次，两次会排在同一个调度回合里。
-     * 不取消上一轮，进这一组就等于白查一遍库（`ReviewViewModelTest` 钉住"只查一次"）。
-     */
     fun load() {
-        loadJob?.cancel()
-        loadJob = viewModelScope.launch {
-            val queueResult = repository.getReviewQueue()
-            val queue = queueResult.getOrNull() ?: ReviewQueueDto()
-            val page = repository.getBlockedPage().getOrNull() ?: BlockedPageDto()
-            // 符合度升序＝最像非红的在前（旧通道 fit = 1 - 非红置信度，所以顺序与改造前逐条相同）。
-            // UNSCORED(-1) 不参与排序：拿 MAX_VALUE 顶到末位，否则升序会把"模型没给答案"演成"最像非红"。
-            // sortedWith 是稳定排序：同分（含空模型时的全部 -1）仍是入库时间倒序，等于今天。
-            val items = queue.items.sortedWith(
-                compareBy<ReviewItemDto> { if (it.redFit < 0.0) Double.MAX_VALUE else it.redFit }
-                    .thenByDescending { it.needsAttention }
-            )
+        retryQueue()
+        retryBlocked()
+    }
+
+    fun retryQueue() {
+        if (queueJob?.isActive == true || _uiState.value.purgingId != null) return
+        confirmJob?.cancel()
+        _uiState.update {
+            it.copy(queueRead = it.queueRead.start(), pendingPurge = null, confirmMarkDone = false, purgeResult = null)
+        }
+        queueJob = viewModelScope.launch { readQueue() }
+    }
+
+    private suspend fun readQueue(afterMark: Boolean = false) {
+        val queue = repository.getReviewQueue().getOrNull()
+        if (queue == null || queue.since < _uiState.value.since) {
             _uiState.update {
                 it.copy(
-                    isLoading = false, items = items, truncated = queue.truncated, sinceMs = queue.sinceMs,
-                    scannedUntilMs = queue.scannedUntilMs, modelMissing = queue.modelMissing,
-                    blocked = page.items, blockedTotal = page.total,
-                    // 读到新数据才翻版本：读失败时库里没变，不该把左列那个数也拉去重读一遍
-                    dataVersion = if (queueResult.isSuccess) it.dataVersion + 1 else it.dataVersion
+                    queueRead = it.queueRead.failure(),
+                    batchNotice = if (it.awaitingNextBatch) "本批已记录，未能读取后续条目，请重试读取待查队列" else null
+                )
+            }
+            return
+        }
+        // 稳定排序，同分沿用时间和 ID 的顺序，未评分排在末尾。分页仍以仓库的扫描边界为准。
+        val items = queue.items.sortedWith(
+            compareBy<ReviewItemDto> { if (it.redFit < 0.0) Double.MAX_VALUE else it.redFit }
+                .thenByDescending { it.needsAttention }
+        )
+        _uiState.update {
+            it.copy(
+                queueRead = SectionRead.READY, items = items, truncated = queue.truncated, since = queue.since,
+                scannedUntil = queue.scannedUntil, modelMissing = queue.modelMissing,
+                dataVersion = if (afterMark) it.dataVersion else it.dataVersion + 1,
+                awaitingNextBatch = false,
+                batchNotice = when {
+                    !it.awaitingNextBatch -> null
+                    items.isEmpty() -> "本批复查已完成，暂无后续待查条目"
+                    else -> "本批已记录，已显示下一批 ${items.size} 部"
+                }
+            )
+        }
+    }
+
+    fun retryBlocked() = loadBlocked(blockedPath)
+
+    fun olderBlocked() {
+        val state = _uiState.value
+        if (state.blockedRead != SectionRead.READY || !state.hasOlderBlocked) return
+        val last = state.blocked.lastOrNull() ?: return
+        loadBlocked(blockedPath + ReviewPosition(last.collectedAt, last.videoId))
+    }
+
+    fun newerBlocked() {
+        if (_uiState.value.blockedRead != SectionRead.READY || blockedPath.isEmpty()) return
+        loadBlocked(blockedPath.dropLast(1))
+    }
+
+    private fun loadBlocked(path: List<ReviewPosition>) {
+        if (blockedJob?.isActive == true || _uiState.value.releasingId != null) return
+        blockedPath = path
+        _uiState.update { it.copy(blockedRead = it.blockedRead.start(), releaseResult = null) }
+        blockedJob = viewModelScope.launch {
+            val page = repository.getBlockedPage(before = path.lastOrNull()).getOrNull()
+            _uiState.update {
+                if (page == null) it.copy(blockedRead = it.blockedRead.failure())
+                else it.copy(
+                    blockedRead = SectionRead.READY, blocked = page.items, blockedTotal = page.total,
+                    blockedPage = path.size + 1, hasOlderBlocked = page.hasMore
                 )
             }
         }
     }
 
-    /**
-     * 一键清退，按的就是用户原话里的那"一键"：不弹二次确认、不做批量勾选。
-     * 所以页面上这一行的文字必须把后果说满（下架 + 不再采回），点下去之前人就该知道退的是什么。
-     */
     fun purge(item: ReviewItemDto) {
+        val state = _uiState.value
+        if (state.queueRead != SectionRead.READY || state.marking) return
+        if (state.purgingId != null || item !in state.items || state.pendingPurge?.item == item) return
+        confirmJob?.cancel()
+        _uiState.update { it.copy(pendingPurge = PurgePrompt(item), confirmMarkDone = false, purgeResult = null) }
+    }
+
+    fun cancelPurge() {
+        _uiState.update { it.copy(pendingPurge = null) }
+    }
+
+    fun confirmPurge(prompt: PurgePrompt) {
+        val current = _uiState.value
+        val item = prompt.item
+        if (current.pendingPurge !== prompt || item !in current.items || current.purgingId != null) return
+        _uiState.update { it.copy(pendingPurge = null, purgingId = item.videoId) }
         viewModelScope.launch {
-            val linesDropped = repository.purgeReviewed(item.videoId).getOrNull()
+            val linesDropped = repository.purgeReviewed(item).getOrNull()
             _uiState.update { state ->
                 state.copy(
+                    purgingId = null,
                     items = if (linesDropped == null) state.items else state.items.filterNot { it.videoId == item.videoId },
-                    notice = if (linesDropped == null) {
-                        "「${item.title}」清退失败，片库没动，可以再按一次"
-                    } else {
-                        "「${item.title}」已清退：${linesDropped} 条线路一起下架，采集端不会再采回它"
-                    },
+                    purgeResult = ReviewResult(
+                        item, state.items.indexOf(item),
+                        if (linesDropped == null) "「${item.title}」清退失败，片库没动，请重新进入复查核对后再试"
+                        else "「${item.title}」已清退：${linesDropped} 条线路一起下架，采集端不会再采回它"
+                    ),
                     dataVersion = if (linesDropped == null) state.dataVersion else state.dataVersion + 1
                 )
             }
@@ -111,25 +197,36 @@ class ReviewViewModel(private val repository: LocalRepository, private val notic
     /**
      * 放行一条被模型拦停的条目。**故意不弹二次确认**：清退是删除类动作，用户原话要"守卫"；
      * 放行只是把一条不露出的条目放回片库，方向是"更少限制"，多按一次遥控器只会让人以为是卡住了。
-     * 放完立刻重取两页，让人当场看见这一条从分区里消失。它会不会同时出现在上面的待查队列里，
-     * 取决于入库时间在游标之前还是之后（`getReviewRows` 带 `create_time > :sinceMs`）——
-     * 但无论列不列，它都已经回到片库、首页能看见，这一句不打包票。
+     * 放完只重取拦停页，让人当场看见这一条从分区里消失。
+     * 放行会把状态改为符合，不再进入待确认队列。
      */
     fun release(item: BlockedItemDto) {
+        val state = _uiState.value
+        if (state.blockedRead != SectionRead.READY || state.releasingId != null || item !in state.blocked) return
+        _uiState.update { it.copy(releasingId = item.videoId, releaseResult = null) }
         viewModelScope.launch {
             // 三态分开说：真改了行才叫"已放行"；UPDATE 命中 0 行是"未放行、片库没动"；读写出错才是"放行失败"。
             // 把第二态并进第一态，屏幕上就成了一句谎话——库里那条压根没被这次点击动过。
             val released = repository.releaseBlocked(item.videoId)
+            // 写入与本页复读共用同一把锁。等待期间保留现有焦点节点，复读失败仍按旧值只读。
+            val page = repository.getBlockedPage(before = blockedPath.lastOrNull()).getOrNull()
+            val message = when {
+                released.getOrNull() == true -> "已放行《${item.title}》"
+                released.isSuccess -> "《${item.title}》未放行：它已不在拦停分区里，片库没动"
+                else -> "放行失败，稍后再试"
+            }
             _uiState.update {
+                val removed = released.isSuccess
+                val total = if (released.getOrNull() == true) (it.blockedTotal - 1).coerceAtLeast(0) else it.blockedTotal
                 it.copy(
-                    notice = when {
-                        released.getOrNull() == true -> "已放行《${item.title}》"
-                        released.isSuccess -> "《${item.title}》未放行：它已不在拦停分区里，片库没动"
-                        else -> "放行失败，稍后再试"
-                    }
+                    releasingId = null,
+                    blockedRead = if (page == null) SectionRead.STALE else SectionRead.READY,
+                    blocked = page?.items ?: if (removed) it.blocked - item else it.blocked,
+                    blockedTotal = page?.total ?: total,
+                    hasOlderBlocked = page?.hasMore ?: it.hasOlderBlocked,
+                    releaseResult = ReviewResult(item, it.blocked.indexOf(item), message)
                 )
             }
-            load()
         }
     }
 
@@ -140,12 +237,13 @@ class ReviewViewModel(private val repository: LocalRepository, private val notic
      * 实测就踩过这个——雷电原本待查 2 部，一次误按后设置页变成「无待查」，而《群星闪耀时》还活着。
      * 所以第一次只把后果摆在人眼前（用户原话"给本次复查已完成加二次确认"）；
      * 隔太久没按第二下就自己收回，免得老人按了一次走开、回来随手一按就当成确认。
-     * 「清退这一部」仍是一键无确认，那是用户定的口径，不要顺手也加上。
      */
     fun requestMarkDone() {
+        if (_uiState.value.queueRead != SectionRead.READY || _uiState.value.marking) return
+        if (_uiState.value.pendingPurge != null || _uiState.value.purgingId != null) return
         if (!_uiState.value.confirmMarkDone) {
             confirmJob?.cancel()
-            _uiState.update { it.copy(confirmMarkDone = true, notice = null) }
+            _uiState.update { it.copy(confirmMarkDone = true, purgeResult = null, batchNotice = null) }
             confirmJob = viewModelScope.launch {
                 delay(MARK_DONE_CONFIRM_WINDOW_MS)
                 _uiState.update { it.copy(confirmMarkDone = false) }
@@ -159,31 +257,32 @@ class ReviewViewModel(private val repository: LocalRepository, private val notic
 
     private fun markDone() {
         val state = _uiState.value
-        // 一行都没扫到（读队列失败，或游标之后确实没有新增）：写任何游标都等于替人翻篇，干脆不写。
-        // 早退条件不能再看「列表空不空」——筛完之后，一窗普通新增的页面同样是空的，可那批行
-        // 已经逐条看过了，游标必须往前走，否则下一轮还是这一窗。
-        if (state.scannedUntilMs <= state.sinceMs) return
-        // 推的是仓库给的扫描边界（那一窗眼睛真正扫到的最后一行），不是展示项的最大时间：
-        // 展示项被筛过、也按分数重排过，拿它当边界会漏掉夹在中间、没列出来的普通新增（DEF-R-A / A2）。
-        val mark = state.scannedUntilMs
-        viewModelScope.launch {
-            val ok = repository.markReviewDone(mark).isSuccess
+        val mark = state.scannedUntil ?: return
+        if (mark <= state.since) return
+        _uiState.update { it.copy(marking = true) }
+        queueJob = viewModelScope.launch {
+            if (repository.markReviewDone(mark).isFailure) {
+                _uiState.update { it.copy(marking = false, batchNotice = "游标没写上，请核对本批后重试") }
+                return@launch
+            }
+            // 已提交的批次不能因下一次读取失败再次变成可操作的旧值。
             _uiState.update {
                 it.copy(
-                    notice = when {
-                        !ok -> "游标没写上，下次进来还是这一批"
-                        state.truncated -> "本次复查已记录，下次进来接着看较新的待查片子"
-                        else -> "本次复查已记录，下次进来只看这一轮之后新采的片子"
-                    },
-                    // 游标一动，左列那个 N 就该跟着重算：本轮看过的条目不再算待查
-                    dataVersion = if (ok) it.dataVersion + 1 else it.dataVersion
+                    marking = false, awaitingNextBatch = true,
+                    since = mark, scannedUntil = null, items = emptyList(),
+                    truncated = false, queueRead = SectionRead.LOADING, dataVersion = it.dataVersion + 1
                 )
             }
+            readQueue(afterMark = true)
         }
     }
 
+    fun clearBatchNotice() {
+        _uiState.update { it.copy(batchNotice = null) }
+    }
+
     fun clearNotice() {
-        _uiState.update { it.copy(notice = null) }
+        _uiState.update { it.copy(purgeResult = null, releaseResult = null) }
     }
 
     companion object {

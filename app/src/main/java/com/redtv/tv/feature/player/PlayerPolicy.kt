@@ -10,7 +10,7 @@ package com.redtv.tv.feature.player
 data class PlayerPolicy(
     /** 同一线路降权上报的节流窗（毫秒），与 LocalRepository 内 reportLineFail 的时间窗配套 */
     val lineFailReportCooldownMs: Long = 30_000L,
-    /** 线路退避基数：第一次失效冷却这些毫秒（30 秒），失败次数递增后指数上升 */
+    /** 线路退避基数（30 秒）。冷却到期仍需等稳定播放或用户重试才能再选同一条线。 */
     val lineFailBackoffBaseMs: Long = 30_000L,
     /** 线路退避上限：单线路封顶这些毫秒（5 分钟） */
     val lineFailBackoffMaxMs: Long = 300_000L,

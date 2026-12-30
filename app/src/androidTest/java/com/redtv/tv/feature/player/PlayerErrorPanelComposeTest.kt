@@ -14,7 +14,7 @@ import org.junit.runner.RunWith
  * [PlayerErrorPanel] 分区的渲染回归：整页三选一的顺序（下架 > 终态错误 > 加载）与重试回调。
  *
  * 三选一顺序不是随手写的：下架页与错误页都盖住整块画面，顺序错了会出现
- * "已下架的片还在提示按确定重试全部线路"这种把人往死路上引的文案。
+ * "已下架的片还在提示按确定重试本集"这种把人往死路上引的文案。
  */
 @RunWith(AndroidJUnit4::class)
 class PlayerErrorPanelComposeTest {
@@ -35,15 +35,16 @@ class PlayerErrorPanelComposeTest {
             videoId = 7L,
             episodeIndex = 0,
             isLoading = false,
-            errorMessage = "所有线路都无法播放，正在退回详情页另选线路"
+            errorMessage = "本集所有线路暂时无法播放"
         )
         var retried = 0
         setPanel(state, onRetry = { retried++ })
 
-        composeRule.onNodeWithText("所有线路都无法播放，正在退回详情页另选线路").assertIsDisplayed()
-        composeRule.onNodeWithText("按遥控器【确定】键将重试全部线路").assertIsDisplayed()
+        composeRule.mainClock.advanceTimeBy(10_000)
+        composeRule.onNodeWithText("本集所有线路暂时无法播放").assertIsDisplayed()
+        composeRule.onNodeWithText("按【确定】重试本集，按【返回】返回选集").assertIsDisplayed()
 
-        composeRule.onNodeWithText("重试").performClick()
+        composeRule.onNodeWithText("重试本集").performClick()
         assertEquals("点击重试没有回调 onRetry", 1, retried)
     }
 
@@ -54,7 +55,7 @@ class PlayerErrorPanelComposeTest {
         setPanel(state)
 
         composeRule.onNodeWithText("正在为您找片源…").assertIsDisplayed()
-        composeRule.onNodeWithText("重试").assertDoesNotExist()
+        composeRule.onNodeWithText("重试本集").assertDoesNotExist()
     }
 
     /** 条目被清退：走 GoneHint，带片名与"正在返回首页"，且不能残留重试指引 */
@@ -70,12 +71,12 @@ class PlayerErrorPanelComposeTest {
         setPanel(state)
 
         composeRule.onNodeWithText("《测试片》已下架，正在返回首页").assertIsDisplayed()
-        composeRule.onNodeWithText("重试").assertDoesNotExist()
-        composeRule.onNodeWithText("按遥控器【确定】键将重试全部线路").assertDoesNotExist()
+        composeRule.onNodeWithText("重试本集").assertDoesNotExist()
+        composeRule.onNodeWithText("按【确定】重试本集，按【返回】返回选集").assertDoesNotExist()
     }
 
     /**
-     * 下架压过错误：清退是既成事实，重试全部线路是死路；
+     * 下架压过错误：清退是既成事实，重试本集是死路；
      * 两者同时在场时只能给下架页，否则等于让人按一个注定失败的键。
      */
     @Test

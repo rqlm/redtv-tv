@@ -5,6 +5,7 @@ import com.redtv.tv.core.data.BlockedPageDto
 import com.redtv.tv.core.data.LocalRepository
 import com.redtv.tv.core.data.ReviewItemDto
 import com.redtv.tv.core.data.ReviewQueueDto
+import com.redtv.tv.core.data.ReviewPosition
 import com.redtv.tv.core.common.FilterRouter
 import com.redtv.tv.core.di.AppNoticer
 import io.mockk.coEvery
@@ -46,17 +47,80 @@ class ReviewViewModelTest {
         vararg items: ReviewItemDto,
         truncated: Boolean = false,
         scannedUntil: Long = 0L,
+        sinceId: Long = 0L,
+        lastId: Long = 99L,
         modelMissing: Boolean = false
     ) {
         coEvery { repo.getReviewQueue() } returns Result.success(
             ReviewQueueDto(
-                items = items.toList(), sinceMs = 999L, truncated = truncated,
-                scannedUntilMs = scannedUntil, modelMissing = modelMissing
+                items = items.toList(), since = ReviewPosition(999L, sinceId), truncated = truncated,
+                scannedUntil = scannedUntil.takeIf { it > 0L }?.let { ReviewPosition(it, lastId) },
+                modelMissing = modelMissing
             )
         )
         // 拦停分区一并补桩：VM 从现在起会同时读两页，缺这一句凡是走 stubQueue 的测试全红——
         // 那不是它们变了，是新依赖没给桩。既有断言一条都不许动。
         coEvery { repo.getBlockedPage() } returns Result.success(BlockedPageDto())
+    }
+
+    @Test
+    fun completedCardsKeepTheirSlotsButAreNoLongerActionable() = runTest(testDispatcher) {
+        val rows = (1L..51L).map { suspect.copy(videoId = it, title = "待查 $it") }
+        val middle = rows[25]
+        val blocked = (60L..80L).map { blockedItem.copy(videoId = it, title = "拦停 $it") }
+        stubQueue(*rows.toTypedArray())
+        coEvery { repo.getBlockedPage() } returns Result.success(BlockedPageDto(blocked, 21)) andThen
+            Result.success(BlockedPageDto(blocked - blocked[10], 20))
+        coEvery { repo.purgeReviewed(middle) } returns Result.success(2)
+        coEvery { repo.releaseBlocked(70) } returns Result.success(true)
+        val vm = ReviewViewModel(repo, noticed)
+        advanceUntilIdle()
+        vm.purge(middle)
+        vm.confirmPurge(requireNotNull(vm.uiState.value.pendingPurge))
+        vm.release(blocked[10])
+        advanceUntilIdle()
+        val state = vm.uiState.value
+        assertFalse(middle in state.items)
+        assertFalse(blocked[10] in state.blocked)
+        assertTrue(state.purgeResult!!.text.contains("待查 26"))
+        assertTrue(state.releaseResult!!.text.contains("拦停 70"))
+        assertEquals(middle, state.queueCards[25])
+        assertEquals(blocked[10], state.blockedCards[10])
+        vm.purge(middle)
+        vm.release(blocked[10])
+        advanceUntilIdle()
+        assertEquals(null, vm.uiState.value.pendingPurge)
+        coVerify(exactly = 1) { repo.releaseBlocked(70) }
+        vm.clearNotice()
+        assertEquals(state.items, vm.uiState.value.queueCards)
+        assertEquals(state.blocked, vm.uiState.value.blockedCards)
+    }
+
+    @Test
+    fun refreshingAfterReleaseKeepsOtherRowsInPlaceUntilNewPageArrives() = runTest(testDispatcher) {
+        stubQueue(suspect)
+        val second = blockedItem.copy(videoId = 78, title = "另一条")
+        var released = false
+        coEvery { repo.getBlockedPage() } coAnswers {
+            if (released) {
+                kotlinx.coroutines.delay(500)
+                Result.success(BlockedPageDto(listOf(second), 1))
+            } else Result.success(BlockedPageDto(listOf(blockedItem, second), 2))
+        }
+        coEvery { repo.releaseBlocked(77) } coAnswers { released = true; Result.success(true) }
+        val vm = ReviewViewModel(repo, noticed)
+        advanceUntilIdle()
+        vm.release(blockedItem)
+        advanceTimeBy(10)
+        val waiting = vm.uiState.value
+        assertEquals(SectionRead.READY, waiting.blockedRead)
+        assertEquals(77L, waiting.releasingId)
+        assertEquals(listOf(blockedItem, second), waiting.blocked)
+        vm.release(second)
+        advanceUntilIdle()
+        coVerify(exactly = 0) { repo.releaseBlocked(78) }
+        assertEquals(listOf(second), vm.uiState.value.blocked)
+        assertEquals(null, vm.uiState.value.releasingId)
     }
 
     @Test
@@ -68,7 +132,7 @@ class ReviewViewModelTest {
 
         val s = vm.uiState.value
         assertFalse(s.isLoading)
-        assertEquals(999L, s.sinceMs)
+        assertEquals(ReviewPosition(999L, 0L), s.since)
         assertEquals(listOf(11L, 12L), s.items.map { it.videoId })
         coVerify(exactly = 1) { repo.getReviewQueue() }
     }
@@ -103,51 +167,153 @@ class ReviewViewModelTest {
     }
 
     @Test
-    fun `一键清退只动按的那一条，退完立刻从队列里消失`() = runTest(testDispatcher) {
+    fun `首次点击及重复请求均不清退`() = runTest(testDispatcher) {
         stubQueue(suspect, listed)
-        coEvery { repo.purgeReviewed(11) } returns Result.success(6)
+        coEvery { repo.purgeReviewed(any()) } returns Result.success(6)
+        val vm = ReviewViewModel(repo, noticed)
+        advanceUntilIdle()
+        vm.purge(suspect)
+        vm.purge(suspect)
+        advanceUntilIdle()
+        coVerify(exactly = 0) { repo.purgeReviewed(any()) }
+        assertEquals(listOf(11L, 12L), vm.uiState.value.items.map { it.videoId })
+    }
+
+    @Test
+    fun `取消换卡重新加载及旧窗口确认都不写库`() = runTest(testDispatcher) {
+        stubQueue(suspect, listed)
+        val vm = ReviewViewModel(repo, noticed)
+        advanceUntilIdle()
+        vm.purge(suspect)
+        val first = requireNotNull(vm.uiState.value.pendingPurge)
+        vm.cancelPurge()
+        vm.confirmPurge(first)
+        vm.purge(listed)
+        vm.confirmPurge(first)
+        val second = requireNotNull(vm.uiState.value.pendingPurge)
+        assertEquals(listed, second.item)
+        vm.load()
+        advanceUntilIdle()
+        vm.confirmPurge(second)
+        vm.purge(suspect.copy(videoId = 300))
+        advanceUntilIdle()
+        assertEquals(null, vm.uiState.value.pendingPurge)
+        coVerify(exactly = 0) { repo.purgeReviewed(any()) }
+    }
+
+    @Test
+    fun `只有本次打开的确认能清退一次`() = runTest(testDispatcher) {
+        val target = suspect.copy(progressCount = 2)
+        stubQueue(target, listed)
+        coEvery { repo.purgeReviewed(target) } returns Result.success(6)
+        val vm = ReviewViewModel(repo, noticed)
+        advanceUntilIdle()
+        vm.purge(target)
+        val old = requireNotNull(vm.uiState.value.pendingPurge)
+        vm.cancelPurge()
+        vm.purge(target)
+        vm.confirmPurge(old)
+        val current = requireNotNull(vm.uiState.value.pendingPurge)
+        assertEquals(2, current.item.progressCount)
+        vm.confirmPurge(current)
+        vm.confirmPurge(current)
+        vm.purge(listed)
+        advanceUntilIdle()
+        assertEquals(null, vm.uiState.value.pendingPurge)
+        coVerify(exactly = 1) { repo.purgeReviewed(target) }
+    }
+
+    @Test
+    fun `确定键长按重复按及没有按下的抬起都不会确认`() {
+        val press = PurgeKeyPress()
+        assertFalse(press.accept(down = false, repeat = 0, elapsed = 1, timeout = 500))
+        assertFalse(press.accept(down = true, repeat = 0, elapsed = 0, timeout = 500))
+        assertFalse(press.accept(down = true, repeat = 1, elapsed = 60, timeout = 500))
+        assertFalse(press.accept(down = false, repeat = 0, elapsed = 70, timeout = 500))
+        press.accept(down = true, repeat = 0, elapsed = 0, timeout = 500)
+        assertFalse(press.accept(down = false, repeat = 0, elapsed = 600, timeout = 500))
+        press.accept(down = true, repeat = 0, elapsed = 0, timeout = 500)
+        assertTrue(press.accept(down = false, repeat = 0, elapsed = 120, timeout = 500))
+        assertFalse(press.accept(down = false, repeat = 0, elapsed = 120, timeout = 500))
+    }
+
+    @Test
+    fun `确认清退只动按的那一条，退完立刻从队列里消失`() = runTest(testDispatcher) {
+        stubQueue(suspect, listed)
+        coEvery { repo.purgeReviewed(suspect) } returns Result.success(6)
 
         val vm = ReviewViewModel(repo, noticed)
         advanceUntilIdle()
         vm.purge(suspect)
+        vm.confirmPurge(requireNotNull(vm.uiState.value.pendingPurge))
         advanceUntilIdle()
 
         val s = vm.uiState.value
         assertEquals(listOf(12L), s.items.map { it.videoId })
-        assertEquals("「某部自采剧」已清退：6 条线路一起下架，采集端不会再采回它", s.notice)
-        coVerify(exactly = 1) { repo.purgeReviewed(11) }
-        coVerify(exactly = 0) { repo.purgeReviewed(12) }
+        assertEquals("「某部自采剧」已清退：6 条线路一起下架，采集端不会再采回它", s.purgeResult?.text)
+        coVerify(exactly = 1) { repo.purgeReviewed(suspect) }
+        coVerify(exactly = 0) { repo.purgeReviewed(listed) }
     }
 
     @Test
     fun `清退写库失败时队列原样不动，并且说清楚没动`() = runTest(testDispatcher) {
         stubQueue(suspect, listed)
-        coEvery { repo.purgeReviewed(11) } returns Result.failure(Exception("db locked"))
+        coEvery { repo.purgeReviewed(suspect) } returns Result.failure(Exception("db locked"))
 
         val vm = ReviewViewModel(repo, noticed)
         advanceUntilIdle()
         vm.purge(suspect)
+        vm.confirmPurge(requireNotNull(vm.uiState.value.pendingPurge))
         advanceUntilIdle()
 
         val s = vm.uiState.value
         assertEquals(listOf(11L, 12L), s.items.map { it.videoId })
-        assertTrue(s.notice!!.contains("清退失败"))
-        assertTrue(s.notice!!.contains("片库没动"))
+        assertTrue(s.purgeResult!!.text.contains("清退失败"))
+        assertTrue(s.purgeResult!!.text.contains("片库没动"))
     }
 
     @Test
-    fun `本次复查完成后反馈告诉用户下次只看新长的`() = runTest(testDispatcher) {
+    fun `末批完成后即刻核对新条目并显示完成`() = runTest(testDispatcher) {
         stubQueue(suspect, scannedUntil = suspect.collectedAt)
         coEvery { repo.markReviewDone(any()) } returns Result.success(Unit)
 
         val vm = ReviewViewModel(repo, noticed)
         advanceUntilIdle()
+        coEvery { repo.getReviewQueue() } returns Result.success(
+            ReviewQueueDto(since = ReviewPosition(suspect.collectedAt, 99))
+        )
         vm.requestMarkDone()
         vm.requestMarkDone()
         advanceUntilIdle()
 
         coVerify(exactly = 1) { repo.markReviewDone(any()) }
-        assertTrue(vm.uiState.value.notice!!.contains("下次进来"))
+        assertTrue(vm.uiState.value.batchNotice!!.contains("已完成"))
+        assertTrue(vm.uiState.value.items.isEmpty())
+    }
+
+    @Test
+    fun `同毫秒下一页按 ID 推进且不会使用重排后的末行`() = runTest(testDispatcher) {
+        stubQueue(suspect.copy(collectedAt = 999, redFit = 0.8), listed.copy(collectedAt = 999, redFit = 0.1),
+            scannedUntil = 999, sinceId = 10, lastId = 12)
+        coEvery { repo.markReviewDone(any()) } returns Result.success(Unit)
+        val vm = ReviewViewModel(repo, noticed)
+        advanceUntilIdle()
+        assertEquals(listOf(12L, 11L), vm.uiState.value.items.map { it.videoId })
+        vm.requestMarkDone()
+        vm.requestMarkDone()
+        advanceUntilIdle()
+        coVerify(exactly = 1) { repo.markReviewDone(ReviewPosition(999, 12)) }
+    }
+
+    @Test
+    fun `同毫秒没有越过起点时不写入`() = runTest(testDispatcher) {
+        stubQueue(suspect, scannedUntil = 999, sinceId = 12, lastId = 12)
+        val vm = ReviewViewModel(repo, noticed)
+        advanceUntilIdle()
+        vm.requestMarkDone()
+        vm.requestMarkDone()
+        advanceUntilIdle()
+        coVerify(exactly = 0) { repo.markReviewDone(any()) }
     }
 
     @Test
@@ -161,7 +327,7 @@ class ReviewViewModelTest {
         vm.requestMarkDone()
         advanceUntilIdle()
 
-        assertTrue(vm.uiState.value.notice!!.contains("没写上"))
+        assertTrue(vm.uiState.value.batchNotice!!.contains("没写上"))
     }
 
     /**
@@ -189,14 +355,14 @@ class ReviewViewModelTest {
             "排序只认符合度（升序），和入库时间无关",
             listOf(1L, 2L, 3L), vm.uiState.value.items.map { it.videoId }
         )
-        assertEquals("扫描边界要原样带进状态", boundary, vm.uiState.value.scannedUntilMs)
+        assertEquals("扫描边界要原样带进状态", ReviewPosition(boundary, 99L), vm.uiState.value.scannedUntil)
 
         vm.requestMarkDone()
         vm.requestMarkDone()
         advanceUntilIdle()
 
-        coVerify(exactly = 1) { repo.markReviewDone(boundary) }
-        coVerify(exactly = 0) { repo.markReviewDone(t + 300) }
+        coVerify(exactly = 1) { repo.markReviewDone(ReviewPosition(boundary, 99L)) }
+        coVerify(exactly = 0) { repo.markReviewDone(ReviewPosition(t + 300, 3L)) }
     }
 
     @Test
@@ -215,7 +381,7 @@ class ReviewViewModelTest {
         vm.requestMarkDone()
         advanceUntilIdle()
 
-        coVerify(exactly = 1) { repo.markReviewDone(t + 700) }
+        coVerify(exactly = 1) { repo.markReviewDone(ReviewPosition(t + 700, 99L)) }
     }
 
     /**
@@ -252,7 +418,7 @@ class ReviewViewModelTest {
         vm.requestMarkDone()
         advanceUntilIdle()
 
-        coVerify(exactly = 1) { repo.markReviewDone(1_700_000_000_500L) }
+        coVerify(exactly = 1) { repo.markReviewDone(ReviewPosition(1_700_000_000_500L, 99L)) }
     }
 
     /** 模型没装好时队列照样只列待确认行；`modelMissing` 只影响页头那句解释文字 */
@@ -298,17 +464,19 @@ class ReviewViewModelTest {
     @Test
     fun `清退成功后数据版本往前走，失败不动`() = runTest(testDispatcher) {
         stubQueue(suspect, listed)
-        coEvery { repo.purgeReviewed(11) } returns Result.success(6)
+        coEvery { repo.purgeReviewed(suspect) } returns Result.success(6)
 
         val vm = ReviewViewModel(repo, noticed)
         advanceUntilIdle()
         val before = vm.uiState.value.dataVersion
         vm.purge(suspect)
+        vm.confirmPurge(requireNotNull(vm.uiState.value.pendingPurge))
         advanceUntilIdle()
         assertEquals(before + 1, vm.uiState.value.dataVersion)
 
-        coEvery { repo.purgeReviewed(12) } returns Result.failure(Exception("db locked"))
+        coEvery { repo.purgeReviewed(listed) } returns Result.failure(Exception("db locked"))
         vm.purge(listed)
+        vm.confirmPurge(requireNotNull(vm.uiState.value.pendingPurge))
         advanceUntilIdle()
         assertEquals("失败没改库，左列计数不该被叫去重读", before + 1, vm.uiState.value.dataVersion)
     }
@@ -328,21 +496,29 @@ class ReviewViewModelTest {
         assertEquals(before + 1, vm.uiState.value.dataVersion)
     }
 
-    /** 截断时下一轮进来列的是升序队列的后一批（比本页更新），反馈不能再承诺"只看新采的" */
     @Test
-    fun `截断时的反馈说下次接着看较新的`() = runTest(testDispatcher) {
+    fun `截断后立即显示下一批并保留新扫描边界`() = runTest(testDispatcher) {
         stubQueue(suspect, truncated = true, scannedUntil = suspect.collectedAt)
         coEvery { repo.markReviewDone(any()) } returns Result.success(Unit)
 
         val vm = ReviewViewModel(repo, noticed)
         advanceUntilIdle()
+        val next = listed.copy(collectedAt = suspect.collectedAt + 1)
+        coEvery { repo.getReviewQueue() } returns Result.success(
+            ReviewQueueDto(
+                listOf(next), since = ReviewPosition(suspect.collectedAt, 99),
+                scannedUntil = ReviewPosition(next.collectedAt, next.videoId)
+            )
+        )
         vm.requestMarkDone()
         vm.requestMarkDone()
         advanceUntilIdle()
 
-        val notice = vm.uiState.value.notice!!
-        assertTrue("要说清下一轮接着看后一批：$notice", notice.contains("接着看较新的"))
-        assertFalse("截断时不能承诺只看新采的：$notice", notice.contains("只看这一轮"))
+        val notice = vm.uiState.value.batchNotice!!
+        assertTrue(notice.contains("下一批"))
+        assertFalse(notice.contains("下次进来"))
+        assertEquals(listOf(next), vm.uiState.value.items)
+        assertEquals(ReviewPosition(next.collectedAt, 12), vm.uiState.value.scannedUntil)
     }
 
     @Test
@@ -412,16 +588,17 @@ class ReviewViewModelTest {
     @Test
     fun `确认态挂着的这一轮不该顺手把上一条反馈也留在屏上`() = runTest(testDispatcher) {
         stubQueue(suspect, listed)
-        coEvery { repo.purgeReviewed(11) } returns Result.success(6)
+        coEvery { repo.purgeReviewed(suspect) } returns Result.success(6)
 
         val vm = ReviewViewModel(repo, noticed)
         advanceUntilIdle()
         vm.purge(suspect)
+        vm.confirmPurge(requireNotNull(vm.uiState.value.pendingPurge))
         advanceUntilIdle()
 
         vm.requestMarkDone()
 
-        assertEquals(null, vm.uiState.value.notice)
+        assertEquals(null, vm.uiState.value.purgeResult)
     }
 
     @Test
@@ -437,15 +614,16 @@ class ReviewViewModelTest {
     @Test
     fun `界面读走反馈后把它清空`() = runTest(testDispatcher) {
         stubQueue(suspect)
-        coEvery { repo.purgeReviewed(11) } returns Result.success(6)
+        coEvery { repo.purgeReviewed(suspect) } returns Result.success(6)
 
         val vm = ReviewViewModel(repo, noticed)
         advanceUntilIdle()
         vm.purge(suspect)
+        vm.confirmPurge(requireNotNull(vm.uiState.value.pendingPurge))
         advanceUntilIdle()
         vm.clearNotice()
 
-        assertEquals(null, vm.uiState.value.notice)
+        assertEquals(null, vm.uiState.value.purgeResult)
     }
 
     /** 空模型时全批都是 UNSCORED（-1），主键相同 → 顺序必须与今天逐条一致，这条是"零可见变化"的证据 */
@@ -528,7 +706,7 @@ class ReviewViewModelTest {
         advanceUntilIdle()
 
         coVerify(exactly = 1) { repo.releaseBlocked(77L) }
-        assertEquals("已放行《总裁的替身新娘》", vm.uiState.value.notice)
+        assertEquals("已放行《总裁的替身新娘》", vm.uiState.value.releaseResult?.text)
         assertTrue("重载后拦停分区应当清空（stub 的 andThen 第二次返回空页）", vm.uiState.value.blocked.isEmpty())
     }
 
@@ -549,7 +727,7 @@ class ReviewViewModelTest {
         vm.release(blockedItem)
         advanceUntilIdle()
 
-        assertTrue(vm.uiState.value.notice!!.contains("放行失败"))
+        assertTrue(vm.uiState.value.releaseResult!!.text.contains("放行失败"))
         assertEquals(listOf(77L), vm.uiState.value.blocked.map { it.videoId })
     }
 
@@ -572,14 +750,14 @@ class ReviewViewModelTest {
         vm.release(blockedItem)
         advanceUntilIdle()
 
-        val notice = vm.uiState.value.notice!!
+        val notice = vm.uiState.value.releaseResult!!.text
         assertFalse("影响 0 行也报「已放行」是对用户撒谎：$notice", notice.contains("已放行"))
         assertTrue("要说清这一条没被放行：$notice", notice.contains("未放行"))
     }
 
-    /** 拦停页单独读失败：分区回落为空，既不卡加载态，也不拿待查队列那一半的成功来顶数 */
+    /** 拦停页单独读失败：内容为空且状态不可用，既不卡加载态，也不拿待查队列那一半的成功来顶数 */
     @Test
-    fun `拦停页读失败时分区回落为空`() = runTest(testDispatcher) {
+    fun `拦停页读失败时分区不可用`() = runTest(testDispatcher) {
         stubQueue(suspect)
         coEvery { repo.getBlockedPage() } returns Result.failure(Exception("db locked"))
 
@@ -591,5 +769,220 @@ class ReviewViewModelTest {
         assertEquals(listOf(11L), s.items.map { it.videoId })
         assertTrue(s.blocked.isEmpty())
         assertEquals(0, s.blockedTotal)
+        assertEquals(SectionRead.FAILED, s.blockedRead)
+    }
+
+    @Test
+    fun failedRefreshKeepsBothListsButDoesNotAllowStaleDecisions() = runTest(testDispatcher) {
+        stubQueue(suspect, scannedUntil = suspect.collectedAt)
+        coEvery { repo.getBlockedPage() } returns Result.success(BlockedPageDto(listOf(blockedItem), 1))
+        val vm = ReviewViewModel(repo, noticed)
+        advanceUntilIdle()
+        coEvery { repo.getReviewQueue() } returns Result.failure(Exception("offline"))
+        coEvery { repo.getBlockedPage() } returns Result.failure(Exception("offline"))
+        vm.load()
+        advanceUntilIdle()
+        assertEquals(listOf(suspect), vm.uiState.value.items)
+        assertEquals(listOf(blockedItem), vm.uiState.value.blocked)
+        vm.purge(suspect)
+        vm.requestMarkDone()
+        vm.release(blockedItem)
+        advanceUntilIdle()
+        assertEquals(null, vm.uiState.value.pendingPurge)
+        assertFalse(vm.uiState.value.confirmMarkDone)
+        coVerify(exactly = 0) { repo.releaseBlocked(any()) }
+    }
+
+    @Test
+    fun slowQueueDoesNotHideBlockedItems() = runTest(testDispatcher) {
+        coEvery { repo.getReviewQueue() } coAnswers {
+            kotlinx.coroutines.delay(1000)
+            Result.success(ReviewQueueDto())
+        }
+        coEvery { repo.getBlockedPage() } returns Result.success(BlockedPageDto(listOf(blockedItem), 1))
+        val vm = ReviewViewModel(repo, noticed)
+        advanceTimeBy(1)
+        assertEquals(listOf(blockedItem), vm.uiState.value.blocked)
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun failedSectionsRecoverIndependentlyIncludingAnEmptySuccess() = runTest(testDispatcher) {
+        coEvery { repo.getReviewQueue() } returns Result.failure(Exception("offline"))
+        coEvery { repo.getBlockedPage() } returns Result.failure(Exception("offline"))
+        val vm = ReviewViewModel(repo, noticed)
+        advanceUntilIdle()
+        assertEquals(SectionRead.FAILED, vm.uiState.value.queueRead)
+        assertEquals(SectionRead.FAILED, vm.uiState.value.blockedRead)
+        assertEquals(0, vm.uiState.value.dataVersion)
+        stubQueue()
+        vm.retryQueue()
+        vm.retryQueue()
+        advanceUntilIdle()
+        assertEquals(SectionRead.READY, vm.uiState.value.queueRead)
+        assertEquals(SectionRead.FAILED, vm.uiState.value.blockedRead)
+        assertEquals(1, vm.uiState.value.dataVersion)
+        coVerify(exactly = 1) { repo.getBlockedPage() }
+        vm.retryBlocked()
+        advanceUntilIdle()
+        assertEquals(SectionRead.READY, vm.uiState.value.blockedRead)
+        assertEquals(1, vm.uiState.value.dataVersion)
+        coVerify(exactly = 2) { repo.getReviewQueue() }
+    }
+
+    @Test
+    fun oneHundredAndOneTiedRowsNeedTwoExplicitConfirmationsPerBatch() = runTest(testDispatcher) {
+        val rows = (1L..101L).map { suspect.copy(videoId = it, collectedAt = 1000) }
+        val mark = ReviewPosition(1000, 100)
+        val end = ReviewPosition(1000, 101)
+        coEvery { repo.getBlockedPage() } returns Result.success(BlockedPageDto())
+        coEvery { repo.getReviewQueue() } returnsMany listOf(
+            Result.success(ReviewQueueDto(rows.take(100), truncated = true, scannedUntil = mark)),
+            Result.success(ReviewQueueDto(rows.takeLast(1), since = mark, scannedUntil = end)),
+            Result.success(ReviewQueueDto(since = end))
+        )
+        coEvery { repo.markReviewDone(any()) } coAnswers {
+            kotlinx.coroutines.delay(100)
+            Result.success(Unit)
+        }
+        val vm = ReviewViewModel(repo, noticed)
+        advanceUntilIdle()
+        assertEquals(100, vm.uiState.value.items.size)
+        vm.requestMarkDone()
+        coVerify(exactly = 0) { repo.markReviewDone(any()) }
+        repeat(3) { vm.requestMarkDone() }
+        vm.load()
+        vm.purge(rows.first())
+        advanceUntilIdle()
+        coVerify(exactly = 1) { repo.markReviewDone(mark) }
+        assertEquals(listOf(101L), vm.uiState.value.items.map { it.videoId })
+        assertEquals(mark, vm.uiState.value.since)
+        assertFalse(vm.uiState.value.confirmMarkDone)
+        vm.requestMarkDone()
+        coVerify(exactly = 0) { repo.markReviewDone(end) }
+        vm.requestMarkDone()
+        advanceUntilIdle()
+        assertEquals(end, vm.uiState.value.since)
+        assertTrue(vm.uiState.value.items.isEmpty())
+        coVerify(exactly = 1) { repo.markReviewDone(end) }
+        coVerify(exactly = 0) { repo.purgeReviewed(any()) }
+    }
+
+    @Test
+    fun failedNextReadNeverReoffersCommittedBatchOrWritesAgain() = runTest(testDispatcher) {
+        val mark = ReviewPosition(suspect.collectedAt, suspect.videoId)
+        stubQueue(suspect, truncated = true, scannedUntil = mark.timeMs, lastId = mark.videoId)
+        coEvery { repo.markReviewDone(mark) } returns Result.success(Unit)
+        val vm = ReviewViewModel(repo, noticed)
+        advanceUntilIdle()
+        coEvery { repo.getReviewQueue() } returns Result.failure(Exception("offline"))
+        repeat(2) { vm.requestMarkDone() }
+        advanceUntilIdle()
+        assertEquals(mark, vm.uiState.value.since)
+        assertEquals(SectionRead.FAILED, vm.uiState.value.queueRead)
+        assertEquals(null, vm.uiState.value.scannedUntil)
+        assertTrue(vm.uiState.value.items.isEmpty())
+        assertFalse(vm.uiState.value.batchNotice.orEmpty().contains("全部完成"))
+        repeat(2) { vm.requestMarkDone() }
+        coEvery { repo.getReviewQueue() } returns Result.success(ReviewQueueDto(listOf(listed), since = mark))
+        vm.retryQueue()
+        advanceUntilIdle()
+        assertEquals(listOf(listed), vm.uiState.value.items)
+        assertTrue(vm.uiState.value.batchNotice.orEmpty().contains("下一批"))
+        assertFalse(vm.uiState.value.batchNotice.orEmpty().contains("重试"))
+        coVerify(exactly = 1) { repo.markReviewDone(mark) }
+    }
+
+    @Test
+    fun blockedPagingRetriesTheSameBoundaryAndNeverDecidesAnything() = runTest(testDispatcher) {
+        stubQueue(suspect, scannedUntil = suspect.collectedAt)
+        val rows = (51L downTo 1L).map { blockedItem.copy(videoId = it) }
+        val boundary = ReviewPosition(blockedItem.collectedAt, 2)
+        coEvery { repo.getBlockedPage() } returns Result.success(BlockedPageDto(rows.take(50), 51, true))
+        coEvery { repo.getBlockedPage(before = boundary) } returns Result.failure(Exception("offline")) andThen
+            Result.success(BlockedPageDto(rows.takeLast(1), 51, false))
+        val vm = ReviewViewModel(repo, noticed)
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.hasOlderBlocked)
+        val version = vm.uiState.value.dataVersion
+        vm.olderBlocked()
+        vm.olderBlocked()
+        advanceUntilIdle()
+        assertEquals(SectionRead.STALE, vm.uiState.value.blockedRead)
+        assertEquals(rows.take(50), vm.uiState.value.blocked)
+        vm.retryBlocked()
+        advanceUntilIdle()
+        assertEquals(rows.takeLast(1), vm.uiState.value.blocked)
+        assertFalse(vm.uiState.value.hasOlderBlocked)
+        assertEquals(2, vm.uiState.value.blockedPage)
+        vm.olderBlocked()
+        vm.newerBlocked()
+        advanceUntilIdle()
+        assertEquals(1, vm.uiState.value.blockedPage)
+        assertEquals(rows.take(50), vm.uiState.value.blocked)
+        assertEquals(version, vm.uiState.value.dataVersion)
+        coVerify(exactly = 2) { repo.getBlockedPage(before = boundary) }
+        coVerify(exactly = 1) { repo.getReviewQueue() }
+        coVerify(exactly = 0) { repo.markReviewDone(any()) }
+        coVerify(exactly = 0) { repo.purgeReviewed(any()) }
+        coVerify(exactly = 0) { repo.releaseBlocked(any()) }
+    }
+
+    @Test
+    fun releasingLastOlderRowDoesNotLoseTheWayBackOrDuplicateTheWrite() = runTest(testDispatcher) {
+        stubQueue(suspect)
+        val newest = blockedItem.copy(videoId = 78)
+        val before = ReviewPosition(newest.collectedAt, 78)
+        coEvery { repo.getBlockedPage() } returns Result.success(BlockedPageDto(listOf(newest), 2, true))
+        coEvery { repo.getBlockedPage(before = before) } returns
+            Result.success(BlockedPageDto(listOf(blockedItem), 2)) andThen Result.success(BlockedPageDto(total = 1))
+        coEvery { repo.releaseBlocked(77) } returns Result.success(true)
+        val vm = ReviewViewModel(repo, noticed)
+        advanceUntilIdle()
+        vm.olderBlocked()
+        advanceUntilIdle()
+        vm.release(newest)
+        vm.release(blockedItem)
+        vm.release(blockedItem)
+        advanceUntilIdle()
+        assertEquals(2, vm.uiState.value.blockedPage)
+        assertTrue(vm.uiState.value.blocked.isEmpty())
+        assertEquals(1, vm.uiState.value.blockedTotal)
+        coVerify(exactly = 1) { repo.releaseBlocked(77) }
+        coVerify(exactly = 0) { repo.releaseBlocked(78) }
+        coVerify(exactly = 1) { repo.getReviewQueue() }
+    }
+
+    @Test
+    fun missingLinesAndMissingEvidenceAreExplicit() {
+        val noLines = blockedItem.copy(lineCount = 0, sourceName = "测试源", category = "分类甲", synopsis = "简介甲")
+        val text = blockedEvidence(noLines)
+        assertTrue(text.contains("测试源") && text.contains("分类甲") && text.contains("简介甲"))
+        assertTrue(text.contains("没有线路") && text.contains("无法播放"))
+        assertFalse(text.contains("立刻能播"))
+        assertTrue(blockedEvidence(blockedItem).contains("来源未知"))
+        assertFalse(blockedEvidence(blockedItem).contains("立刻能播"))
+    }
+
+    @Test
+    fun retryAfterDelayedNextBatchStillReportsCompletion() = runTest(testDispatcher) {
+        val mark = ReviewPosition(suspect.collectedAt, suspect.videoId)
+        stubQueue(suspect, truncated = true, scannedUntil = mark.timeMs, lastId = mark.videoId)
+        coEvery { repo.markReviewDone(mark) } returns Result.success(Unit)
+        val vm = ReviewViewModel(repo, noticed)
+        advanceUntilIdle()
+        coEvery { repo.getReviewQueue() } returns Result.failure(Exception("offline"))
+        repeat(2) { vm.requestMarkDone() }
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.awaitingNextBatch)
+        vm.clearBatchNotice()
+        assertEquals(null, vm.uiState.value.batchNotice)
+        coEvery { repo.getReviewQueue() } returns Result.success(ReviewQueueDto(since = mark))
+        vm.retryQueue()
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.batchNotice.orEmpty().contains("已完成"))
+        assertFalse(vm.uiState.value.awaitingNextBatch)
+        assertTrue(vm.uiState.value.items.isEmpty())
+        coVerify(exactly = 1) { repo.markReviewDone(mark) }
     }
 }

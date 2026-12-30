@@ -1,5 +1,7 @@
 package com.redtv.tv.feature.home
 
+import com.redtv.tv.core.data.ProgressItemDto
+
 /**
  * 返回首页时那圈抢焦循环，每一轮该继续还是该收手。
  *
@@ -27,6 +29,49 @@ internal sealed class RestoreOutcome {
 }
 
 internal object HomeFocusRestore {
+
+    /** 只替换刚从屏幕数据中消失的目标。原位优先，末尾被删则向前一格。 */
+    fun afterRemoval(
+        key: String?,
+        old: HomeContentState,
+        new: HomeContentState,
+        oldResume: List<ProgressItemDto>,
+        newResume: List<ProgressItemDto>
+    ): String? {
+        if (key == null) return null
+        val grid = HomeGrid.GRID_PREFIX
+        val latest = HomeRailFocus.LATEST_PREFIX
+        val resume = HomeRailFocus.RESUME_PREFIX
+        fun firstGrid() = new.catalogIds.firstOrNull()?.let { grid + it }
+        fun firstLatest() = new.latest.firstOrNull()?.let { latest + it.id }
+        fun firstResume() = newResume.firstOrNull()?.let { resume + it.videoId }
+        if (key == "banner" && old.featured.isNotEmpty() && new.featured.isEmpty()) {
+            return firstResume() ?: firstLatest() ?: firstGrid() ?: HomeGrid.SEARCH_KEY
+        }
+        val id = key.substringAfter('-').toLongOrNull() ?: return null
+        return when {
+            key.startsWith(grid) -> {
+                if (old.catalogIds === new.catalogIds || id in new.catalogIds) return null
+                val index = old.catalogIds.indexOf(id)
+                if (index < 0) return null
+                new.catalogIds.getOrNull(minOf(index, new.catalogIds.lastIndex))?.let { grid + it }
+                    ?: firstLatest() ?: firstResume() ?: HomeGrid.SEARCH_KEY
+            }
+            key.startsWith(latest) -> {
+                val index = old.latest.indexOfFirst { it.id == id }
+                if (index < 0 || new.latest.any { it.id == id }) return null
+                new.latest.getOrNull(minOf(index, new.latest.lastIndex))?.let { latest + it.id }
+                    ?: firstGrid() ?: firstResume() ?: HomeGrid.SEARCH_KEY
+            }
+            key.startsWith(resume) -> {
+                val index = oldResume.indexOfFirst { it.videoId == id }
+                if (index < 0 || newResume.any { it.videoId == id }) return null
+                newResume.getOrNull(minOf(index, newResume.lastIndex))?.let { resume + it.videoId }
+                    ?: firstLatest() ?: firstGrid() ?: HomeGrid.SEARCH_KEY
+            }
+            else -> null
+        }
+    }
 
     /** 抛错要连着两轮才认输：第一轮抛是设计内的——刚 scrollToItem，那张卡要下一帧才组合出来 */
     private const val NEVER_COMPOSED_STREAK = 2

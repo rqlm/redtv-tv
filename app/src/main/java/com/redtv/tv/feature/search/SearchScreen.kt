@@ -8,13 +8,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -41,6 +41,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
@@ -49,6 +50,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -59,6 +61,8 @@ import com.redtv.tv.core.di.rememberAppContainer
 import com.redtv.tv.ui.components.BackButton
 import com.redtv.tv.ui.components.BigButton
 import com.redtv.tv.ui.components.VideoCard
+import com.redtv.tv.ui.theme.LoadingIndicator
+import com.redtv.tv.ui.theme.reveal
 import kotlinx.coroutines.delay
 
 private const val SearchColumns = 6
@@ -160,11 +164,12 @@ internal fun SearchContent(
         }
     }
 
+    val narrow = LocalConfiguration.current.screenWidthDp < 740
     val hasResults = state.status == SearchStatus.Results && state.items.isNotEmpty()
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 48.dp, vertical = 24.dp)
+            .padding(horizontal = if (narrow) 16.dp else 48.dp, vertical = if (narrow) 8.dp else 24.dp)
             .onPreviewKeyEvent {
                 if (it.type == KeyEventType.KeyDown) focus.activity++
                 false
@@ -225,9 +230,11 @@ internal fun SearchContent(
                     },
             )
             BigButton(
-                text = stringResource(R.string.search_submit),
+                text = state.submitLabelQuery?.let { stringResource(R.string.search_submit_query, it) }
+                    ?: stringResource(R.string.search_submit),
                 onClick = onSubmit,
-                modifier = Modifier.testTag("search-submit").heightIn(min = 48.dp).focusRequester(submitFocus)
+                modifier = Modifier.testTag("search-submit").widthIn(max = if (narrow) 156.dp else 280.dp)
+                    .heightIn(min = 48.dp).focusRequester(submitFocus)
                     .watchFocus(focus, SearchControl.Submit)
                     .focusProperties {
                         up = queryFocus
@@ -250,13 +257,20 @@ internal fun SearchContent(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                SearchMessage(stringResource(R.string.search_loading), MaterialTheme.colorScheme.onBackground, "search-loading")
+                LoadingIndicator(color = MaterialTheme.colorScheme.primary)
+                SearchMessage(
+                    stringResource(R.string.search_loading, state.submittedQuery),
+                    MaterialTheme.colorScheme.onBackground, "search-loading"
+                )
             }
             SearchStatus.Error -> {
-                SearchMessage(SEARCH_ERROR_MESSAGE, MaterialTheme.colorScheme.error, "search-error")
+                SearchMessage(
+                    stringResource(R.string.search_error, state.submittedQuery),
+                    MaterialTheme.colorScheme.error, "search-error"
+                )
                 BigButton(
-                    text = stringResource(R.string.search_retry),
+                    text = state.retryLabelQuery?.let { stringResource(R.string.search_retry_query, it) }
+                        ?: stringResource(R.string.search_retry),
                     onClick = {
                         // Retry removes the focused button as Loading is rendered.
                         submitFocus.tryRequestFocus()
@@ -268,7 +282,7 @@ internal fun SearchContent(
                 )
             }
             SearchStatus.Empty -> SearchMessage(
-                text = stringResource(R.string.search_empty),
+                text = stringResource(R.string.search_empty, state.submittedQuery),
                 color = MaterialTheme.colorScheme.onBackground,
                 tag = "search-empty",
             )
@@ -288,7 +302,7 @@ internal fun SearchContent(
                     }
                 }
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(SearchColumns),
+                    columns = GridCells.Fixed(if (narrow) 3 else SearchColumns),
                     state = gridState,
                     modifier = Modifier.fillMaxSize().testTag("search-results"),
                     contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 32.dp),
@@ -322,9 +336,11 @@ internal fun SearchContent(
 private fun SearchMessage(text: String, color: Color, tag: String) {
     Text(
         text = text,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
         color = color,
         style = MaterialTheme.typography.titleLarge,
-        modifier = Modifier.testTag(tag).semantics { liveRegion = LiveRegionMode.Polite },
+        modifier = Modifier.testTag(tag).reveal(text, enter = true).semantics { liveRegion = LiveRegionMode.Polite },
     )
 }
 

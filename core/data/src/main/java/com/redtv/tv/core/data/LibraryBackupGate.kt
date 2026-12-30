@@ -1,5 +1,8 @@
 package com.redtv.tv.core.data
 
+import com.redtv.tv.core.data.LibraryBackup.Failure
+import com.redtv.tv.core.data.LibraryBackup.Volume
+
 /**
  * 片库备份/恢复里不依赖 Android 的判断：哪些文件名算我们的备份、一份库能不能拿来覆盖本机、
  * 进度行要不要改设备号。单独建对象是因为真读写要 Context 和库文件，
@@ -19,7 +22,7 @@ object LibraryBackupGate {
     /** 导出空间余量的比例分母：十分之一。库越大，自验生成的 -wal/-shm 与文件系统开销越大 */
     const val EXPORT_SPACE_MARGIN_DENOMINATOR = 10L
 
-    private val FILE_NAME = Regex("""redtv-(\d{8}-\d{4})\.db""")
+    private val FILE_NAME = Regex("""redtv-(\d{8}-\d{4}(?:\d{2}-\d{4})?)\.db""")
 
     fun fileName(stamp: String): String = "redtv-$stamp.db"
 
@@ -56,18 +59,39 @@ object LibraryBackupGate {
         return availableBytes.indexOf(availableBytes.max())
     }
 
+    internal data class Destination(val volume: Volume?, val failure: Failure?)
+
+    /** 扫描可以推荐其他卷。按下导出后只检查屏幕上那一处，连探写都不能改投别处。 */
+    internal fun destination(
+        volumes: List<Volume>,
+        requiredBytes: Long,
+        requested: Volume?,
+        available: (Volume) -> Long?
+    ): Destination {
+        val writable = volumes.filter { requested == null || it == requested }
+            .mapNotNull { volume -> available(volume)?.let { volume to it } }
+        val pick = pickWritableVolume(writable.map { it.second }, requiredBytes)
+            ?: return Destination(null, Failure.NO_TARGET)
+        val (volume, free) = writable[pick]
+        val failure = when {
+            requiredBytes <= 0 -> Failure.LIBRARY_NOT_READY
+            free < requiredBytes -> Failure.NO_SPACE(requiredBytes, free)
+            else -> null
+        }
+        return Destination(volume, failure)
+    }
+
     /** 文件名里的时刻。别人的 .db（TVBox 的、文件管理器顺手拷的）不该出现在恢复列表里，返回 null */
     fun stampOf(name: String): String? = FILE_NAME.matchEntire(name)?.groupValues?.get(1)
 
-    /** 20261009-1930 → 2026-10-09 19:30；形状不对就原样回显，别让老人看到半截日期 */
+    /** 老备份精确到分钟。新备份保留秒和同秒序号，列表里的两份文件也能区分。 */
     fun readableStamp(stamp: String): String {
-        if (stamp.length != 13) return stamp
-        val y = stamp.substring(0, 4)
-        val m = stamp.substring(4, 6)
-        val d = stamp.substring(6, 8)
-        val hh = stamp.substring(9, 11)
-        val mm = stamp.substring(11)
-        return "$y-$m-$d $hh:$mm"
+        if (stampOf(fileName(stamp)) == null) return stamp
+        val minute = "${stamp.take(4)}-${stamp.substring(4, 6)}-${stamp.substring(6, 8)} " +
+            "${stamp.substring(9, 11)}:${stamp.substring(11, 13)}"
+        if (stamp.length == 13) return minute
+        val ordinal = stamp.takeLast(4).toInt()
+        return "$minute:${stamp.substring(13, 15)}" + if (ordinal > 1) " · 第${ordinal}份" else ""
     }
 
     /**

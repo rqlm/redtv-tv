@@ -96,6 +96,31 @@ class SearchViewModelTest {
     }
 
     @Test
+    fun `按钮标出各自搜索词 首尾空白不算改词 草稿为空也能识别旧词`() = runTest(dispatcher) {
+        coEvery { repository.searchVideos("甲") } returns Result.failure(IllegalStateException())
+        coEvery { repository.searchVideos("乙") } returns Result.success(SearchPageDto(emptyList(), false))
+        vm.onQueryChanged("  甲  ")
+        vm.submit()
+        runCurrent()
+        assertNull(vm.uiState.value.retryLabelQuery)
+        assertNull(vm.uiState.value.submitLabelQuery)
+        vm.onQueryChanged("  ")
+        assertEquals("甲", vm.uiState.value.retryLabelQuery)
+        assertNull(vm.uiState.value.submitLabelQuery)
+        vm.onQueryChanged(" 乙 ")
+        assertEquals("乙", vm.uiState.value.submitLabelQuery)
+        assertEquals("甲", vm.uiState.value.retryLabelQuery)
+        vm.retry()
+        runCurrent()
+        assertEquals(" 乙 ", vm.uiState.value.query)
+        assertEquals("甲", vm.uiState.value.submittedQuery)
+        vm.submit()
+        runCurrent()
+        assertEquals(SearchUiState(" 乙 ", "乙", SearchStatus.Empty), vm.uiState.value)
+        assertNull(vm.uiState.value.submitLabelQuery)
+    }
+
+    @Test
     fun `重试无已提交词时仍显示初始提示`() = runTest(dispatcher) {
         vm.onQueryChanged("未提交")
         vm.retry()

@@ -85,6 +85,27 @@ class SearchScreenComposeTest {
         composeRule.runOnIdle { assertEquals("测试片名", submitted) }
     }
 
+    @Test fun errorRetryAndSubmitNameTheirOwnQueriesWhileKeepingTheDraft() {
+        var state by mutableStateOf(SearchUiState(" 乙 ", "甲", SearchStatus.Error))
+        composeRule.setContent {
+            SearchContent(
+                state = state, onQueryChanged = {},
+                onSubmit = { state = state.copy(submittedQuery = state.query.trim(), status = SearchStatus.Empty) },
+                onRetry = { state = state.copy(status = SearchStatus.Loading) },
+                onVideoClick = {}, onBack = {}
+            )
+        }
+        composeRule.onNodeWithText("搜索“甲”失败，请重试").assertIsDisplayed()
+        composeRule.onNodeWithText("搜索“乙”").assertIsDisplayed()
+        composeRule.onNodeWithText("重试“甲”").performClick()
+        composeRule.onNodeWithText("正在搜索“甲”…").assertIsDisplayed()
+        composeRule.runOnIdle { assertEquals(" 乙 ", state.query) }
+        composeRule.onNodeWithText("搜索“乙”").performClick()
+        composeRule.onNodeWithText("没有找到与“乙”匹配的影片").assertIsDisplayed()
+        composeRule.onNodeWithText("搜索").assertIsDisplayed()
+        composeRule.runOnIdle { assertEquals(" 乙 ", state.query) }
+    }
+
     @Test fun errorCanBeRetriedAndResultClickPassesVideoId() {
         var openedVideoId: Long? = null
         composeRule.setContent {

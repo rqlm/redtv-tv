@@ -3,6 +3,7 @@ package com.redtv.tv.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.MarqueeAnimationMode
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
@@ -19,7 +20,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -49,7 +49,9 @@ import coil.compose.AsyncImage
 import com.redtv.tv.R
 import com.redtv.tv.core.data.VideoBriefDto
 import com.redtv.tv.core.util.ErrorClassifier
+import com.redtv.tv.ui.theme.LocalMotionEnabled
 import com.redtv.tv.ui.theme.RedtvTokens
+import com.redtv.tv.ui.theme.reveal
 
 /**
  * 海报卡聚焦视觉的决策（2026-12-18 UI/UX 重做「放映厅 · 红幕鎏金」口径，取代 11-01 的白底标题条）：
@@ -59,7 +61,7 @@ import com.redtv.tv.ui.theme.RedtvTokens
 internal object VideoCardStyle {
     fun focusBorder(highlighted: Boolean, gold: Color): Color? = gold.takeIf { highlighted }
 
-    fun titleColor(highlighted: Boolean, onSurface: Color): Color = if (highlighted) Color.White else onSurface
+    fun titleColor(highlighted: Boolean, onSurface: Color): Color = if (highlighted && onSurface == RedtvTokens.Ivory) Color.White else onSurface
 
     /** 标题轮播开关：只有聚焦时滚（未聚焦把超出海报框的那截藏起来） */
     fun titleScrolls(highlighted: Boolean): Boolean = highlighted
@@ -80,12 +82,13 @@ fun VideoCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     badge: String? = null,
-    forceFocused: Boolean = false
+    forceFocused: Boolean = false,
+    title: String = video.title
 ) {
     var focused by remember { mutableStateOf(false) }
     val highlighted = focused || forceFocused
-    val gold = MaterialTheme.colorScheme.secondary
-    val titleScrolls = VideoCardStyle.titleScrolls(highlighted)
+    val gold = RedtvTokens.Gold
+    val titleScrolls = VideoCardStyle.titleScrolls(highlighted) && LocalMotionEnabled.current
     val posterShape = RoundedCornerShape(RedtvTokens.RadiusCard)
     Column(
         modifier = modifier
@@ -111,7 +114,7 @@ fun VideoCard(
             // AsyncImage 由实际布局约束取得像素尺寸，避免高密度屏幕混算 dp 和 px。
             AsyncImage(
                 model = video.coverUrl,
-                contentDescription = video.title,
+                contentDescription = title,
                 // Fit 而非 Crop：海报完整显示不被裁头去尾，比例不合时露出卡片底色
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize()
@@ -133,7 +136,7 @@ fun VideoCard(
                     Text(
                         text = label,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = RedtvTokens.Ivory,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
@@ -170,7 +173,7 @@ fun VideoCard(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = video.title,
+                text = title,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = if (highlighted) FontWeight.Bold else FontWeight.Medium,
                 color = VideoCardStyle.titleColor(highlighted, MaterialTheme.colorScheme.onSurface),
@@ -217,7 +220,7 @@ fun SectionTitle(title: String, modifier: Modifier = Modifier) {
             text = title,
             style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.padding(start = 12.dp)
+            modifier = Modifier.padding(start = 12.dp).reveal(title)
         )
     }
 }
@@ -307,6 +310,7 @@ fun ErrorHint(message: String, onRetry: () -> Unit) {
     ) {
         Text(
             text = message,
+            modifier = Modifier.reveal(message, enter = true),
             style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.error,
             textAlign = TextAlign.Center
@@ -328,6 +332,7 @@ fun GoneHint(title: String?) {
         verticalArrangement = Arrangement.Center
     ) {
         Text(
+            modifier = Modifier.reveal(title, enter = true),
             text = ErrorClassifier.goneNotice(title, "，正在返回首页"),
             style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.onBackground,

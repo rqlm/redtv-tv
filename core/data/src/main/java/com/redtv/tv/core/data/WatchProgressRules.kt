@@ -70,6 +70,30 @@ object WatchProgressRules {
         pointsByVideo: Map<Long, WatchPoint>
     ): List<Long> = hideFinishedBy(keys, pointsByVideo, { it.id }, { it.episodeCount }).map { it.id }
 
+    internal fun homeWithCatalog(
+        home: HomeScreenDto,
+        keys: List<CatalogKeyRow>,
+        watched: Map<Long, WatchPoint>
+    ): HomeScreenDto {
+        // 轮播、进度和最新入库先查，最后一次查键时可能已经有条目下架。
+        // 只记录这几栏及进度表涉及的缺失 ID，不额外常驻全量片库集合。
+        val unavailable = watched.keys.toMutableSet()
+        home.featured.mapTo(unavailable) { it.id }
+        home.latest.mapTo(unavailable) { it.id }
+        home.continueWatch.mapTo(unavailable) { it.videoId }
+        keys.forEach { unavailable.remove(it.id) }
+        return hideFinishedInHome(
+            home.copy(
+                featured = home.featured.filterNot { it.id in unavailable },
+                latest = home.latest.filterNot { it.id in unavailable },
+                continueWatch = home.continueWatch.filterNot { it.videoId in unavailable },
+                catalogIds = catalogIdsOf(keys, watched),
+                unavailableIds = unavailable
+            ),
+            watched
+        )
+    }
+
     /**
      * 首页的轮播与最新入库两栏过同一道看完过滤。
      *

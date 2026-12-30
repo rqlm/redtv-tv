@@ -17,6 +17,12 @@ object EpisodeNaming {
     /** 范围集名："第21-40集""21 - 40集""第61~80集完结""第41至66集" */
     private val RANGE = Regex("(\\d{1,4})\\s*[-~～至到]\\s*(\\d{1,4})\\s*集")
 
+    /** 播放时还需检查相邻两段能否首尾相接。保留反向区间，交给调用方判为编号冲突。 */
+    fun rangeOf(name: String?): IntRange? {
+        val parts = RANGE.find(name ?: "")?.groupValues ?: return null
+        return parts[1].toInt()..parts[2].toInt()
+    }
+
     /** 一行范围名覆盖到的最后一集；不是范围名返回 null */
     fun rangeEnd(name: String?): Int? =
         RANGE.find(name ?: "")?.groupValues?.get(2)?.toIntOrNull()?.takeIf { it > 0 }

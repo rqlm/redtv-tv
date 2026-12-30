@@ -1,6 +1,8 @@
 package com.redtv.tv.feature.home
 
 import androidx.paging.PagingConfig
+import androidx.paging.LoadState
+import androidx.paging.LoadStates
 import androidx.paging.PagingData
 import androidx.paging.PagingSource
 import androidx.paging.PagingState
@@ -55,14 +57,55 @@ class CatalogPagingTest {
     @Test
     fun catalogGrowthBeforeFirstPageUsesTheNewIdWithoutReadingPastTheWindow() {
         val empty = emptyList<VideoBriefDto>()
-        assertEquals(VideoBriefDto.placeholder(42L), catalogCardAt(0, 42L, empty.size, empty::get))
+        val slot = catalogCardAt(0, 42L, empty.size, read = empty::get)
+        assertEquals(VideoBriefDto.placeholder(42L), slot.video)
+        assertEquals(CatalogAction.Loading, slot.action)
     }
 
     @Test
     fun reorderedCatalogNeverOffersThePreviousMovieAtTheSamePosition() {
         val old = listOf(card(8L), card(9L))
-        assertEquals(VideoBriefDto.placeholder(9L), catalogCardAt(0, 9L, old.size, old::get))
-        assertSame(old[1], catalogCardAt(1, 9L, old.size, old::get))
+        val mismatch = catalogCardAt(0, 9L, old.size, read = old::get)
+        assertEquals(VideoBriefDto.placeholder(9L), mismatch.video)
+        assertEquals(CatalogAction.Loading, mismatch.action)
+        assertSame(old[1], catalogCardAt(1, 9L, old.size, read = old::get).video)
+    }
+
+    @Test
+    fun `未到页保持等待 查到空名只能重新加载 有片名才能打开`() {
+        assertEquals(CatalogAction.Loading, catalogCardAt(1, 8, 2) { null }.action)
+        assertEquals(CatalogAction.Reload, catalogCardAt(1, 8, 2) { VideoBriefDto.placeholder(8) }.action)
+        assertEquals(CatalogAction.Reload, catalogCardAt(1, 8, 2) { card(8).copy(title = "  ") }.action)
+        assertEquals(CatalogAction.Open, catalogCardAt(1, 8, 2, failed = { true }) { card(8) }.action)
+    }
+
+    @Test
+    fun `只有读取失败方向的未就绪格子可重试 首次加载失败允许在原位恢复`() {
+        val ok = LoadState.NotLoading(false)
+        val error = LoadState.Error(IllegalStateException("read"))
+        fun action(index: Int, states: LoadStates): CatalogAction {
+            val failed = catalogReadFailed(index, count = 100, before = 20, after = 40, states = states)
+            return catalogCardAt(index, 1, 100, { failed }) { if (it in 20..59) card(1) else null }.action
+        }
+        val back = LoadStates(ok, error, ok)
+        val next = LoadStates(ok, ok, error)
+        assertEquals(CatalogAction.Retry, action(19, back))
+        assertEquals(CatalogAction.Loading, action(60, back))
+        assertEquals(CatalogAction.Loading, action(19, next))
+        assertEquals(CatalogAction.Retry, action(60, next))
+        assertEquals(CatalogAction.Open, action(59, next))
+        assertEquals(CatalogAction.Loading, action(60, LoadStates(ok, ok, LoadState.Loading)))
+        val firstFailed = catalogReadFailed(500, 0, 0, 0, LoadStates(error, ok, ok))
+        assertEquals(CatalogAction.Retry, catalogCardAt(500, 1, 0, { firstFailed }) { error("越界") }.action)
+    }
+
+    @Test
+    fun `缺卡重读等待时不再触发刷新 失败后允许从当前格子重试`() {
+        val hole = VideoBriefDto.placeholder(13)
+        val loading = catalogCardAt(12, 13, 40, refreshing = true) { hole }
+        assertEquals(CatalogAction.Loading, loading.action)
+        assertEquals(CatalogAction.Open, catalogCardAt(12, 13, 40, refreshing = true) { card(13) }.action)
+        assertEquals(CatalogAction.Retry, catalogCardAt(12, 13, 40, failed = { true }) { hole }.action)
     }
 
     @Test

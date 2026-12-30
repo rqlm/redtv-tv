@@ -68,7 +68,7 @@ class ReviewSessionTest {
             assetLiveKeys = { assetLiveKeys },
             deviceLiveKeys = deviceLiveIn,
             deviceKnownKeys = deviceLiveIn,
-            gateGreen = gateGreen,
+            reviewGate = { if (gateGreen) ReviewGate.GREEN else ReviewGate.RED },
             now = { "2026-10-26T10:00" }
         )
     }
@@ -90,6 +90,68 @@ class ReviewSessionTest {
     private val gapOnly = video("2", "血色长桥")
     private val clean = video("3", "真红军长", year = "2012", description = "1935 年红军长征途中，指导员带着伤病员翻雪山。")
     private val three = listOf(suspect, gapOnly, clean)
+
+    @Test
+    fun `二跳后能从搜索找回一次且未裁不重复计数`() {
+        val h = Harness(listOf(gapOnly))
+        val session = h.session
+        session.esc()
+        assertTrue(session.pullBack(gapOnly.key) is Outcome.Failed)
+        session.esc()
+        assertNull(session.current())
+        assertEquals(1, session.panel().unruled)
+        assertFalse(session.panel().retrainReady)
+        val hit = session.search("血色").single()
+        val out = session.pullBack(hit.key)
+        assertTrue(out.toString(), out is Outcome.Advanced)
+        assertEquals(gapOnly, session.current()?.row)
+        assertTrue(session.pullBack(hit.key) is Outcome.Failed)
+        assertEquals(1, session.panel().unruled)
+        assertEquals(1, session.panel().queueLeft)
+        assertEquals(0, h.ledgerWrites + h.tableWrites + h.purged.size)
+        assertTrue(session.actKey("2") is Outcome.NeedConfirm)
+        assertTrue(session.esc() is Outcome.Notice)
+        assertEquals(0, h.ledgerWrites)
+        assertTrue(session.actKey("1") is Outcome.Advanced)
+        assertEquals(1, h.ledgerWrites)
+        assertTrue(session.panel().clear)
+    }
+
+    @Test
+    fun `同键墓碑不替换暂存的活行且再次暂存可再次拉回`() {
+        val tombstone = gapOnly.copy(id = "9", live = false, description = "旧行")
+        val session = Harness(listOf(gapOnly, tombstone)).session
+        repeat(2) {
+            session.esc()
+            session.esc()
+            assertNull(session.current())
+            session.pullBack(gapOnly.key)
+            assertEquals(gapOnly, session.current()?.row)
+            assertEquals(1, session.panel().unruled)
+        }
+    }
+
+    @Test
+    fun `已裁卡拉回后不能重复拉回并撤掉待确认判由`() {
+        val session = Harness(listOf(suspect)).session
+        session.actKey("1")
+        assertTrue(session.pullBack(suspect.key) is Outcome.Advanced)
+        assertTrue(session.actKey("3") is Outcome.NeedConfirm)
+        assertTrue(session.pullBack(suspect.key) is Outcome.Failed)
+        assertNotNull(session.pendingConfirmText())
+    }
+
+    @Test
+    fun `连续拉回时刚选的卡置顶且排在后面的卡仍可处理`() {
+        val session = Harness(three).session
+        repeat(4) { session.esc() }
+        session.pullBack(gapOnly.key)
+        session.pullBack(suspect.key)
+        assertEquals(listOf(suspect, gapOnly), session.queue().map { it.row })
+        assertEquals(2, session.panel().unruled)
+        session.actKey("1")
+        assertEquals(gapOnly, session.current()?.row)
+    }
 
     @Test
     fun `开局队列按分数排且已裁决的不进来`() {
@@ -120,6 +182,40 @@ class ReviewSessionTest {
         assertEquals("确认前不许写台账", 0, h.ledgerWrites)
         assertEquals("确认前不许清退", emptyList<String>(), h.purged)
         assertEquals(suspect.key, h.session.current()?.row?.key)
+    }
+
+    @Test
+    fun `重复清退键和更换判由都只更新选择不会写入或跳卡`() {
+        for (second in listOf("2", "3", "4")) {
+            val h = Harness(three)
+            h.session.actKey("2")
+            val out = h.session.actKey(second)
+            assertEquals("第二次按 $second 不得写台账", 0, h.ledgerWrites)
+            assertTrue(h.purged.isEmpty())
+            assertEquals(0, h.tableWrites)
+            assertEquals(suspect, h.session.current()?.row)
+            assertTrue(out is Outcome.NeedConfirm)
+            assertTrue(h.session.esc() is Outcome.Notice)
+            assertTrue(h.session.confirm() is Outcome.Failed)
+            assertEquals(suspect, h.session.current()?.row)
+            assertEquals(0, h.ledgerWrites + h.tableWrites + h.purged.size)
+        }
+    }
+
+    @Test
+    fun `只有 Enter 能按当前判由写一次且不能推进第二张`() {
+        for (change in listOf(false, true)) {
+            val h = Harness(three)
+            h.session.actKey("2")
+            if (change) h.session.actKey("3")
+            assertTrue(h.session.confirm() is Outcome.Advanced)
+            assertTrue(h.session.confirm() is Outcome.Failed)
+            assertEquals(if (change) Verdict.RED_REJECT else Verdict.NOTRED, ReviewLedger.parse(h.ledger).single().verdict)
+            assertEquals(1, h.ledgerWrites)
+            assertEquals(listOf(suspect.key), h.purged)
+            assertEquals(1, h.tableWrites)
+            assertEquals(gapOnly, h.session.current()?.row)
+        }
     }
 
     @Test
@@ -255,6 +351,65 @@ class ReviewSessionTest {
         assertTrue(out is Outcome.Advanced)
         assertTrue("keep 不回滚清退：${h.session.ruledHintOf(suspect.key)}", h.session.ruledHintOf(suspect.key)!!.contains("不会自动复活"))
         assertEquals("改判成留不许去动 asset 库", emptyList<String>(), h.purged)
+    }
+
+    @Test
+    fun `改判为留或挂错简介后同判重试只补派生表`() {
+        for (action in listOf(Action.KEEP, Action.WRONG_WORK)) {
+            val h = Harness(listOf(suspect), assetLiveIn = setOf(suspect.key))
+            val session = h.session
+            assertTrue(session.actKey("2") is Outcome.NeedConfirm)
+            assertTrue(session.confirm() is Outcome.Advanced)
+            assertTrue(session.pullBack(suspect.key) is Outcome.Advanced)
+            h.purgeTableError = "模拟写入失败"
+            assertTrue(session.actKey(action.key) is Outcome.Failed)
+            val saved = h.ledger
+            assertEquals(action.verdict, ReviewLedger.parse(saved).single().verdict)
+            assertTrue("连续失败仍须停在原卡", session.actKey(action.key) is Outcome.Failed)
+            assertEquals(suspect.key, session.current()?.row?.key)
+            assertEquals(1, session.panel().debt)
+
+            h.purgeTableError = null
+            session.actKey(action.key)
+            assertEquals("# title\tyear\n", h.table)
+            assertTrue(session.panel().clear)
+            assertNull(session.current())
+            assertEquals(action.verdict, session.batchSnapshot().single().verdict)
+            assertTrue(session.pullBack(suspect.key) is Outcome.Advanced)
+            assertTrue(session.actKey(action.key) is Outcome.Notice)
+            assertEquals(saved, h.ledger)
+            assertEquals(2, h.ledgerWrites)
+            assertEquals(2, h.tableWrites)
+            assertEquals(listOf(suspect.key), h.purged)
+        }
+    }
+
+    @Test
+    fun `重开后同判也能只修派生表并保留其他清退行`() {
+        val h = Harness(listOf(suspect),
+            ledgerText = "E\t1\t总裁的替身新娘\t2026\t未比\tkeep\tnote\t2026-10-25T09:00\n" +
+                "E\t2\t虚构乙\t2026\t未比\tnotred\tnote\t2026-10-25T09:01\n",
+            tableText = "# title\tyear\n总裁的替身新娘\t2026\n虚构乙\t2026\n")
+        assertEquals(1, h.session.panel().debt)
+        assertFalse(h.session.panel().clear)
+        assertTrue(h.session.pullBack(suspect.key) is Outcome.Advanced)
+        h.session.actKey("1")
+        assertEquals("# title\tyear\n虚构乙\t2026\n", h.table)
+        assertEquals(1, h.tableWrites)
+        assertEquals(0, h.ledgerWrites)
+        assertTrue(h.purged.isEmpty())
+        assertTrue(h.session.batchSnapshot().isEmpty())
+        assertTrue(h.session.panel().clear)
+    }
+
+    @Test
+    fun `空队列也必须能核对完整台账与派生表才可重训收工`() {
+        for (table in listOf(null, "坏行\n", "# 旧表头\n")) {
+            val p = Harness(emptyList(), tableText = table).session.panel()
+            assertFalse(p.retrainReady)
+            assertFalse(p.clear)
+        }
+        assertFalse(Harness(emptyList(), ledgerText = "坏行\n").session.panel().retrainReady)
     }
 
     @Test

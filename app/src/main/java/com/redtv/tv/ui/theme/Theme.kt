@@ -1,10 +1,16 @@
 package com.redtv.tv.ui.theme
 
+import android.content.res.Configuration
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -46,10 +52,9 @@ object RedtvTokens {
     val RadiusCard = 12.dp
     val FocusRingWidth = 3.dp
     const val ScaleFocused = 1.05f
-    const val MotionMs = 200
 }
 
-private val colorScheme = darkColorScheme(
+private val cinemaScheme = darkColorScheme(
     primary = RedtvTokens.Crimson,
     onPrimary = Color.White,
     // 次色 = 鎏金，仅作焦点环；强调文字走 tertiary（CrimsonText），不要拿 secondary 当信息色
@@ -70,6 +75,17 @@ private val colorScheme = darkColorScheme(
 )
 
 // 适老化字阶：10 英尺观看距离下的 6 级层次（行高随字号给足，正文 22/32）
+private val dayScheme = lightColorScheme(
+    primary = RedtvTokens.Crimson, onPrimary = Color.White,
+    secondary = Color(0xFF98620A), onSecondary = Color.White,
+    tertiary = RedtvTokens.CrimsonDeep, onTertiary = Color.White,
+    background = Color(0xFFFFF9F4), onBackground = RedtvTokens.Surface,
+    surface = Color(0xFFFFFDFC), onSurface = RedtvTokens.Surface,
+    surfaceVariant = Color(0xFFF0E6DF), onSurfaceVariant = Color(0xFF584940),
+    outline = Color(0xFF87756A), outlineVariant = Color(0xFFDBCBC2),
+    error = Color(0xFFAC2424), onError = Color.White
+)
+
 private val typography = Typography(
     displaySmall = TextStyle(fontSize = 32.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.2.sp),
     headlineMedium = TextStyle(fontSize = 30.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold),
@@ -87,5 +103,14 @@ private val typography = Typography(
 
 @Composable
 fun RedtvTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = colorScheme, typography = typography, content = content)
+    val tv = LocalConfiguration.current.uiMode and Configuration.UI_MODE_TYPE_MASK == Configuration.UI_MODE_TYPE_TELEVISION
+    val colors = if (tv || isSystemInDarkTheme()) cinemaScheme else dayScheme
+    val motion = systemMotionEnabled()
+    MaterialTheme(colorScheme = colors, typography = typography) {
+        CompositionLocalProvider(
+            LocalMotionEnabled provides motion,
+            LocalIndication provides ControlIndication,
+            content = content
+        )
+    }
 }

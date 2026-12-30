@@ -39,6 +39,18 @@ class ReviewReconcileTest {
     }
 
     @Test
+    fun `派生表多出的旧行与缺失的新行都算欠账`() {
+        val result = ReviewReconcile.compute(
+            negatives = listOf(pair("虚构甲"), pair("虚构乙")),
+            assetLiveKeys = emptySet(), deviceLiveKeys = emptySet(), deviceKnownKeys = emptySet(),
+            tsvKeys = setOf(key("虚构乙"), key("虚构甲", "2021"))
+        )
+        assertEquals(listOf(key("虚构甲"), key("虚构甲", "2021")), result.debt)
+        assertEquals(listOf(key("虚构乙")), result.effective)
+        assertFalse(result.clear)
+    }
+
+    @Test
     fun `清了 asset 和表但设备上还活着是待装机`() {
         val r = ReviewReconcile.compute(
             negatives = listOf(pair("等装机")),

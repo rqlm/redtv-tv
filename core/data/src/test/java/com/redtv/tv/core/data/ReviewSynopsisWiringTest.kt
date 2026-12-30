@@ -107,18 +107,13 @@ class ReviewSynopsisWiringTest {
 
     @Test
     fun `队列与计数是同一段待确认谓词`() {
-        val predicate = "WHERE v.deleted = 0 AND v.status = 1 AND v.mod1_state = 2 AND v.create_time > :sinceMs"
-        val order = "ORDER BY v.create_time ASC LIMIT :limit"
-        val queue = queryOf("getReviewRows")
-        assertTrue("getReviewRows 的谓词漂了（必须只取模型判待确认的行）", queue.contains(predicate))
-        assertTrue("getReviewRows 必须按入库时间升序取最早一页（DEF-R-A：游标只能往前推）", queue.contains(order))
-        assertTrue(
-            "countReviewDoubtRows 必须与队列同一段谓词（少一个状态条件，设置页的 N 部就和列表对不上）",
-            queryOf("countReviewDoubtRows").contains(
-                "SELECT COUNT(*) FROM tb_video WHERE deleted = 0 AND status = 1 AND mod1_state = 2 " +
-                    "AND create_time > :sinceMs"
-            )
-        )
+        val predicate = "WHERE v.deleted = 0 AND v.status = 1 AND v.mod1_state = 2 " +
+            "AND (v.create_time > :sinceMs OR (v.create_time = :sinceMs AND v.id > :sinceId))"
+        fun normalized(name: String) = queryOf(name).replace(Regex("\\s+"), " ")
+        val queue = normalized("getReviewRows")
+        assertTrue("队列漏掉状态或时间及 ID 边界", queue.contains(predicate))
+        assertTrue("入库时间相同时按 ID 升序", queue.contains("ORDER BY v.create_time ASC, v.id ASC LIMIT :limit"))
+        assertTrue("角标与队列必须同一段谓词", normalized("countReviewDoubtRows").contains(predicate))
     }
 
     /**
@@ -233,7 +228,7 @@ class ReviewSynopsisWiringTest {
         val fn = repoFn("countReviewPending")
         assertTrue(
             "countReviewPending 必须直接读 countReviewDoubtRows（与队列同谓词）",
-            fn.contains("db.videoDao().countReviewDoubtRows(reviewSinceMs())")
+            fn.contains("db.videoDao().countReviewDoubtRows(since.timeMs, since.videoId)")
         )
         assertFalse("countReviewPending 里不许再逐条判证据（needsAttentionOf）", fn.contains("needsAttentionOf("))
         assertFalse("countReviewPending 里不许再逐条打分（model.score）", fn.contains("model.score("))

@@ -54,7 +54,9 @@ data class HomeScreenDto(
      * 卡面按下标窗口回表取（CatalogIdPagingSource）。
      * 表头那个「(N部)」就是它的长度，因此不再有 1500 条封顶。
      */
-    val catalogIds: List<Long> = emptyList()
+    val catalogIds: List<Long> = emptyList(),
+    /** 片库最终查键时已不可见的进度或卡片。与仅仅看完而隐藏的条目分开。 */
+    val unavailableIds: Set<Long> = emptySet()
 )
 
 /** 设置页「影视接口」列表项 */
@@ -139,7 +141,8 @@ data class ReviewItemDto(
      */
     val notRedReasonSource: String = "",
     /** 库内三态：1 符合 / 2 待确认 / 0 不符合（本页只列 1 与 2） */
-    val mod1State: Int = FilterRouter.STATE_FIT
+    val mod1State: Int = FilterRouter.STATE_FIT,
+    val progressCount: Int = 0
 ) {
     /** 页面上要标红的三种情形：豆瓣两份证据都查不到这个名字，或者题名长得反常 */
     val needsAttention: Boolean get() = needsAttentionOf(title, doubanListed, synopsisListed)
@@ -155,45 +158,37 @@ internal fun needsAttentionOf(title: String, doubanListed: Boolean, synopsisList
 /**
  * 复查队列一页。
  *
- * `sinceMs` 是上次复查的游标；`scannedUntilMs` 是这一轮仓库**看了一眼的最后一行**的入库时间
- * （不是展示项的最大值——展示项已被筛过、也按分数重排过），「本次复查已完成」就推它。
- * 一行都没扫到时是 0，页面据此判断「本轮没有可记的」，不写游标。
+ * `since` 为上批边界，`scannedUntil` 为本页按时间、ID 升序截断后的最后一行。
+ * 空页没有新边界。展示时按分数重排、逐条清退都不会改变它。
  *
  * `modelMissing`＝本地模型没装好或权重为空：此时保留库内三态、不为页内行重算，
  * 只影响页头那句解释文字（入选判据在 SQL 上，队列内容不变）。
  */
 data class ReviewQueueDto(
     val items: List<ReviewItemDto> = emptyList(),
-    val sinceMs: Long = 0,
+    val since: ReviewPosition = ReviewPosition(0, 0),
     val truncated: Boolean = false,
-    val scannedUntilMs: Long = 0,
+    val scannedUntil: ReviewPosition? = null,
     val modelMissing: Boolean = false
 )
 
-/**
- * 拦停分区的一行。
- *
- * **列比 [ReviewItemDto] 少是有意的**：这一区间的原话是「可查、可一键复活」，人要判断的只有
- * "它是谁、什么时候进来的、有几条线路"，所以简介、豆瓣两份证据、集数、模型分一概不带——
- * `sourceName` 也不带，拦停卡片因此显示「来源未知」，那是 DTO 真没有这一列，不是页面忘了显示。
- *
- * 要加列得四处一起动：`getBlockedRows` 的 SELECT、`BlockedRow`、这里的字段、`BlockedCard` 的排版。
- * 漏一处的后果是页面凭空显示空值，所以 [BlockedPartitionDtoConsistencyTest] 把这份字段清单钉住了：
- * 这里多出任何一列，那条测试先红，红信息会告诉你上面四处都要改。
- * `lineCount` 的口径与复查分区逐字同一段 SQL（同一份守卫的另一条）。
- */
+/** 拦停卡片的判断材料。来源和简介可缺失，线路数不代表可播性。 */
 data class BlockedItemDto(
     val videoId: Long = 0,
     val title: String = "",
     val year: String = "",
     val lineCount: Int = 0,
-    val collectedAt: Long = 0
+    val collectedAt: Long = 0,
+    val sourceName: String = "",
+    val category: String = "",
+    val synopsis: String = ""
 )
 
-/** 拦停分区的一页：total 是拦停总数，页脚那句「共 N 条」靠它 */
+/** 总量用于说明，是否可继续翻页只看本次查询有没有读到下一条。 */
 data class BlockedPageDto(
     val items: List<BlockedItemDto> = emptyList(),
-    val total: Int = 0
+    val total: Int = 0,
+    val hasMore: Boolean = false
 )
 
 /** 把一次 [Verdict] 贴进展示字段：分数、理由、来路、三态同源，不会出现"分数是新的、理由是旧的" */

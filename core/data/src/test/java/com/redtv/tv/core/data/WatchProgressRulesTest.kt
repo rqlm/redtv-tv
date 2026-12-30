@@ -1,10 +1,27 @@
 package com.redtv.tv.core.data
 
+import com.redtv.tv.core.data.local.CatalogKeyRow
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WatchProgressRulesTest {
+
+    @Test
+    fun `读卡后才下架的条目从各栏消失 已看完的仍保留续播`() {
+        val cards = (1L..3L).map { VideoBriefDto(id = it, title = "测试条目$it", episodeCount = 1) }
+        val home = HomeScreenDto(cards, cards, listOf(ProgressItemDto(1), ProgressItemDto(2)))
+        val point = WatchProgressRules.WatchPoint(1, 100, 100)
+        val result = WatchProgressRules.homeWithCatalog(
+            home, listOf(CatalogKeyRow(2, 1), CatalogKeyRow(3, 1)), mapOf(2L to point, 4L to point)
+        )
+        assertEquals(setOf(1L, 4L), result.unavailableIds)
+        assertEquals(listOf(cards.last()), result.featured)
+        assertEquals(listOf(cards.last()), result.latest)
+        assertEquals(listOf(3L), result.catalogIds)
+        assertEquals(listOf(2L), result.continueWatch.map { it.videoId })
+    }
 
     @Test
     fun `最后一集看过85%算看完`() {

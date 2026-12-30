@@ -45,7 +45,7 @@ HF_HUB_OFFLINE=1 "$py" -B -X utf8 -m unittest discover -s tools/mod1c -p 'test*.
 | 输入 | 字段和约束 |
 |---|---|
 | works.tsv | `id title year sha256` 覆盖该轮全部旧语料 ID，逐条核实作品和四位年份，指纹取归一空白后的旧文本 |
-| seen-labels | 本次选样之前冻结的既有台账，至少一份。每份各传一次 `--seen-labels`，合并排除。另用 `--seen-library`、`--prior-history`、`--seen-web` 逐份传入所有已见片库、其他训练轮次和年份明确的外部语料，可重复传参。遗漏的资料无法由脚本推知 |
+| 已见来源登记表 | 选样前冻结的台账至少一份，另登记全部已见片库、其他训练轮次、年份明确和年份待核的外部语料。每份材料各用一次对应的参数，由下方登记命令生成清单 |
 | seen-web-uncertain | 年份存疑的外部原表，可重复传入。保留 year 列，允许年份留空，仍须填写来源、许可和剧情等必需字段 |
 | cohorts.tsv | `id sha256 cohort`，ID 为片库编号，取核对输出对应行的 `text_sha256`。普通独立集用 test，疑难非红独立集用 hard-test，困难训练负例用 hard-train |
 | 可选 checked.tsv | `line sha256` 仅填用户逐条确认过作品身份的台账行与 `identity_checks` 指纹。桌面新增记录写「未比」，不确认就隔离。改判、换行、正文变动后重核 |
@@ -59,18 +59,38 @@ HF_HUB_OFFLINE=1 "$py" -B -X utf8 -m unittest discover -s tools/mod1c -p 'test*.
 
 仅 `keep` 和 `notred` 参与二分类。另三类和身份存疑条目不转负例。先合并同作品或同文的传递关联，再整组分区。同作品同文的已核裁决可替代候选中的历史标签，其他未消解冲突会报错。保留原语料不变。验证集每类至少 16 条，校准只从验证集抽 32 条。测试集必须有正例和预先冻结的疑难非红，任何关联已见材料的测试项都会中止生成。
 
-以下示例使用本轮自行准备的只读输入目录 `$frozen` 和全新输出目录 `$candidate`。仅在前置条件全部满足后执行。没有额外身份或网页确认时省略对应参数。
+### 先登记，再核对
 
-```bash
+在选样前一次性登记历史资料，之后保留同一份登记表。下面用 $frozen 表示冻结目录，$hist 表示本轮旧语料目录。登记表随材料一起归档，每个可重复参数对应一份来源，缺少的类型记为 0。命令拒绝覆盖已有登记表。
+
+~~~bash
+"$py" -B -X utf8 tools/mod1c/source_registry.py register "$frozen/sources.json" \
+  --seen-labels "$frozen/before.tsv" --seen-library "$snap" \
+  --seen-web "$web" --seen-web-uncertain "$uncertain" \
+  --prior-history "$hist/archive-round1" "$frozen/round1-works.tsv"
+
+"$py" -B -X utf8 tools/mod1c/source_registry.py check "$frozen/sources.json"
+~~~
+
+核对清单列出每类份数以及每份来源的路径、行数和文件指纹。历史轮次同时核对语料、切分和作品索引。相同内容换名仍按重复处理。缺件、数量变化、源文件变动、剧情来源或许可字段不完整均返回 2。检查不会生成候选、选样、分配裁决或训练模型。
+
+**登记范围需要人工核实。** 工具无从发现登记前就漏报的资料，也不能判断许可是否适用或两个条目是否同一作品。来源或权限不确定时先核实，年份存疑的网页只作排除。清单通过只代表已登记材料的检查结果。不要为消除报错而重建一份较小的清单。
+
+### 从同一份登记表构建候选
+
+仅在前置条件全部满足后执行。$candidate 为全新输出目录。没有额外身份或网页确认时省略对应参数。人工确认的网页须使用已登记的年份明确原表。
+
+~~~bash
 "$py" -B -X utf8 tools/mod1c/candidates.py --history "$hist" --works "$frozen/works.tsv" \
   --asset "$frozen/asset.db" --snapshot "$frozen/device.db" --labels "$frozen/labels.tsv" \
-  --seen-labels "$frozen/before.tsv" --seen-library "$snap" --seen-web "$web" \
-  --seen-web-uncertain "$uncertain" \
-  --prior-history "$hist/archive-round1" "$frozen/round1-works.tsv" \
+  --source-registry "$frozen/sources.json" \
   --cohorts "$frozen/cohorts.tsv" --confirmed-identities "$frozen/checked.tsv" \
   --confirmed-plots "$web" "$frozen/links.tsv" --out "$candidate" &&
-HF_HUB_OFFLINE=1 "$py" -B -X utf8 tools/mod1c/candidate_run.py "$candidate"
-```
+HF_HUB_OFFLINE=1 "$py" -B -X utf8 tools/mod1c/candidate_run.py "$candidate" \
+  --source-registry "$frozen/sources.json"
+~~~
+
+构建时核对清单并将登记表指纹写入切分清单。评测前先复核原件和登记表，缺件或变动会在创建 run 目录前停止。旧式逐份参数仍可单独构建核对材料，不能与登记表混用。没有登记依据的候选不具备独立评测资格。
 
 构建生成 `corpus.tsv`、`split.json` 和校验文件。来源和原编号见 `sources`、`origins` 和 `web_plots`。训练仅使用 train、val。导出对齐用验证集，分词夹具从开发集抽取。独立集只供最后一次 FP32 与 INT8 对照。已有 `run/` 会拒绝重跑，切勿换目录重跑同一独立集选优。
 

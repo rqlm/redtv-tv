@@ -55,9 +55,6 @@ internal const val GONE_REDIRECT_MS = 1_500L
 /** 全剧播完的提示停留时长：够读完"本剧已看完"，再自己退回上一页；期间老人按键就归他接管 */
 internal const val FINISH_REDIRECT_MS = 3_000L
 
-/** 所有线路判死的提示停留时长：够读完那句「正在退回详情页」再走；期间按【确定】仍可原地重试全部线路 */
-private const val ALL_LINES_DEAD_REDIRECT_MS = 3_000L
-
 /** 播放中途连续缓冲达到该秒数视为线路撑不住，按失败处理触发自动换线 */
 internal const val STALL_SWITCH_SEC = 10
 
@@ -97,6 +94,7 @@ fun PlayerScreen(
     lineKey: String?,
     onBack: () -> Unit,
     onGone: () -> Unit = {},
+    onEpisodeRendered: (Int) -> Unit = {},
     viewModel: PlayerViewModel = viewModel(
         key = "player-$videoId",
         factory = PlayerViewModel.factory(rememberAppContainer(), videoId, episodeIndex, resumeSec, lineKey)
@@ -152,6 +150,9 @@ fun PlayerScreen(
         }
     }
 
+    // 缺集或编号冲突的选集提示优先响应一次返回，正常播放保留两段式返回。
+    BackHandler(enabled = state.episodeIssue != null, onBack = onBack)
+
     PlayerLifecycleEffects(
         player, session, viewModel, lifecycleOwner, focusRequester, onPoke = { poke() }
     )
@@ -161,11 +162,12 @@ fun PlayerScreen(
         state = state,
         session = session,
         viewModel = viewModel,
+        onEpisodeRendered = onEpisodeRendered,
         onFailLine = { reason, resume, cause -> failLine(reason, resume, cause) }
     )
 
     // 起播：后缀能定类型就不探测；探测与看门狗共用一条线路的总预算（最坏 19 秒，改前 39.4 秒）
-    LaunchedEffect(state.streamUrl) {
+    LaunchedEffect(state.streamUrl, state.requestId) {
         val url = state.streamUrl ?: return@LaunchedEffect
         val dsFactory = DefaultDataSource.Factory(context)
         // 线路入口可能是 m3u8（服务端 200+x-mpegURL）也可能是直连 mp4（302 到 /seg），喂错解析器就是黑屏
@@ -176,17 +178,8 @@ fun PlayerScreen(
         } else {
             ProgressiveMediaSource.Factory(dsFactory).createMediaSource(mediaItem)
         }
+        session.bindStream(state, player)
         player.setMediaSource(mediaSource)
-        // 从这里起播放器挂的是 state 里的这一集这一线：进度上报按它记账
-        session.activeEpisodeIndex = state.episodeIndex
-        session.activeLineKey = state.lineKey
-        session.skip.cancel()
-        session.pendingSeekMs = null
-        session.resumeSeekSec = state.resumeSec
-        session.everReady = false
-        // 换集＝新的一格：上一集的暂停意图和"已看完"收尾都不能带过来
-        session.userPaused = false
-        session.seriesEnded = false
         player.prepare()
         poke()
         val spentMs = android.os.SystemClock.elapsedRealtime() - state.routeStartAtMs
@@ -220,17 +213,6 @@ fun PlayerScreen(
         onBack = onBack
     )
 
-    // 需求#5（2026-11-01）：所有线路逐条判死，这一页再待着也没有能按的东西——读完那句提示就退回详情页，
-    // 换集、换源、重选都在那里做。判据只能用这一格，不能用 errorMessage：断网（等网络恢复还要用这一页）
-    // 和「本集暂无其他线路」（线路是活的）也带错误文案，照它退等于把还能看的场面踢成"这一部打不开"。
-    // 这三秒里按【确定】算截胡：play() 重新发牌会把这一格关回去，等待协程随键值变化被取消。
-    LaunchedEffect(state.noPlayableLine) {
-        if (state.noPlayableLine) {
-            delay(ALL_LINES_DEAD_REDIRECT_MS)
-            onBack()
-        }
-    }
-
     // 全屏按键接管：老人无需找焦点，方向键/中键直接操作（preview 先于一切子组件）
     Box(
         modifier = Modifier
@@ -241,18 +223,26 @@ fun PlayerScreen(
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 // 片尾那几秒里老人一按键就说明他要自己接管，别再把他送走
                 session.seriesEnded = false
+                // 出错后只有明确的重试键和返回键可用，方向键不再悄悄跳集。
+                if (state.errorMessage != null) {
+                    when (event.key) {
+                        Key.DirectionUp, Key.DirectionDown, Key.MediaNext, Key.MediaPrevious -> return@onPreviewKeyEvent true
+                    }
+                }
                 when (event.key) {
                     Key.DirectionCenter, Key.Spacebar,
-                    Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause -> { session.togglePlay(state, player, viewModel) { poke() }; true }
+                    Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause -> { session.onMediaKey(event.key, state, player, viewModel) { poke() }; true }
 
                     Key.DirectionLeft, Key.MediaRewind, Key.MediaSkipBackward -> { session.seekBy(-SKIP_SEC, player, state.streamUrl) { flash(it) }; true }
                     Key.DirectionRight, Key.MediaFastForward, Key.MediaSkipForward -> { session.seekBy(SKIP_SEC, player, state.streamUrl) { flash(it) }; true }
-                    Key.DirectionUp, Key.MediaPrevious -> {
-                        flash(if (viewModel.onPrevEpisode()) "上一集" else "已经是第一集")
-                        true
-                    }
-                    Key.DirectionDown, Key.MediaNext -> {
-                        flash(if (viewModel.onNextEpisode()) "下一集" else "已经是最后一集")
+                    Key.DirectionUp, Key.MediaPrevious, Key.DirectionDown, Key.MediaNext -> {
+                        val forward = event.key == Key.DirectionDown || event.key == Key.MediaNext
+                        val result = if (forward) viewModel.onNextEpisode() else viewModel.onPrevEpisode()
+                        when (result) {
+                            EpisodeMove.MOVED -> flash(if (forward) "下一集" else "上一集")
+                            EpisodeMove.EDGE -> flash(if (forward) "已经是最后一集" else "已经是第一集")
+                            EpisodeMove.CHOOSE -> poke()
+                        }
                         true
                     }
                     else -> false

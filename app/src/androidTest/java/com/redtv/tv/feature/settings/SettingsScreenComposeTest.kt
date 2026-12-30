@@ -1,5 +1,8 @@
 package com.redtv.tv.feature.settings
 
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -34,6 +37,44 @@ class SettingsScreenComposeTest {
             backup = LibraryBackup(context),
             noticed = FakeAppNoticer(ready = true)
         )
+    }
+
+    @Test
+    fun lateBackupNoticeKeepsFinishedPanelSelected() {
+        val vm = buildViewModel()
+        composeRule.setContent {
+            SettingsScreen(onBack = {}, onVideoClick = {}, viewModel = vm)
+        }
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("已看完").fetchSemanticsNodes().isNotEmpty()
+        }
+        val rail = composeRule.onAllNodesWithText("已看完")[0]
+        rail.performSemanticsAction(SemanticsActions.RequestFocus)
+        rail.assertIsFocused()
+        composeRule.runOnIdle { vm.acknowledgeRecovery() }
+        composeRule.waitForIdle()
+        rail.assertIsFocused()
+        composeRule.onAllNodesWithText("已看完")[1].assertExists()
+        composeRule.onNodeWithText("重新扫描存储设备").assertDoesNotExist()
+    }
+
+    @Test
+    fun diagnosticsRequireExplicitActivationAndCloseOnLeavingAbout() {
+        val vm = buildViewModel()
+        composeRule.setContent { SettingsScreen(onBack = {}, onVideoClick = {}, viewModel = vm) }
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("关于").fetchSemanticsNodes().isNotEmpty()
+        }
+        val about = composeRule.onAllNodesWithText("关于")[0]
+        about.performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.onNodeWithText("应用名称").assertExists()
+        composeRule.onNodeWithText("最近崩溃记录").assertDoesNotExist()
+        about.performClick()
+        composeRule.onNodeWithText("诊断快照（最近 12 条）").assertExists()
+        composeRule.onNodeWithText("最近崩溃记录").assertExists()
+        composeRule.onAllNodesWithText("已看完")[0].performSemanticsAction(SemanticsActions.RequestFocus)
+        about.performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.onNodeWithText("最近崩溃记录").assertDoesNotExist()
     }
 
     @Test

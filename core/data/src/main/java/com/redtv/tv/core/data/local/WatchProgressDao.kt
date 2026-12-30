@@ -84,6 +84,10 @@ interface WatchProgressDao {
     @Query("UPDATE tb_watch_progress SET video_id = :keeper WHERE video_id = :loser")
     suspend fun reassignVideo(loser: Long, keeper: Long): Int
 
+    /** 电视单片清退只触及已确认影片，历史清理由迁移单独处理。 */
+    @Query("DELETE FROM tb_watch_progress WHERE video_id = :videoId")
+    suspend fun deleteForReviewedVideo(videoId: Long): Int
+
     /**
      * 清退即清痕迹：墓碑（deleted=1）与拦停（status=0）都算清退态——这两种条目在读路径
      * （getBriefByIds 带 status=1 AND deleted=0）上都显示不出来、也点不回去，进度留着只是脏数据。

@@ -1,8 +1,6 @@
 package com.redtv.tv.feature.settings
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,13 +13,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,7 +30,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.redtv.tv.ui.theme.Motion
 import com.redtv.tv.ui.theme.RedtvTokens
+import com.redtv.tv.ui.theme.reveal
 
 /**
  * 设置这一脉的反馈文案与首页提示条同一节奏：老人不该为了关掉一条反馈去按遥控器。
@@ -118,7 +115,7 @@ fun SettingRow(
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
                 maxLines = 1,
-                modifier = Modifier.padding(start = 16.dp)
+                modifier = Modifier.padding(start = 16.dp).reveal(value)
             )
         }
         if (showChevron) Chevron()
@@ -171,6 +168,7 @@ fun SettingActionRow(text: String, onClick: () -> Unit, modifier: Modifier = Mod
     ) {
         Text(
             text = text,
+            modifier = Modifier.reveal(text),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.tertiary
@@ -183,7 +181,7 @@ fun SettingActionRow(text: String, onClick: () -> Unit, modifier: Modifier = Mod
 private fun Modifier.settingFocus(onClick: (() -> Unit)? = null): Modifier {
     var focused by remember { mutableStateOf(false) }
     val alpha by animateFloatAsState(
-        if (focused) 0.09f else 0f, tween(RedtvTokens.MotionMs), label = "settingHighlight"
+        if (focused) 0.09f else 0f, Motion.spec(if (focused) Motion.Focus else Motion.Exit), label = "settingHighlight"
     )
     val colors = MaterialTheme.colorScheme
     val row = onFocusChanged { focused = it.hasFocus }
@@ -228,24 +226,16 @@ fun SettingHint(text: String, modifier: Modifier = Modifier) {
     )
 }
 
-/**
- * 反馈贴在触发它的那个动作下面：沉到页尾等于让老人为了看一句结果再翻半页。
- *
- * 动作正好压在屏幕下沿时，它下面这一行会落在屏幕外，所以出现后还要把自己滚进可视区，
- * 否则"贴旁边"和"沉页尾"是同一个毛病。
- */
-@OptIn(ExperimentalFoundationApi::class)
+/** 反馈跟随原操作。滚动由用户移动焦点驱动，异步消息只负责显示。 */
 @Composable
 fun NoticeLine(text: String?, modifier: Modifier = Modifier) {
     if (text == null) return
-    val requester = remember { BringIntoViewRequester() }
-    LaunchedEffect(requester) { requester.bringIntoView() }
     Text(
         text = text,
         style = MaterialTheme.typography.bodyLarge,
         color = MaterialTheme.colorScheme.tertiary,
         modifier = modifier
-            .bringIntoViewRequester(requester)
+            .reveal(text, enter = true)
             .padding(start = 32.dp, end = 32.dp, top = 14.dp)
     )
 }

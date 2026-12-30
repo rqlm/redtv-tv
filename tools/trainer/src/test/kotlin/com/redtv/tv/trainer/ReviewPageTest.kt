@@ -136,7 +136,7 @@ class ReviewPageTest {
     fun `面板四态各自有数且清零判据写在同一处`() {
         val p = Panel(
             suspects = 0, unruled = 0, debt = 0, pendingInstall = 3, effective = 21,
-            assetLiveDevicePurged = 1, gateGreen = true, queueLeft = 0, clear = true
+            assetLiveDevicePurged = 1, gate = ReviewGate.GREEN, queueLeft = 0
         )
         val html = ReviewPage.panel(p)
         assertTrue(html.contains("待装机生效 3"))
@@ -178,7 +178,7 @@ class ReviewPageTest {
         val html = ReviewPage.panel(
             Panel(
                 suspects = 0, unruled = 0, debt = 0, pendingInstall = 3, effective = 21,
-                assetLiveDevicePurged = 1, gateGreen = false, queueLeft = 0, clear = false
+                assetLiveDevicePurged = 1, gate = ReviewGate.RED, queueLeft = 0
             )
         )
         assertTrue(html, html.contains("post('/retrain','')"))
@@ -190,7 +190,7 @@ class ReviewPageTest {
         val html = ReviewPage.panel(
             Panel(
                 suspects = 7, unruled = 7, debt = 2, pendingInstall = 3, effective = 21,
-                assetLiveDevicePurged = 1, gateGreen = false, queueLeft = 7, clear = false
+                assetLiveDevicePurged = 1, gate = ReviewGate.RED, queueLeft = 7
             )
         )
         assertTrue(html, html.contains("post('/retrain','')"))
@@ -201,10 +201,10 @@ class ReviewPageTest {
     fun `四条清零判据断一条就是还没清零`() {
         val base = Panel(
             suspects = 0, unruled = 0, debt = 0, pendingInstall = 3, effective = 21,
-            assetLiveDevicePurged = 1, gateGreen = true, queueLeft = 0, clear = true
+            assetLiveDevicePurged = 1, gate = ReviewGate.GREEN, queueLeft = 0
         )
         assertTrue(ReviewPage.panel(base).contains("可以收工"))
-        val red = base.copy(gateGreen = false, clear = false)
+        val red = base.copy(gate = ReviewGate.RED)
         val html = ReviewPage.panel(red)
         assertTrue("回测红就不能写可以收工", html.contains("还没清零"))
         assertFalse(html.contains("可以收工"))

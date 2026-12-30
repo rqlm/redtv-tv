@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.input.key.Key
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
@@ -43,10 +44,18 @@ internal class PlayerSession(
     // 「已暂停」只能由这一格决定：isPlaying 在片尾换集、缓冲前后同样是 false，拿它当依据就会
     // 在根本没人按暂停的时候打出大字，还因为 OSD 只在 playing 时隐藏而常驻不消。
     var userPaused by mutableStateOf(false)
+    var foreground = true
     // 最后一集放完：提示"本剧已看完"，够读完再自动退回上一页
     var seriesEnded by mutableStateOf(false)
     var buffering by mutableStateOf(false)
     var everReady by mutableStateOf(false)
+    var hasRenderedFrame = false
+
+    fun firstFrame(onEpisodeRendered: (Int) -> Unit) {
+        if (hasRenderedFrame) return
+        hasRenderedFrame = true
+        onEpisodeRendered(activeEpisodeIndex)
+    }
     var positionMs by mutableLongStateOf(0L)
     var durationMs by mutableLongStateOf(0L)
     // 续播/换线的落点先记着：setMediaSource 之后时长还未知，这时 seek 可能越过片尾被当成播完
@@ -81,23 +90,58 @@ internal fun PlayerSession.retryOnce(
     poke()
 }
 
-internal fun PlayerSession.togglePlay(
+internal fun PlayerSession.onStop(player: ExoPlayer, viewModel: PlayerViewModel) {
+    foreground = false
+    player.pause()
+    reportOnExit(player, viewModel)
+}
+
+internal fun PlayerSession.onStart(player: ExoPlayer) {
+    foreground = true
+    if (!userPaused && player.playbackState != Player.STATE_ENDED) player.playWhenReady = true
+}
+
+/** 仅切集恢复默认播放意愿。同集换线要延续暂停，后台完成探测也不能冒出声音。 */
+internal fun PlayerSession.bindStream(state: PlayerUiState, player: ExoPlayer) {
+    if (state.episodeIndex != activeEpisodeIndex) userPaused = false
+    hasRenderedFrame = false
+    everReady = false
+    activeEpisodeIndex = state.episodeIndex
+    activeLineKey = state.lineKey
+    skip.cancel()
+    pendingSeekMs = null
+    resumeSeekSec = state.resumeSec
+    seriesEnded = false
+    player.playWhenReady = foreground && !userPaused
+}
+
+internal fun PlayerSession.onMediaKey(
+    key: Key,
     state: PlayerUiState,
     player: ExoPlayer,
     viewModel: PlayerViewModel,
     poke: () -> Unit,
 ) {
+    if (state.videoGone) return
     if (state.errorMessage != null) {
-        retryOnce(state, viewModel, poke)
+        if (key != Key.MediaPause) retryOnce(state, viewModel, poke)
         return
-    } else if (player.isPlaying) {
-        player.pause()
-        userPaused = true
-    } else {
-        player.play()
-        userPaused = false
     }
+    // 缓冲与系统暂停也会令 isPlaying 变为 false，切换依据是用户意愿。
+    userPaused = when (key) {
+        Key.MediaPause -> true
+        Key.MediaPlay -> false
+        else -> !userPaused
+    }
+    if (userPaused) player.pause() else if (foreground) player.play()
     poke()
+}
+
+/** 未出画、尚未就绪或没有有效读数时保留本次起播点。出画以后主动回零是有效操作。 */
+private fun PlayerSession.failurePositionSec(player: ExoPlayer, state: PlayerUiState): Int {
+    if (!everReady || !hasRenderedFrame) return state.resumeSec
+    val position = player.currentPosition
+    return if (position >= 0L) (position / 1000L).toInt() else state.resumeSec
 }
 
 internal fun PlayerSession.seekBy(
@@ -118,6 +162,7 @@ internal fun PlayerSession.seekBy(
  * 写进去只是白刷一次列表），退出路径见 reportOnExit。
  */
 internal fun PlayerSession.reportWatched(player: ExoPlayer, viewModel: PlayerViewModel) {
+    if (!hasRenderedFrame) return
     viewModel.reportProgress(
         positionSec = (player.currentPosition.coerceAtLeast(0L) / 1000).toInt(),
         durationSec = (player.duration.coerceAtLeast(0L) / 1000).toInt(),
@@ -127,7 +172,7 @@ internal fun PlayerSession.reportWatched(player: ExoPlayer, viewModel: PlayerVie
 }
 
 /**
- * 退出与切后台时的落库守卫：只看 everReady——这一集到底有没有真正播过。
+ * 退出与切后台时的落库守卫：就绪且出过画，后续缓冲也不丢进度。
  * 拿瞬时的 isPlaying/READY 守这道门，等于"卡在缓冲里退出＝刚才那几分钟白看"，
  * 而弱线播着播着就进缓冲正是本片的常态。已播完的不报：片尾那一条 100% 的进度已由
  * onPlaybackStateChanged 里的补写负责，这里再报只是把同一个位置重写一遍。
@@ -157,23 +202,21 @@ internal fun PlayerLifecycleEffects(
         onDispose { viewModel.onWatchStopped() }
     }
 
-    // 生命周期绑定：切后台暂停并落进度，回前台继续；离开页面释放
+    // 切后台暂停并落进度，回前台按用户意愿恢复；离开页面释放
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_STOP -> {
-                    session.reportOnExit(player, viewModel)
-                    player.pause()
-                }
-
+                Lifecycle.Event.ON_STOP -> session.onStop(player, viewModel)
                 Lifecycle.Event.ON_START -> {
-                    if (player.playbackState != Player.STATE_ENDED) player.playWhenReady = true
+                    session.onStart(player)
                     onPoke()
                 }
 
                 else -> Unit
             }
         }
+        session.foreground = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        if (!session.foreground) player.pause()
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
@@ -182,6 +225,73 @@ internal fun PlayerLifecycleEffects(
         onDispose {
             session.reportOnExit(player, viewModel)
             player.release()
+        }
+    }
+}
+
+internal fun PlayerSession.playbackListener(
+    player: ExoPlayer,
+    viewModel: PlayerViewModel,
+    onFailLine: (reason: String, resumeSec: Int, cause: Throwable?) -> Boolean,
+    onEpisodeRendered: (Int) -> Unit,
+): Player.Listener {
+    val session = this
+    return object : Player.Listener {
+        override fun onRenderedFirstFrame() {
+            session.firstFrame(onEpisodeRendered)
+        }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            session.playing = isPlaying
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            session.buffering = playbackState == Player.STATE_BUFFERING
+            viewModel.onBuffering(session.buffering)
+            if (playbackState == Player.STATE_ENDED) {
+                val active = viewModel.uiState.value
+                if (active.streamUrl == null || active.errorMessage != null ||
+                    active.episodeIndex != session.activeEpisodeIndex || active.lineKey != session.activeLineKey
+                ) return
+                if (!session.hasRenderedFrame) {
+                    onFailLine("线路在首帧前结束", active.resumeSec, null)
+                    return
+                }
+                if (viewModel.onNextEpisode() != EpisodeMove.EDGE) return
+                session.seriesEnded = true
+                // 看到片尾即算看完：补落一条 100% 的进度。不写的话这一部到底算不算看完，
+                // 全凭周期上报有没有恰好撞过 85%——而退出路径（reportOnExit）是刻意跳过 ENDED 的。
+                WatchProgressRules.endOfSeriesPoint(
+                    (player.duration.coerceAtLeast(0L) / 1000).toInt()
+                )?.let { (positionSec, durationSec) ->
+                    viewModel.reportProgress(
+                        positionSec, durationSec,
+                        episodeIndex = session.activeEpisodeIndex, lineKey = session.activeLineKey
+                    )
+                }
+            }
+            if (playbackState == Player.STATE_READY) {
+                session.everReady = true
+                session.durationMs = player.duration.coerceAtLeast(0L)
+                // 到这里新线路的时长才可信：只在续播点仍落在片长内时落一次，避免旧续播点把新线路顶到片尾
+                resumeSeekTargetMs(session.resumeSeekSec, player.duration)?.let {
+                    player.seekTo(it)
+                    session.positionMs = it
+                }
+                session.resumeSeekSec = 0
+            }
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            val active = viewModel.uiState.value
+            if (active.episodeIndex != session.activeEpisodeIndex || active.lineKey != session.activeLineKey ||
+                active.streamUrl == null || active.errorMessage != null
+            ) return
+            onFailLine(
+                "播放器报错 ${error.errorCodeName}",
+                session.failurePositionSec(player, active),
+                error.cause
+            )
         }
     }
 }
@@ -198,57 +308,17 @@ internal fun PlayerPlaybackEffects(
     session: PlayerSession,
     viewModel: PlayerViewModel,
     onFailLine: (reason: String, resumeSec: Int, cause: Throwable?) -> Boolean,
+    onEpisodeRendered: (Int) -> Unit,
 ) {
     // 播放状态 + 自动续播下一集 + 播放失败自动换源
     DisposableEffect(player) {
-        val listener = object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) {
-                session.playing = isPlaying
-            }
-
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                session.buffering = playbackState == Player.STATE_BUFFERING
-                viewModel.onBuffering(session.buffering)
-                if (playbackState == Player.STATE_ENDED && !viewModel.onNextEpisode()) {
-                    session.seriesEnded = true
-                    // 看到片尾即算看完：补落一条 100% 的进度。不写的话这一部到底算不算看完，
-                    // 全凭周期上报有没有恰好撞过 85%——而退出路径（reportOnExit）是刻意跳过 ENDED 的。
-                    WatchProgressRules.endOfSeriesPoint(
-                        (player.duration.coerceAtLeast(0L) / 1000).toInt()
-                    )?.let { (positionSec, durationSec) ->
-                        viewModel.reportProgress(
-                            positionSec, durationSec,
-                            episodeIndex = session.activeEpisodeIndex, lineKey = session.activeLineKey
-                        )
-                    }
-                }
-                if (playbackState == Player.STATE_READY) {
-                    session.everReady = true
-                    session.durationMs = player.duration.coerceAtLeast(0L)
-                    // 到这里新线路的时长才可信：只在续播点仍落在片长内时落一次，避免旧续播点把新线路顶到片尾
-                    resumeSeekTargetMs(session.resumeSeekSec, player.duration)?.let {
-                        player.seekTo(it)
-                        session.positionMs = it
-                    }
-                    session.resumeSeekSec = 0
-                }
-            }
-
-            override fun onPlayerError(error: PlaybackException) {
-                // 报错后 currentPosition 可能是 TIME_UNSET；不夹一下，/1000 再 toInt() 会翻成正的 1511828489，续播点直接甩到片尾
-                onFailLine(
-                    "播放器报错 ${error.errorCodeName}",
-                    (player.currentPosition.coerceAtLeast(0L) / 1000).toInt(),
-                    error.cause
-                )
-            }
-        }
+        val listener = session.playbackListener(player, viewModel, onFailLine, onEpisodeRendered)
         player.addListener(listener)
         onDispose { player.removeListener(listener) }
     }
 
     // 播放中途缓冲监控：连续≥10s＝线路撑不住；120s 窗口内累计≥25s＝间歇性卡顿拖死体验。两者均按失败处理触发自动换线，并打点日志供事后诊断
-    LaunchedEffect(state.streamUrl) {
+    LaunchedEffect(state.streamUrl, state.requestId) {
         if (state.streamUrl == null) return@LaunchedEffect
         var stalledSec = 0
         var cumStallSec = 0
@@ -271,7 +341,7 @@ internal fun PlayerPlaybackEffects(
                 if (stalledSec >= STALL_SWITCH_SEC || cumStallSec >= STALL_CUM_SWITCH_SEC) {
                     val reason = "连续${stalledSec}s 窗口累计${cumStallSec}s " +
                         "本集缓冲${episodeCount + 1}次 累计卡顿${totalStallSec}s"
-                    if (!onFailLine(reason, (player.currentPosition.coerceAtLeast(0L) / 1000).toInt(), null)) {
+                    if (!onFailLine(reason, session.failurePositionSec(player, state), null)) {
                         // 复核发现已经缓回来了：这条线还活着，继续盯，别把它换掉
                         stalledSec = 0
                         continue
@@ -301,7 +371,7 @@ internal fun PlayerPlaybackEffects(
     }
 
     // 中插广告时间窗：错开首帧再后台解析播放表（广告最早也在第 6 分钟，不赶时间，也别跟起播抢带宽）
-    LaunchedEffect(state.streamUrl) {
+    LaunchedEffect(state.streamUrl, state.requestId) {
         session.adWindows = emptyList()
         session.adSkipped.clear()
         val url = state.streamUrl ?: return@LaunchedEffect
@@ -331,7 +401,7 @@ internal fun PlayerPlaybackEffects(
 
 /**
  * 进度上报与采集时机：都挂在当前流上、都只读播放器状态。
- * 单独成组是因为起播那一条 `LaunchedEffect(state.streamUrl)` 必须留在主文件里（见上）。
+ * 单独成组是因为起播那一条 `LaunchedEffect(state.streamUrl, state.requestId)` 必须留在主文件里（见上）。
  */
 @Composable
 internal fun PlayerReportEffects(
@@ -342,7 +412,7 @@ internal fun PlayerReportEffects(
     viewModel: PlayerViewModel,
 ) {
     // 进度上报：起播 5 秒先落一条，之后每 15 秒跟一次（只等 15 秒的话，翻两分钟就退出的片根本留不下痕）
-    LaunchedEffect(state.streamUrl, state.episodeIndex) {
+    LaunchedEffect(state.streamUrl, state.requestId) {
         if (state.streamUrl == null) return@LaunchedEffect
         delay(FIRST_REPORT_MS)
         var firstTick = true
@@ -358,23 +428,24 @@ internal fun PlayerReportEffects(
         }
     }
 
-    // 看得稳了才顺手采集：连续播放满 30 秒（中途卡顿即重新计时）才排一轮工单，节流交给 CollectScheduler
-    LaunchedEffect(state.streamUrl) {
+    // 同一条流有画面且连续播放 30 秒，才允许重开换线轮次并排一轮采集。
+    LaunchedEffect(state.streamUrl, state.requestId) {
         if (state.streamUrl == null) return@LaunchedEffect
-        var stableSec = 0
-        while (isActive && stableSec < STABLE_PLAY_SEC) {
-            delay(1_000)
-            stableSec = if (player.isPlaying) stableSec + 1 else 0
-        }
-        if (isActive) viewModel.scheduleCollectIfIdle(context)
+        awaitStablePlayback { session.hasRenderedFrame && player.isPlaying }
+        viewModel.onStablePlayback(state.requestId)
+        viewModel.scheduleCollectIfIdle(context)
     }
 }
 
-/**
- * OSD 计时类副作用：自动隐藏、连按合并、提示气泡、换源提示、下架与全剧播完的自动跳转。
- * 全部只读写 session 里的 UI 格子，与播放管线互不依赖；返回键那条 `noPlayableLine`
- * 守卫协程仍留在 PlayerScreen.kt。
- */
+internal suspend fun awaitStablePlayback(playing: () -> Boolean) {
+    var stableSec = 0
+    while (stableSec < STABLE_PLAY_SEC) {
+        delay(1_000)
+        stableSec = if (playing()) stableSec + 1 else 0
+    }
+}
+
+/** OSD 计时、按键反馈、下架与全剧播完后的自动跳转。线路失败由用户选择重试或返回。 */
 @Composable
 internal fun PlayerOsdEffects(
     state: PlayerUiState,
@@ -418,6 +489,14 @@ internal fun PlayerOsdEffects(
             waited += 100
         }
         session.flashText = ""
+    }
+
+    // 手动换集遇到缺口时不要一直遮挡画面。自然结束已停播，提示留到用户操作。
+    LaunchedEffect(state.episodeIssue, session.playing, interactionTick) {
+        if (state.episodeIssue != null && session.playing) {
+            delay(5_000)
+            viewModel.clearEpisodeIssue()
+        }
     }
 
     // 自动换源提示 3 秒后消失

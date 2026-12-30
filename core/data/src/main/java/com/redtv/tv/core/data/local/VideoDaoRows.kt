@@ -102,6 +102,8 @@ data class ReviewRow(
     val episodeCount: Int,
     @ColumnInfo(name = "mod1_state")
     val mod1State: Int,
+    @ColumnInfo(name = "progress_count")
+    val progressCount: Int,
 )
 
 /** 拦停分区的一行：status=0 且未删，只给人看、不参与任何读路径 */
@@ -114,6 +116,10 @@ data class BlockedRow(
     val year: String?,
     @ColumnInfo(name = "createTime")
     val createTime: Long,
+    @ColumnInfo(name = "source_name")
+    val sourceName: String?,
+    val category: String?,
+    val synopsis: String?,
     @ColumnInfo(name = "line_count")
     val lineCount: Int
 )

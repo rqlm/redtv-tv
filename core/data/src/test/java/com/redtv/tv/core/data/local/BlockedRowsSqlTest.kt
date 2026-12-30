@@ -119,41 +119,67 @@ class BlockedRowsSqlTest {
      *  这样"谁最大""谁在游标之后"测的都是探针之间的先后，不会被存量行盖掉 */
     private val probeBase = 4_102_444_800_000L
 
-    /** 复查队列的谓词（与 Daos.getReviewRows 同一段）：活条目里只取模型判待确认的行 */
-    private fun reviewQueueIds(sinceMs: Long): List<Long> = db.prepareStatement(
-        "SELECT v.id FROM tb_video v WHERE v.deleted = 0 AND v.status = 1 AND v.mod1_state = 2 " +
-            "AND v.create_time > ?"
-    ).use { ps ->
-        ps.setLong(1, sinceMs)
-        ps.executeQuery().let { r -> buildList { while (r.next()) add(r.getLong(1)) } }
+    private fun reviewQueueIds(sinceMs: Long) = idsOf(reviewSql("getReviewRows", sinceMs, 0))
+
+    private val reviewQuery by lazy { reviewSql("getReviewRows", 0, 0) }
+
+    private fun reviewPageIds(sinceMs: Long, limit: Int, order: String = "ASC"): List<Long> {
+        val sql = reviewSql("getReviewRows", sinceMs, Long.MAX_VALUE, limit)
+        return idsOf(sql.replace("v.create_time ASC", "v.create_time $order"))
     }
 
-    /**
-     * Daos.getReviewRows 那段 @Query 的原文：从复查谓词起、到注解的原始字符串收尾为止。
-     * 不能按「采后复查队列」这类散文锚点切——文件里别处也有同一个词，会切进别的查询。
-     */
-    private val reviewQuery: String by lazy {
-        val anchor = "WHERE v.deleted = 0 AND v.status = 1 AND v.mod1_state = 2 AND v.create_time > :sinceMs"
-        val start = daoSource.indexOf(anchor)
-        check(start >= 0) { "找不到复查队列谓词，守卫失效" }
-        daoSource.substring(start).substringBefore("\"\"\"")
+    /** 直接执行两条生产查询，绑定 Room 的命名参数，不另外手抄分页逻辑。 */
+    private fun reviewSql(name: String, time: Long, id: Long, limit: Int = 101): String =
+        daoSource.substringBefore("suspend fun $name(").substringAfterLast("@Query(")
+            .trim().removeSuffix(")").trim('"')
+            .replace(":sinceMs", time.toString()).replace(":sinceId", id.toString()).replace(":limit", limit.toString())
+
+    @Test
+    fun `第100和101条同毫秒时下页和角标都剩一条`() {
+        val ids = (1..101).map { insertProbe("tie$it", 1, 0, probeBase + minOf(it, 100), state = 2) }
+        val page = idsOf(reviewSql("getReviewRows", probeBase, 0)).take(100)
+        assertEquals(ids.take(100), page)
+        assertEquals(1, count(reviewSql("countReviewDoubtRows", probeBase + 100, page.last())))
+        assertEquals(ids.takeLast(1), idsOf(reviewSql("getReviewRows", probeBase + 100, page.last())))
     }
 
-    /** 生产复查队列的排序方向，直接从 Daos.kt 读：分页测试跟着生产走，不另立一套口径 */
-    private val reviewOrder: String by lazy {
-        Regex("ORDER BY v\\.create_time (ASC|DESC)").find(reviewQuery)?.groupValues?.get(1)
-            ?: error("找不到复查队列的排序方向，守卫失效")
-    }
-
-    /** 复查队列的生产形状：按 [order] 取一页（默认就是 Daos.kt 里的方向） */
-    private fun reviewPageIds(sinceMs: Long, limit: Int, order: String = reviewOrder): List<Long> =
-        db.prepareStatement(
-            "SELECT v.id FROM tb_video v WHERE v.deleted = 0 AND v.status = 1 AND v.mod1_state = 2 " +
-                "AND v.create_time > ? ORDER BY v.create_time $order LIMIT ?"
-        ).use { ps ->
-            ps.setLong(1, sinceMs); ps.setInt(2, limit)
-            ps.executeQuery().let { r -> buildList { while (r.next()) add(r.getLong(1)) } }
+    @Test
+    fun `跨三页同一毫秒保守重看旧边界并逐页清零`() {
+        val ids = (1..235).map { insertProbe("same$it", 1, 0, probeBase, state = 2) }
+        insertProbe("fit", 1, 0, probeBase, state = 1)
+        insertProbe("blocked", 0, 0, probeBase, state = 2)
+        insertProbe("deleted", 1, 1, probeBase, state = 2)
+        val seen = mutableListOf<Long>()
+        for (left in listOf(235, 135, 35, 0)) {
+            val last = seen.lastOrNull() ?: 0L
+            assertEquals(left, count(reviewSql("countReviewDoubtRows", probeBase, last)))
+            val rows = idsOf(reviewSql("getReviewRows", probeBase, last))
+            assertEquals(minOf(101, left), rows.size)
+            seen += rows.take(100)
         }
+        assertEquals(ids, seen)
+    }
+
+    @Test
+    fun `单片清退不能清除其他停用或正常影片的进度`() {
+        val repository = File("src/main/java/com/redtv/tv/core/data/ReviewRepository.kt").readText()
+        val method = repository.substringAfter("suspend fun purgeReviewed(")
+            .substringAfter("progressDao().").substringBefore("(")
+        val sql = daoSource.substringBefore("suspend fun $method(").substringAfterLast("@Query(")
+            .trim().removeSuffix(")").trim('"').replace(":videoId", "1")
+        DriverManager.getConnection("jdbc:sqlite::memory:").use { memory ->
+            memory.createStatement().use { st ->
+                st.execute("CREATE TABLE tb_video(id INTEGER PRIMARY KEY, deleted, status)")
+                st.execute("CREATE TABLE tb_watch_progress(video_id)")
+                st.execute("INSERT INTO tb_video VALUES (1,1,0),(2,0,0),(3,0,1)")
+                st.execute("INSERT INTO tb_watch_progress VALUES (1),(1),(2),(3)")
+                assertEquals(2, st.executeUpdate(sql))
+                st.executeQuery("SELECT video_id FROM tb_watch_progress ORDER BY video_id").use { rows ->
+                    assertEquals(listOf(2, 3), buildList { while (rows.next()) add(rows.getInt(1)) })
+                }
+            }
+        }
+    }
 
     private fun maxTimeOfIds(ids: List<Long>): Long =
         maxTime("SELECT MAX(create_time) FROM tb_video WHERE id IN (${ids.joinToString(",")})")
@@ -178,7 +204,7 @@ class BlockedRowsSqlTest {
         assertFalse("模型判符合的活条目漏进了复查队列", fit in reviewQueueIds(since))
         assertEquals(
             "待查计数与队列必须同口径（拦停行、判符合的都不算待查）",
-            1, count("SELECT COUNT(*) FROM tb_video WHERE deleted = 0 AND status = 1 AND mod1_state = 2 AND create_time > $since")
+            1, count(reviewSql("countReviewDoubtRows", since, 0))
         )
         // 三条一起读才见得出牙齿：判符合那条时间最晚，只摘掉 mod1_state 护栏就会被它把游标推走
         assertEquals(
@@ -373,11 +399,11 @@ class BlockedRowsSqlTest {
     fun `Daos 源码里的谓词与本测试一致`() {
         assertTrue(
             "getReviewRows 缺 mod1_state=2（判符合的活条目不该进复查队列）",
-            daoSource.contains("WHERE v.deleted = 0 AND v.status = 1 AND v.mod1_state = 2 AND v.create_time > :sinceMs")
+            daoSource.contains("WHERE v.deleted = 0 AND v.status = 1 AND v.mod1_state = 2")
         )
         assertTrue(
             "getReviewRows 必须按入库时间升序取最早一页（DEF-R-A：游标只能往前推）",
-            reviewQuery.contains("ORDER BY v.create_time ASC LIMIT :limit")
+            reviewQuery.contains("ORDER BY v.create_time ASC, v.id ASC LIMIT 101")
         )
         assertFalse(
             "DESC 会把没显示过的更早条目压在游标下面（设备轮 418→99 已证伪）",
@@ -385,7 +411,7 @@ class BlockedRowsSqlTest {
         )
         assertTrue(
             "countReviewDoubtRows 与队列不同谓词（同一段三态条件）",
-            daoSource.contains("SELECT COUNT(*) FROM tb_video WHERE deleted = 0 AND status = 1 AND mod1_state = 2 AND create_time > :sinceMs")
+            reviewSql("countReviewDoubtRows", 10, 20).contains("WHERE v.deleted = 0 AND v.status = 1 AND v.mod1_state = 2")
         )
         assertFalse(
             "旧的 countReviewRows 还在：计数会退回只看新增、与队列不同口径",
@@ -450,5 +476,43 @@ class BlockedRowsSqlTest {
         assertTrue("找不到 getBlockedRows 那段 @Query，守卫失效", blockedQuery.contains("SELECT v.id AS video_id"))
         assertFalse("拦停查询里混进了 episode_index（页面没有这一栏，多取一列等于白拉数据）",
             blockedQuery.contains("episode_index"))
+    }
+
+    @Test
+    fun blockedWindowHandlesFiftyOneTiedRowsWithoutReleasingOrSkipping() {
+        val ids = (1..51).map { insertProbe("blocked-page-$it", 0, 0, probeBase) }.reversed()
+        insertProbe("blocked-tombstone", 0, 1, probeBase)
+        insertProbe("blocked-live", 1, 0, probeBase)
+        fun query(time: Long?, id: Long) = reviewSql("getBlockedRows", 0, 0, 51)
+            .replace(":beforeMs", time?.toString() ?: "NULL")
+            .replace(":beforeId", id.toString())
+        val window = idsOf(query(null, 0))
+        assertEquals(ids, window)
+        assertEquals(ids.takeLast(1), idsOf(query(probeBase, window[49])))
+        assertEquals(51, count("SELECT COUNT(*) FROM tb_video WHERE deleted = 0 AND status = 0"))
+    }
+
+    @Test
+    fun blockedQueryReturnsAvailableEvidenceEvenWithZeroLines() {
+        val id = insertProbe("blocked-evidence", 0, 0, probeBase)
+        db.createStatement().use { st ->
+            st.executeUpdate("UPDATE tb_video SET source_site_id = (SELECT MIN(id) FROM tb_source_site), " +
+                "description = 'sample plot', category = 'sample category' WHERE id = $id")
+            val sql = reviewSql("getBlockedRows", 0, 0, 51)
+                .replace(":beforeMs", "NULL").replace(":beforeId", "0")
+            val source = st.executeQuery("SELECT name FROM tb_source_site ORDER BY id LIMIT 1").use {
+                assertTrue(it.next())
+                it.getString(1)
+            }
+            st.executeQuery(sql).use {
+                assertTrue(it.next())
+                assertEquals(id, it.getLong("video_id"))
+                assertEquals(0, it.getInt("line_count"))
+                assertTrue(it.metaData.columnCount >= 8)
+                assertEquals(source, it.getString("source_name"))
+                assertEquals("sample plot", it.getString("synopsis"))
+                assertEquals("sample category", it.getString("category"))
+            }
+        }
     }
 }

@@ -10,19 +10,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.redtv.tv.ui.components.tvGlass
+import com.redtv.tv.ui.theme.MotionOverlay
 import com.redtv.tv.ui.theme.RedtvTokens
+import com.redtv.tv.ui.theme.reveal
 
 /** 换线和快进共用一个浮层，同时发生时并排展示，保持各自的消失时机。 */
 @Composable
 internal fun PlayerLinePanel(notice: String?, flash: String = "", modifier: Modifier = Modifier) {
-    if (notice == null && flash.isEmpty()) return
-    Row(
-        modifier = modifier.tvGlass().padding(horizontal = 26.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(24.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        val style = MaterialTheme.typography.titleMedium
-        if (flash.isNotEmpty()) Text(flash, style = style, color = RedtvTokens.Ivory)
-        if (notice != null) Text(notice, style = style, color = RedtvTokens.Ivory)
+    val content = if (notice == null && flash.isEmpty()) null else notice to flash
+    MotionOverlay(content, modifier, -1) { (line, action) ->
+        Row(
+            modifier = Modifier.tvGlass().padding(horizontal = 20.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val style = MaterialTheme.typography.titleMedium
+            if (action.isNotEmpty()) Text(action, Modifier.reveal(action), style = style, color = RedtvTokens.Ivory)
+            if (line != null) Text(line, Modifier.reveal(line), style = style, color = RedtvTokens.Ivory)
+        }
     }
 }

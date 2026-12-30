@@ -480,6 +480,103 @@ class CandidateTest(unittest.TestCase):
         self.assertIn("指纹", self.build("stale", *args).stderr)
         self.assertFalse((self.root / "stale").exists())
 
+    def registry(self, *extra):
+        return subprocess.run(
+            [sys.executable, "-B", "-X", "utf8", str(Path(__file__).with_name("source_registry.py")),
+             "register", "sources.json", "--seen-labels", "seen.tsv", *extra],
+            cwd=self.root, capture_output=True, encoding="utf-8")
+
+    def registered_build(self, out="new", *extra):
+        return subprocess.run(
+            [sys.executable, "-B", "-X", "utf8", str(Path(__file__).with_name("candidates.py")),
+             "--labels", "labels.tsv", "--asset", "a.db", "--snapshot", "s.db", "--history", ".",
+             "--source-registry", "sources.json", "--works", "works.tsv", "--cohorts", "cohorts.tsv",
+             "--out", out, *extra], cwd=self.root, capture_output=True, encoding="utf-8")
+
+    def checklist(self):
+        return subprocess.run(
+            [sys.executable, "-B", "-X", "utf8", str(Path(__file__).with_name("source_registry.py")),
+             "check", "sources.json"], cwd=self.root, capture_output=True, encoding="utf-8")
+
+    def test_registry_checks_counts_duplicates_and_all_missing_sources_before_build(self):
+        self.prepare()
+        (self.root / "copy.tsv").write_bytes((self.root / "seen.tsv").read_bytes())
+        dup = self.registry("--seen-labels", "copy.tsv")
+        self.assertIn("重复", dup.stderr)
+        self.assertFalse((self.root / "sources.json").exists())
+        library(self.root / "old.db", [(77, "旧作", 1981, "资料" * 20)])
+        self.assertEqual(0, self.registry("--seen-library", "old.db").returncode)
+        report = json.loads(self.checklist().stdout)
+        self.assertEqual([2, 1], [r["rows"] for r in report["sources"]])
+        self.assertFalse(self.out.exists())
+        registry = self.root / "sources.json"
+        original = registry.read_text(encoding="utf-8")
+        record = json.loads(original)
+        record["sources"].pop()
+        registry.write_text(json.dumps(record), encoding="utf-8")
+        self.assertNotEqual(0, self.checklist().returncode)
+        registry.write_text(original, encoding="utf-8")
+        (self.root / "old.db").unlink()
+        (self.root / "seen.tsv").unlink()
+        missing = self.checklist()
+        self.assertEqual(2, missing.returncode)
+        self.assertIn("seen.tsv", missing.stderr)
+        self.assertIn("old.db", missing.stderr)
+        self.assertEqual(2, self.registered_build().returncode)
+        self.assertFalse(self.out.exists())
+
+    def test_registered_archive_is_checked_as_a_pair_and_never_overwritten(self):
+        self.prepare()
+        result = self.registry("--prior-history", ".", "works.tsv")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(10, json.loads(self.checklist().stdout)["sources"][1]["rows"])
+        original = (self.root / "sources.json").read_bytes()
+        self.assertNotEqual(0, self.registry().returncode)
+        self.assertEqual(original, (self.root / "sources.json").read_bytes())
+        (self.root / "works.tsv").unlink()
+        self.assertIn("works.tsv", self.checklist().stderr)
+
+    def test_registry_rejects_incomplete_permissions_and_keeps_uncertain_web_exclusion_only(self):
+        self.prepare()
+        self.write_uncertain("bad.tsv", "另作", "1997", "未授权" * 12, license="")
+        self.assertIn("许可", self.registry("--seen-web", "bad.tsv").stderr)
+        self.write_uncertain("early.tsv", "新正", "", "只见过的剧情" * 10)
+        result = self.registry("--seen-web-uncertain", "early.tsv")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("已见", self.registered_build().stderr)
+        result = self.registered_build("other", "--confirmed-plots", "early.tsv", "links.tsv")
+        self.assertIn("已登记", result.stderr)
+        self.assertFalse(self.out.exists())
+        self.assertFalse((self.root / "other").exists())
+
+    def test_registry_drives_exclusions_and_cannot_be_mixed_with_unregistered_inputs(self):
+        self.prepare()
+        library(self.root / "old.db", [(16, "改名", 1981, "资料" * 20)])
+        self.assertEqual(0, self.registry("--seen-library", "old.db").returncode)
+        self.assertIn("已见", self.registered_build().stderr)
+        self.assertIn("混用", self.registered_build("mixed", "--seen-labels", "seen.tsv").stderr)
+        self.assertFalse((self.root / "mixed").exists())
+        self.assertFalse(self.out.exists())
+
+    def test_candidate_requires_intact_frozen_registry_again_before_evaluation(self):
+        from candidate_run import load_candidate
+        self.success()
+        with self.assertRaisesRegex(ValueError, "登记"):
+            load_candidate(self.out)
+        self.assertEqual(0, self.registry().returncode)
+        built = self.registered_build("checked")
+        self.assertEqual(0, built.returncode, built.stderr)
+        checked = self.root / "checked"
+        directory = self.root / "sources.json"
+        _, split = load_candidate(checked, directory)
+        self.assertEqual(2, len(split["test"]))
+        self.assertNotIn(str(self.root), json.dumps(split))
+        seen = self.root / "seen.tsv"
+        seen.write_text(seen.read_text(encoding="utf-8").replace("旧1", "旧9"), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "变动"):
+            load_candidate(checked, directory)
+        self.assertFalse((checked / "run").exists())
+
     def test_split_manifest_validation_rejects_change_before_training(self):
         split = self.success()
         split["val"][0], split["test"][0] = split["test"][0], split["val"][0]
@@ -497,7 +594,10 @@ class CandidateTest(unittest.TestCase):
         self.write_history()
         (self.root / "split.json").write_text(json.dumps(
             {"train": list(range(348)), "val": [348], "test": [349]}))
-        split = self.success()
+        self.prepare()
+        self.assertEqual(0, self.registry().returncode)
+        self.assertEqual(0, self.registered_build().returncode)
+        split = json.loads((self.out / "split.json").read_text(encoding="utf-8"))
         from candidate_run import run
         from transformers import BertTokenizerFast, ElectraConfig, ElectraForSequenceClassification
         import torch
@@ -512,7 +612,7 @@ class CandidateTest(unittest.TestCase):
         config = ElectraConfig(vocab_size=len(vocab), embedding_size=8, hidden_size=8,
                                num_hidden_layers=1, num_attention_heads=1, intermediate_size=16)
         ElectraForSequenceClassification(config).save_pretrained(model_dir)
-        result = run(self.out, base=str(model_dir))
+        result = run(self.out, base=str(model_dir), registry=self.root / "sources.json")
         report = json.loads((self.out / "run/candidate_report.json").read_text(encoding="utf-8"))
         self.assertEqual(1, result)  # 随机小模型不应通过准确率门槛
         self.assertFalse(report["offline_passed"])

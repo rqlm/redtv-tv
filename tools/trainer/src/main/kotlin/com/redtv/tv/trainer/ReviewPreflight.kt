@@ -50,38 +50,67 @@ object ReviewPreflight {
             .map { it.trim() }
             .filter { it.endsWith("\tdevice") }
             .map { it.substringBefore('\t') }
+            .filter { it.isNotBlank() && it.none(Char::isWhitespace) && !it.startsWith('-') }
             .filter { it.substringBefore(':').lowercase() !in STATE_WORDS }
             .toList()
 
-    fun hasRoot(text: String?): Boolean = text != null && text.contains("uid=0")
+    fun hasRoot(text: String?): Boolean =
+        text != null && Regex("""(?m)^uid=0(?:\(|\s|$)""").containsMatchIn(text)
 
-    fun hasPackage(text: String?): Boolean = text != null && text.contains("package:")
+    fun hasPackage(text: String?): Boolean = text?.lineSequence()?.any { it.startsWith("package:/") } == true
 
-    /**
-     * 返回拦条清单，空表＝放行。**一次把问题报全**：预检失败往往是"模拟器没开"这种一票多因，
-     * 报一条就退会让人来回试。这里也不替用户挑设备——多台没点名就拦，`127.0.0.1:5555` 那台是外来的
-     * `com.jiandian` 实例，绝不允许被自动选中。
-     */
-    fun assess(devicesText: String, suIdText: String?, pmPathText: String?, envSerial: String? = null): List<String> {
-        val out = ArrayList<String>()
+    internal fun allowed(serial: String): Boolean =
+        serial.isNotBlank() && serial.none(Char::isWhitespace) && !serial.startsWith('-') &&
+            serial.lowercase() !in setOf("127.0.0.1:5555", "localhost:5555", "[::1]:5555")
+
+    internal data class Check(val serial: String?, val problems: List<String> = emptyList())
+
+    private fun blocked(reason: String) = Check(null, listOf(reason))
+
+    /** 只读主机设备表。多台即使只剩一个允许的目标，仍遵守必须显式点名的约束。 */
+    private fun select(devicesText: String, envSerial: String?): Check {
         val found = serials(devicesText)
         val named = envSerial?.takeIf { it.isNotBlank() }
-        val picked: String? = when {
-            found.isEmpty() -> { out.add("没有一台处于 device 状态的设备：先起雷电"); null }
-            found.size > 1 && named == null -> {
-                out.add("挂着 ${found.size} 台设备（${found.joinToString()}），请用 ANDROID_SERIAL 点名其一")
-                null
+        return when {
+            named != null && !allowed(named) -> blocked("禁止访问指定设备，请检查 ANDROID_SERIAL")
+            found.isEmpty() -> blocked("没有处于 device 状态的设备，请先启动目标设备")
+            named == null && found.size > 1 -> blocked("有 ${found.size} 台设备，请用 ANDROID_SERIAL 指定目标")
+            named != null && found.count { it == named } != 1 ->
+                blocked("ANDROID_SERIAL=$named 没有唯一对应的在线设备")
+            else -> {
+                val serial = named ?: found.single()
+                if (allowed(serial)) Check(serial) else blocked("禁止访问该设备，请连接合规的目标设备")
             }
-            named != null && named !in found -> {
-                out.add("ANDROID_SERIAL=$named 不在设备表里（现有：${found.joinToString()}）")
-                null
-            }
-            else -> named ?: found.first()
         }
-        if (picked != null) {
-            if (!hasRoot(suIdText)) out.add("$picked 没有 root（su -c id 里看不到 uid=0）：拉不到 /data/data 下的库")
-            if (!hasPackage(pmPathText)) out.add("$picked 上没有 $PACKAGE：装好并开过一次再跑 review")
-        }
-        return out
+    }
+
+    private fun issues(serial: String, suIdText: String?, pmPathText: String?) = buildList {
+        if (!hasRoot(suIdText)) add("$serial 没有 root，无法读取片库")
+        if (!hasPackage(pmPathText)) add("$serial 上没有 $PACKAGE，请确认已安装并打开过应用")
+    }
+
+    fun assess(devicesText: String, suIdText: String?, pmPathText: String?, envSerial: String? = null): List<String> {
+        val selection = select(devicesText, envSerial)
+        val serial = selection.serial ?: return selection.problems
+        return issues(serial, suIdText, pmPathText)
+    }
+
+    /** 在所有 shell 操作之前选定唯一目标。任何命令失败都不允许使用残留输出或重新选机。 */
+    internal fun check(
+        adb: String,
+        envSerial: String?,
+        exec: (List<String>) -> LibrarySource.Exec
+    ): Check {
+        val devices = exec(listOf(adb, "devices"))
+        if (devices.code != 0) return blocked("读取设备表失败，请检查连接后重试")
+        val selection = select(devices.out, envSerial)
+        val serial = selection.serial ?: return selection
+        val shell = listOf(adb, "-s", serial, "shell")
+        val su = exec(shell + listOf("su", "-c", "id"))
+        if (su.code != 0) return blocked("无法确认 $serial 的 root 权限，请检查连接和授权")
+        val pm = exec(shell + listOf("pm", "path", PACKAGE))
+        if (pm.code != 0) return blocked("无法确认 $serial 上的 $PACKAGE，请检查连接和安装状态")
+        val problems = issues(serial, su.out, pm.out)
+        return if (problems.isEmpty()) selection else Check(null, problems)
     }
 }

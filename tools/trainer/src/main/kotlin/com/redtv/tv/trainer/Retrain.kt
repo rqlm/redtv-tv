@@ -58,6 +58,31 @@ internal object Retrain {
      */
     val GATE_TASKS = listOf(":app:testReleaseUnitTest")
 
+    enum class Phase(val label: String) {
+        PREPARING("正在备份原工件，可取消准备"),
+        CANCELLED("已取消准备，正在收尾"),
+        TRAINING("正在重训，已进入写入阶段，不能取消"),
+        BACKTEST("正在回测，不能取消"),
+        SAVING("正在核对并保存回测结果，不能取消"),
+        ROLLBACK("正在恢复原工件，不能取消")
+    }
+
+    class Progress {
+        @Volatile var phase = Phase.PREPARING
+            private set
+
+        @Synchronized fun cancel(): Boolean {
+            if (phase != Phase.PREPARING) return false
+            phase = Phase.CANCELLED
+            return true
+        }
+
+        @Synchronized fun advance(next: Phase) {
+            if (phase == Phase.CANCELLED) throw java.util.concurrent.CancellationException()
+            phase = next
+        }
+    }
+
     enum class Gate(val label: String) {
         NONE("—"),
         TRAIN("门槛① 训练进程"),
@@ -334,9 +359,10 @@ internal object Retrain {
         if (r.kept) append("旧词表重训 + 回测：四道门槛全绿，新工件已留在盘上")
         else append("本轮旧词表重训没收口：").append(ReviewPage.esc(r.gate.label))
         append("</h3>")
+        if (!r.kept) append("<p>请先核对失败门槛和日志，排除原因后重试「重训 + 回测」。</p>")
         append("<p>四道门槛仅覆盖 filter_model.txt 训练流程。本轮未重训 ONNX，也未验收主模型。</p>")
         append("<p>备份目录 <code>").append(ReviewPage.esc(r.backupDir))
-            .append("</code>（三件旧工件与两份日志都在里面，回退只从这儿取）</p>")
+            .append("</code>（保存旧工件和已生成的日志，回退只从这儿取）</p>")
         if (r.gate != Gate.NONE && !r.rolledBack) append("<p>磁盘没动过，所以不回退。</p>")
         if (r.rolledBack) append("<p>已按「磁盘被改写」回退：三件工件恢复训练前内容，本轮不写历史行。</p>")
         append("<p>filter_model.txt MD5 训练前 <code>")
@@ -420,12 +446,27 @@ internal object Retrain {
         private val parseModel: (String) -> FilterModel = { FilterModel.parse(it) }
     ) {
 
-        fun retrain(before: FilterModel, rows: List<VideoRow>, batch: List<VerdictRow>): Result {
+        fun retrain(
+            before: FilterModel, rows: List<VideoRow>, batch: List<VerdictRow>,
+            progress: Progress = Progress()
+        ): Result {
             val stamp = now()
-            val backupDir = File(logRoot, "pre-train-${stampToDir(stamp)}").apply { mkdirs() }
+            val prefix = "pre-train-${stampToDir(stamp)}"
+            val first = File(logRoot, prefix)
+            // 时间戳精确到分钟，立即重试也必须保留上一次的原件和失败日志。
+            val backupDir = if (first.mkdirs()) first
+                else java.nio.file.Files.createTempDirectory(logRoot.toPath(), "$prefix-").toFile()
             fun at(rel: String) = File(root, rel)
             fun read(rel: String): String = runCatching { at(rel).readText(Charsets.UTF_8) }.getOrDefault("")
 
+            fun runStep(tasks: List<String>, log: String): Run = try {
+                runCmd(command(isWindows, cacheDir.path, tasks), File(backupDir, log))
+            } catch (_: java.io.IOException) {
+                // 回测进程可能在训练已经改写工件后才启动失败，仍需按盘上变化回退。
+                Run(-1, "命令启动或日志写入失败，请检查执行环境和可用空间。", false)
+            }
+
+            val ledger = at(ReviewLedger.PATH).readText()
             val pre = snapshot(root)
             ARTIFACTS.forEach { rel ->
                 val src = at(rel)
@@ -442,9 +483,10 @@ internal object Retrain {
             var absorption: ReviewAbsorption.Result? = null
             var afterModel: FilterModel? = null
 
+            // 原工件备份完成后才跨过写入边界。此后必须走完整的门禁和回退逻辑。
+            progress.advance(Phase.TRAINING)
             trainCalls++
-            val train = runCmd(command(isWindows, cacheDir.path, TRAIN_TASKS), File(backupDir, "train.log"))
-            val diskWritten = snapshot(root) != pre
+            val train = runStep(TRAIN_TASKS, "train.log")
             if (!train.ok) {
                 gate = Gate.TRAIN
                 tail = logTail(train.log)
@@ -462,8 +504,9 @@ internal object Retrain {
                         .onFailure { gate = Gate.READOUT; tail = "stdout 与报告交叉核对不过：${it.message}" }
                 }
                 if (gate == Gate.NONE) {
+                    progress.advance(Phase.BACKTEST)
                     gateCalls++
-                    val g = runCmd(command(isWindows, cacheDir.path, GATE_TASKS), File(backupDir, "app-gates.log"))
+                    val g = runStep(GATE_TASKS, "app-gates.log")
                     if (!g.ok) { gate = Gate.APP_TESTS; tail = logTail(g.log) }
                 }
                 if (gate == Gate.NONE) {
@@ -478,21 +521,20 @@ internal object Retrain {
                 }
             }
 
-            val passed = gate == Gate.NONE
-            val rolledBack = needsRollback(diskWritten, passed)
-            if (rolledBack) {
-                ARTIFACTS.forEach { rel ->
-                    val b = File(backupDir, rel)
-                    if (b.isFile) b.copyTo(at(rel), overwrite = true) else at(rel).delete()
-                }
-            }
-
             var killPos = 0
             var safeLine: Double? = null
             var deltas: Deltas? = null
             val batchRejects = batch.count { it.verdict.purge }
-            if (passed) {
-                val holdout = holdoutRows(read(PATH_REPORT))
+            if (gate == Gate.NONE) try {
+                progress.advance(Phase.SAVING)
+                val report = at(PATH_REPORT).readText()
+                val model = at(PATH_MODEL).readBytes()
+                val trained = checkNotNull(readout)
+                require(trained.bytes == model.size && trained.md5 == md5(model) &&
+                    GeneratedHygiene.reportMd5(report) == trained.md5) {
+                    "盘上旧词表与训练读数或回测报告不符"
+                }
+                val holdout = holdoutRows(report)
                 killPos = killAt(holdout, "0.90")
                 safeLine = bestSafeLine(holdout)
                 val m = afterModel!!
@@ -500,9 +542,9 @@ internal object Retrain {
                 deltas = compare(before, m, rows, purged)
                 val line = historyRow(
                     stamp = stamp,
-                    md5 = readout!!.md5,
-                    bytes = readout!!.bytes,
-                    features = readout!!.features,
+                    md5 = trained.md5,
+                    bytes = trained.bytes,
+                    features = trained.features,
                     textbook = textbookAfter!!,
                     batchRejects = batchRejects,
                     unabsorbed = absorption!!.unabsorbed.size,
@@ -510,11 +552,24 @@ internal object Retrain {
                     suspects = suspectsAt(m, rows, LINE_090),
                     controlHit = controlHitAt(m, rows, LINE_090)
                 )
-                val historyFile = File(root, PATH_HISTORY)
-                ReviewIo.atomicReplace(
-                    historyFile,
-                    appendHistory(runCatching { historyFile.readText(Charsets.UTF_8) }.getOrNull(), line)
-                )
+                val historyFile = at(PATH_HISTORY)
+                val history = appendHistory(if (historyFile.exists()) historyFile.readText() else null, line)
+                require(ledger == at(ReviewLedger.PATH).readText()) { "回测期间裁决台账已变化，请核对后重试" }
+                // 报告先绑定即将发布的历史。历史写失败则回退报告，半途退出也无法与旧末行配对。
+                ReviewIo.atomicReplace(at(PATH_REPORT), ReviewGate.bind(report, ledger, history))
+                ReviewIo.atomicReplace(historyFile, history)
+            } catch (e: Exception) {
+                gate = Gate.READOUT
+                tail = "回测结果未保存：${e.message}"
+            }
+
+            val rolledBack = needsRollback(snapshot(root) != pre, gate == Gate.NONE)
+            if (rolledBack) {
+                progress.advance(Phase.ROLLBACK)
+                ARTIFACTS.forEach { rel ->
+                    val b = File(backupDir, rel)
+                    if (b.isFile) b.copyTo(at(rel), overwrite = true) else at(rel).delete()
+                }
             }
 
             return Result(

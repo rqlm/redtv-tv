@@ -13,6 +13,8 @@ import com.redtv.tv.core.data.CollectSchedulePort
 import com.redtv.tv.core.data.LocalRepository
 import com.redtv.tv.core.data.PlaybackPort
 import com.redtv.tv.core.data.VideoGoneException
+import com.redtv.tv.core.player.EpisodeStep
+import com.redtv.tv.core.player.adjacentEpisode
 import com.redtv.tv.core.util.ErrorClassifier
 import com.redtv.tv.core.util.LogSafe
 import com.redtv.tv.core.util.NetworkMonitor
@@ -58,7 +60,10 @@ class PlayerViewModel(
         val cooldownUntilMs: Long,
     )
 
-    /** 本集内已判死或处于退避冷却的线路，key=lineKey（判死表与冷却表 key 集合恒等） */
+    /** 一轮内已经请求过的线路即使冷却到期也不能重试。 */
+    private val attemptedLines = mutableSetOf<String>()
+
+    /** 跨轮仍在冷却的线路。 */
     private val lineFailures = mutableMapOf<String, LineFailure>()
 
     /** 最近一次向后端降权上报的时间，避免同一线路失败刷屏连打 */
@@ -132,15 +137,12 @@ class PlayerViewModel(
      * 错误态落地的**唯一函数**：置 isLoading=false、摘流（最后一条判死了必须摘——留着旧流，弱网下它可能缓过来继续播，
      * 错误页就压在正常画面上；摘了流，UI 的 streamUrl==null 守卫也能挡住后续重复判死）、按同一套分类出 errorMessage。
      * 两处调用只差要分类的异常与兜底文案：读详情失败传该次异常（断网仍优先于异常类型），线路全部判死传 null、留那句换线指引。
-     * [noPlayableLine] 只有线路全部判死那一处传 true：UI 靠它决定「读完提示就退回详情页」（需求#5），
-     * 读详情失败时线路列表压根没拿到，谈不上"都试过了"，置了就是误退。
      * [failure] 在远端失败状态机里给出 UI 的结构化出口（[PlayerUiState.failureState]），与 errorMessage 并行维护。
-     * 断网分支不经过这里（见 onPlaybackFailed），那里只置 isLoading + OFFLINE 文案、不摘流。
+     * 断网由 onPlaybackFailed 记录续播点并摘流。
      */
     private fun abandonWith(
         error: Throwable?,
         fallback: String,
-        noPlayableLine: Boolean = false,
         failure: PlayerFailureState? = null
     ) {
         val message = ErrorClassifier.classify(error, NetworkMonitor.currentOnline(), fallback)
@@ -151,7 +153,9 @@ class PlayerViewModel(
                 isLoading = false,
                 streamUrl = null,
                 errorMessage = message,
-                noPlayableLine = noPlayableLine,
+                notice = null,
+                episodeIssue = null,
+                canRetry = true,
                 failureState = failure
             )
         }
@@ -159,6 +163,7 @@ class PlayerViewModel(
 
     /** 用户主动起播/切集/重试：失败线路记录清零，每条线路都再给一次机会 */
     fun play(episodeIndex: Int, resumeSec: Int = 0) {
+        attemptedLines.clear()
         lineFailures.clear()
         lastLineFailAtMs.clear()
         if (!detailLoaded) {
@@ -182,32 +187,42 @@ class PlayerViewModel(
         playOnCurrentLine(episodeIndex, resumeSec)
     }
 
-    /** 返回 false 表示没有上一集可放（已是第一集，或单集条目），调用方要自己出提示 */
-    fun onPrevEpisode(): Boolean {
-        val eps = _uiState.value.episodes
-        val idx = eps.indexOfFirst { it.episodeIndex == _uiState.value.episodeIndex }
-        if (idx > 0) {
-            play(eps[idx - 1].episodeIndex)
-            return true
+    internal fun onPrevEpisode() = moveEpisode(forward = false)
+
+    internal fun onNextEpisode() = moveEpisode(forward = true)
+
+    private fun moveEpisode(forward: Boolean): EpisodeMove {
+        val s = _uiState.value
+        return when (val step = s.lines.adjacentEpisode(s.episodeIndex, s.lineKey, forward)) {
+            EpisodeStep.Edge -> {
+                _uiState.update { it.copy(episodeIssue = null) }
+                EpisodeMove.EDGE
+            }
+            EpisodeStep.Gap, EpisodeStep.Conflict -> {
+                val reason = if (step == EpisodeStep.Gap) "集数不连续" else "集号有冲突"
+                _uiState.update { it.copy(episodeIssue = "$reason，按【返回】选集") }
+                EpisodeMove.CHOOSE
+            }
+            is EpisodeStep.Target -> {
+                val line = step.line
+                val notice = if (line.lineKey != s.lineKey) {
+                    "第${step.index}集已切换到线路${s.lines.indexOf(line) + 1}"
+                } else null
+                _uiState.update { it.copy(lineKey = line.lineKey, episodes = line.episodes, notice = notice) }
+                play(step.index)
+                EpisodeMove.MOVED
+            }
         }
-        return false
     }
 
-    /** 返回 false 表示没有下一集可放了（已是最后一集，或单集条目），调用方要自己收场 */
-    fun onNextEpisode(): Boolean {
-        val eps = _uiState.value.episodes
-        val idx = eps.indexOfFirst { it.episodeIndex == _uiState.value.episodeIndex }
-        if (idx in 0 until eps.lastIndex) {
-            play(eps[idx + 1].episodeIndex)
-            return true
-        }
-        return false
+    fun clearEpisodeIssue() {
+        _uiState.update { it.copy(episodeIssue = null) }
     }
 
     /** 播放器报错 / 黑屏超时回调：自动切换到下一条线路续播；断网时逐条换线必然全败，直接报网络错误 */
     fun onPlaybackFailed(resumeSec: Int, certRejected: Boolean = false) {
         val s = _uiState.value
-        if (s.isLoading || s.streamUrl == null) return
+        if (s.isLoading || s.streamUrl == null || s.errorMessage != null) return
         if (!NetworkMonitor.currentOnline()) {
             // 断网也先把失败点落成续播点：这条路不换线，不落的话用户等网络恢复按【重试】，
             // 用的还是起播时那个点，断网前的几分钟全白看
@@ -218,13 +233,24 @@ class PlayerViewModel(
                 canRetry = true
             )
             _uiState.update {
-                it.copy(isLoading = false, resumeSec = resumeSec, errorMessage = ErrorClassifier.OFFLINE_MSG)
+                it.copy(
+                    isLoading = false, resumeSec = resumeSec, streamUrl = null,
+                    notice = null, episodeIssue = null, errorMessage = ErrorClassifier.OFFLINE_MSG
+                )
             }
             return
         }
         // 失败点要先落成续播点：线路全部试完时不会走 playOnCurrentLine，状态里留着旧值，用户按"重试"就从头播了
         _uiState.update { it.copy(resumeSec = resumeSec) }
         switchToNextLine(s.episodeIndex, resumeSec, certRejected)
+    }
+
+    /** 连续播放达标后才允许再次尝试早先的线路，迟到的旧流回调无效。 */
+    internal fun onStablePlayback(requestId: Long) {
+        val state = _uiState.value
+        if (state.requestId != requestId || state.streamUrl == null || state.errorMessage != null) return
+        attemptedLines.clear()
+        state.lineKey?.let { attemptedLines.add(it) }
     }
 
     fun clearNotice() {
@@ -272,13 +298,13 @@ class PlayerViewModel(
         routeStartAtMs: Long = clock()
     ) {
         val epoch = ++playRequestEpoch
+        val requestedLine = _uiState.value.lineKey
+        if (requestedLine != null) attemptedLines.add(requestedLine)
         _uiState.update {
             it.copy(
                 episodeIndex = episodeIndex, resumeSec = resumeSec, isLoading = true,
-                errorMessage = null, streamUrl = null, routeStartAtMs = routeStartAtMs,
-                // 重新发牌就把退回的门关回去：这一格是 UI 那次等待协程的键，
-                // 留在 true 的话第二次判死键值没变，页面会赖在错误页上不走
-                noPlayableLine = false,
+                errorMessage = null, episodeIssue = null, streamUrl = null, routeStartAtMs = routeStartAtMs,
+                requestId = epoch,
                 // 重新发牌就清掉上一轮的失败状态展示，把换线提示交给这次实际结果
                 failureState = null,
                 failureReason = null,
@@ -290,7 +316,7 @@ class PlayerViewModel(
             repository.requestPlay(
                 videoId = _uiState.value.videoId,
                 episodeIndex = episodeIndex,
-                lineKey = _uiState.value.lineKey
+                lineKey = requestedLine
             )
                 .onSuccess { playInfo ->
                     if (epoch != playRequestEpoch) return@onSuccess
@@ -303,13 +329,7 @@ class PlayerViewModel(
                         switchToNextLine(episodeIndex, resumeSec)
                         return@onSuccess
                     }
-                    // 直连上游播放地址，无 token/stream 代理层
-                    // 这条线路真的播通了：清掉它此前留下的退避/冷却记录，下次还可能选到它
-                    val routedLine = _uiState.value.lineKey
-                    if (routedLine != null) {
-                        lineFailures.remove(routedLine)
-                        lastLineFailAtMs.remove(routedLine)
-                    }
+                    // 地址到手还没有出画，不能重置本轮尝试记录。
                     _uiState.update {
                         it.copy(streamUrl = playInfo.playUrl, isLoading = false, resumeSec = resumeSec)
                     }
@@ -328,7 +348,7 @@ class PlayerViewModel(
     private fun switchToNextLine(episodeIndex: Int, resumeSec: Int, certRejected: Boolean = false): Boolean {
         val s = _uiState.value
         val failed = s.lineKey
-        val now = System.currentTimeMillis()
+        val now = clock()
         pruneExpiredLineCooldown(now)
         if (failed != null) {
             // 远端线路退避：失败次数递增 -> 指数冷却窗（封顶 5 分钟），冷却期内不自动再选这条线
@@ -338,8 +358,7 @@ class PlayerViewModel(
             Log.w(TAG, "线路进入退避加速冷却: $failed 已失败${failCount}次 冷却${backoff / 1000}秒")
             reportLineFailIfNeeded(failed, now, certRejected)
         }
-        // 判死表与冷却表 key 集合恒等：一条记录同时表达"已判死"与"冷却中"，未记录即可选
-        val candidates = s.lines.filter { lineFailures[it.lineKey] == null }
+        val candidates = s.lines.filter { it.lineKey !in attemptedLines && it.lineKey !in lineFailures }
         val next = candidates.firstOrNull { line ->
             line.episodes.any { it.episodeIndex == episodeIndex }
         }
@@ -348,12 +367,12 @@ class PlayerViewModel(
             // 报"所有线路都无法播放"会把方向指错（用户只会反复重试同一个死点）
             val allDead = candidates.isEmpty()
             val fallback = if (allDead) {
-                "所有线路都无法播放，正在退回详情页另选线路"
+                "本集所有线路暂时无法播放"
             } else {
                 "本集暂无其他线路可播，请按返回键返回选集"
             }
-            Log.w(TAG, "换线终止: 集=$episodeIndex 候选线路=${candidates.size} 已判死=${lineFailures.size} 文案=$fallback")
-            abandonWith(null, fallback, noPlayableLine = allDead, failure = if (allDead) PlayerFailureState.ALL_LINES_FAILED else null)
+            Log.w(TAG, "换线终止: 集=$episodeIndex 候选线路=${candidates.size} 已尝试=${attemptedLines.size} 文案=$fallback")
+            abandonWith(null, fallback, failure = if (allDead) PlayerFailureState.ALL_LINES_FAILED else null)
             return false
         }
         val lineNo = s.lines.indexOf(next) + 1
@@ -385,7 +404,7 @@ class PlayerViewModel(
         }
     }
 
-    /** 同一线路失败降权上报节流：一分钟内最多报一次后端 */
+    /** 同一线路的降权上报独立节流。 */
     private fun reportLineFailIfNeeded(lineKey: String, now: Long, certRejected: Boolean = false) {
         val lastAt = lastLineFailAtMs[lineKey]
         if (lastAt == null || now - lastAt >= policy.lineFailReportCooldownMs) {

@@ -2,6 +2,9 @@ package com.redtv.tv.feature.player
 
 import com.redtv.tv.core.data.EpisodeDto
 import com.redtv.tv.core.data.LineDto
+import com.redtv.tv.core.player.coverage
+import com.redtv.tv.core.player.coveredCount
+import com.redtv.tv.core.player.playableEpisodes
 
 /**
  * 播放失败状态机（远端 20 提交引入的统一失败状态，与 [errorMessage] 并行维护：
@@ -29,6 +32,7 @@ data class PlayerUiState(
     val lines: List<LineDto> = emptyList(),
     /** 自动换线提示，UI 展示后由 clearNotice 消费 */
     val notice: String? = null,
+    val episodeIssue: String? = null,
     /** 条目在播放前已被清退：线路列表注定为空，逐条重试是死路，UI 据此退回首页 */
     val videoGone: Boolean = false,
     val goneTitle: String? = null,
@@ -37,14 +41,8 @@ data class PlayerUiState(
     val failureReason: String? = null,
     val retryHint: String? = null,
     val canRetry: Boolean = false,
-    /**
-     * 所有线路逐条判死：这一页没有可救的东西了，UI 读完一句提示就退回详情页（需求#5，2026-11-01）。
-     *
-     * 单独一格而不是看 [errorMessage]：那句同时罩着断网（等网络恢复按【重试】还要用）、
-     * 「本集暂无其他线路」（线路是活的，该留在本页换集）和读详情失败（线路列表压根没拿到），
-     * 照它退会把还能看的场面踢成"这一部打不开"。
-     */
-    val noPlayableLine: Boolean = false,
+    /** 同 URL 的不同起播请求也要重建监听和计时。 */
+    val requestId: Long = 0L,
     /**
      * 「决定试这条线」的时刻（elapsedRealtime）。起播总预算从这里起算——
      * 放在状态里而不是播放页里取，是因为地址到手之前还有一段读库/取地址的时间，
@@ -53,15 +51,19 @@ data class PlayerUiState(
     val routeStartAtMs: Long = 0L
 )
 
-/**
- * 首页徽章按"全剧最全线路"计集数，播放器只能按"当前线路"计——
- * 两个数不等时把口径各自写明，否则会被读成数据错乱。
- */
+internal enum class EpisodeMove { MOVED, EDGE, CHOOSE }
+
+/** 按选集区相同的可播条目计数，互补线路也能显示完整目录。 */
 fun episodeLabel(state: PlayerUiState): String {
-    val current = state.episodes.size
-    val total = state.lines.maxOfOrNull { it.episodes.size } ?: current
-    val head = "第${state.episodeIndex}集"
-    return if (total > current) "$head · 共${total}集 · 本线${current}集" else "$head · 共${current}集"
+    val selected = state.lines.indexOfFirst { it.lineKey == state.lineKey }
+    val all = if (state.lines.isEmpty()) state.episodes else state.lines.playableEpisodes(selected)
+    val total = all.coveredCount()
+    val current = state.episodes.coveredCount()
+    val range = state.episodes.firstOrNull { it.episodeIndex == state.episodeIndex }?.coverage()
+    val head = if (range != null && range.first < range.last) "第${range.first}–${range.last}集"
+        else "第${state.episodeIndex}集"
+    val count = if (all.any { it.episodeIndex > total }) "可播${total}集" else "共${total}集"
+    return if (total > current) "$head · $count · 本线${current}集" else "$head · $count"
 }
 
 /**

@@ -45,7 +45,7 @@ object LibrarySource {
         return p.waitFor() to bytes
     }
 
-    fun forceStop(adb: String, serial: String) {
+    private fun forceStop(adb: String, serial: String, exec: (List<String>) -> Exec) {
         val e = exec(listOf(adb, "-s", serial, "shell", "am", "force-stop", ReviewPreflight.PACKAGE))
         require(e.code == 0) { "am force-stop 失败（rc=${e.code}）：${e.err.trim()}" }
     }
@@ -61,8 +61,15 @@ object LibrarySource {
     internal fun decodePulledBase64(raw: ByteArray): ByteArray =
         java.util.Base64.getMimeDecoder().decode(raw)
 
-    fun pull(adb: String, serial: String, outRoot: File): DeviceLibrary {
-        forceStop(adb, serial)
+    internal fun pull(
+        adb: String,
+        serial: String,
+        outRoot: File,
+        exec: (List<String>) -> Exec = ::exec,
+        execBytes: (List<String>) -> Pair<Int, ByteArray> = ::execBytes
+    ): DeviceLibrary {
+        require(ReviewPreflight.allowed(serial)) { "禁止访问该设备" }
+        forceStop(adb, serial, exec)
         val dir = File(outRoot, dirName(serial, System.currentTimeMillis())).apply { mkdirs() }
         val db = File(dir, DB_NAME)
         val (code, bytes) = execBytes(
@@ -75,7 +82,8 @@ object LibrarySource {
         db.writeBytes(decodePulledBase64(bytes))
         val ls = exec(listOf(adb, "-s", serial, "shell", "ls", ReviewPreflight.DB_DIR))
         val wal: File?
-        if (ls.code == 0 && ls.out.lineSequence().any { it.trim() == "$DB_NAME-wal" }) {
+        require(ls.code == 0) { "无法确认目标设备的 WAL 状态，已停止读取，请检查连接后重试" }
+        if (ls.out.lineSequence().any { it.trim() == "$DB_NAME-wal" }) {
             val (wc, wbytes) = execBytes(
                 listOf(adb, "-s", serial, "exec-out", "su", "-c", "base64 ${ReviewPreflight.DB_DIR}/$DB_NAME-wal")
             )

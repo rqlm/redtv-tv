@@ -24,13 +24,13 @@ internal class HomeRepository(context: android.content.Context) : RepositorySupp
         val watched = db.progressDao().getAllForDevice(deviceId).watchPointsByVideo()
         // 「全部影视」的滤在这一步就做完（取键 → id 目录），因为分页窗口必须与最终下标严格对齐；
         // 轮播与最新入库走 hideFinishedInHome。三栏只有这两个入口，"某一栏漏过"由 HomeFinishedFilterTest 逐栏钉住
-        WatchProgressRules.hideFinishedInHome(
+        WatchProgressRules.homeWithCatalog(
             HomeScreenDto(
                 featured = featured.map { it.toDto() },
                 latest = latest.map { it.toDto() },
-                continueWatch = WatchProgressRules.continueWatch(toProgressItems(progresses)),
-                catalogIds = WatchProgressRules.catalogIdsOf(db.videoDao().getCatalogKeys(), watched)
+                continueWatch = WatchProgressRules.continueWatch(toProgressItems(progresses))
             ),
+            db.videoDao().getCatalogKeys(),
             watched
         )
     }

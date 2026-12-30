@@ -1,5 +1,6 @@
 package com.redtv.tv.trainer
 
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -95,15 +96,12 @@ class ReviewPreflightTest {
     }
 
     @Test
-    fun `只有一台外来实例时靠包名校验拦住`() {
-        // 127.0.0.1:5555 是外来 com.jiandian 实例：它没有我们的包，pm path 回空 → 必须拦，
-        // 预检从不"猜一台"，靠的是包名这一道
-        val blocks = ReviewPreflight.assess(
-            "List of devices attached\n127.0.0.1:5555\tdevice\n\n",
-            "uid=0(root)", "Error: package not found"
-        )
-        assertEquals(1, blocks.size)
-        assertTrue(blocks.first().contains(ReviewPreflight.PACKAGE))
+    fun `禁止实例即使被点名和包名检查通过也不准接触`() {
+        val blocked = "127.0.0.1:5555"
+        for (name in listOf(null, blocked)) {
+            val issues = ReviewPreflight.assess("$blocked\tdevice\n", "uid=0(root)", "package:/x", name)
+            assertTrue(issues.any { it.contains("禁止") })
+        }
     }
 
     @Test
@@ -116,5 +114,57 @@ class ReviewPreflightTest {
     fun `预检把能一并报的问题全报出来`() {
         val blocks = ReviewPreflight.assess(oneDevice, "uid=2000(shell)", "Error: package not found")
         assertEquals(2, blocks.size)
+    }
+
+    private class FakeCommands(
+        val devices: String,
+        val failAt: Int = -1
+    ) {
+        val calls = mutableListOf<List<String>>()
+
+        fun exec(cmd: List<String>): LibrarySource.Exec {
+            calls += cmd
+            val out = when {
+                cmd == listOf("mock", "devices") -> devices
+                "id" in cmd -> "uid=0(root)"
+                "path" in cmd -> "package:/x"
+                else -> error("未知指令")
+            }
+            return LibrarySource.Exec(if (calls.size == failAt) 1 else 0, out, "")
+        }
+    }
+
+    @Test fun noShellBeforeSelectionEvenWhenTheForbiddenDeviceIsNamed() {
+        val blocked = "127.0.0.1:5555"
+        for ((devices, requested) in listOf(
+            "$blocked\tdevice\n" to null, twoDevices to blocked, twoDevices to null,
+            oneDevice to "missing", "offline\toffline\n" to null,
+            "alpha\tdevice\nbeta\tdevice\n" to null
+        )) {
+            val fake = FakeCommands(devices)
+            assertNull(ReviewPreflight.check("mock", requested, fake::exec).serial)
+            assertEquals(listOf(listOf("mock", "devices")), fake.calls)
+        }
+    }
+
+    @Test fun everyProbeUsesOnlyTheChosenSerial() {
+        val fake = FakeCommands(twoDevices)
+        val check = ReviewPreflight.check("mock", "emulator-5554", fake::exec)
+        assertEquals("emulator-5554", check.serial)
+        assertEquals(listOf(
+            listOf("mock", "devices"),
+            listOf("mock", "-s", "emulator-5554", "shell", "su", "-c", "id"),
+            listOf("mock", "-s", "emulator-5554", "shell", "pm", "path", "com.redtv.tv")
+        ), fake.calls)
+    }
+
+    @Test fun disconnectAlwaysStopsEvenIfTheCommandReturnedOldOutput() {
+        for (step in 1..3) {
+            val fake = FakeCommands(oneDevice, failAt = step)
+            val check = ReviewPreflight.check("mock", null, fake::exec)
+            assertNull(check.serial)
+            assertTrue(check.problems.isNotEmpty())
+            assertEquals(step, fake.calls.size)
+        }
     }
 }

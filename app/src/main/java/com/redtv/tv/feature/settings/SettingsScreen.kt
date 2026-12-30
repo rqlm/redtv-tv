@@ -5,11 +5,8 @@ import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,11 +20,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,22 +33,24 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -61,7 +58,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -78,6 +74,9 @@ import com.redtv.tv.core.util.PlayerDiagnostics
 import com.redtv.tv.core.util.RedLogger
 import com.redtv.tv.ui.components.ScreenHeader
 import com.redtv.tv.ui.components.SectionRow
+import com.redtv.tv.ui.theme.LoadingIndicator
+import com.redtv.tv.ui.theme.Motion
+import com.redtv.tv.ui.theme.reveal
 import kotlin.system.exitProcess
 import kotlinx.coroutines.delay
 
@@ -92,9 +91,15 @@ import kotlinx.coroutines.delay
 private val RailShape = RoundedCornerShape(14.dp)
 private val RailWidth = 300.dp
 
-/** 左列的六个分组。原有五个的名字与顺序一字不改，新分组排在"存储空间"后面 */
-private enum class SettingTab {
-    SOURCE, FINISHED, REVIEW, STORAGE, BACKUP, ABOUT
+/** 只恢复浏览入口，不能把用户直接送回清退、清缓存或换库操作。 */
+internal enum class SettingTab(private val safe: Boolean = false) {
+    FINISHED(true), SOURCE(true), REVIEW, STORAGE, BACKUP, ABOUT(true);
+
+    fun rememberedAfter(previous: SettingTab): SettingTab = if (safe) this else previous
+
+    companion object {
+        fun resume(name: String?): SettingTab = entries.firstOrNull { it.safe && it.name == name } ?: FINISHED
+    }
 }
 
 /** 反馈归谁：谁按出来的话回谁那一组，不留"默认跳影视接口"的兜底分支 */
@@ -124,27 +129,32 @@ fun SettingsScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    LaunchedEffect(state.notice) {
-        if (state.notice != null) {
-            delay(NOTICE_AUTO_DISMISS_MS)
-            viewModel.clearNotice()
-        }
+    val context = LocalContext.current
+    val preferences = remember(context) { context.getSharedPreferences("settings_navigation", Context.MODE_PRIVATE) }
+    var lastSafe by remember(preferences) {
+        mutableStateOf(SettingTab.resume(preferences.getString("last_safe", null)))
     }
-
-    var selected by rememberSaveable { mutableStateOf(SettingTab.SOURCE) }
-    // 反馈写在它自己那一组里：清完缓存弹一句，人已经在存储空间了；
-    // 存接口弹一句要跳回影视接口那一组才看得见，不切过去就等于反馈丢了
-    LaunchedEffect(state.notice?.section) {
-        state.notice?.section?.let { selected = it.tab }
+    var selected by remember(preferences) { mutableStateOf(lastSafe) }
+    var diagnostics by remember(selected) { mutableStateOf(false) }
+    // 只对正在查看的结果计时。后台完成不能改分组，也不能消耗其他分组的提示。
+    val visibleNotice = state.notices.values.firstOrNull { it.section.tab == selected }
+    LaunchedEffect(visibleNotice) {
+        if (visibleNotice != null) {
+            delay(NOTICE_AUTO_DISMISS_MS)
+            viewModel.clearNotice(visibleNotice)
+        }
     }
     // 扫备份要逐条开库数部数，放在 loadAll 里会拖慢整个设置页打开，焦点进这一组才扫
     LaunchedEffect(selected) {
+        val safe = selected.rememberedAfter(lastSafe)
+        if (safe != lastSafe) {
+            lastSafe = safe
+            preferences.edit().putString("last_safe", safe.name).apply()
+        }
         if (selected == SettingTab.BACKUP) viewModel.loadBackup()
     }
 
-    // Android 6~8 上写外部存储要运行时授权；批下来顺手把刚才那次导出补上，
-    // 别让老人为了再按一次【现在导出】从头走一遍
-    val context = LocalContext.current
+    // API 23～28 共用一个系统对话框。是否续写由 ViewModel 保存的单次意图决定。
     val storagePermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted -> viewModel.onStoragePermissionResult(granted) }
@@ -192,7 +202,7 @@ fun SettingsScreen(
         // 这里绝不能用 return@Column：composable lambda 里提前返回，Compose 编译器不会补 endGroup，
         // loading 结束换成完整内容时组结构对不上，直接 IndexOutOfBoundsException 崩掉整页
         if (state.isLoading) {
-            CircularProgressIndicator(
+            LoadingIndicator(
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(start = 24.dp, top = 32.dp)
             )
@@ -200,29 +210,29 @@ fun SettingsScreen(
             Row(modifier = Modifier.fillMaxSize()) {
                 Column(
                     modifier = Modifier
-                        .width(RailWidth)
+                        .width(if (LocalConfiguration.current.screenWidthDp < 740) 180.dp else RailWidth)
                         .fillMaxHeight()
                         .verticalScroll(rememberScrollState())
                         .padding(start = 24.dp, end = 8.dp, bottom = 32.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     SettingRailItem(
-                        title = "影视接口",
-                        summary = "${state.sources.size} 个",
-                        selected = selected == SettingTab.SOURCE,
-                        onFocus = { selected = SettingTab.SOURCE; railHasFocus = true },
-                        focusRequester = railFocusers.getValue(SettingTab.SOURCE)
-                    )
-                    SettingRailItem(
                         title = "已看完",
-                        summary = if (state.finished.isEmpty()) null else "${state.finished.size} 部",
+                        summary = state.finishedRead.summary("${state.finished.size} 部"),
                         selected = selected == SettingTab.FINISHED,
                         onFocus = { selected = SettingTab.FINISHED; railHasFocus = true },
                         focusRequester = railFocusers.getValue(SettingTab.FINISHED)
                     )
                     SettingRailItem(
+                        title = "影视接口",
+                        summary = state.sourceRead.summary("${state.sources.size} 个"),
+                        selected = selected == SettingTab.SOURCE,
+                        onFocus = { selected = SettingTab.SOURCE; railHasFocus = true },
+                        focusRequester = railFocusers.getValue(SettingTab.SOURCE)
+                    )
+                    SettingRailItem(
                         title = "采集复查",
-                        summary = if (state.reviewPending > 0) "待查 ${state.reviewPending} 部" else "无待查",
+                        summary = state.pendingSummary,
                         summaryIsAccent = state.reviewPending > 0,
                         selected = selected == SettingTab.REVIEW,
                         onFocus = { selected = SettingTab.REVIEW; railHasFocus = true },
@@ -230,7 +240,8 @@ fun SettingsScreen(
                     )
                     SettingRailItem(
                         title = "存储空间",
-                        summary = "图片缓存 ${ByteFormat.human(state.storage.imageCacheBytes)}",
+                        summary = state.noticeFor(SettingsNotice.Section.STORAGE)?.text
+                            ?: state.storageRead.summary("图片缓存 ${ByteFormat.human(state.storage.imageCacheBytes)}"),
                         selected = selected == SettingTab.STORAGE,
                         onFocus = { selected = SettingTab.STORAGE; railHasFocus = true },
                         focusRequester = railFocusers.getValue(SettingTab.STORAGE)
@@ -239,8 +250,14 @@ fun SettingsScreen(
                         title = "片库备份",
                         summary = when {
                             state.backup.recoveryNotice != null -> "片库重建待处置"
+                            state.backup.cancelling -> "正在取消恢复"
+                            state.backup.restoreWriting -> "正在登记恢复"
+                            state.backup.operation == BackupOperation.RESTORE -> "正在校验备份"
+                            state.backup.operation == BackupOperation.EXPORT -> "正在导出"
                             state.backup.staged -> "待重启恢复"
-                            else -> "导出 / 恢复"
+                            state.backup.retryRestore -> "恢复未完成，可重试"
+                            state.backup.restore.notice != null -> "查看恢复结果"
+                            else -> state.noticeFor(SettingsNotice.Section.BACKUP)?.text ?: "导出 / 恢复"
                         },
                         summaryIsAccent = state.backup.recoveryNotice != null || state.backup.staged,
                         selected = selected == SettingTab.BACKUP,
@@ -249,22 +266,24 @@ fun SettingsScreen(
                     )
                     SettingRailItem(
                         title = "关于",
-                        summary = readVersionName(),
+                        summary = when {
+                            diagnostics -> "按确定收起诊断"
+                            selected == SettingTab.ABOUT -> "按确定展开诊断"
+                            else -> readVersionName()
+                        },
+                        onActivate = { diagnostics = !diagnostics },
                         selected = selected == SettingTab.ABOUT,
                         onFocus = { selected = SettingTab.ABOUT; railHasFocus = true },
                         focusRequester = railFocusers.getValue(SettingTab.ABOUT)
                     )
                 }
 
-                // 项2：Tab 切换淡入淡出（~300ms）。切页由左列 Rail 上下触发，此刻焦点始终在 Rail，
-                // 右栏无焦点，AnimatedContent 新旧内容重叠不会引发抢焦；按左回左列的处理器挂在容器上照旧生效。
-                AnimatedContent(
-                    targetState = selected,
-                    transitionSpec = { fadeIn(tween(300)) togetherWith fadeOut(tween(300)) },
-                    label = "settingsTabContent",
+                // 同一时间只有当前组可聚焦，快速上下切换不保留旧组或旧的滚动任务。
+                Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
+                        .reveal(selected)
                         // 【左】只在"焦点根本不在这栏卡上"时才接管交回左列当前那一格（BUG-1 的出口：
                         // 几何搜索会挑竖着对齐的邻居，焦点在按钮/提示行上时按左会跳到隔壁组）。
                         // 焦点在已看完栏的卡上时必须放行——往左走归每张卡自己声明的 focusProperties 管。
@@ -284,9 +303,10 @@ fun SettingsScreen(
                                 false
                             }
                         }
-                ) { tab ->
+                ) {
+                    val tab = selected
                     // 切 tab 回顶：每个 tab 各记一份偏移，从长列表切到短页不会停在半空
-                    val contentScroll = remember(tab) { ScrollState(0) }
+                    val contentScroll = remember(tab, diagnostics) { ScrollState(0) }
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
@@ -295,13 +315,15 @@ fun SettingsScreen(
                     ) {
                         when (tab) {
                             SettingTab.SOURCE -> SourceSitesPanel(
+                                read = state.sourceRead,
+                                retry = viewModel::retrySources,
                                 sources = state.sources,
-                                notice = state.notice?.text.takeIf {
-                                    state.notice?.section == SettingsNotice.Section.SOURCE
-                                }
+                                notice = visibleNotice?.text
                             )
 
                             SettingTab.FINISHED -> FinishedPanel(
+                                read = state.finishedRead,
+                                retry = viewModel::retryFinished,
                                 finished = state.finished,
                                 onVideoClick = onVideoClick,
                                 cardFocusers = finishedFocusers,
@@ -312,34 +334,43 @@ fun SettingsScreen(
                             // 复查就地展开：左列那行「待查 N 部」只是摘要，点进来就是完整队列，
                             // 不再跳二级页（用户口径「采集复查不要二级页」）
                             SettingTab.REVIEW -> ReviewPanel(
-                                onDataChanged = viewModel::refreshReviewPending
+                                pendingRead = state.pendingRead,
+                                pendingCount = state.reviewPending,
+                                settings = viewModel
                             )
 
                             SettingTab.STORAGE -> StoragePanel(
+                                read = state.storageRead,
+                                retry = viewModel::retryStorage,
                                 imageCacheBytes = state.storage.imageCacheBytes,
                                 libraryBytes = state.storage.libraryBytes,
                                 onClearCache = viewModel::clearImageCache,
-                                notice = state.notice?.text.takeIf {
-                                    state.notice?.section == SettingsNotice.Section.STORAGE
-                                }
+                                notice = visibleNotice?.text
                             )
 
                             SettingTab.BACKUP -> BackupPanel(
                                 state = state.backup,
-                                onExport = viewModel::exportLibrary,
-                                onGrantStorage = {
-                                    storagePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                                onExport = { shown ->
+                                    if (viewModel.exportLibrary(shown)) {
+                                        storagePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                                    }
                                 },
+                                onGrantStorage = {
+                                    if (viewModel.requestBrowsePermission()) {
+                                        storagePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                                    }
+                                },
+                                onRescan = viewModel::loadBackup,
                                 onSelect = viewModel::selectBackup,
                                 onConfirmRestore = viewModel::requestRestore,
-                                onRestart = { restartApp(context) },
+                                onCancelSelection = viewModel::cancelRestoreSelection,
+                                onCancelRestore = viewModel::cancelRestore,
+                                onRestart = { stamp -> if (viewModel.canRestart(stamp)) restartApp(context) },
                                 onAcknowledgeRecovery = viewModel::acknowledgeRecovery,
-                                notice = state.notice?.text.takeIf {
-                                    state.notice?.section == SettingsNotice.Section.BACKUP
-                                }
+                                notice = visibleNotice?.text
                             )
 
-                            SettingTab.ABOUT -> AboutPanel()
+                            SettingTab.ABOUT -> if (diagnostics) DiagnosticsPanel() else AboutPanel()
                         }
                     }
                 }
@@ -361,21 +392,24 @@ private fun SettingRailItem(
     selected: Boolean,
     onFocus: () -> Unit,
     focusRequester: FocusRequester,
-    summaryIsAccent: Boolean = false
+    summaryIsAccent: Boolean = false,
+    onActivate: (() -> Unit)? = null
 ) {
     var focused by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
+    val railColor = animateColorAsState(
+        when {
+            focused -> MaterialTheme.colorScheme.surfaceVariant
+            selected -> MaterialTheme.colorScheme.surface
+            else -> Color.Transparent
+        }, Motion.spec(Motion.Focus), label = "railColor"
+    )
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(
-                when {
-                    focused -> MaterialTheme.colorScheme.surfaceVariant
-                    selected -> MaterialTheme.colorScheme.surface
-                    else -> Color.Transparent
-                },
-                RailShape
-            )
+            .drawBehind {
+                drawRoundRect(railColor.value, cornerRadius = CornerRadius(14.dp.toPx()))
+            }
             .then(
                 if (focused) {
                     Modifier.border(3.dp, MaterialTheme.colorScheme.secondary, RailShape)
@@ -391,7 +425,14 @@ private fun SettingRailItem(
             }
             // 确定键＝进这一组的内容：焦点已经落在这一格上，再按确定什么也不发生，
             // 老人只会以为这一组是空的。走和【右】完全同一条几何搜索，不另立落点
-            .clickable { focusManager.moveFocus(FocusDirection.Right) }
+            .clickable {
+                when {
+                    !focused && !selected -> onFocus()
+                    onActivate != null -> onActivate()
+                    focused -> focusManager.moveFocus(FocusDirection.Right)
+                    else -> onFocus()
+                }
+            }
             .padding(start = 22.dp, end = 18.dp, top = 16.dp, bottom = 16.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -432,7 +473,7 @@ private fun SettingRailItem(
                 },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 17.dp, top = 6.dp)
+                modifier = Modifier.padding(start = 17.dp, top = 6.dp).reveal(summary)
             )
         }
     }
@@ -440,11 +481,14 @@ private fun SettingRailItem(
 
 @Composable
 private fun SourceSitesPanel(
+    read: SectionRead,
+    retry: () -> Unit,
     sources: List<SourceSiteDto>,
     notice: String?
 ) {
     SettingHeader("影视接口")
-    SettingHint("当前已接入 ${sources.size} 个接口。")
+    ReadStatus("影视接口", read, retry)
+    if (read == SectionRead.READY) SettingHint("当前已接入 ${sources.size} 个接口。")
 
     if (sources.isNotEmpty()) {
         SettingGroup {
@@ -462,6 +506,8 @@ private fun SourceSitesPanel(
 
 @Composable
 private fun FinishedPanel(
+    read: SectionRead,
+    retry: () -> Unit,
     finished: List<ProgressItemDto>,
     onVideoClick: (Long) -> Unit,
     cardFocusers: Map<Long, FocusRequester>,
@@ -469,9 +515,10 @@ private fun FinishedPanel(
     railRequester: FocusRequester
 ) {
     SettingHeader("已看完")
-    if (finished.isEmpty()) {
+    ReadStatus("已看完", read, retry)
+    if (finished.isEmpty() && read == SectionRead.READY) {
         SettingHint("看到最后一集、且这一集看过 85% 的剧会出现在这里，首页那一栏就不再显示它们。")
-    } else {
+    } else if (finished.isNotEmpty()) {
         // 每张卡把自己的抢焦位交给左边那一张当【左】的落点：声明式的边比按键派发里抢焦靠谱
         // （r4 量到 `requestFocus()` 在那儿静默无操作），最左那张声明给左列这一格。
         val ids = finished.map { it.videoId }
@@ -512,13 +559,16 @@ private fun FinishedPanel(
 
 @Composable
 private fun StoragePanel(
+    read: SectionRead,
+    retry: () -> Unit,
     imageCacheBytes: Long,
     libraryBytes: Long,
     onClearCache: () -> Unit,
     notice: String?
 ) {
     SettingHeader("存储空间")
-    SettingGroup {
+    ReadStatus("存储统计", read, retry)
+    if (read.hasValue) SettingGroup {
         SettingRow(
             title = "海报图片缓存",
             value = ByteFormat.human(imageCacheBytes),
@@ -535,8 +585,8 @@ private fun StoragePanel(
     SettingGroup {
         SettingActionRow(text = "清理图片缓存", onClick = onClearCache)
     }
-    SettingHint("清理只删除已下载的海报图片，影视列表和观看进度都不受影响；下次浏览会重新加载海报。")
     NoticeLine(notice)
+    SettingHint("清理只删除已下载的海报图片，影视列表和观看进度都不受影响；下次浏览会重新加载海报。")
 }
 
 /**
@@ -549,11 +599,14 @@ private fun StoragePanel(
 @Composable
 private fun BackupPanel(
     state: BackupUiState,
-    onExport: () -> Unit,
+    onExport: (LibraryBackup.Volume) -> Unit,
     onGrantStorage: () -> Unit,
+    onRescan: () -> Unit,
     onSelect: (LibraryBackup.Entry) -> Unit,
     onConfirmRestore: () -> Unit,
-    onRestart: () -> Unit,
+    onCancelSelection: () -> Unit,
+    onCancelRestore: (String) -> Unit,
+    onRestart: (String) -> Unit,
     onAcknowledgeRecovery: () -> Unit,
     notice: String?
 ) {
@@ -570,33 +623,75 @@ private fun BackupPanel(
     // 老人按下"我知道了"之后看到的是同一屏少了一块，不知道是自己按对了还是没按上
     NoticeLine(notice)
 
+    state.restore.notice?.let { result ->
+        SettingHeader("恢复结果")
+        SettingHint(result)
+    }
+    val stamp = state.restore.stamp
+    if (state.staged && stamp != null) {
+        val date = if (stamp.isEmpty()) "旧版备份，日期未知" else LibraryBackupGate.readableStamp(stamp)
+        SettingHeader("待重启恢复 · $date")
+        SettingHint("下次启动将用这份备份覆盖本机片库和观看记录。备份之后新增的观看进度会丢失。")
+        if (state.cancelling) {
+            SettingHint("正在取消恢复…")
+        } else {
+            SettingGroup {
+                SettingActionRow(text = "取消恢复", onClick = { onCancelRestore(stamp) })
+                if (!state.busy && !state.authorizing) {
+                    SettingDivider()
+                    SettingActionRow(text = "重启应用完成恢复", onClick = { onRestart(stamp) })
+                }
+            }
+        }
+    }
+
     SettingHeader("片库备份")
+    val target = state.exportVolume
     SettingGroup {
         SettingTextRow(
             title = "导出到",
-            detail = state.exportVolume?.let { "${it.label}：${it.dir.path}" } ?: "正在找能写入的位置…"
+            detail = when {
+                state.scanning -> "正在检查可用位置…"
+                target != null -> "${target.label} · ${target.dir.path}"
+                else -> "没有可写位置"
+            }
         )
     }
-    // 备份是整库明文拷贝（L6 评估结论：数据敏感度低，不做加密，但必须把这件事说在按下之前）
-    SettingHint("备份文件没有加密，里面就是完整的片库和观看记录；U 盘请自己收好，别长期插在公共设备上。")
-    SettingGroup {
-        SettingActionRow(text = if (state.busy) "正在写入…" else "现在导出", onClick = onExport)
-    }
-    if (state.permissionNeeded) {
+    if (!state.scanning) state.exportProblem?.let { SettingHint(it) }
+    if (target != null && !state.scanning && state.exportProblem == null &&
+        (!state.busy || state.operation == BackupOperation.EXPORT)
+    ) {
+        SettingHint("备份包含未加密的完整片库和观看记录，请核对上方位置并妥善保管文件。")
+        if (!target.portable) SettingHint("这是应用目录，卸载应用或清除数据可能会删除这里的备份。")
         SettingGroup {
-            SettingActionRow(text = "允许访问存储", onClick = onGrantStorage)
+            SettingActionRow(
+                text = when {
+                    state.authorizing -> "等待授权…"
+                    state.operation == BackupOperation.EXPORT -> "正在写入${target.label}，请勿拔出…"
+                    state.permissionNeeded -> "授权并导出到${target.label}"
+                    else -> "现在导出到${target.label}"
+                },
+                onClick = { onExport(target) }
+            )
         }
     }
-    SettingHint(
-        "导出会把片库和观看进度一起写成 U 盘里的一个文件（redtv 文件夹，文件名带日期时间）。" +
-            "拿到另一台机器上，用下面的【从备份恢复】装上就行。"
-    )
+    if (!state.scanning && !state.busy && !state.authorizing) {
+        SettingGroup {
+            if (state.permissionNeeded) {
+                SettingActionRow(text = "仅授权浏览备份", onClick = onGrantStorage)
+                SettingDivider()
+            }
+            SettingActionRow(text = "重新扫描存储设备", onClick = onRescan)
+        }
+    }
+    SettingHint("换机时，把存有备份的 U 盘插到另一台设备，在下方选择要恢复的文件。")
 
     SettingHeader("从备份恢复")
     when {
         state.scanning -> SettingHint("正在读备份列表…")
+        state.scanFailed -> SettingHint("暂时无法核对备份，请重新扫描。")
         state.entries.isEmpty() -> SettingHint(
-            "这台机器上还没找到备份文件。文件名形如 redtv-20261009-1930.db，放在 U 盘的 redtv 文件夹里。"
+            "还没找到备份。请检查 U 盘的 redtv 文件夹，再重新扫描。"
         )
 
         else -> SettingGroup {
@@ -605,7 +700,7 @@ private fun BackupPanel(
                 BackupEntryRow(
                     entry = entry,
                     picked = entry == state.selected,
-                    onClick = if (entry.verdict == RestoreVerdict.OK) {
+                    onClick = if (entry.verdict == RestoreVerdict.OK && !state.busy && !state.authorizing) {
                         { onSelect(entry) }
                     } else {
                         null
@@ -616,12 +711,27 @@ private fun BackupPanel(
     }
 
     val picked = state.selected
-    if (picked != null) {
+    if (state.operation == BackupOperation.RESTORE) {
+        when {
+            state.cancelling -> SettingHint("正在取消本次校验，请等待暂存清理完成…")
+            state.restoreWriting -> SettingHint("正在登记恢复，写入完成后可在重启前取消。")
+            else -> {
+                SettingHint("正在校验这份备份，尚未更换本机片库。")
+                SettingGroup { SettingActionRow(text = "取消本次恢复", onClick = onCancelSelection) }
+            }
+        }
+    } else if (picked != null && !state.busy && !state.authorizing && !state.scanning && !state.scanFailed) {
         SettingGroup {
             SettingActionRow(
-                text = if (state.armed) "再按一次：换掉本机片库" else "恢复这一份",
+                text = when {
+                    state.armed -> "再按一次：换掉本机片库"
+                    state.retryRestore -> "重试恢复这一份"
+                    else -> "恢复这一份"
+                },
                 onClick = onConfirmRestore
             )
+            SettingDivider()
+            SettingActionRow(text = "取消选择", onClick = onCancelSelection)
         }
         // 后果只在按下去之前说一次：arm 之后还要读一遍长句子，等于给不可逆的操作加一次误按机会
         if (state.armed) {
@@ -630,15 +740,6 @@ private fun BackupPanel(
                     "原来的片库会被覆盖掉。30 秒内不按第二下就自动作废。"
             )
         }
-    }
-
-    if (state.staged) {
-        SettingGroup {
-            SettingActionRow(text = "重启应用完成恢复", onClick = onRestart)
-        }
-        SettingHint(
-            "已经排好了。按【重启应用完成恢复】立刻换库；先不按也没关系，下次开机一样生效。"
-        )
     }
 }
 
@@ -651,7 +752,7 @@ private fun BackupEntryRow(
 ) {
     SettingRow(
         title = "${entry.volume.label} · ${LibraryBackupGate.readableStamp(entry.stamp)}",
-        value = if (onClick != null) {
+        value = if (entry.verdict == RestoreVerdict.OK) {
             (if (picked) "已选中 · " else "") + "${entry.liveCount} 部 · ${entry.progressCount} 条进度"
         } else {
             unusableLabel(entry.verdict)
@@ -687,80 +788,12 @@ private fun restartApp(context: Context) {
 private fun AboutPanel() {
     SettingHeader("关于")
     val versionName = readVersionName()
-    val recentLogs = RedLogger.snapshotText(12)
-    val stabilitySummary = PlayerDiagnostics.summarizeRecent(12)
-    val context = LocalContext.current
-    // 2026-12-18 诊断增强：最近一次崩溃的首行摘要（落盘在私有目录，不进日志快照）
-    val crashSummary = remember(context) {
-        com.redtv.tv.core.util.CrashRecorder.latestSummary(java.io.File(context.filesDir, "diagnostics"))
-    }
-
     SettingGroup {
         SettingRow(title = "应用名称", value = stringResource(R.string.app_name))
         SettingDivider()
         SettingRow(title = "版本", value = versionName)
     }
-    // 需求#8（2026-11-01）：「关于栏内展示的内容 是纯看的，焦点不让进去」。
-    // 这块原来挂着整块焦点落点，理由是"没有可点行就滚不动"——用户裁定撤掉：
-    // 纯看的一屏不该抢焦点。这一屏就两块展示内容、不需要滚，真长了再由设备轮判。
-    // （诊断摘要/快照两块是后加的展示区，说明文字仍不抢焦点。）
-    SettingGroup {
-        Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = "播放器稳定性摘要",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = stabilitySummary,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 8
-            )
-        }
-    }
-
-    SettingGroup {
-        Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = "诊断快照（最近 12 条）",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = recentLogs.ifBlank { "暂无诊断日志" },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 12
-            )
-        }
-    }
-
-    SettingGroup {
-        Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = "最近崩溃记录",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = crashSummary ?: "暂无崩溃记录",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 3
-            )
-        }
-    }
-
+    // 应用说明只读。展开诊断的操作在左栏，说明文字不接收焦点。
     SettingGroup {
         Column(
             modifier = Modifier.padding(20.dp),
@@ -779,7 +812,77 @@ private fun AboutPanel() {
             )
         }
     }
-    SettingHint("左列按【上/下】换分组，按【右】或【确定】进到这一组的内容里，按【左】回到左列。")
+    SettingHint("在左列「关于」按确定展开诊断，再按一次收起。")
+}
+
+@Composable
+private fun DiagnosticsPanel() {
+    SettingHeader("诊断信息")
+    SettingHint("按右查看诊断，按左回到「关于」，再按确定收起。")
+    val recentLogs = RedLogger.snapshotText(12)
+    val stabilitySummary = PlayerDiagnostics.summarizeRecent(12)
+    val context = LocalContext.current
+    // 2026-12-18 诊断增强：最近一次崩溃的首行摘要（落盘在私有目录，不进日志快照）
+    val crashSummary = remember(context) {
+        com.redtv.tv.core.util.CrashRecorder.latestSummary(java.io.File(context.filesDir, "diagnostics"))
+    }
+
+    SettingGroup(focusable = true) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "播放器稳定性摘要",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = stabilitySummary,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 8
+            )
+        }
+    }
+
+    SettingGroup(focusable = true) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "诊断快照（最近 12 条）",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = recentLogs.ifBlank { "暂无诊断日志" },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 12
+            )
+        }
+    }
+
+    SettingGroup(focusable = true) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "最近崩溃记录",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = crashSummary ?: "暂无崩溃记录",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 3
+            )
+        }
+    }
 }
 
 /**

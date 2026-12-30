@@ -1,11 +1,14 @@
 package com.redtv.tv.feature.home
 
+import androidx.paging.LoadState
+import androidx.paging.LoadStates
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.PagingSource
 import androidx.paging.PagingState
 import androidx.paging.cachedIn
+import androidx.paging.compose.LazyPagingItems
 import com.redtv.tv.core.data.VideoBriefDto
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -14,12 +17,37 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 
+internal enum class CatalogAction { Open, Loading, Retry, Reload }
+
+internal data class CatalogCard(val video: VideoBriefDto, val action: CatalogAction)
+
+/** 首次读取失败时 Paging 可能还没有任何占位。翻页失败只影响相应方向的未加载窗口。 */
+internal fun catalogReadFailed(index: Int, count: Int, before: Int, after: Int, states: LoadStates): Boolean =
+    states.refresh is LoadState.Error ||
+        (index < before && states.prepend is LoadState.Error) ||
+        (index in (count - after) until count && states.append is LoadState.Error)
+
+internal fun LazyPagingItems<VideoBriefDto>.readFailedAt(index: Int): Boolean {
+    // 快照只取边界。卡面始终由 get(index) 读取，分页才收得到预取信号。
+    val window = itemSnapshotList
+    return catalogReadFailed(index, itemCount, window.placeholdersBefore, window.placeholdersAfter, loadState.source)
+}
+
 /** 目录先于分页快照更新时，保留新目录的落点，不让旧卡面指向另一部片。 */
 internal inline fun catalogCardAt(
-    index: Int, id: Long, itemCount: Int, read: (Int) -> VideoBriefDto?
-): VideoBriefDto {
+    index: Int, id: Long, itemCount: Int, failed: (Int) -> Boolean = { false },
+    refreshing: Boolean = false, read: (Int) -> VideoBriefDto?
+): CatalogCard {
     val card = if (index in 0 until itemCount) read(index) else null
-    return card?.takeIf { it.id == id } ?: VideoBriefDto.placeholder(id)
+    if (card != null && card.id == id && card.title.isNotBlank()) return CatalogCard(card, CatalogAction.Open)
+    val action = when {
+        refreshing -> CatalogAction.Loading
+        failed(index) -> CatalogAction.Retry
+        // 已读到同 ID 的缺卡占位。此时 Paging 没有失败请求，retry() 无效。
+        card?.id == id -> CatalogAction.Reload
+        else -> CatalogAction.Loading
+    }
+    return CatalogCard(VideoBriefDto.placeholder(id), action)
 }
 
 /**

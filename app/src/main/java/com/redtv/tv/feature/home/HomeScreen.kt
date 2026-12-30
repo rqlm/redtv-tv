@@ -32,10 +32,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.paging.LoadState
 import androidx.paging.compose.collectAsLazyPagingItems
 import com.redtv.tv.R
 import com.redtv.tv.core.di.rememberAppContainer
 import com.redtv.tv.ui.components.GlassButton
+import com.redtv.tv.ui.theme.reveal
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -153,16 +155,29 @@ fun HomeScreen(
         val first = resumeFirst
         ColdStartResume.action =
             if (viewModel.coldStartHighlight && first != null) {
-                { onResumeWatch(first.videoId, first.episodeIndex, first.positionSec) }
+                {
+                    viewModel.resumeItem(first.videoId)?.let {
+                        onResumeWatch(it.videoId, it.episodeIndex, it.positionSec)
+                    }
+                }
             } else {
                 null
             }
         onDispose { ColdStartResume.action = null }
     }
 
-    // 返回首页（从详情/播放页 pop 回来重新组合）时，把焦点恢复到离开前最后聚焦的卡片。
-    // 判据、重试轮次与收工日志全在 HomeFocusRestorer 里，这里只起一次
-    LaunchedEffect(Unit) { focus.restoreFocus() }
+    // 返回恢复一次。原地补读只有目标消失时才请求焦点，用户已移动则让位。
+    val replacement = viewModel.replacementKey
+    var backToTopFocused by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (replacement == null) focus.restoreFocus()
+    }
+    LaunchedEffect(replacement, backToTopFocused) {
+        if (replacement != null) {
+            if (!backToTopFocused) focus.restoreFocus(replacement)
+            viewModel.finishReplacement(replacement)
+        }
+    }
 
     // 提示条到点自己消失（下架提示由详情页/播放器退回时点亮，断网提示不走这条——它由网络状态决定去留）
     LaunchedEffect(noticeState.notice) {
@@ -188,14 +203,25 @@ fun HomeScreen(
                     contentState = contentState,
                     continueWatchState = continueWatchState,
                     cardAt = { rowIndex, column, id ->
-                        catalogCardAt(HomeGrid.cardIndex(rowIndex, column), id, catalogItems.itemCount) { index ->
+                        catalogCardAt(HomeGrid.cardIndex(rowIndex, column), id, catalogItems.itemCount,
+                            failed = catalogItems::readFailedAt,
+                            refreshing = catalogItems.loadState.source.refresh is LoadState.Loading
+                        ) { index ->
                             catalogItems[index]
                         }
                     },
+                    onRetryPage = catalogItems::retry,
+                    onReloadCard = {
+                        // 成功页内的缺卡不会响应 retry。保留锚点重取，并同步移除已下架条目。
+                        catalogItems.refresh()
+                        viewModel.quietRefresh()
+                    },
                     listState = homeListState,
                     showBackToTop = showBackToTop,
-                    onVideoClick = onVideoClick,
-                    onResumeWatch = onResumeWatch,
+                    onVideoClick = { id -> if (viewModel.canOpen(id)) onVideoClick(id) },
+                    onResumeWatch = { id, _, _ ->
+                        viewModel.resumeItem(id)?.let { onResumeWatch(id, it.episodeIndex, it.positionSec) }
+                    },
                     onOpenSettings = onOpenSettings,
                     onOpenSearch = onOpenSearch,
                     focusMod = focus.focusMod,
@@ -225,8 +251,10 @@ fun HomeScreen(
                 onClick = { homeScope.launch { focus.backToTop() } },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
+                    .reveal(Unit, enter = true)
                     .padding(end = 48.dp, bottom = 48.dp)
                     .focusRequester(backToTopFocusRequester)
+                    .onFocusEvent { backToTopFocused = it.hasFocus }
                     .then(focus.backToTopKeyModifier)
             )
         }

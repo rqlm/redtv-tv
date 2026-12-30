@@ -6,6 +6,8 @@
     <string name="home_back_to_top">回到顶部</string>
     <string name="home_offline_notice">网络已断开，海报与播放暂不可用，影视列表仍可正常浏览</string>
     <string name="home_all_videos">全部影视 (%1$d部)</string>
+    <string name="home_catalog_loading">加载中…</string>
+    <string name="home_catalog_retry">重新加载</string>
     <string name="home_settings">设置</string>
     <string name="home_search">搜索</string>
     <string name="home_current_focus">当前焦点</string>
@@ -14,9 +16,12 @@
     <string name="search_submit">搜索</string>
     <string name="search_idle">输入片名，搜索本地片库</string>
     <string name="search_submit_hint">按搜索按钮提交</string>
-    <string name="search_loading">正在搜索…</string>
-    <string name="search_empty">没有找到匹配影片</string>
+    <string name="search_loading">正在搜索“%1$s”…</string>
+    <string name="search_empty">没有找到与“%1$s”匹配的影片</string>
+    <string name="search_error">搜索“%1$s”失败，请重试</string>
     <string name="search_retry">重试</string>
+    <string name="search_submit_query">搜索“%1$s”</string>
+    <string name="search_retry_query">重试“%1$s”</string>
     <string name="search_submitted_results">搜索结果：%1$s</string>
     <string name="search_more_results">结果过多，当前显示前120部，请缩小关键词</string>
     <string name="home_latest">最新入库</string>
@@ -29,8 +34,8 @@
     <string name="player_loading">加载中…</string>
     <string name="player_series_ended">本剧已看完</string>
     <string name="player_paused">已暂停</string>
-    <string name="player_error_retry_hint">按遥控器【确定】键将重试全部线路</string>
-    <string name="player_retry">重试</string>
+    <string name="player_error_retry_hint">按【确定】重试本集，按【返回】返回选集</string>
+    <string name="player_retry">重试本集</string>
     <string name="player_finding_source">正在为您找片源…</string>
 
     <!-- 2026-12-18 UI/UX 重做（放映厅 · 红幕鎏金）新增/迁移文案 -->
@@ -47,6 +52,8 @@
     <string name="detail_play_resume">继续播放 第%1$d集</string>
     <string name="detail_play_start">开始播放</string>
     <string name="detail_speed_testing">正在测速选路…</string>
+    <string name="detail_preparing_episode">准备播放第 %1$d 集，按返回取消</string>
+    <string name="detail_unavailable_episode">第 %1$d 集暂无可用线路，请重新选集</string>
     <string name="detail_no_episodes">暂时没有可播放的剧集</string>
     <string name="detail_watched_here">看到此集</string>
     <string name="detail_episode_n">第%1$d集</string>

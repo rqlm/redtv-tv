@@ -10,21 +10,25 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.redtv.tv.R
 import com.redtv.tv.ui.components.tvGlass
+import com.redtv.tv.ui.theme.LoadingIndicator
+import com.redtv.tv.ui.theme.MotionOverlay
 import com.redtv.tv.ui.theme.RedtvTokens
+import com.redtv.tv.ui.theme.reveal
 
 /**
  * OSD 控制层：顶部片名/集数、中部的缓冲与暂停提示、底部进度条与遥控器说明，
@@ -47,50 +51,58 @@ internal fun PlayerOsd(
     pendingSeekMs: Long?,
     flashText: String,
 ) {
-    Box(Modifier.fillMaxSize().padding(horizontal = RedtvTokens.PageHorizontal, vertical = 24.dp)) {
-        if (osdShown) {
+    val narrow = LocalConfiguration.current.screenWidthDp < 740
+    val short = LocalConfiguration.current.screenHeightDp < 450
+    Box(Modifier.fillMaxSize().padding(
+        horizontal = if (narrow) 12.dp else RedtvTokens.PageHorizontal,
+        vertical = if (short) 8.dp else 24.dp
+    )) {
+        MotionOverlay(if (osdShown) state else null, Modifier.align(Alignment.TopStart), -1) { shown ->
             Row(
-                modifier = Modifier.align(Alignment.TopStart).tvGlass()
-                    .padding(horizontal = 22.dp, vertical = 10.dp),
+                modifier = Modifier.tvGlass().padding(horizontal = 22.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(20.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = state.title,
-                    style = MaterialTheme.typography.headlineSmall,
+                    text = shown.title,
+                    style = if (narrow) MaterialTheme.typography.titleSmall else MaterialTheme.typography.headlineSmall,
                     color = Color.White,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
+                    modifier = Modifier.weight(1f, fill = false).reveal(shown.title)
                 )
-                Text(episodeLabel(state), color = RedtvTokens.Ivory, style = MaterialTheme.typography.labelMedium)
+                val label = remember(shown) { episodeLabel(shown) }
+                Text(label, Modifier.reveal(label), color = RedtvTokens.Ivory, style = MaterialTheme.typography.labelMedium)
             }
-
-            val status = when {
-                buffering -> R.string.player_loading
-                seriesEnded -> R.string.player_series_ended
-                userPaused && !playing -> R.string.player_paused
-                else -> null
-            }
-            if (status != null) {
-                Row(
-                    modifier = Modifier.align(Alignment.Center).tvGlass()
-                        .padding(horizontal = 32.dp, vertical = 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (buffering) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(34.dp), color = RedtvTokens.CrimsonText, strokeWidth = 4.dp
-                        )
-                    }
-                    Text(stringResource(status), style = MaterialTheme.typography.displaySmall, color = Color.White)
-                }
-            }
-
-            PlaybackBar(pendingSeekMs ?: positionMs, durationMs, Modifier.align(Alignment.BottomCenter))
         }
-        PlayerLinePanel(state.notice, flashText, Modifier.align(Alignment.TopCenter).padding(top = 88.dp))
+        val status = when {
+            !osdShown -> null
+            buffering -> R.string.player_loading
+            seriesEnded -> R.string.player_series_ended
+            userPaused && !playing -> R.string.player_paused
+            else -> null
+        }
+        MotionOverlay(status, Modifier.align(Alignment.Center)) { message ->
+            Row(
+                modifier = Modifier.tvGlass().padding(horizontal = 32.dp, vertical = if (short) 6.dp else 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (message == R.string.player_loading) {
+                    LoadingIndicator(modifier = Modifier.size(34.dp), color = RedtvTokens.CrimsonText)
+                }
+                Text(
+                    stringResource(message), Modifier.reveal(message),
+                    style = if (short) MaterialTheme.typography.titleSmall else MaterialTheme.typography.displaySmall,
+                    color = Color.White
+                )
+            }
+        }
+        val time = if (osdShown) (pendingSeekMs ?: positionMs) to durationMs else null
+        MotionOverlay(time, Modifier.align(Alignment.BottomCenter), 1) { (position, duration) ->
+            PlaybackBar(position, duration, Modifier)
+        }
+        PlayerLinePanel(state.episodeIssue ?: state.notice, flashText, Modifier.align(Alignment.TopCenter).padding(top = if (short) 62.dp else 88.dp))
     }
 }
 
@@ -105,15 +117,19 @@ private fun PlaybackBar(shownMs: Long, durationMs: Long, modifier: Modifier) {
             horizontalArrangement = Arrangement.spacedBy(18.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            val style = MaterialTheme.typography.titleLarge
-            Text(fmtTime(shownMs), style = style, color = Color.White)
+            val style = (if (LocalConfiguration.current.screenWidthDp < 740)
+                MaterialTheme.typography.labelMedium else MaterialTheme.typography.titleLarge)
+                .copy(fontFeatureSettings = "tnum")
+            val elapsed = remember(shownMs / 1000) { fmtTime(shownMs) }
+            Text(elapsed, style = style, color = Color.White)
             LinearProgressIndicator(
                 progress = { if (durationMs > 0) (shownMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f },
                 modifier = Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(4.dp)),
                 color = RedtvTokens.CrimsonText,
                 trackColor = Color.White.copy(alpha = 0.14f)
             )
-            Text(fmtTime(durationMs), style = style, color = RedtvTokens.Ivory)
+            val duration = remember(durationMs / 1000) { fmtTime(durationMs) }
+            Text(duration, Modifier.reveal(duration), style = style, color = RedtvTokens.Ivory)
         }
         RemoteHints()
     }
@@ -122,12 +138,17 @@ private fun PlaybackBar(shownMs: Long, durationMs: Long, modifier: Modifier) {
 /** 属于同一块浮层的遥控器说明，不创建额外焦点。 */
 @Composable
 private fun RemoteHints() {
+    val compact = LocalConfiguration.current.screenWidthDp < 740
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally)
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 24.dp, Alignment.CenterHorizontally)
     ) {
         for (hint in listOf(R.string.player_hint_center, R.string.player_hint_seek, R.string.player_hint_episode)) {
-            Text(stringResource(hint), style = MaterialTheme.typography.labelMedium, color = RedtvTokens.Ivory)
+            Text(
+                stringResource(hint), color = RedtvTokens.Ivory,
+                style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
+                modifier = if (compact) Modifier.weight(1f) else Modifier
+            )
         }
     }
 }
@@ -149,7 +170,6 @@ internal fun PlayerOsdHost(
     osdShown: Boolean,
 ) {
     // 隐藏时不订阅每 500ms 更新的进度，仍允许独立快进气泡唤起绘制。
-    if (!osdShown && state.notice == null && session.flashText.isEmpty()) return
     PlayerOsd(
         state = state,
         osdShown = osdShown,

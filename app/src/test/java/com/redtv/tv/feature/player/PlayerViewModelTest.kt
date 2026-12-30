@@ -1,5 +1,8 @@
-﻿package com.redtv.tv.feature.player
+package com.redtv.tv.feature.player
 
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
 import com.redtv.tv.core.di.AppNoticer
 import com.redtv.tv.core.data.CollectSchedulePort
 import com.redtv.tv.core.data.EpisodeDto
@@ -64,7 +67,7 @@ class PlayerViewModelTest {
     private val detailFailMsg = "影片信息读取失败，请稍后重试或返回重新选片"
 
     /** 换线用尽那句（T8 之前的错位落点）：详情读取失败绝不能落到它上面 */
-    private val allLinesDeadMsg = "所有线路都无法播放，正在退回详情页另选线路"
+    private val allLinesDeadMsg = "本集所有线路暂时无法播放"
 
     /** 候选线路还活着、只是都没有这一集——与"全部判死"是两件事，文案要分开 */
     private val noOtherLineMsg = "本集暂无其他线路可播，请按返回键返回选集"
@@ -476,7 +479,7 @@ class PlayerViewModelTest {
 
         val vm = newVm()
         advanceUntilIdle()
-        assertTrue("中间集放完要自动接上下一集", vm.onNextEpisode())
+        assertEquals(EpisodeMove.MOVED, vm.onNextEpisode())
         advanceUntilIdle()
 
         assertEquals(2, vm.uiState.value.episodeIndex)
@@ -529,7 +532,7 @@ class PlayerViewModelTest {
         val vm = newVm(episodeIndex = 2) // 已是末集(共2集)
         advanceUntilIdle()
         val urlBefore = vm.uiState.value.streamUrl
-        assertFalse("末集没有下一集可接，调用方要自己收场", vm.onNextEpisode())
+        assertEquals(EpisodeMove.EDGE, vm.onNextEpisode())
         advanceUntilIdle()
 
         assertEquals(2, vm.uiState.value.episodeIndex)
@@ -539,30 +542,30 @@ class PlayerViewModelTest {
 
     /**
      * DEF-QA-PREV-1：首集按【上】时 `onPrevEpisode()` 静默 no-op，屏幕上却照样弹「上一集」气泡。
-     * 与 `onNextEpisode()` 的「已经是最后一集」口径对齐：返回 false 由调用方改成「已经是第一集」。
+     * 与 `onNextEpisode()` 的「已经是最后一集」口径对齐：返回 EDGE 由调用方改成「已经是第一集」。
      */
     @Test
-    fun `首集时上一集回调不动作并返回 false`() = runTest(testDispatcher) {
+    fun `首集时上一集回调不动作并返回 EDGE`() = runTest(testDispatcher) {
         coEvery { repo.requestPlay(100, 1, "2#线路B") } returns Result.success(playInfo("https://b/1.m3u8", "2#线路B"))
 
         val vm = newVm(episodeIndex = 1)
         advanceUntilIdle()
 
-        assertFalse("首集没有上一集可切，调用方要自己出提示", vm.onPrevEpisode())
+        assertEquals(EpisodeMove.EDGE, vm.onPrevEpisode())
         advanceUntilIdle()
         assertEquals(1, vm.uiState.value.episodeIndex)
         coVerify(exactly = 1) { repo.requestPlay(any(), any(), any()) }
     }
 
     @Test
-    fun `中间集上一集回调切到上一集并返回 true`() = runTest(testDispatcher) {
+    fun `中间集上一集回调切到上一集并返回 MOVED`() = runTest(testDispatcher) {
         coEvery { repo.requestPlay(100, 2, "2#线路B") } returns Result.success(playInfo("https://b/2.m3u8", "2#线路B"))
         coEvery { repo.requestPlay(100, 1, "2#线路B") } returns Result.success(playInfo("https://b/1.m3u8", "2#线路B"))
 
         val vm = newVm(episodeIndex = 2)
         advanceUntilIdle()
 
-        assertTrue(vm.onPrevEpisode())
+        assertEquals(EpisodeMove.MOVED, vm.onPrevEpisode())
         advanceUntilIdle()
         assertEquals(1, vm.uiState.value.episodeIndex)
         assertEquals("https://b/1.m3u8", vm.uiState.value.streamUrl)
@@ -697,36 +700,30 @@ class PlayerViewModelTest {
         coVerify(timeout = 3_000) { repo.reportLineFail(100, "2#线路B", false) }
     }
 
-    /**
-     * 需求#5（2026-11-01）：所有线路都无法播放时退出播放器、回到详情页。
-     * 走的是"两条线都真起播过、逐条判死"这条路（用户实际遇到的那款），不是发牌即败。
-     */
+    /** 逐条试播失败后保留最后续播点，等待用户决定。 */
     @Test
-    fun `所有线路逐条判死后置自动退回标志`() = runTest(testDispatcher) {
+    fun `所有线路逐条失败后可原地重试`() = runTest(testDispatcher) {
         coEvery { repo.requestPlay(100, 1, "2#线路B") } returns Result.success(playInfo("https://b/1.m3u8", "2#线路B"))
         coEvery { repo.requestPlay(100, 1, "1#线路A") } returns Result.success(playInfo("https://a/1.m3u8", "1#线路A"))
         coEvery { repo.reportLineFail(any(), any()) } returns Result.success(Unit)
 
         val vm = newVm()
         advanceUntilIdle()
-        assertFalse(vm.uiState.value.noPlayableLine)
+        assertNotEquals(PlayerFailureState.ALL_LINES_FAILED, vm.uiState.value.failureState)
 
         vm.onPlaybackFailed(600)   // 线路B 挂，还剩线路A：这一页有的救，不许退
         advanceUntilIdle()
-        assertFalse("还有候选线路时不能提前把人踢出播放器", vm.uiState.value.noPlayableLine)
+        assertFalse("还有候选线路时不能提前把人踢出播放器", vm.uiState.value.failureState == PlayerFailureState.ALL_LINES_FAILED)
 
         vm.onPlaybackFailed(900)   // 线路A 也挂：候选为空
         advanceUntilIdle()
 
-        assertTrue(vm.uiState.value.noPlayableLine)
+        assertEquals(PlayerFailureState.ALL_LINES_FAILED, vm.uiState.value.failureState)
+        assertTrue(vm.uiState.value.canRetry)
     }
 
-    /**
-     * 自动退回的判据必须是"候选为空"这一终态，不能挂在 errorMessage 上——
-     * 「本集暂无其他线路」也落错误页，但线路是活的，退回详情页等于把还能看的片子判死。
-     */
     @Test
-    fun `本集暂无其他线路时不置自动退回`() = runTest(testDispatcher) {
+    fun `本集暂无其他线路时不报线路耗尽`() = runTest(testDispatcher) {
         val epsA = listOf(EpisodeDto(1, "第1集"), EpisodeDto(2, "第2集"), EpisodeDto(3, "第3集"))
         val epsB = listOf(EpisodeDto(1, "第1集"), EpisodeDto(2, "第2集"))
         coEvery { repo.getDetail(100) } returns Result.success(
@@ -748,12 +745,12 @@ class PlayerViewModelTest {
         advanceUntilIdle()
 
         assertEquals(noOtherLineMsg, vm.uiState.value.errorMessage)
-        assertFalse(vm.uiState.value.noPlayableLine)
+        assertNotEquals(PlayerFailureState.ALL_LINES_FAILED, vm.uiState.value.failureState)
     }
 
     /** 断网短路只报断网文案、一条线都没判死：这一页等网络恢复按【重试】还要用，不许退 */
     @Test
-    fun `断网播放失败不置自动退回`() = runTest(testDispatcher) {
+    fun `断网播放失败不报线路耗尽`() = runTest(testDispatcher) {
         coEvery { repo.requestPlay(100, 1, "2#线路B") } returns Result.success(playInfo("https://b/1.m3u8", "2#线路B"))
 
         val vm = newVm()
@@ -763,12 +760,12 @@ class PlayerViewModelTest {
         advanceUntilIdle()
 
         assertEquals(ErrorClassifier.OFFLINE_MSG, vm.uiState.value.errorMessage)
-        assertFalse(vm.uiState.value.noPlayableLine)
+        assertNotEquals(PlayerFailureState.ALL_LINES_FAILED, vm.uiState.value.failureState)
     }
 
     /** 读详情失败落的是另一句文案（线路列表压根没拿到），同样不是"所有线路都无法播放" */
     @Test
-    fun `详情读取失败不置自动退回`() = runTest(testDispatcher) {
+    fun `详情读取失败不报线路耗尽`() = runTest(testDispatcher) {
         coEvery { repo.getDetail(100) } returns Result.failure(Exception("db down"))
         coEvery { repo.requestPlay(any(), any(), any()) } returns Result.failure(Exception("这条根本不该被调用"))
         coEvery { repo.reportLineFail(any(), any()) } returns Result.success(Unit)
@@ -777,26 +774,324 @@ class PlayerViewModelTest {
         advanceUntilIdle()
 
         assertEquals(detailFailMsg, vm.uiState.value.errorMessage)
-        assertFalse(vm.uiState.value.noPlayableLine)
+        assertNotEquals(PlayerFailureState.ALL_LINES_FAILED, vm.uiState.value.failureState)
     }
 
-    /**
-     * 重试必须先关门：这一格是 UI 那次 `LaunchedEffect(state.noPlayableLine)` 的键，
-     * 留在 true 的话第二次判死键值没变，等待协程不会重排——用户按了重试、又全败，页面就赖着不走了。
-     */
     @Test
-    fun `重试清零后再次判死会重新置位`() = runTest(testDispatcher) {
+    fun `重试后若再次耗尽仍可重试`() = runTest(testDispatcher) {
         coEvery { repo.requestPlay(any(), any(), any()) } returns Result.failure(Exception("dead"))
         coEvery { repo.reportLineFail(any(), any()) } returns Result.success(Unit)
 
         val vm = newVm()
         advanceUntilIdle()
-        assertTrue(vm.uiState.value.noPlayableLine)
+        assertEquals(PlayerFailureState.ALL_LINES_FAILED, vm.uiState.value.failureState)
+        assertTrue(vm.uiState.value.canRetry)
 
         vm.play(1)
-        assertFalse("重新起播就得把退回的门关回去", vm.uiState.value.noPlayableLine)
+        assertFalse("重试开始应清掉上次失败", vm.uiState.value.failureState == PlayerFailureState.ALL_LINES_FAILED)
 
         advanceUntilIdle()
-        assertTrue(vm.uiState.value.noPlayableLine)
+        assertEquals(PlayerFailureState.ALL_LINES_FAILED, vm.uiState.value.failureState)
+        assertTrue(vm.uiState.value.canRetry)
+    }
+
+    private val third = EpisodeDto(3, "第03集")
+    private val longA = lineA.copy(episodes = eps1 + third)
+
+    private fun startAtTwo(vararg lines: LineDto): PlayerViewModel {
+        coEvery { repo.getDetail(100) } returns Result.success(detail.copy(lines = lines.toList()))
+        coEvery { repo.requestPlay(100, any(), any()) } coAnswers {
+            val episode = secondArg<Int>()
+            val key = thirdArg<String>()
+            Result.success(LocalRepository.PlayUrlInfo("https://fixture.test/$episode", episode, "第${episode}集", key))
+        }
+        coEvery { repo.reportLineFail(any(), any(), any()) } returns Result.success(Unit)
+        return newVm(lineB.lineKey, resumeSec = 600, episodeIndex = 2)
+    }
+
+    @Test
+    fun `手动从短线第二集接长线第三集且不降权短线`() = runTest(testDispatcher) {
+        val vm = startAtTwo(longA, lineB)
+        advanceUntilIdle()
+        vm.onNextEpisode()
+        advanceUntilIdle()
+        val s = vm.uiState.value
+        assertEquals(3, s.episodeIndex)
+        assertEquals(0, s.resumeSec)
+        assertEquals(lineA.lineKey, s.lineKey)
+        assertEquals(longA.episodes, s.episodes)
+        assertTrue(s.notice.orEmpty().contains("线路"))
+        coVerify(exactly = 1) { repo.requestPlay(100, 3, lineA.lineKey) }
+        coVerify(exactly = 0) { repo.reportLineFail(any(), any(), any()) }
+    }
+
+    @Test
+    fun `下一集缺失不得从第二集跳到第四集`() = runTest(testDispatcher) {
+        val vm = startAtTwo(lineB.copy(episodes = eps1 + EpisodeDto(4, "第4集")))
+        advanceUntilIdle()
+        vm.onNextEpisode()
+        advanceUntilIdle()
+        assertEquals(2, vm.uiState.value.episodeIndex)
+        assertNotNull(vm.uiState.value.episodeIssue)
+        assertEquals(600, vm.uiState.value.resumeSec)
+        assertEquals("https://fixture.test/2", vm.uiState.value.streamUrl)
+        coVerify(exactly = 1) { repo.requestPlay(any(), any(), any()) }
+    }
+
+    @Test
+    fun `同线重复编号不能猜哪一条该连播`() = runTest(testDispatcher) {
+        val vm = startAtTwo(lineB.copy(episodes = eps1 + third + third))
+        advanceUntilIdle()
+        vm.onNextEpisode()
+        advanceUntilIdle()
+        assertEquals(2, vm.uiState.value.episodeIndex)
+    }
+
+    @Test
+    fun `下一集的名称与编号冲突时留在原集`() = runTest(testDispatcher) {
+        val vm = startAtTwo(longA, lineB.copy(episodes = eps1 + EpisodeDto(3, "第04集")))
+        advanceUntilIdle()
+        vm.onNextEpisode()
+        advanceUntilIdle()
+        assertEquals(2, vm.uiState.value.episodeIndex)
+    }
+
+    @Test
+    fun `连续的合并集仍能从一到二接三到四`() = runTest(testDispatcher) {
+        val vm = startAtTwo(lineB.copy(episodes = listOf(EpisodeDto(2, "第1-2集"), EpisodeDto(4, "第3-4集"))))
+        advanceUntilIdle()
+        vm.onNextEpisode()
+        advanceUntilIdle()
+        assertEquals(4, vm.uiState.value.episodeIndex)
+        vm.onPrevEpisode()
+        advanceUntilIdle()
+        assertEquals(2, vm.uiState.value.episodeIndex)
+    }
+
+    @Test
+    fun `同一轮三条线各慢失败十六秒也不回到第一条`() = runTest(testDispatcher) {
+        val lineC = lineA.copy(lineKey = "c")
+        coEvery { repo.getDetail(100) } returns Result.success(detail.copy(lines = listOf(lineA, lineB, lineC)))
+        coEvery { repo.requestPlay(100, 1, any()) } coAnswers {
+            Result.success(playInfo("https://fixture.test/1", thirdArg()))
+        }
+        coEvery { repo.reportLineFail(any(), any(), any()) } returns Result.success(Unit)
+        var now = 0L
+        val vm = newVmTimed { now }
+        advanceUntilIdle()
+        for (line in listOf(lineB, lineA, lineC)) {
+            assertEquals(line.lineKey, vm.uiState.value.lineKey)
+            now += 16_000
+            vm.onPlaybackFailed(600)
+            advanceUntilIdle()
+        }
+        assertEquals(PlayerFailureState.ALL_LINES_FAILED, vm.uiState.value.failureState)
+        assertTrue(vm.uiState.value.canRetry)
+        assertFalse(vm.uiState.value.errorMessage.orEmpty().contains("正在退回"))
+        coVerify(exactly = 3) { repo.requestPlay(any(), any(), any()) }
+    }
+
+    @Test
+    fun `无需等待冷却也不能在一轮内重复尝试同一线路`() = runTest(testDispatcher) {
+        coEvery { repo.requestPlay(100, 1, any()) } coAnswers {
+            Result.success(playInfo("https://fixture.test/1", thirdArg()))
+        }
+        coEvery { repo.reportLineFail(any(), any(), any()) } returns Result.success(Unit)
+        val vm = PlayerViewModel(repo, 100, 1, 0, null, policy = PlayerPolicy(lineFailBackoffBaseMs = 0),
+            noticed = noticed, playback = playback, collectSchedule = collectSchedule)
+        advanceUntilIdle()
+        vm.onPlaybackFailed(8)
+        advanceUntilIdle()
+        vm.onPlaybackFailed(8)
+        advanceUntilIdle()
+        assertEquals(PlayerFailureState.ALL_LINES_FAILED, vm.uiState.value.failureState)
+        coVerify(exactly = 2) { repo.requestPlay(any(), any(), any()) }
+    }
+
+    private fun PlayerSession.listener(vm: PlayerViewModel, position: Long = 0L): Player.Listener {
+        val player = mockk<ExoPlayer>(relaxed = true)
+        every { player.currentPosition } returns position
+        every { player.duration } returns 1_200_000L
+        return playbackListener(player, vm, { _, sec, _ -> vm.onPlaybackFailed(sec); true }, {})
+    }
+
+    @Test
+    fun `短线第二集自然结束接长线第三集且不写完结`() = runTest(testDispatcher) {
+        val vm = startAtTwo(longA, lineB)
+        advanceUntilIdle()
+        coEvery { repo.reportProgress(any(), any(), any(), any(), any(), any()) } returns Result.success(Unit)
+        val session = PlayerSession(2, lineB.lineKey)
+        val listener = session.listener(vm)
+        listener.onRenderedFirstFrame()
+        listener.onPlaybackStateChanged(Player.STATE_ENDED)
+        advanceUntilIdle()
+        assertFalse(session.seriesEnded)
+        assertEquals(3, vm.uiState.value.episodeIndex)
+        assertEquals(lineA.lineKey, vm.uiState.value.lineKey)
+        coVerify(exactly = 0) { repo.reportProgress(any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `首帧前结束只重试本集`() = runTest(testDispatcher) {
+        val vm = startAtTwo(longA, lineB)
+        advanceUntilIdle()
+        val session = PlayerSession(2, lineB.lineKey)
+        session.listener(vm).onPlaybackStateChanged(Player.STATE_ENDED)
+        advanceUntilIdle()
+        assertFalse(session.seriesEnded)
+        assertEquals(2, vm.uiState.value.episodeIndex)
+        assertEquals(600, vm.uiState.value.resumeSec)
+        assertEquals(lineA.lineKey, vm.uiState.value.lineKey)
+    }
+
+    @Test
+    fun `真末集自然结束仍报告本集片尾`() = runTest(testDispatcher) {
+        val vm = startAtTwo(lineA, lineB)
+        advanceUntilIdle()
+        coEvery { repo.reportProgress(any(), any(), any(), any(), any(), any()) } returns Result.success(Unit)
+        val session = PlayerSession(2, lineB.lineKey)
+        val listener = session.listener(vm)
+        listener.onRenderedFirstFrame()
+        listener.onPlaybackStateChanged(Player.STATE_ENDED)
+        assertTrue(session.seriesEnded)
+        coVerify(timeout = 3000) { repo.reportProgress(100, 2, 1200, 1200, lineB.lineKey, any()) }
+    }
+
+    @Test
+    fun `当前编号有冲突时自然结束不算全剧完结`() = runTest(testDispatcher) {
+        val vm = startAtTwo(lineA.copy(episodes = listOf(EpisodeDto(2, "第3集"))), lineB)
+        advanceUntilIdle()
+        coEvery { repo.reportProgress(any(), any(), any(), any(), any(), any()) } returns Result.success(Unit)
+        val session = PlayerSession(2, lineB.lineKey)
+        val listener = session.listener(vm)
+        listener.onRenderedFirstFrame()
+        listener.onPlaybackStateChanged(Player.STATE_ENDED)
+        assertFalse(session.seriesEnded)
+        assertEquals(2, vm.uiState.value.episodeIndex)
+        coVerify(exactly = 0) { repo.reportProgress(any(), any(), any(), any(), any(), any()) }
+    }
+
+    private fun playbackError() = PlaybackException("fixture", null, PlaybackException.ERROR_CODE_IO_UNSPECIFIED)
+
+    @Test
+    fun `从六百秒换到备用线就绪前报错第三线仍续六百秒`() = runTest(testDispatcher) {
+        val vm = startAtTwo(lineA, lineB, lineB.copy(lineKey = "c"))
+        advanceUntilIdle()
+        vm.onPlaybackFailed(600)
+        advanceUntilIdle()
+        val session = PlayerSession(2, lineA.lineKey).apply { resumeSeekSec = 600 }
+        session.listener(vm).onPlayerError(playbackError())
+        advanceUntilIdle()
+        assertEquals("c", vm.uiState.value.lineKey)
+        assertEquals(600, vm.uiState.value.resumeSec)
+    }
+
+    @Test
+    fun `就绪执行续播但未出画时离线报错再重试仍续六百秒`() = runTest(testDispatcher) {
+        val vm = startAtTwo(lineA, lineB)
+        advanceUntilIdle()
+        val session = PlayerSession(2, lineB.lineKey).apply { resumeSeekSec = 600 }
+        val listener = session.listener(vm)
+        listener.onPlaybackStateChanged(Player.STATE_READY)
+        every { NetworkMonitor.currentOnline() } returns false
+        listener.onPlayerError(playbackError())
+        assertEquals(PlayerFailureState.OFFLINE, vm.uiState.value.failureState)
+        every { NetworkMonitor.currentOnline() } returns true
+        session.retryOnce(vm.uiState.value, vm) {}
+        advanceUntilIdle()
+        assertEquals(600, vm.uiState.value.resumeSec)
+        assertNotNull(vm.uiState.value.streamUrl)
+    }
+
+    @Test
+    fun `出画并就绪后主动回零换线从零开始`() = runTest(testDispatcher) {
+        val vm = startAtTwo(lineA, lineB)
+        advanceUntilIdle()
+        val session = PlayerSession(2, lineB.lineKey).apply { resumeSeekSec = 600 }
+        val listener = session.listener(vm)
+        listener.onPlaybackStateChanged(Player.STATE_READY)
+        listener.onRenderedFirstFrame()
+        listener.onPlayerError(playbackError())
+        advanceUntilIdle()
+        assertEquals(lineA.lineKey, vm.uiState.value.lineKey)
+        assertEquals(0, vm.uiState.value.resumeSec)
+    }
+
+    @Test
+    fun `切换新集后旧集迟到的结束与报错都不改目标`() = runTest(testDispatcher) {
+        val vm = startAtTwo(longA, lineB)
+        advanceUntilIdle()
+        val listener = PlayerSession(2, lineB.lineKey).listener(vm)
+        listener.onRenderedFirstFrame()
+        vm.onNextEpisode()
+        advanceUntilIdle()
+        listener.onPlaybackStateChanged(Player.STATE_ENDED)
+        listener.onPlayerError(playbackError())
+        advanceUntilIdle()
+        assertEquals(3, vm.uiState.value.episodeIndex)
+        assertNotNull(vm.uiState.value.streamUrl)
+        assertNull(vm.uiState.value.errorMessage)
+        coVerify(exactly = 2) { repo.requestPlay(any(), any(), any()) }
+    }
+
+    @Test
+    fun `播放中断重新计时满三十秒才允许再次尝试首条线`() = runTest(testDispatcher) {
+        coEvery { repo.requestPlay(100, 1, any()) } coAnswers {
+            Result.success(playInfo("https://fixture.test/shared", thirdArg()))
+        }
+        coEvery { repo.reportLineFail(any(), any(), any()) } returns Result.success(Unit)
+        val vm = newVmTimed { testScheduler.currentTime }
+        advanceUntilIdle()
+        val first = vm.uiState.value.requestId
+        vm.onPlaybackFailed(600)
+        advanceUntilIdle()
+        val second = vm.uiState.value.requestId
+        assertNotEquals(first, second)
+        assertEquals(lineA.lineKey, vm.uiState.value.lineKey)
+        awaitStablePlayback { testScheduler.currentTime != 16_000L }
+        assertEquals(46_000L, testScheduler.currentTime)
+        vm.onStablePlayback(second)
+        vm.onPlaybackFailed(646)
+        advanceUntilIdle()
+        assertEquals(lineB.lineKey, vm.uiState.value.lineKey)
+        assertEquals(646, vm.uiState.value.resumeSec)
+        assertNotNull(vm.uiState.value.streamUrl)
+    }
+
+    @Test
+    fun `上一条线迟到的稳定回调不能打开本轮且耗尽后只能主动重试`() = runTest(testDispatcher) {
+        coEvery { repo.requestPlay(100, 1, any()) } coAnswers {
+            Result.success(playInfo("https://fixture.test/shared", thirdArg()))
+        }
+        coEvery { repo.reportLineFail(any(), any(), any()) } returns Result.success(Unit)
+        var now = 0L
+        val vm = newVmTimed { now }
+        advanceUntilIdle()
+        val old = vm.uiState.value.requestId
+        vm.onPlaybackFailed(600)
+        advanceUntilIdle()
+        now = 40_000
+        vm.onStablePlayback(old)
+        vm.onPlaybackFailed(601)
+        advanceUntilIdle()
+        assertEquals(PlayerFailureState.ALL_LINES_FAILED, vm.uiState.value.failureState)
+        vm.onPlaybackFailed(0)
+        advanceUntilIdle()
+        assertEquals(601, vm.uiState.value.resumeSec)
+        coVerify(exactly = 2) { repo.requestPlay(any(), any(), any()) }
+        PlayerSession(1, lineA.lineKey).retryOnce(vm.uiState.value, vm) {}
+        advanceUntilIdle()
+        assertEquals(601, vm.uiState.value.resumeSec)
+        assertNull(vm.uiState.value.errorMessage)
+        assertNotNull(vm.uiState.value.streamUrl)
+        coVerify(exactly = 3) { repo.requestPlay(any(), any(), any()) }
+    }
+
+    @Test
+    fun `末集之前的编号冲突也不能宣称全剧看完`() = runTest(testDispatcher) {
+        val vm = startAtTwo(lineA.copy(episodes = listOf(EpisodeDto(1, "第2集"))), lineB)
+        advanceUntilIdle()
+        assertEquals(EpisodeMove.CHOOSE, vm.onNextEpisode())
+        assertNotNull(vm.uiState.value.episodeIssue)
     }
 }

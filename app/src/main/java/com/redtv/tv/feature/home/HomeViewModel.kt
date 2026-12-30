@@ -47,6 +47,18 @@ class HomeViewModel(private val repository: LocalRepository, private val noticed
 
     // 首页内最后一次获得焦点的卡片键，返回首页时恢复到该卡片（随 ViewModel 跨导航存活）
     var lastFocusedKey: String? = null
+        set(value) {
+            field = value
+            if (value != replacementKey) replacementKey = null
+        }
+
+    // 只用于目标被移走后的单次请求，落地仍由焦点事件确认。
+    internal var replacementKey by mutableStateOf<String?>(null)
+        private set
+
+    internal fun finishReplacement(key: String) {
+        if (replacementKey == key) replacementKey = null
+    }
 
     // 冷启动那一下，"继续观看"第一格要先按聚焦态画出来，直到焦点真落上来才交棒（抢焦循环见 HomeScreen）。
     // 为什么不等抢焦失败再画：触摸模式下 Compose 焦点树整棵不响应（Android 9 开机首启那一次、以及任何
@@ -71,6 +83,27 @@ class HomeViewModel(private val repository: LocalRepository, private val noticed
     // 继续观看：常驻 Flow 实时刷新，独立一条避免内容刷新带动
     private val _continueWatchState = MutableStateFlow(emptyList<ProgressItemDto>())
     val continueWatchState: StateFlow<List<ProgressItemDto>> = _continueWatchState.asStateFlow()
+    private var unavailableIds: Set<Long> = emptySet()
+
+    /** 重组前旧卡片仍可能收到确定键，触发时再核对当前可用条目。 */
+    internal fun canOpen(id: Long): Boolean = with(_contentState.value) {
+        id in catalogIds || latest.any { it.id == id } || featured.any { it.id == id }
+    }
+
+    internal fun resumeItem(id: Long): ProgressItemDto? =
+        _continueWatchState.value.firstOrNull { it.videoId == id }
+
+    private fun publish(content: HomeContentState, progress: List<ProgressItemDto>) {
+        val resume = if (unavailableIds.isEmpty()) progress else progress.filterNot { it.videoId in unavailableIds }
+        HomeFocusRestore.afterRemoval(
+            lastFocusedKey, _contentState.value, content, _continueWatchState.value, resume
+        )?.let { target ->
+            lastFocusedKey = target
+            replacementKey = target
+        }
+        _contentState.value = content
+        _continueWatchState.value = resume
+    }
 
     // 提示条与片库重建横幅
     private val _noticeState = MutableStateFlow(HomeNoticeState())
@@ -122,7 +155,7 @@ class HomeViewModel(private val repository: LocalRepository, private val noticed
             while (isActive) {
                 try {
                     repository.getContinueWatchFlow().collect { list ->
-                        _continueWatchState.value = list
+                        publish(_contentState.value, list)
                     }
                     return@launch
                 } catch (e: CancellationException) {
@@ -197,7 +230,7 @@ class HomeViewModel(private val repository: LocalRepository, private val noticed
             // 库非空也一样等迁移链收尾：开机四阶段里的"片库合并/红线清退"在后台删条目，
             // 首页若在它之前渲染，用户点到的卡片可能正好在这一秒被打成墓碑——详情就成了"视频不存在"
             val inTime = awaitLibraryReady()
-            loadHome()
+            val firstRead = launch { refreshCatalog(showLoading = true) }
             if (!inTime) {
                 // 这一行是取证钩子：没它，“门禁够不够长”在设备上根本读不出来（P1-1 的坑就是这么来的：
                 // 门闩与实测漂了十个版本，日志里一句没说）。必须走 W 级：release 的 -assumenosideeffects
@@ -212,7 +245,9 @@ class HomeViewModel(private val repository: LocalRepository, private val noticed
                 if (!caughtUp) {
                     Log.w(TAG, "迁移链在补拉封顶（${LibraryReadiness.POST_GATE_AWAIT_MS}ms）内仍未收尾，本轮不再等待；后续由静默刷新纠正")
                 }
-                loadHome()
+                // 迁移也可能在第一次查询期间结束。等首读结果再决定是否需要恢复错误页。
+                firstRead.join()
+                refreshCatalog(showLoading = _loadingState.value.errorMessage != null)
             }
         }
     }
@@ -250,9 +285,8 @@ class HomeViewModel(private val repository: LocalRepository, private val noticed
      *
      * `showLoading` 同时决定三件事，**这条不对称是既有口径、不是疏漏**：
      *  - `true`（loadHome）：失败写 `errorMessage`、成功写 `continueWatch`、记一条耗时日志；
-     *  - `false`（quietRefresh）：失败只记日志并保留现画面（为一次后台刷新掀掉老人正在看的界面，
-     *    比"这轮没刷到新片"严重得多），且**不写** `continueWatch`——刚上报的进度由常驻 Flow 先到，
-     *    用查询瞬间的旧快照压回去就是续播卡片闪回；同理也不替用户收掉错误页。
+     *  - `false`（静默刷新、首读成功后的补读）：失败保留现画面，成功仅从实时进度中排除已确认
+     *    不可见的条目。查询瞬间的旧快照不能压回刚由常驻 Flow 上报的续播点。
      */
     private suspend fun refreshCatalog(showLoading: Boolean) {
         if (showLoading) {
@@ -263,10 +297,13 @@ class HomeViewModel(private val repository: LocalRepository, private val noticed
             val startedAt = android.os.SystemClock.elapsedRealtime()
 
             repository.getHomeScreen().onSuccess { data ->
-                _contentState.update { it.copy(featured = data.featured, latest = data.latest, catalogIds = data.catalogIds) }
+                unavailableIds = data.unavailableIds
+                publish(
+                    HomeContentState(data.featured, data.latest, data.catalogIds),
+                    if (showLoading) data.continueWatch else _continueWatchState.value
+                )
                 if (showLoading) {
                     _loadingState.update { it.copy(isLoading = false, errorMessage = null) }
-                    _continueWatchState.value = data.continueWatch
                     PerfLog.d("HomePerf", "loadHome = ${android.os.SystemClock.elapsedRealtime() - startedAt} ms")
                 }
             }.onFailure { e ->

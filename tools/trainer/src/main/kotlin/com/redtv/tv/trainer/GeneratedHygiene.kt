@@ -42,6 +42,7 @@ internal object GeneratedHygiene {
     )
 
     private val MD5_LINE = Regex("- md5：\\*\\*([0-9a-f]{32})\\*\\*")
+    internal fun reportMd5(report: String): String? = MD5_LINE.find(report)?.groupValues?.get(1)
     private val SIZE_LINE = Regex("- 体积：\\*\\*(\\d+) B\\*\\*")
     private val FEATURES_LINE = Regex("- 特征数：(\\d+)，出厂 `block_threshold=([0-9.]+)`")
 
@@ -262,7 +263,7 @@ internal object GeneratedHygiene {
         }
 
         // 2) 模型 vs 报告 §7：md5、体积、特征数、阈值字面
-        MD5_LINE.find(i.reportText)?.groupValues?.get(1).let {
+        reportMd5(i.reportText).let {
             when {
                 it == null -> out.add(Finding(PATH_REPORT, "报告 §7 读不出 md5 那行", true))
                 it != i.modelMd5 -> out.add(Finding(PATH_REPORT, "报告写 md5=$it，盘上模型算出来是 ${i.modelMd5}", true))

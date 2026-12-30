@@ -56,23 +56,17 @@ fun main(args: Array<String>) {
     val adb = ReviewPreflight.adbCandidatePath(sdkDir, isWindows = !System.getProperty("os.name").contains("Linux"))
     require(adb == "adb" || File(adb).isFile) { "adb 不在 [$adb]" }
 
-    val devices = LibrarySource.exec(listOf(adb, "devices"))
-    require(devices.code == 0) { "adb devices 失败（rc=${devices.code}）：${devices.err}" }
-    val su = LibrarySource.exec(listOf(adb, "shell", "su", "-c", "id"))
-    val pmPath = LibrarySource.exec(listOf(adb, "shell", "pm", "path", ReviewPreflight.PACKAGE))
-    val envSerial = System.getenv("ANDROID_SERIAL")?.takeIf { it.isNotBlank() }
-    val problems = ReviewPreflight.assess(devices.out, su.out, pmPath.out, envSerial)
-    if (problems.isNotEmpty()) {
+    println("复核将停止目标设备上的红色影视，正在观看的内容会中断，采集将在下次打开应用后恢复。")
+    val preflight = ReviewPreflight.check(adb, System.getenv("ANDROID_SERIAL"), LibrarySource::exec)
+    val serial = preflight.serial
+    if (serial == null) {
         println("开不了窗：")
-        problems.forEach { println("  - $it") }
+        preflight.problems.forEach { println("  - $it") }
         println("照上面修好再重跑 bash ./gradlew --offline :tools:trainer:review")
         return
     }
-    // assess 已保证：要么只有一台，要么 ANDROID_SERIAL 点名的是设备表里那台；这里不许再猜
-    val found = ReviewPreflight.serials(devices.out)
-    val serial = envSerial?.takeIf { it in found } ?: found.first()
 
-    println("强制拉设备库（serial=$serial；会先 force-stop 一次，设备上的采集会停到下次开 App）")
+    println("已确认目标 $serial，正在停止应用并读取设备片库")
     println("「重训 + 回测」按四条前置（存疑/未裁/欠账/队列）判可用；回测绿不是前置，否则第一次重训永远点不动")
     println("重训的三件旧工件备份在 $outRoot/pre-train-<时间戳>/；被回退的那次不写历史行")
     val device = LibrarySource.pull(adb, serial, outRoot)
@@ -81,14 +75,9 @@ fun main(args: Array<String>) {
     val rows = LibrarySource.merge(device.rows, assetRows)
     println("合并后 ${rows.size} 行（活 ${rows.count { it.live }} 条）")
 
-    val model = FilterModel.parse(File(PATH_MODEL).readText(Charsets.UTF_8))
     val evidence = EvidenceIndex.load(at("app/src/main/assets"))
     val ledgerFile = at(ReviewLedger.PATH)
     val tableFile = at(ReviewPurgeTable.PATH)
-    val historyFile = at(Retrain.PATH_HISTORY)
-    val modelMd5Now = md5(at(PATH_MODEL).readBytes())
-    val gateGreenNow = runCatching { Retrain.gateGreen(historyFile.readText(Charsets.UTF_8), modelMd5Now) }
-        .getOrDefault(false)
     val backupRoot = File(outRoot, "asset-backup")
     val session = ReviewSession(
         scoring = Mod1Scoring.load(File(".")),
@@ -110,7 +99,7 @@ fun main(args: Array<String>) {
         assetLiveKeys = { LibrarySource.readRows(at(TrainingCorpus.PATH_DB)).filter { it.live }.map { it.key }.toSet() },
         deviceLiveKeys = device.rows.filter { it.live }.map { it.key }.toSet(),
         deviceKnownKeys = device.rows.map { it.key }.toSet(),
-        gateGreen = gateGreenNow,
+        reviewGate = { ledger -> ReviewGate.read(root, ledger) },
         now = { LocalDateTime.now().format(STAMP) }
     )
 
@@ -120,9 +109,10 @@ fun main(args: Array<String>) {
     val server = ReviewServer(
         session,
         onQuit = { quit.countDown() },
-        retrain = {
-            println("开始重训：会跑 :tools:trainer:train 与 :app:testReleaseUnitTest，几分钟；这期间窗口点不动（单线程）")
-            val r = retrainSession.retrain(model, session.rowsSnapshot(), session.batchSnapshot())
+        retrain = { progress ->
+            println("开始准备重训，窗口内可查看重训和回测进度。")
+            val before = FilterModel.parse(at(PATH_MODEL).readText(Charsets.UTF_8))
+            val r = retrainSession.retrain(before, session.rowsSnapshot(), session.batchSnapshot(), progress)
             println("重训收口：gate=${r.gate.label} rolledBack=${r.rolledBack} kept=${r.kept} 备份=${r.backupDir}")
             r
         }
