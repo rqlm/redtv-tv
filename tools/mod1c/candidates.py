@@ -138,7 +138,7 @@ def add_plots(rows, reviews, files, uncertain_pages, uncertain_texts):
 
 def seen_examples(args, reviews):
     # 即使当前台账已经删行、改名，原先可见的简介仍属开发数据。
-    prior = audit(args.seen_labels, args.asset, args.snapshot, [])
+    prior = [r for path in args.seen_labels for r in audit(path, args.asset, args.snapshot, [])]
     works = {work(r.ruling.title, r.ruling.year) for r in prior}
     texts = {t for r in prior for t in r.texts}
     seen_ids = {int(r.ruling.video_id) for r in prior if r.ruling.video_id.isdecimal()}
@@ -276,8 +276,9 @@ def build(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     inputs(parser)
-    for name in ("seen-labels", "works", "cohorts", "out"):
+    for name in ("works", "cohorts", "out"):
         parser.add_argument("--" + name, type=Path, required=True)
+    parser.add_argument("--seen-labels", type=Path, action="append", required=True, help="冻结台账，可重复")
     parser.add_argument("--confirmed-identities", type=Path, help="用户已逐项核对的台账行号与身份指纹")
     parser.add_argument("--confirmed-plots", type=Path, nargs=2, metavar=("WEB", "LINKS"),
                         help="外部剧情原表与用户核实的作品匹配，仅供训练")

@@ -102,7 +102,9 @@ class ReviewSession(
     private val skipped = HashSet<String>()
     private val dropped = HashSet<String>()
     private val pinned = LinkedHashSet<String>()
-    private val batch = LinkedHashMap<String, VerdictRow>()
+    // 同键可有多条活行。重裁覆盖旧决定，人工量归到最后实际裁决的那一行。
+    private data class Decision(val row: VideoRow, val verdict: Verdict)
+    private val batch = LinkedHashMap<String, Decision>()
     private var pending: Pair<String, Action>? = null
 
     /**
@@ -131,7 +133,7 @@ class ReviewSession(
      */
     private val verdicts = HashMap<Pair<String, String>, RouterVerdict>()
     // 重训前必须先裁清队列。保留开局的入队量，否则结果页永远只看见裁清后的 0。
-    private var openingReview: Set<String>? = null
+    private var openingReview: BooleanArray? = null
 
     private fun verdictOf(title: String, description: String): RouterVerdict =
         verdicts.getOrPut(title to description) { scoring.judge(title, description) }
@@ -153,7 +155,8 @@ class ReviewSession(
             )
         }
         if (openingReview == null) {
-            openingReview = all.filter(ReviewQueue::admitted).mapTo(HashSet()) { it.row.key }
+            // 快照顺序固定，同题同年也按每条活行自己的通道和分数判断。
+            openingReview = BooleanArray(all.size) { ReviewQueue.admitted(all[it]) }
         }
         return all
     }
@@ -161,8 +164,12 @@ class ReviewSession(
     internal fun backtest(): ReviewBacktest {
         val all = candidates()
         val opening = checkNotNull(openingReview)
-        val live = all.filter { it.row.live }.distinctBy { it.row.key }.map { c ->
-            ReviewBacktest.Row(c, verdictOf(c.row.title, c.row.description), c.row.key in opening, c.row.key in batch)
+        // 同一张卡片在快照中重复出现也只归账一次，报告不消耗真实批次。
+        val manualRows = batch.values.mapTo(HashSet()) { it.row }
+        val live = all.mapIndexedNotNull { index, c ->
+            if (!c.row.live) return@mapIndexedNotNull null
+            ReviewBacktest.Row(c, verdictOf(c.row.title, c.row.description), opening[index],
+                inBatch = c.row.key in batch, manual = manualRows.remove(c.row))
         }
         return ReviewBacktest(scoring, live, batch.size)
     }
@@ -335,7 +342,7 @@ class ReviewSession(
         }
         // 台账已经含这个结论（刚写成，或上次 asset 失败后重试读到 AlreadyRuled）：都算本轮点过
         // 简介一起进批次：门槛④ 的吸收判定与卡片用的是同一个模型的同一通道路由
-        batch[c.row.key] = VerdictRow(c.row.title, c.row.year, verdict, c.row.description)
+        batch[c.row.key] = Decision(c.row, verdict)
         pending = null
         var warn: String? = null
         if (verdict.purge) {
@@ -413,7 +420,9 @@ class ReviewSession(
     fun rowsSnapshot(): List<VideoRow> = rows
 
     /** 本轮点过的裁决（含改判后的最终值）：门槛④ 的分母只能用这个，不能用整本台账 */
-    fun batchSnapshot(): List<VerdictRow> = batch.values.toList()
+    fun batchSnapshot(): List<VerdictRow> = batch.values.map { (row, verdict) ->
+        VerdictRow(row.title, row.year, verdict, row.description)
+    }
 
     companion object {
         const val MAX_SEARCH_HITS = 20

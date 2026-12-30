@@ -45,13 +45,15 @@ HF_HUB_OFFLINE=1 "$py" -B -X utf8 -m unittest discover -s tools/mod1c -p 'test*.
 | 输入 | 字段和约束 |
 |---|---|
 | works.tsv | `id title year sha256` 覆盖该轮全部旧语料 ID，逐条核实作品和四位年份，指纹取归一空白后的旧文本 |
-| seen-labels | 本次选样之前冻结的既有台账。另用 `--seen-library`、`--prior-history`、`--seen-web` 逐份传入所有已见片库、其他训练轮次和年份明确的外部语料，可重复传参。遗漏的资料无法由脚本推知 |
+| seen-labels | 本次选样之前冻结的既有台账，至少一份。每份各传一次 `--seen-labels`，合并排除。另用 `--seen-library`、`--prior-history`、`--seen-web` 逐份传入所有已见片库、其他训练轮次和年份明确的外部语料，可重复传参。遗漏的资料无法由脚本推知 |
 | seen-web-uncertain | 年份存疑的外部原表，可重复传入。保留 year 列，允许年份留空，仍须填写来源、许可和剧情等必需字段 |
 | cohorts.tsv | `id sha256 cohort`，ID 为片库编号，取核对输出对应行的 `text_sha256`。普通独立集用 test，疑难非红独立集用 hard-test，困难训练负例用 hard-train |
 | 可选 checked.tsv | `line sha256` 仅填用户逐条确认过作品身份的台账行与 `identity_checks` 指纹。桌面新增记录写「未比」，不确认就隔离。改判、换行、正文变动后重核 |
 | 可选 links.tsv | `page_id line sha256` 仅填用户核实的外部剧情与已核实台账作品的对应关系，取 linked 行的 `link_sha256`。不含裁决列，不能用于测试。未确认时省略整组 `--confirmed-plots` |
 
 冻结台账和旧片库中的数字编号按数值比对。即使编号带前导零，或作品改名并更换简介，同编号仍只能用于开发。不同编号的同名异年翻拍可独立核对。
+
+当前或冻结台账缺少有效年份时，按数字编号和原题名从两库查找简介。可定位的清洗文本只供排除，即使独立集里改了片名也会拦截。此类记录保持 `missing`，不签发身份、选样或网页关联指纹，不用于改标。
 
 `--seen-web-uncertain` 整表只供排除。即使某行填了年份，也按归一题名跨年排除独立集，改名但清洗同文同样排除。若 `--confirmed-plots` 选中的网页与待核表同 page_id 或清洗同文，写目录前即停止，复制文件或摘行也不能导入。未选中的重合网页不影响其他合格训练项。
 

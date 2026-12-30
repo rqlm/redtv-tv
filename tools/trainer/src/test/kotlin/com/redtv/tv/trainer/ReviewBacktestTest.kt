@@ -157,6 +157,50 @@ class ReviewBacktestTest {
     }
 
     @Test
+    fun `同键两条活行按各自来源记录开局与当前入队量`() {
+        val rows = listOf(video(1, "同名"), video(2, "同名", "乙站", "低".repeat(30)))
+        val s = session(rows, Mod1Scoring(Mod1Scorer { if (it.startsWith("低")) 0.1 else 0.99 }, legacy))
+        assertEquals(listOf("2"), s.queue().map { it.row.id })
+        val before = page(s)
+        assertEquals(listOf("1", "—", "—", "0", "0", "0", "0"), counts(before, "ONNX 简介", "甲站", "未裁"))
+        assertEquals(listOf("1", "—", "—", "0", "1", "1", "0"), counts(before, "ONNX 简介", "乙站", "未裁"))
+        assertTrue(s.actKey("1") is Outcome.Advanced)
+        val after = page(s)
+        assertEquals(listOf("1", "—", "0/1", "0", "0", "0", "0"), counts(after, "ONNX 简介", "甲站", "本轮"))
+        assertEquals(listOf("1", "—", "1/1", "0", "1", "0", "1"), counts(after, "ONNX 简介", "乙站", "本轮"))
+        assertTrue(s.queue().isEmpty())
+    }
+
+    @Test
+    fun `同键跨通道均入队但人工量只归最后一次裁决的卡片`() {
+        val rows = listOf(video(1, "同片", description = "低".repeat(30)), video(2, "同片", "乙站", "短"))
+        val s = session(rows, Mod1Scoring(Mod1Scorer { 0.1 }, legacy), gaps = setOf("同片"))
+        assertEquals(listOf("1", "2"), s.queue().map { it.row.id })
+        val before = page(s)
+        assertEquals(listOf("1", "—", "—", "0", "1", "1", "0"), counts(before, "旧词表题名", "乙站", "未裁"))
+        assertTrue(s.actKey("1") is Outcome.Advanced)
+        assertTrue(s.pullBack(rows.first().key) is Outcome.Advanced)
+        assertEquals("2", s.current()!!.row.id)
+        assertTrue(s.actKey("2") is Outcome.NeedConfirm)
+        assertTrue(s.confirm() is Outcome.Advanced)
+        val after = page(s)
+        assertEquals(listOf("1", "0/1", "—", "0", "1", "0", "0"), counts(after, "ONNX 简介", "甲站", "本轮"))
+        assertEquals(listOf("1", "1/1", "—", "0", "1", "0", "1"), counts(after, "旧词表题名", "乙站", "本轮"))
+        assertTrue(after.contains("本轮人工裁决 1 部") && after.contains("活条目覆盖 1 部，未覆盖 0 部"))
+        assertTrue(after.contains("开局需复核 2 条") && after.contains("当前需复核 0 条"))
+    }
+
+    @Test
+    fun `快照重复引用同一活行也只计一部人工裁决`() {
+        val row = video(1, "同片")
+        val s = session(listOf(row, row), Mod1Scoring(Mod1Scorer { 0.1 }, legacy))
+        assertTrue(s.actKey("1") is Outcome.Advanced)
+        val html = page(s)
+        assertEquals(listOf("2", "—", "2/2", "0", "2", "0", "1"), counts(html, "ONNX 简介", "甲站", "本轮"))
+        assertTrue(html.contains("活条目覆盖 1 部，未覆盖 0 部"))
+    }
+
+    @Test
     fun `拉回历史重裁和墓碑都计入人工总量且区分活条目覆盖`() {
         val live = video(1, "已裁")
         val tomb = video(2, "旧墓碑").copy(live = false)

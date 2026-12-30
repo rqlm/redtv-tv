@@ -10,7 +10,13 @@ internal class ReviewBacktest(
     private val rows: List<Row>,
     private val batchSize: Int
 ) {
-    data class Row(val candidate: Candidate, val verdict: RouterVerdict, val opening: Boolean, val inBatch: Boolean) {
+    data class Row(
+        val candidate: Candidate,
+        val verdict: RouterVerdict,
+        val opening: Boolean,
+        val inBatch: Boolean,
+        val manual: Boolean
+    ) {
         val channel: String get() = when (verdict.source) {
             FilterRouter.MODEL_SOURCE -> "ONNX 简介"
             "synopsis" -> "旧词表简介"
@@ -37,7 +43,7 @@ internal class ReviewBacktest(
     }
 
     fun html(): String = buildString {
-        val covered = rows.count { it.inBatch }
+        val covered = rows.count { it.manual }
         append("<div class=\"card backtest\"><h3>本次会话实际打分 · 随包主模型与回退通道</h3>")
         append("<p>").append(if (scoring.modelPresent) "ONNX 已加载" else "ONNX 未加载，回退旧词表")
         append(" · model_int8.onnx MD5 <code>").append(esc(scoring.onnxMd5 ?: "不可用"))
@@ -48,7 +54,7 @@ internal class ReviewBacktest(
         append("下表活条目覆盖 $covered 部，未覆盖 ${batchSize - covered} 部。没有同批对照，不估算节省比例。</p>")
         append("<p>开窗快照共 ${rows.size} 条活条目，模型待确认 ${rows.count { it.pending }} 条，")
         append("开局需复核 ${rows.count { it.opening }} 条，当前需复核 ${rows.count { it.needsReview }} 条。")
-        append("历史仅含本轮未处理的已裁条目。</p>")
+        append("同题同年逐行统计，人工量只计最后裁决的卡片。历史仅含本轮未处理的已裁条目。</p>")
         append("<p>ONNX 符合度 ≤ ${FilterRouter.REJECT_LINE} 判退，≥ ${FilterRouter.FIT_LINE} 放行，中间为待确认。")
         append("旧词表回退只放行。误放、误杀分别对照已打分的 notred、keep，分母为空显示 —。</p>")
         append("<p>按开局和当前台账分别统计未裁的活条目。符合度 ≤ ${ReviewQueue.LINE}、未打分或有证据缺口均需复核，")
@@ -63,7 +69,7 @@ internal class ReviewBacktest(
             append("<td>${errors(group, Verdict.KEEP, FilterRouter.STATE_REJECT)}</td>")
             append("<td>${group.count { it.pending }}</td>")
             append("<td>${group.count { it.opening }}</td><td>${group.count { it.needsReview }}</td>")
-            append("<td>${group.count { it.inBatch }}</td></tr>")
+            append("<td>${group.count { it.manual }}</td></tr>")
         }
         append("</tbody></table>")
         val priority = rows.filter { it.priority }.sortedByDescending { it.verdict.fit }

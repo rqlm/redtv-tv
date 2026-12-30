@@ -157,6 +157,54 @@ class CandidateTest(unittest.TestCase):
         self.assertIn("已见", self.build().stderr)
         self.assertFalse(self.out.exists())
 
+    def test_missing_year_blocks_renamed_holdout_in_current_and_frozen_ledgers(self):
+        self.prepare()
+        for name in ("a.db", "s.db"):
+            with closing(sqlite3.connect(self.root / name)) as db, db:
+                db.execute("INSERT INTO tb_video VALUES (20,'别名',NULL,?,1)", ("<b>" + "新负" * 20 + "</b>",))
+        for ledger, reason in (("labels.tsv", "身份"), ("seen.tsv", "已见")):
+            with self.subTest(ledger=ledger):
+                path = self.root / ledger
+                original = path.read_text(encoding="utf-8")
+                path.write_text(original + ledger_row(20, "别名", year="", match="不同"), encoding="utf-8")
+                result = self.build(ledger + "-out")
+                path.write_text(original, encoding="utf-8")
+                self.assertEqual(2, result.returncode, result.stderr)
+                self.assertIn(reason, result.stderr)
+                self.assertFalse((self.root / (ledger + "-out")).exists())
+
+    def test_missing_year_text_only_excludes_without_identity_or_web_credentials(self):
+        from review_audit import audit, report
+        from web_pool import screen
+        self.prepare()
+        for name in ("a.db", "s.db"):
+            with closing(sqlite3.connect(self.root / name)) as db, db:
+                db.execute("INSERT INTO tb_video VALUES (20,'别名',2002,?,1)", ("旧简介" * 15,))
+        self.write_uncertain("web.tsv", "异名", "2002", "旧简介" * 15)
+        labels = self.root / "labels.tsv"
+        for marker in ("同", "未比"):
+            with self.subTest(marker=marker):
+                labels.write_text(HEADER + ledger_row("020", "别名", year="", match=marker), encoding="utf-8")
+                rows = audit(labels, self.root / "a.db", self.root / "s.db", [])
+                hints = report(rows, [])
+                self.assertEqual({"missing": 1}, hints["status"])
+                self.assertEqual({}, hints["identity_checks"])
+                self.assertEqual({}, hints["text_sha256"])
+                plot, = screen(self.root / "web.tsv", rows, set(), set())
+                self.assertEqual("seen", plot["bucket"])
+                self.assertEqual("", plot["link_sha256"])
+
+    def test_repeated_seen_labels_exclude_holdout_found_in_first_ledger_only(self):
+        self.prepare()
+        seen = self.root / "seen.tsv"
+        (self.root / "second.tsv").write_bytes(seen.read_bytes())
+        with seen.open("a", encoding="utf-8") as f:
+            f.write(ledger_row(17, "新负"))
+        result = self.build("new", "--seen-labels", "second.tsv")
+        self.assertEqual(2, result.returncode, result.stderr)
+        self.assertIn("已见", result.stderr)
+        self.assertFalse(self.out.exists())
+
     def test_seen_snapshot_and_earlier_training_round_exclude_old_examples(self):
         self.prepare()
         library(self.root / "before.db", [(76, "之前的题名", 2010, "新正" * 20)])

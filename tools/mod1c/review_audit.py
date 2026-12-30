@@ -126,15 +126,29 @@ def audit(labels: Path, asset: Path, snapshot: Path, history: list[Historical]) 
     by_text = defaultdict(list)
     for h in history:
         by_text[h.text].append(h.id)
+    rulings = read_labels(labels)
+    # 缺年时只能按数字编号和原题名找排除线索，不能据此匹配语料、改标或签发指纹。
+    yearless = {(str(int(r.video_id)), r.title): [] for r in rulings
+                if r.video_id.isdecimal() and not re.fullmatch("[0-9]{4}", r.year)}
+    if yearless:
+        for lib in libraries:
+            for (video_id, title, _), raw in lib.items():
+                if (video_id, title) in yearless:
+                    yearless[video_id, title].append(raw)
     reviews = []
-    for r in read_labels(labels):
-        key = (r.video_id, r.title, r.year)
-        if not r.video_id.isdecimal() or not re.fullmatch("[0-9]{4}", r.year):
+    for r in rulings:
+        if not r.video_id.isdecimal():
             reviews.append(Review(r, "missing", ()))
             continue
-        descriptions = [lib.get(key, "") for lib in libraries]
+        key = (r.video_id, r.title, r.year)
+        missing_year = not re.fullmatch("[0-9]{4}", r.year)
+        descriptions = (yearless[str(int(r.video_id)), r.title] if missing_year
+                        else [lib.get(key, "") for lib in libraries])
         cleaned = [clean("", raw, MOD1_MAX_CHARS, False) for raw in descriptions if raw.strip()]
         texts = tuple(dict.fromkeys(corpus_cell(t) for t, n in cleaned if n >= DESC_MIN_CHARS))
+        if missing_year:
+            reviews.append(Review(r, "missing", texts))
+            continue
         if not cleaned:
             status = "missing"
         elif not texts:
